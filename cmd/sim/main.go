@@ -56,6 +56,7 @@ import (
 //	  {"clickOn": ".console-line input"}               trusted left click in the middle of an element
 //	  {"holdNav": 300}                                 the next map load's server nav step lasts 300 ticks
 //	], "adminPassword": "pw"}                          optional: admin_login pw makes a client admin (default: everyone is)
+//	"renderer": "webgpu"                               optional: the pages draw with r_renderer webgpu (docs/webgpu.md)
 type Scenario struct {
 	Description string   `json:"description"`
 	Clients     []string `json:"clients"`
@@ -79,6 +80,11 @@ type Scenario struct {
 	// of 127.0.0.1, so they are not a secure context (isSecureContext false, no
 	// navigator.clipboard), as over plain http on a LAN address or a hostname.
 	Insecure bool `json:"insecure,omitempty"`
+	// Renderer: "webgpu" runs the pages with r_renderer webgpu (engine/gpu,
+	// docs/webgpu.md) in a browser launched with WebGPU on SwiftShader Vulkan
+	// (webgpuFlags). Such scenarios run on their own browser, one at a time;
+	// every other scenario keeps the default flags. Default "": WebGL.
+	Renderer string `json:"renderer,omitempty"`
 }
 
 type Step struct {
@@ -369,10 +375,10 @@ func startServer() (string, *app.App, func(), error) {
 // machine under them. A scenario's log is printed in one piece when it ends.
 // Returns how many failed and each one's wall time.
 func runScenarios(names []string, j int) (failed int, took map[string]float64) {
-	lock, alone, real := phases(names, *realtime)
+	lock, alone, real, gpu := phases(names, *realtime)
 	took = map[string]float64{}
 	var mu sync.Mutex
-	work := func(list []string, j int, soft bool) {
+	work := func(list []string, j int, soft bool, flags ...string) {
 		next := make(chan string)
 		var wg sync.WaitGroup
 		for range max(1, min(j, len(list))) {
@@ -396,7 +402,7 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 					lg := log.New(&buf, "", 0)
 					t0 := time.Now() // wall: reports how long a scenario took
 					if b == nil {
-						if b, err = launchBrowser(*width, *height, soft); err != nil {
+						if b, err = launchBrowser(*width, *height, soft, flags...); err != nil {
 							log.Fatal(err)
 						}
 					}
@@ -429,19 +435,22 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 		close(next)
 		wg.Wait()
 	}
-	work(lock, j, true)  // nothing drawn unless asked: software compositing (launchBrowser)
-	work(alone, 1, true) // heavy (callTimeout): one at a time
-	work(real, 1, false) // drawing every frame: GPU compositing
+	work(lock, j, true)                 // nothing drawn unless asked: software compositing (launchBrowser)
+	work(alone, 1, true)                // heavy (callTimeout): one at a time
+	work(real, 1, false)                // drawing every frame: GPU compositing
+	work(gpu, 1, false, webgpuFlags...) // renderer "webgpu": a browser of their own, GPU compositing (software compositing shows no WebGPU canvas)
 	return failed, took
 }
 
 // phases splits the scenarios by how they run: lock (lockstep, j at a time),
 // alone (lockstep, heavy: "callTimeout", one at a time) and real (wall time,
 // one at a time). A scenario that doesn't load runs in lock and fails there.
-func phases(names []string, allRealtime bool) (lock, alone, real []string) {
+func phases(names []string, allRealtime bool) (lock, alone, real, gpu []string) {
 	for _, n := range names {
 		sc, err := loadScenario(n)
 		switch {
+		case err == nil && sc.Renderer == "webgpu":
+			gpu = append(gpu, n)
 		case err == nil && (sc.Realtime || allRealtime):
 			real = append(real, n)
 		case err == nil && sc.CallTimeout > 0:
@@ -450,7 +459,7 @@ func phases(names []string, allRealtime bool) (lock, alone, real []string) {
 			lock = append(lock, n)
 		}
 	}
-	return lock, alone, real
+	return lock, alone, real, gpu
 }
 
 // waitServerEmpty waits until no client is connected to srv (bots aside).
@@ -488,6 +497,9 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	}
 	lockstepOn := !sc.Realtime && !*realtime
 	init := pageInitFor(lockstepOn, *cpuThrottle)
+	if sc.Renderer != "" {
+		init.scripts = append(init.scripts, rendererJS(sc.Renderer))
+	}
 	pages := map[string]*page{}
 	// Lockstep from before the first page boots: a lockstep page's keepalive
 	// runs on its virtual clock, stopped while the others boot, and outside
@@ -798,6 +810,12 @@ func failRecap(res []caseResult) string {
 
 // pageInitFor: a lockstep page runs its clocks and timers on game time
 // (vclock.js); a realtime one never does.
+// rendererJS: a page script that sets r_renderer in the saved settings before the
+// game reads them (the cvar applies on load).
+func rendererJS(r string) string {
+	return fmt.Sprintf(`try { const k = "cs.settings", s = JSON.parse(localStorage.getItem(k) || "{}"); s.r_renderer = %q; localStorage.setItem(k, JSON.stringify(s)); } catch {}`, r)
+}
+
 func pageInitFor(lockstep bool, throttle float64) pageInit {
 	in := pageInit{throttle: throttle}
 	if lockstep {

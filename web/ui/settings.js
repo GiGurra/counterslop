@@ -20,6 +20,7 @@ export const CVARS = {
   r_late_input: { def: 0, bool: true, help: "experimental: vsync mode renders as late as possible before the display deadline (later input latch)" },
   r_finish: { def: 0, bool: true, help: "experimental: gl.finish() after every frame" },
   r_desynchronized: { def: 0, bool: true, help: "experimental: desynchronized (low-latency) WebGL canvas; applies on reload" },
+  r_renderer: { def: "webgl", enum: ["webgl", "webgpu"], help: "experimental: the renderer, WebGL 2 (default) or WebGPU (falls back to WebGL where it can't start; the console says why); applies on reload" },
   r_power_preference: { def: "default", enum: ["default", "high-performance", "low-power"], help: "experimental: WebGL powerPreference; applies on reload" },
   cl_loop: { def: "raf", enum: ["raf", "unlocked"], help: "raf = one frame per vsync, unlocked = experimental low-latency loop off vsync (fps_max_unlocked)" },
   cl_showfps: { def: 0, bool: true, help: "fps / frame-time / ping overlay" },

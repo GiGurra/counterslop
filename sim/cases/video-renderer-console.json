@@ -1,0 +1,13 @@
+{
+  "name": "Renderer from the console: r_renderer takes webgl and webgpu (an unknown one is refused); it is latched, the page keeps its renderer until a reload (Options → Video has the same choice; scenario renderer-webgpu draws with it)",
+  "levels": ["e2e"],
+  "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
+  "script": [
+    { "n": 2, "alice": { "exec": "r_renderer webgpu; r_renderer" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_renderer\" = \"webgpu\"" } } } },
+    { "n": 2, "alice": { "exec": "r_renderer vulkan; r_renderer" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_renderer\" = \"webgpu\"" } } } },
+    { "n": 2, "alice": { "exec": "r_renderer webgl; r_renderer" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_renderer\" = \"webgl\"" } } } }
+  ]
+}

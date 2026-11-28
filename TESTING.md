@@ -83,6 +83,9 @@ its `fail-<client>.png`.
    loads the pages from `http://insecure.test:<port>` (Chrome maps the name to the server's
    loopback with `--host-resolver-rules`), which is not a secure context: no `navigator.clipboard`,
    as over plain http on a LAN address. `console-clipboard` / `console-clipboard-insecure` use both.
+   `"renderer": "webgpu"` draws with the WebGPU renderer, in a Chrome of its own launched with
+   WebGPU on SwiftShader's Vulkan and GPU compositing (`renderer-webgpu`; docs/webgpu.md); every
+   other scenario keeps the default flags.
 
 ## Rules
 

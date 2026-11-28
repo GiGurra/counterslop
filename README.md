@@ -43,7 +43,8 @@ WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload �
 - `internal/sim` – movement and collision, written once in Go; the client runs the same code
   translated to JS (`cmd/gojs`) to predict its own player.
 - `internal/content` – maps built from prefabs, sent to the client as data.
-- `web/engine` – WebGL2 renderer, input, audio, the socket and remote-player interpolation.
+- `web/engine` – WebGL2 renderer (an experimental WebGPU one behind `r_renderer webgpu`:
+  `docs/webgpu.md`), input, audio, the socket and remote-player interpolation.
 - `web/game` – client glue: prediction and reconciliation, weapons, HUD wiring.
 - `web/ui` – Preact HUD, menus and console. `web/gen`, `web/assets` – procedural shaders,
   models, synthesized sounds and voice.

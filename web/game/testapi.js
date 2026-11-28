@@ -1634,6 +1634,8 @@ export function installTestApi(g) {
           mapLoadMs, mapLoading, // where the last map load's time went; still compiling (engine/gl.js)
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
+        // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
+        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost }))(g.gfx.stats()),
         bench: g.benchLog ?? null, // results of the bench calls so far
         prof: { on: g.prof.on, log: g.profLog ?? null, overlay: g.profView.view.text, verdict: g.profView.view.verdict?.kind ?? null, rows: g.prof.on ? g.prof.table().rows.map((r) => r.path) : [] }, // the frame profiler (engine/prof.js): profile() results, the cl_showprof overlay's text, the sections measured
 

@@ -70,11 +70,11 @@ func findChrome() (string, error) {
 // 30 s on a loaded CI runner). Not for realtime pages: drawing WebGL every
 // frame, each frame would be read back for it (lag-compensation's views went
 // stale on 4 cores).
-func launchBrowser(width, height int, softCompositing bool) (*browser, error) {
+func launchBrowser(width, height int, softCompositing bool, flags ...string) (*browser, error) {
 	var err error
 	for attempt := 1; attempt <= 3; attempt++ {
 		var b *browser
-		if b, err = launchBrowserOnce(width, height, softCompositing); err == nil {
+		if b, err = launchBrowserOnce(width, height, softCompositing, flags); err == nil {
 			return b, nil
 		}
 		log.Printf("chrome launch attempt %d: %v", attempt, err)
@@ -82,7 +82,12 @@ func launchBrowser(width, height int, softCompositing bool) (*browser, error) {
 	return nil, err
 }
 
-func launchBrowserOnce(width, height int, softCompositing bool) (*browser, error) {
+// webgpuFlags: WebGPU on SwiftShader's Vulkan, for scenarios with "renderer": "webgpu".
+// Without the Vulkan pair a WebGPU canvas can't be presented headless (the GPU
+// process finds no shared-image backing for its swap chain and drops the device).
+var webgpuFlags = []string{"--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader"}
+
+func launchBrowserOnce(width, height int, softCompositing bool, flags []string) (*browser, error) {
 	bin, err := findChrome()
 	if err != nil {
 		return nil, err
@@ -98,6 +103,7 @@ func launchBrowserOnce(width, height int, softCompositing bool) (*browser, error
 		fmt.Sprintf("--window-size=%d,%d", width, height),
 		"--host-resolver-rules=MAP "+insecureHost+" 127.0.0.1", // scenario "insecure": a non-secure origin on loopback
 		"--remote-debugging-port=0", "--user-data-dir="+dir, "about:blank")
+	cmd.Args = append(cmd.Args[:len(cmd.Args)-1], append(flags, "about:blank")...)
 	if softCompositing { // WebGL still renders in the GPU process; only putting the page together moves
 		cmd.Args = append(cmd.Args[:len(cmd.Args)-1], "--disable-gpu-compositing", "about:blank")
 	}

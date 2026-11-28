@@ -32,7 +32,7 @@ func TestCallTimeout(t *testing.T) {
 	if _, err := loadScenario("unexplained"); err == nil {
 		t.Error("callTimeout without callTimeoutReason loaded")
 	}
-	lock, alone, real := phases([]string{"plain", "heavy", "heavy-rt", "unexplained"}, false)
+	lock, alone, real, _ := phases([]string{"plain", "heavy", "heavy-rt", "unexplained"}, false)
 	if !slices.Equal(lock, []string{"plain", "unexplained"}) || !slices.Equal(alone, []string{"heavy"}) || !slices.Equal(real, []string{"heavy-rt"}) {
 		t.Errorf("phases: lock %v alone %v real %v", lock, alone, real)
 	}

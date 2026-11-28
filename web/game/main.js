@@ -1,4 +1,4 @@
-import { createRenderer } from "../engine/gl.js";
+import { createRendererFor } from "../engine/renderer.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
 import { chain, translate, scale, rotY } from "../engine/math.js";
 import { hexRgb } from "../gen/color.js";
@@ -87,7 +87,7 @@ const sfx = Object.fromEntries(Object.entries(sfxRecipes).map(([k, f]) => [k, ty
 
 const SEND_HZ = 30, BASE_FOV = 1.3; // vertical fov (radians) unzoomed, as gl.js
 
-const canvas = document.getElementById("gl");
+let canvas = document.getElementById("gl"); // a failed WebGPU start replaces it (engine/renderer.js)
 const tagLayer = document.createElement("div");
 tagLayer.className = "tags";
 document.body.appendChild(tagLayer);
@@ -99,7 +99,13 @@ const ctxFlags = { desynchronized: !!settings.get().r_desynchronized, powerPrefe
 const look = { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR };
 // syncLoad: a lockstep test page (the virtual clock) builds a map on the frame it
 // arrives, so when it is ready (and says so to the server) never depends on the wall clock.
-const gfx = createRenderer(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock });
+// r_renderer (latched: applies on reload): WebGL 2, or WebGPU when it starts (else
+// WebGL, and the console says why once it is up).
+const gfxWanted = settings.get().r_renderer;
+const gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock }, gfxWanted);
+const gfx = gfxStart.gfx;
+canvas = gfxStart.canvas;
+const gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
 // A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off (the player can turn them on).
 if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0 });
 // Map previews: each one onto its card the moment it is ready (ui/hud.js
@@ -239,7 +245,7 @@ const hud = mountHud(document.getElementById("hud"), {
   },
   loop: () => loop,
   latency: () => ({ lines: latencyReadout(), info: gfx.info(), requested: ctxFlags }),
-  gfxInfo: () => ({ info: gfx.info(), requested: ctxFlags }),
+  gfxInfo: () => ({ info: gfx.info(), requested: ctxFlags, backend: gfxBackend, wanted: gfxWanted, fallback: gfxStart.fallback }),
   // Context flags changed: reload into the match (the leave prompt is skipped).
   reloadPage() {
     try { sessionStorage.setItem("cs.rejoin", JSON.stringify({ name: hud.get().name, inGame: wantPlay })); } catch {}
@@ -1193,6 +1199,9 @@ const con = createConsole({
   bot(cmd, arg) { net.send({ t: "bot", cmd, arg: String(arg ?? "") }); },
   send(m) { if (!net.open) return con.print("not connected", "warn"); net.send(m); },
 });
+if (gfxStart.fallback) con.print(`r_renderer webgpu: ${gfxStart.fallback}; running WebGL`, "warn");
+else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu}), experimental`, "dim");
+
 // Feed lines (joins, leaves, round ends) also go to the console scrollback.
 const feed = hud.feed;
 hud.feed = (text, kill) => { feed(text, kill); con.print(text, "dim"); };

@@ -601,6 +601,8 @@ export function mountHud(el, actions) {
     const counts360 = Math.round(360 / (v.sensitivity * M_YAW));
     const gi = actions.gfxInfo?.();
     const aaStale = !!gi && gi.requested.antialias !== (v.r_aa === "auto");
+    // r_renderer applies on reload: stale while the setting differs from what was asked for at load
+    const rendererStale = !!gi && (gi.wanted ?? "webgl") !== v.r_renderer;
     const check = (k, label, cls = "") => html`<label class="row check"><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
     return html`<div class="panel options" onClick=${(e) => e.stopPropagation()}>
       <h2>OPTIONS</h2>
@@ -683,6 +685,13 @@ export function mountHud(el, actions) {
           <input type="range" class="render-scale" min="50" max="100" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
           <span class="num">${v.r_render_scale}%</span></div>
         ${aaStale ? html`<div class="row"><span class="hint">Auto ↔ other: fully applies after a reload</span>
+          <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
+        <div class="row"><span>Renderer (experimental: WebGPU)</span>
+          <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>
+            <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option>
+          </select></div>
+        ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
+        ${rendererStale ? html`<div class="row"><span class="hint">Renderer: applies after a reload</span>
           <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
         ${check("r_decals", "Bullet holes")}
         ${check("r_casings", "Ejected casings")}
