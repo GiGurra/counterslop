@@ -518,7 +518,11 @@ export function createRemotes({ tickHz = 100 } = {}) {
         dk: h.info.dk || 0, fy: h.info.fy || 0, dv: !!h.info.dv, // the corpse (web/game/corpse.js)
         gv: h.info.gv || 0, // the gravity it stands in (the boots): drawn and collided with turned
         hk: h.info.hk || null, // where its hook is latched (full snapshots: the rope)
-        w: h.info.w, hp: h.info.hp, dead: !!h.info.dead, ammo: h.info.ammo, res: h.info.res, bot: !!h.info.bot, ai: !!h.info.ai,
+        w: h.info.w, hp: h.info.hp,
+        // dead or alive at t, as its pose is: the newest snapshot's flag would
+        // stand a respawned remote up at its death spot (still the pose at t,
+        // INTERP_DELAY behind) until the view reaches the respawn tick
+        dead: h.info.team === "spec" ? !!h.info.dead : !b.s, ammo: h.info.ammo, res: h.info.res, bot: !!h.info.bot, ai: !!h.info.ai,
         // a respawn or teleport: the later pose, no sliding across the map
         p, tp, fr: framed || (tp && ft !== null && b.fr) ? b.fr : 0,
         yaw: tp ? b.yaw : lerpAngle(a.yaw, b.yaw, k),

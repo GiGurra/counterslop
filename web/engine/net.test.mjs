@@ -710,3 +710,27 @@ test("unpackPoses: a rider's frame and place after the flags", () => {
   assert.equal(a.fr, undefined);
   assert.deepEqual([b.fr, b.fl], [4, [0.5, 0.25, -1]]);
 });
+
+test("a respawn: until the view reaches the respawn tick it is still dead (a corpse, not a body standing at the death spot)", () => {
+  // the operator's report: the newest snapshot said alive (spawned elsewhere)
+  // while the view, INTERP_DELAY behind, was still on the death-spot samples,
+  // so others saw the bot standing where it died for a frame or two.
+  const r = createRemotes();
+  const at = (tick, dead, p) => ({ tick, players: [{ id: 2, team: "vibe", p, yaw: 0, pitch: 0, dead, dk: dead ? 1 : 0 }] });
+  r.ingest(at(30, true, [5, 0, 5]), 1, 1000); // dead, lying at the death spot
+  r.ingest(at(31, true, [5, 0, 5]), 1, 1010);
+  r.ingest(at(32, false, [40, 0, 10]), 1, 1020); // respawned at the spawn
+  for (const t of [30, 30.5, 31]) {
+    const [b] = r.sampleAt(t);
+    assert.ok(b.dead, `tick ${t}: drawn at the death spot, so dead there, not a body standing`);
+  }
+  for (const t of [31.2, 32]) {
+    const [b] = r.sampleAt(t);
+    assert.deepEqual([b.dead, b.p], [false, [40, 0, 10]], `tick ${t}: alive, at the spawn only`);
+  }
+  // the other way round: a body until the view reaches the death tick
+  r.ingest(at(33, false, [40.03, 0, 10]), 1, 1030);
+  r.ingest(at(34, true, [40.03, 0, 10]), 1, 1040);
+  assert.equal(r.sampleAt(33)[0].dead, false);
+  assert.equal(r.sampleAt(34)[0].dead, true);
+});
