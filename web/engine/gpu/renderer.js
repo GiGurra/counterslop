@@ -1,21 +1,27 @@
 // WebGPU renderer (opt-in, r_renderer webgpu): the same public API as engine/gl.js
 // (engine/renderer.js RENDERER_API), drawing the same GLSL programs
-// (engine/shaders.js) translated to WGSL (engine/gpu/wgsl.js).
+// (engine/shaders.js, engine/instanced.js) translated to WGSL (engine/gpu/wgsl.js),
+// with the same light state (engine/lightstate.js: light grid, dynamic lights,
+// lamp-shadow scheduling; this file only uploads and draws what it decides).
 //
 // Everything is drawn into an offscreen target with the translator's y flip (rows,
 // viewports and texture coordinates as in GL), then one post pass puts it on the
 // canvas (no flip; upscaled, FXAA when on). Uniforms: every program has a CPU copy
 // of its uniform struct (U) and a per-draw one (D); both go into one per-frame arena
 // buffer at dynamic offsets, written once before the frame's single submit.
+// Depth atlases (lamp and muzzle-light shadows) can't be cleared or copied a tile at
+// a time in WebGPU: a tile is cleared by a quad at depth 1 (DEPTH_FILL_VS) and copied
+// by a pass writing the depth it reads (DEPTH_COPY_FS).
 //
-// Phase 1 (docs/webgpu.md): map + materials, sky, sun shadow, solids (blended ones
-// too), viewmodel, moving treads, MSAA/FXAA/render scale, contact blobs. Not yet:
-// map lights (the light grid, lamp shadows), dynamic lights, decals and casings,
-// GPU timers, previews.
+// Not yet (docs/webgpu.md, phase 3): map previews, GPU timings.
 import { perspective, mul, fpsView, basis, ortho, lookAt, fogFor } from "../math.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "../shaders.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
+import { DECAL_VS, decalFS, BIT_VS, bitFS, prism, MAX_KINDS } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
-import { contactBlobs } from "../lights.js";
+import { contactBlobs, sphereInFrustum } from "../lights.js";
+import { createLightGridState, createDynLightState, createLampShadows, dynCasters, shadowViews, listRows } from "../lightstate.js";
+import { MAX_DYN_LIGHTS, MASK, LIST_W } from "../../gen/glsl/lights.js";
+import { chunkMesh, chunkRanges } from "../meshchunks.js";
 import { prof } from "../prof.js";
 import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
@@ -28,6 +34,7 @@ const COLOR = "rgba8unorm", DEPTH = "depth24plus", SHADOW = "depth32float";
 const ALIGN = 256; // minUniformBufferOffsetAlignment (the spec's maximum: always valid)
 const MAX_BLOBS = 8;
 const SOLID_DRAW = ["uModel", "uColor", "uEmit", "uAlpha"];
+const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // Asks for a device first: the canvas is only claimed (getContext("webgpu"), which
 // rules WebGL out on it) once there is one. Throws with the reason when there isn't.
@@ -36,7 +43,11 @@ export async function createGpuRenderer(canvas, look, ctx = {}) {
   const pp = ctx.powerPreference && ctx.powerPreference !== "default" ? { powerPreference: ctx.powerPreference } : {};
   const adapter = await navigator.gpu.requestAdapter(pp);
   if (!adapter) throw new Error("requestAdapter() found no GPU adapter");
-  const device = await adapter.requestDevice();
+  // The adapter's own texture limits, not the defaults (256 array layers, 8192 texels):
+  // a tall map's light grid has more than 256 cell rows, as on GL
+  // (MAX_ARRAY_TEXTURE_LAYERS, MAX_TEXTURE_SIZE).
+  const L = adapter.limits, want = ["maxTextureArrayLayers", "maxTextureDimension2D", "maxTextureDimension3D"];
+  const device = await adapter.requestDevice({ requiredLimits: Object.fromEntries(want.filter((k) => L?.[k]).map((k) => [k, L[k]])) });
   if (!device) throw new Error("requestDevice() failed");
   const gctx = canvas.getContext("webgpu");
   if (!gctx) throw new Error("the canvas gave no webgpu context");
@@ -51,7 +62,7 @@ export async function createGpuRenderer(canvas, look, ctx = {}) {
 }
 
 function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
-  const errors = []; // the last few validation errors (stats, tests)
+  const errors = []; // the first few validation errors (stats, tests)
   device.addEventListener?.("uncapturederror", (e) => {
     const m = e.error?.message || String(e.error);
     if (errors.length < 20) { errors.push(m); console.error("WebGPU:", m); }
@@ -62,6 +73,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const pal = look.palette, sun = norm(look.sun), fogCol = pal.fog;
   const kindIndex = Object.fromEntries(look.materials.map((m, i) => [m.name, i]));
   const VF = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT;
+  const TB = GPUTextureUsage.TEXTURE_BINDING, CD = GPUTextureUsage.COPY_DST, RA = GPUTextureUsage.RENDER_ATTACHMENT;
 
   // ---- the uniform arena ----
   const arena = { cap: 1 << 21, buf: null, data: null, used: 0, overflow: false, gen: 0 };
@@ -91,8 +103,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function dummy(b) { // a 1-texel texture of a binding's kind, for samplers with nothing bound yet
     const key = `${b.viewDimension}/${b.sampleType}`;
     if (dummies[key]) return dummies[key];
-    const format = { float: "rgba8unorm", "unfilterable-float": "rgba32float", depth: "depth32float", uint: "r32uint", sint: "r32sint" }[b.sampleType];
-    const t = device.createTexture({ size: [1, 1, 1], format, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | (b.sampleType === "depth" ? GPUTextureUsage.RENDER_ATTACHMENT : 0), dimension: b.viewDimension === "3d" ? "3d" : "2d" });
+    const format = { float: "rgba8unorm", "unfilterable-float": "rgba32float", depth: SHADOW, uint: "r32uint", sint: "r32sint" }[b.sampleType];
+    const t = device.createTexture({ size: [1, 1, 1], format, usage: TB | CD | (b.sampleType === "depth" ? RA : 0), dimension: b.viewDimension === "3d" ? "3d" : "2d" });
     if (b.sampleType === "depth") clearDepth(t);
     else if (format === "rgba8unorm") device.queue.writeTexture({ texture: t }, new Uint8Array([255, 255, 255, 255]), { bytesPerRow: 4 }, [1, 1]);
     return (dummies[key] = t.createView({ dimension: b.viewDimension }));
@@ -107,14 +119,22 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (data.byteLength) device.queue.writeBuffer(b, 0, data); // our meshes are 4-byte typed arrays
     return b;
   }
+  // A sampled texture filled from data (rows of bytesPerRow; layers for an array).
+  function texture(format, w, h, layers, data, bytesPerRow, dimension = layers > 1 ? "2d-array" : "2d") {
+    const t = device.createTexture({ size: [w, h, layers], format, usage: TB | CD });
+    if (data) device.queue.writeTexture({ texture: t }, data, { bytesPerRow, rowsPerImage: h }, [w, h, layers]);
+    return { tex: t, view: t.createView({ dimension }) };
+  }
   const VB = GPUBufferUsage.VERTEX, IB = GPUBufferUsage.INDEX;
 
   // ---- programs ----
   // One GLSL program pair -> one WGSL module, its bind group layouts, a pipeline per
   // render state (cached). async: the first pipeline compiles in the background
   // (createRenderPipelineAsync, as KHR_parallel_shader_compile on GL); ready says when.
+  // buffers: the vertex buffers, [{stride, step, attrs: {name: offset}}] (default: one
+  // per attribute, tightly packed).
   const progs = [];
-  function program(name, vs, fs, { draw = [], flipY = true, async = false } = {}) {
+  function program(name, vs, fs, { draw = [], flipY = true, async = false, buffers = null } = {}) {
     const t0 = performance.now();
     const t = translateProgram({ vs, fs, draw, flipY, name });
     const module = device.createShaderModule({ code: t.code, label: name });
@@ -134,13 +154,18 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       : { binding: b.binding, visibility: VF, sampler: { type: b.comparison ? "comparison" : "filtering" } })) }) : null;
     const layout = device.createPipelineLayout({ bindGroupLayouts: bgl1 ? [bgl0, bgl1] : [bgl0] });
     const Ub = new ArrayBuffer(t.U.size), Db = new ArrayBuffer(t.D.size);
+    const attr = Object.fromEntries(t.attribs.map((a) => [a.name, a]));
+    const fmt = (a) => (dimOf(a.type) === 1 ? "float32" : `float32x${dimOf(a.type)}`);
+    const vbufs = buffers
+      ? buffers.map((b) => ({ arrayStride: b.stride, stepMode: b.step || "vertex", attributes: Object.entries(b.attrs).map(([n, off]) => ({ shaderLocation: attr[n].location, offset: off, format: fmt(attr[n]) })) }))
+      : t.attribs.map((a) => ({ arrayStride: dimOf(a.type) * 4, attributes: [{ shaderLocation: a.location, offset: 0, format: fmt(a) }] }));
     const p = {
-      name, t, module, layout, bgl0, bgl1, pipes: new Map(), ready: !async, failed: null, compileMs: performance.now() - t0,
+      name, t, module, layout, bgl0, bgl1, vbufs, pipes: new Map(), ready: !async, failed: null, compileMs: performance.now() - t0,
       U: { f32: new Float32Array(Ub), i32: new Int32Array(Ub), u8: new Uint8Array(Ub) }, D: { f32: new Float32Array(Db), i32: new Int32Array(Db), u8: new Uint8Array(Db) },
       uOff: -1, uFrame: -1, dirty: true, bg0: null, bg0Gen: -1, bg1: null, bg1Key: "", async,
       set(n, v) { if (writeUniform(t.U, p.U.f32, p.U.i32, n, v)) p.dirty = true; },
+      setAll(o) { for (const k in o) p.set(k, o[k]); },
       dset(n, v) { writeUniform(t.D, p.D.f32, p.D.i32, n, v); },
-      has: (n) => n in t.U.fields || n in t.D.fields,
     };
     progs.push(p);
     return p;
@@ -152,11 +177,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (e) return e.pipe;
     const desc = {
       label: p.name, layout: p.layout,
-      vertex: { module: p.module, entryPoint: "_vs", buffers: p.t.attribs.map((a) => ({ arrayStride: dimOf(a.type) * 4, attributes: [{ shaderLocation: a.location, offset: 0, format: dimOf(a.type) === 1 ? "float32" : `float32x${dimOf(a.type)}` }] })) },
+      vertex: { module: p.module, entryPoint: "_vs", buffers: p.vbufs },
       primitive: { topology: "triangle-list", cullMode: "none" },
       multisample: { count: st.samples || 1 },
     };
     if (st.color) desc.fragment = { module: p.module, entryPoint: "_fs", targets: [{ format: st.color, ...(st.blend ? { blend: { color: { srcFactor: "src-alpha", dstFactor: "one-minus-src-alpha" }, alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha" } } } : {}) }] };
+    else if (st.fragDepth) desc.fragment = { module: p.module, entryPoint: "_fs", targets: [] };
     if (st.depth) desc.depthStencil = { format: st.depth, depthWriteEnabled: !!st.depthWrite, depthCompare: st.depthCompare || "less", depthBias: st.bias?.[0] ?? 0, depthBiasSlopeScale: st.bias?.[1] ?? 0 };
     if (p.async && !p.pipes.size) {
       e = { pipe: null };
@@ -191,9 +217,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     return p.bg1;
   }
   // One draw: the program's U (copied into the arena when it changed this frame) and D.
-  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, res = {} }) {
+  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, instances = 1, res = {} }) {
     const pipe = pipeline(p, st);
-    if (!pipe || !count) return false;
+    if (!pipe || !count || !instances) return false;
     if (p.dirty || p.uFrame !== frameNo) {
       const off = alloc(p.t.U.size);
       if (off < 0) return false;
@@ -207,34 +233,218 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     pass.setBindGroup(0, bind0(p), [p.uOff, dOff]);
     if (p.bgl1) pass.setBindGroup(1, bind1(p, res));
     vbufs.forEach((b, i) => pass.setVertexBuffer(i, b));
-    if (ibuf) { pass.setIndexBuffer(ibuf, "uint32"); pass.drawIndexed(count, 1, first); } else pass.draw(count, 1, first);
+    if (ibuf) { pass.setIndexBuffer(ibuf, "uint32"); pass.drawIndexed(count, instances, first); } else pass.draw(count, instances, first);
     draws++;
     return true;
   }
 
   const loadMs = { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 };
-  const solidProg = program("solid", SOLID_VS, solidFS(pal, []), { draw: SOLID_DRAW });
   const depthProg = program("depth", DEPTH_VS, DEPTH_FS, { draw: ["uModel"] });
+  const fillProg = program("depth-fill", DEPTH_FILL_VS, DEPTH_FS);
+  const copyProg = program("depth-copy", DEPTH_FILL_VS, DEPTH_COPY_FS, { draw: ["uCopyOff"] });
   const skyProg = program("sky", SKY_VS, skyFS(pal, look.sky));
   const postProg = program("post", SKY_VS, POST_FS, { flipY: false });
-  const mapProgs = {}; // material set key -> program
-  let mapProg = null, loading = false, loadStart = 0;
+  const DEPTH_ST = { color: null, samples: 1, depth: SHADOW, depthWrite: true, depthCompare: "less" };
+  const FILL_ST = { ...DEPTH_ST, depthCompare: "always" };
+  const COPY_ST = { ...DEPTH_ST, depthCompare: "always", fragDepth: true };
+
+  // Lit programs come in variants (gen/glsl/lights.js): with map lights, and with lamp
+  // shadows too; built on first use (in the background) and kept. The map's also per
+  // material set (usedKinds). Until a variant is ready the last ready one draws.
+  const variants = {};
+  let usedKinds = null, usedKey = "all";
+  function variant(lights, shadows) {
+    const key = `${+lights}${+shadows}`;
+    if (!variants[key]) {
+      const defs = [...(lights ? ["HAS_LIGHTS"] : []), ...(shadows ? ["HAS_LIGHT_SHADOWS"] : [])];
+      variants[key] = { key, defs, maps: {}, solid: program(`solid${key}`, SOLID_VS, solidFS(pal, defs), { draw: SOLID_DRAW, async: key !== "00" && !ctx.syncLoad }), marks: null };
+    }
+    const v = variants[key];
+    if (usedKinds && !v.maps[usedKey]) {
+      const t0 = performance.now();
+      v.maps[usedKey] = program(`map${key}[${usedKinds.size} materials]`, MAP_VS, mapFS(pal, look.materials, v.defs, usedKinds), { async: !ctx.syncLoad });
+      loadMs.compile += performance.now() - t0;
+    }
+    return { map: v.maps[usedKey] || null, solid: v.solid, v, key: usedKey };
+  }
+  // The decal and casing programs of a variant (bullet holes, casings: engine/instanced.js).
+  function marksOf(v) {
+    if (!v.marks) {
+      v.marks = {
+        decal: program(`decal${v.key}`, DECAL_VS, decalFS(pal, v.defs), { async: !ctx.syncLoad, buffers: [{ stride: 8, attrs: { aCorner: 0 } }, { stride: 32, step: "instance", attrs: { aA: 0, aB: 16 } }] }),
+        bit: program(`bit${v.key}`, BIT_VS, bitFS(pal, v.defs), { async: !ctx.syncLoad, buffers: [{ stride: 12, attrs: { aPos: 0 } }, { stride: 12, attrs: { aNrm: 0 } }, { stride: 32, step: "instance", attrs: { aA: 0, aB: 16 } }] }),
+      };
+    }
+    return v.marks;
+  }
+  let cur = variant(false, false); // the programs drawing now: {map, solid, v, key}
+  let mapProg = null, mapProgKey = null;
+  const skyProgs = [skyProg];
+  let loading = false, loadStart = 0;
+  function pickPrograms(samples) {
+    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.baked() > 0);
+    const st = mainState(samples);
+    pipeline(want.solid, st); // start their compiles
+    if (want.map) pipeline(want.map, st);
+    if (want.solid.ready && (!want.map || want.map.ready)) {
+      cur = want;
+      mapProg = want.map; mapProgKey = want.key;
+    } else if (mapProgKey !== want.key) mapProg = null;
+  }
 
   const skyBuf = buffer(new Float32Array([-1, -1, 3, -1, -1, 3]), VB);
   const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0, -Infinity);
   const cubeB = { pos: buffer(cube.pos, VB), nrm: buffer(cube.nrm, VB), idx: buffer(cube.idx, IB), n: cube.idx.length };
 
-  let mapB = null, mapCount = 0, mapBounds = null, mapCut = null, mapCutCount = 0, drawCount = 0;
+  let mapB = null, mapCount = 0, mapBounds = null, mapCut = null, mapCutCount = 0, drawCount = 0, chunkB = null, mapChunks = null;
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
-  let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0;
+  let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
   const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false };
   const sh = { tex: null, view: null, size: 0, vp: null, texel: 0 };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
-  let inFlight = 0;
+  let inFlight = 0, mapBuilds = 0;
   const lat = { latchToGpu: null, submitToGpu: null, skipped: 0 };
   const ema = (old, v) => (old == null ? v : old * 0.9 + v * 0.1);
+
+  // ---- depth tiles: one pass per atlas at a time (load, never clear: tiles are cleared by DEPTH_FILL) ----
+  let tp = null;
+  function tilePass(view) {
+    if (tp?.view === view) return tp.pass;
+    tp?.pass.end();
+    tp = { view, pass: enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: "load", depthStoreOp: "store" } }) };
+    return tp.pass;
+  }
+  function endTiles() { tp?.pass.end(); tp = null; }
+  function tile(pass, x, y, size) { pass.setViewport(x, y, size, size, 0, 1); pass.setScissorRect(x, y, size, size); }
+  const clearTile = (pass) => draw(pass, fillProg, FILL_ST, { vbufs: [skyBuf], count: 3 });
+  function depthSolids(pass, solids, st) {
+    for (const sd of solids) {
+      depthProg.dset("uModel", sd.m);
+      draw(pass, depthProg, st, { vbufs: [cubeB.pos], ibuf: cubeB.idx, count: cubeB.n });
+    }
+  }
+
+  // ---- local lights and sky visibility (engine/lightstate.js) ----
+  let lgt = {};
+  const lg = createLightGridState({
+    free() { for (const k in lgt) lgt[k].tex.destroy(); lgt = {}; },
+    upload(r, lights) {
+      const g = r.grid;
+      lgt.sky = texture("r8unorm", g.nx, g.nz, g.ny, r.sky, g.nx, "2d-array");
+      let bytes = g.n;
+      if (!lights.length) return bytes;
+      if (r.cells) {
+        const d = r.cDims;
+        lgt.cells = texture("r32uint", d[0], d[2], d[1], r.cells, d[0] * 4, "2d-array");
+        const list = listRows(r.list);
+        lgt.list = texture("r16uint", LIST_W, list.length / LIST_W, 1, list, LIST_W * 2);
+        bytes += r.cells.byteLength + list.byteLength;
+      }
+      lgt.data = texture("rgba32float", 4, lights.length, 1, r.data, 64);
+      return bytes + r.data.byteLength;
+    },
+    updateRow(li, data) {
+      device.queue.writeTexture({ texture: lgt.data.tex, origin: [3, li, 0] }, data, { offset: (li * 16 + 12) * 4, bytesPerRow: 16 }, [1, 1, 1]);
+    },
+  }, () => opts.lights);
+
+  // ---- dynamic lights: their flood masks, MASK layers a slot ----
+  const mask = texture("r8unorm", MAX_DYN_LIGHTS * MASK, MASK, MASK, null, MASK, "2d-array"); // slots side by side in x (gl.js)
+  const fl = createDynLightState(lg, () => opts.lights, () => !!opts.dynFlood, (slot, data) => {
+    device.queue.writeTexture({ texture: mask.tex, origin: [slot * MASK, 0, 0] }, data, { bytesPerRow: MASK, rowsPerImage: MASK }, [MASK, MASK, MASK]);
+  });
+
+  // ---- shadowed lamps (engine/lightstate.js createLampShadows decides) ----
+  const lsd = { stat: null, statView: null, mat: null, dyn: null, dynView: null };
+  const LAMP_ST = { ...DEPTH_ST, bias: [4, 2] };
+  const lamps = createLampShadows({
+    alloc(lay) {
+      lsd.stat = device.createTexture({ size: [lay.width, lay.height], format: SHADOW, usage: TB | RA });
+      lsd.statView = lsd.stat.createView();
+      lsd.mat = texture("rgba32float", 5, lay.tiles, 1, new Float32Array(lay.tiles * 20), 80);
+    },
+    allocPool(cols, rows, T) {
+      lsd.dyn?.destroy(); lsd.dyn = lsd.dynView = null;
+      if (!cols) return;
+      lsd.dyn = device.createTexture({ size: [cols * T, rows * T], format: SHADOW, usage: TB | RA });
+      lsd.dynView = lsd.dyn.createView();
+    },
+    free() {
+      lsd.stat?.destroy(); lsd.mat?.tex.destroy(); lsd.dyn?.destroy();
+      Object.assign(lsd, { stat: null, statView: null, mat: null, dyn: null, dynView: null });
+    },
+    begin() {},
+    end() {},
+    bake(v, x, y, size) {
+      const pass = tilePass(lsd.statView);
+      tile(pass, x, y, size);
+      clearTile(pass);
+      depthProg.set("uVP", v);
+      depthProg.dset("uModel", ID);
+      draw(pass, depthProg, LAMP_ST, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
+    },
+    copy(sx, sy, dx, dy, T) {
+      const pass = tilePass(lsd.dynView);
+      tile(pass, dx, dy, T);
+      copyProg.dset("uCopyOff", [sx - dx, sy - dy]);
+      draw(pass, copyProg, COPY_ST, { vbufs: [skyBuf], count: 3, res: { uDepthSrc: lsd.statView } });
+    },
+    casters(v, x, y, size, solids) {
+      const pass = tilePass(lsd.dynView);
+      tile(pass, x, y, size);
+      depthProg.set("uVP", v);
+      depthSolids(pass, solids, LAMP_ST);
+    },
+    mats(m, base, count) {
+      device.queue.writeTexture({ texture: lsd.mat.tex, origin: [0, base, 0] }, m, { offset: base * 80, bytesPerRow: 80 }, [5, count, 1]);
+    },
+  }, lg);
+
+  // ---- cube shadows for dynamic lights (as gl.js dynShadowPass) ----
+  const ds = { tex: null, view: null, mat: null, mats: null, size: 0, cap: 0, renders: 0, draws: 0, ranges: [] };
+  function ensureDynShadows(n, size) {
+    if (ds.cap === n && ds.size === size) return;
+    fl.replan(); // the atlas is new: the lights lit now pick (and render) their slots again
+    ds.tex?.destroy(); ds.mat?.tex.destroy();
+    Object.assign(ds, { tex: null, view: null, mat: null, mats: null, cap: n, size });
+    if (!n) return;
+    ds.tex = device.createTexture({ size: [6 * size, n * size], format: SHADOW, usage: TB | RA });
+    ds.view = ds.tex.createView();
+    ds.mats = new Float32Array(n * 6 * 20);
+    ds.mat = texture("rgba32float", 5, n * 6, 1, ds.mats, 80);
+  }
+  function dynShadowPass(solids) {
+    if (!fl.lit()) return;
+    const n = !mapB || !opts.lights ? 0 : opts.dynFlood ? Math.max(0, Math.min(4, opts.dynShadows | 0)) : MAX_DYN_LIGHTS;
+    ensureDynShadows(n, opts.dynShadowSize | 0 || 128);
+    const onScreen = (l) => !vp || sphereInFrustum(vp, l.pos, l.range * 0.5);
+    const jobs = fl.plan(n, onScreen);
+    if (!jobs.length) return;
+    const S = ds.size, st = { ...DEPTH_ST, bias: [4, 2] };
+    for (const { light } of jobs) {
+      const l = { kind: "point", pos: light.pos, range: light.range }, s = light.sh;
+      const casters = dynCasters(l, solids);
+      const map = mapChunks ? chunkRanges(mapChunks, l.pos, l.range, ds.ranges) : null;
+      shadowViews(l, S).forEach((v, f) => {
+        ds.mats.set(v.vp, (s * 6 + f) * 20);
+        ds.mats[(s * 6 + f) * 20 + 16] = v.texel;
+        const pass = tilePass(ds.view);
+        tile(pass, f * S, s * S, S);
+        clearTile(pass);
+        depthProg.set("uVP", v.vp);
+        depthProg.dset("uModel", ID);
+        if (map) for (let k = 0; k < map.length; k += 2) draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: chunkB, count: map[k + 1], first: map[k] });
+        else draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
+        ds.draws += map ? map.length / 2 : 1;
+        depthSolids(pass, casters, st);
+      });
+      ds.renders++;
+    }
+    endTiles();
+    device.queue.writeTexture({ texture: ds.mat.tex }, ds.mats, { bytesPerRow: 80 }, [5, ds.cap * 6, 1]);
+  }
 
   function setOptions(o) { Object.assign(opts, o); }
   function canRender() {
@@ -257,8 +467,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function ensureTarget(w, h, samples) {
     if (tg.w === w && tg.h === h && tg.samples === samples) return;
     for (const t of [tg.color, tg.ms, tg.depth]) t?.destroy();
-    const RA = GPUTextureUsage.RENDER_ATTACHMENT;
-    tg.color = device.createTexture({ size: [w, h], format: COLOR, usage: RA | GPUTextureUsage.TEXTURE_BINDING });
+    tg.color = device.createTexture({ size: [w, h], format: COLOR, usage: RA | TB });
     tg.colorView = tg.color.createView();
     tg.ms = samples ? device.createTexture({ size: [w, h], format: COLOR, usage: RA, sampleCount: samples }) : null;
     tg.msView = tg.ms?.createView() ?? null;
@@ -270,7 +479,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const size = opts.shadowSize;
     if (sh.size === size) return;
     sh.tex?.destroy();
-    sh.tex = device.createTexture({ size: [size, size], format: SHADOW, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING });
+    sh.tex = device.createTexture({ size: [size, size], format: SHADOW, usage: RA | TB });
     sh.view = sh.tex.createView();
     sh.size = size;
     sh.vp = null;
@@ -292,25 +501,20 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     sh.vp = mul(ortho(l, r, b, t, n - 1, f + 1), view);
     sh.texel = Math.max(r - l, t - b) / sh.size;
   }
-  const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  function shadowPass(enc, solids) {
+  function shadowPass(solids) {
     ensureShadowMap();
     if (!sh.vp) fitShadow();
     const pass = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: sh.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
-    const st = { color: null, samples: 1, depth: SHADOW, depthWrite: true, depthCompare: "less", bias: [2, 1.5] };
+    const st = { ...DEPTH_ST, bias: [2, 1.5] };
     depthProg.set("uVP", sh.vp);
     depthProg.dset("uModel", ID);
     draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: drawCount });
-    for (const s of solids) {
-      if (s.emit >= 1 || s.alpha < 1) continue;
-      depthProg.dset("uModel", s.m);
-      draw(pass, depthProg, st, { vbufs: [cubeB.pos], ibuf: cubeB.idx, count: cubeB.n });
-    }
+    depthSolids(pass, solids.filter((s) => !(s.emit >= 1 || s.alpha < 1)), st);
     pass.end();
   }
 
   // ---- the map ----
-  const belts = { movers: [], floor: 0, steps: 0, bufs: null, caps: null };
+  const belts = { movers: [], floor: 0, steps: 0, bufs: null, caps: null, idx: null, idxCap: 0 };
   function beltBuffers(m) {
     const arrs = [m.pos, m.nrm, m.face, m.kind, m.org];
     if (!belts.bufs) { belts.bufs = []; belts.caps = []; }
@@ -338,6 +542,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     draw(pass, mapProg, st, { vbufs: belts.bufs, ibuf: belts.idx, count: m.idx.length, res });
     belts.steps = steps.length;
   }
+  let gridStep = null; // the light grid's build while it runs in the worker: {step, frac}
   function setMap(map, { preview = false } = {}) {
     const unknown = new Set(), t0 = performance.now();
     if (!preview) Object.assign(loadMs, { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 });
@@ -355,11 +560,14 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const m = boxMesh([...solids, ...surfaces, ...lid], kindOf, belts.floor);
     belts.movers = movers;
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);
-    const usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...movers.map((mv) => ({ kind: mv.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
-    const usedKey = preview ? "all" : [...usedKinds].sort((a, b) => a - b).join(",");
+    usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...movers.map((mv) => ({ kind: mv.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
+    usedKey = preview ? "all" : [...usedKinds].sort((a, b) => a - b).join(",");
     if (mapB) for (const b of Object.values(mapB)) b.destroy?.();
+    chunkB?.destroy();
     mapB = { pos: buffer(m.pos, VB), nrm: buffer(m.nrm, VB), face: buffer(m.face, VB), kind: buffer(m.kind, VB), org: buffer(new Float32Array(m.pos.length), VB), idx: buffer(m.idx, IB) };
     mapCount = drawCount = m.idx.length;
+    mapChunks = preview ? null : chunkMesh(m.pos, m.idx);
+    chunkB = mapChunks ? buffer(mapChunks.idx, IB) : null;
     const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
     for (const b of map.boxes) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], b.min[a]); mx[a] = Math.max(mx[a], b.max[a]); }
     mx[1] = Math.max(mx[1], mn[1] + 1) + 4;
@@ -367,20 +575,39 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     mapFog = map.fog ?? null;
     skyMode = Math.max(0, (look.skies ?? [""]).indexOf(map.sky ?? ""));
     sh.vp = null;
-    loadMs.mesh = performance.now() - t0;
-    if (!mapProgs[usedKey]) {
-      const t1 = performance.now();
-      mapProgs[usedKey] = program(`map[${usedKey.length > 40 ? usedKinds.size + " materials" : usedKey}]`, MAP_VS, mapFS(pal, look.materials, [], usedKinds), { async: !ctx.syncLoad });
-      loadMs.compile += performance.now() - t1;
+    variant(false, false); // the unlit map program starts compiling now
+    const t1 = performance.now();
+    if (preview || ctx.syncLoad) {
+      lg.set(preview ? { boxes: [], lights: [] } : map);
+      gridStep = null;
+      gridDone(t0, t1, preview);
+      return;
     }
-    mapProg = mapProgs[usedKey];
+    // The light grid in a worker (seconds on a big lit map): the page, its
+    // loading screen and its socket stay live meanwhile.
+    lamps.free();
+    gridStep = { step: "grid", frac: 0 };
+    lg.setAsync(map, (step, frac) => { gridStep = { step, frac }; }, () => { gridStep = null; gridDone(t0, t1, false); });
+    fl.reset(); // no grid yet: no dynamic lights until it lands
+    if (gridStep) loadMs.mesh = t1 - t0;
+  }
+  function gridDone(t0, t1, preview) {
+    fl.reset();
+    if (!preview) mapBuilds++;
+    const t2 = performance.now();
+    lamps.setup(lg.lights());
+    if (!preview) Object.assign(loadMs, { mesh: loadMs.mesh || t1 - t0, lights: t2 - t1, shadows: performance.now() - t2 });
   }
   // The map's pipeline compiled (async): the map is drawn from now on.
   function isLoading() {
     if (loading && mapProg?.ready) { loading = false; loadMs.ready = performance.now() - loadStart; }
-    return loading;
+    return loading || !!gridStep;
   }
-  function loadStep() { return isLoading() && !ctx.syncLoad ? { step: "shaders", frac: 0 } : null; }
+  const GRID_STEPS = { grid: [0, 0.15], sky: [0.15, 0.2], lights: [0.35, 0.55], zones: [0.9, 0.1] };
+  function loadStep() {
+    if (gridStep) { const [a, w] = GRID_STEPS[gridStep.step] || [0, 0]; return { step: "lights", frac: Math.min(1, a + w * gridStep.frac) }; }
+    return isLoading() && !ctx.syncLoad ? { step: "shaders", frac: 0 } : null;
+  }
 
   function resize() {
     if (ctx.fixedSize) { aspect = canvas.width / Math.max(canvas.height, 1); return; }
@@ -390,39 +617,91 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     aspect = w / Math.max(h, 1);
   }
 
-  // The lighting uniforms every lit program shares (gl.js common): phase 1 has no
-  // map lights, dynamic lights or lamp shadows, so those stay off (their zeroes).
+  // The lighting uniforms every lit program shares (gl.js common).
   function common(p, eye, time) {
     p.set("uEye", eye); p.set("uSun", sun); p.set("uFog", fogColor());
     p.set("uFogK", underwater ? 0.15 : mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds));
     p.set("uTime", time);
+    p.setAll(lg.uniformValues());
+    p.setAll(fl.uniformValues());
+    p.set("uDSTile", ds.size || 1);
+    p.set("uDSAtlas", [ds.size * 6 || 1, ds.size * ds.cap || 1]);
+    p.setAll(lamps.uniformValues());
     p.set("uLightDebug", opts.lightDebug | 0);
-    p.set("uSkyOn", 0); p.set("uLightsOn", 0); p.set("uDynN", 0); p.set("uLSOn", 0);
     p.set("uBlobN", blobs.n);
     if (blobs.n) p.set("uBlobs", blobs.data);
     const q = sh.vp && mapB ? opts.shadowQuality : 0;
     p.set("uShadowQ", q);
     if (q) { p.set("uShadowVP", sh.vp); p.set("uShadowTexel", sh.texel); }
   }
-  const litRes = () => ({ uShadowMap: sh.view });
+  let res = {};
+  const litRes = () => ({
+    uShadowMap: sh.view, uSkyVis: lgt.sky?.view, uLightCells: lgt.cells?.view, uLightList: lgt.list?.view, uLightData: lgt.data?.view,
+    uLShadow: lsd.statView, uLSMat: lsd.mat?.view, uLShadowDyn: lsd.dynView, uDynMask: mask.view, uDynShadow: ds.view, uDynSMat: ds.mat?.view,
+  });
 
   function drawSolids(pass, list, st) {
+    const p = cur.solid;
     let clear = 0;
-    solidProg.dset("uAlpha", 1);
-    for (const s of list) { if (s.alpha < 1) { clear++; continue; } drawSolid(pass, s, st); }
+    p.dset("uAlpha", 1);
+    for (const s of list) { if (s.alpha < 1) { clear++; continue; } drawSolid(pass, p, s, st); }
     if (!clear) return;
     const stb = { ...st, blend: true, depthWrite: false };
     for (const s of list) {
       if (!(s.alpha < 1)) continue;
-      solidProg.dset("uAlpha", Math.max(0, s.alpha));
-      drawSolid(pass, s, stb);
+      p.dset("uAlpha", Math.max(0, s.alpha));
+      drawSolid(pass, p, s, stb);
     }
   }
-  function drawSolid(pass, s, st) {
-    solidProg.dset("uModel", s.m);
-    solidProg.dset("uColor", s.color);
-    solidProg.dset("uEmit", s.emit || 0);
-    draw(pass, solidProg, st, { vbufs: [cubeB.pos, cubeB.nrm], ibuf: cubeB.idx, count: cubeB.n, res: litRes() });
+  function drawSolid(pass, p, s, st) {
+    p.dset("uModel", s.m);
+    p.dset("uColor", s.color);
+    p.dset("uEmit", s.emit || 0);
+    draw(pass, p, st, { vbufs: [cubeB.pos, cubeB.nrm], ibuf: cubeB.idx, count: cubeB.n, res });
+  }
+
+  // ---- decals and casings (engine/instanced.js: the same records, one draw each) ----
+  const decalCorners = buffer(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), VB);
+  const prismMesh = prism();
+  const prismB = { pos: buffer(prismMesh.pos, VB), nrm: buffer(prismMesh.nrm, VB) };
+  const rings = { decals: { buf: null, cap: 0, version: -1 }, bits: { buf: null, cap: 0, version: -1 } };
+  const markStats = { decals: 0, bits: 0, draws: 0 };
+  function ringBuffer(r, ring) {
+    if (r.cap < ring.data.byteLength) {
+      r.buf?.destroy();
+      r.cap = ring.data.byteLength;
+      r.buf = device.createBuffer({ size: r.cap, usage: VB | GPUBufferUsage.COPY_DST });
+      r.version = -1;
+    }
+    if (r.version !== ring.version && ring.count) device.queue.writeBuffer(r.buf, 0, ring.data, 0, ring.count * ring.stride);
+    r.version = ring.version;
+    return r.buf;
+  }
+  function drawMarks(pass, m, st, eye, time) {
+    markStats.decals = markStats.bits = markStats.draws = 0;
+    if (!m) return;
+    const mp = marksOf(cur.v);
+    if (m.bits?.count && m.kinds) {
+      const p = mp.bit;
+      common(p, eye, time);
+      p.set("uVP", vp);
+      const dims = new Float32Array(MAX_KINDS * 2), cols = new Float32Array(MAX_KINDS * 3), base = new Float32Array(MAX_KINDS);
+      m.kinds.slice(0, MAX_KINDS).forEach((k, i) => { dims.set([k.len, k.rad], i * 2); cols.set(k.color, i * 3); base[i] = k.base ?? 1; });
+      p.set("uKDim", dims); p.set("uKCol", cols); p.set("uKBase", base);
+      if (draw(pass, p, st, { vbufs: [prismB.pos, prismB.nrm, ringBuffer(rings.bits, m.bits)], count: prismMesh.n, instances: m.bits.count, res })) {
+        markStats.bits = m.bits.count; markStats.draws++;
+      }
+    }
+    if (m.decals?.count) {
+      const p = mp.decal;
+      common(p, eye, time);
+      p.set("uVP", vp);
+      p.set("uCam", [eye[0], eye[1], eye[2], (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height)]);
+      // blended, on the face (never z-fighting it): GL's polygonOffset(-1, -4)
+      if (draw(pass, p, { ...st, blend: true, depthWrite: false, bias: [-4, -1] }, { vbufs: [decalCorners, ringBuffer(rings.decals, m.decals)], count: 6, instances: m.decals.count, res })) {
+        markStats.decals = m.decals.count; markStats.draws++;
+      }
+    }
   }
 
   function frame(f) {
@@ -430,13 +709,13 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     try { frameIn(f); } finally { prof.end(); }
   }
   function frameIn(f) {
-    isLoading();
     if (f.noGL) {
       resize();
       fov = f.fov ?? 1.3;
       vp = mul(perspective(fov, aspect, 0.05, 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
       lastPlan = plan();
-      if (mapProg && !mapProg.pipes.size) pipeline(mapProg, mainState(lastPlan.samples)); // start its compile
+      pickPrograms(lastPlan.samples); // starts their compiles
+      isLoading();
       return;
     }
     if (lost) return;
@@ -445,14 +724,29 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     frameNo++; drawn++; draws = 0;
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount;
-    const enc = device.createCommandEncoder();
-    if (mapB && opts.shadowQuality > 0) { prof.begin("shadow"); shadowPass(enc, f.solids || []); prof.end(); }
-    prof.begin("setup");
+    enc = device.createCommandEncoder();
+    if (mapB && opts.shadowQuality > 0) { prof.begin("shadow"); shadowPass(f.solids || []); prof.end(); }
+    prof.begin("lights");
     resize();
     fov = f.fov ?? 1.3;
     vp = mul(perspective(fov, aspect, 0.05, 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
+    lg.cull(f.eye, vp);
+    fl.update(f.dynNow, f.eye);
+    prof.end();
+    if (mapB) {
+      prof.begin("lamps");
+      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows);
+      endTiles();
+      prof.end();
+    }
+    prof.begin("dynshadow"); dynShadowPass(f.solids || []); prof.end();
+    prof.begin("setup");
+    fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
     const pl = lastPlan = plan();
+    pickPrograms(pl.samples);
+    isLoading();
+    res = litRes();
     const [w, h] = scaledSize(canvas.width, canvas.height, pl.scale);
     ensureTarget(w, h, pl.samples);
     const fc = fogColor();
@@ -479,13 +773,15 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (mapB && mapProg) {
       common(mapProg, f.eye, f.time);
       mapProg.set("uVP", vp);
-      const res = litRes();
       if (draw(pass, mapProg, st, { vbufs: [mapB.pos, mapB.nrm, mapB.face, mapB.kind, mapB.org], ibuf: mapB.idx, count: drawCount, res })) drawBelts(pass, st, f.moverTime ?? f.time, res);
     }
     prof.end();
+    prof.begin("marks");
+    drawMarks(pass, f.marks, st, f.eye, f.time);
+    prof.end();
     prof.begin("solids");
-    common(solidProg, f.eye, f.time);
-    solidProg.set("uVP", vp);
+    common(cur.solid, f.eye, f.time);
+    cur.solid.set("uVP", vp);
     drawSolids(pass, f.solids || [], st);
     prof.end();
     pass.end();
@@ -506,6 +802,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     prof.begin("submit");
     device.queue.writeBuffer(arena.buf, 0, arena.data.buffer, 0, arena.used);
     device.queue.submit([enc.finish()]);
+    enc = null;
     inFlight++;
     const t = performance.now(), latch = f.latch;
     device.queue.onSubmittedWorkDone().then(() => {
@@ -531,22 +828,21 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const q = mapB ? opts.shadowQuality : 0;
     return {
       backend: "webgpu", shadowQuality: q, shadowSize: sh.size, shadowCpuMs: 0, shadowGpuMs: null,
-      mapPrograms: Object.keys(mapProgs).length, lightGridBuilds: 0, drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
+      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
+      drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: null, gpuTimer: null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
-      lights: 0, lightsActive: 0, lightEntries: 0, lightBuildMs: 0, lightGpuKB: 0,
-      dynLights: 0, dynLightsAdded: 0, dynLightsDropped: 0, dynLightsUnshadowed: 0, dynLightAddMs: 0, dynLightAddPeakMs: 0, dynLightFrameMsMax: 0, dynLightUploads: 0,
-      dynShadows: 0, dynShadowBudget: 0, dynShadowRenders: 0, dynShadowMapDraws: 0, dynFlood: !!opts.dynFlood, dynShadowSize: 0, dynShadowCpuMs: 0, dynShadowGpuMs: null,
-      marks: { decals: 0, bits: 0, draws: 0 }, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
-      lightShadowTiles: 0, lightShadowBaked: 0, lightShadowQueued: 0, lightShadowSize: 0, lightShadowBakeMs: 0, lightShadowKB: 0,
-      lightShadows: 0, lightShadowBudget: 0, lightShadowCpuMs: 0, lightShadowGpuMs: null, lightShadowMapRenders: 0, lightShadowSolidRenders: 0,
+      ...lg.stats(), ...fl.stats(),
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: 0, dynShadowGpuMs: null,
+      marks: { ...markStats }, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
+      ...lamps.stats(0, null),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,
     };
   }
   // Benchmarks wait for the GPU with this (WebGPU can't block: a promise).
   const sync = () => device.queue.onSubmittedWorkDone();
-  const addDynamicLight = () => -1; // phase 2
-  const bakeLightShadows = () => 0;
+  const addDynamicLight = (l, now) => fl.add(l, now);
+  const bakeLightShadows = () => lamps.bakeAll();
   return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => 0, backend: "webgpu", device };
 }
 

@@ -18,7 +18,10 @@ game console and under the Options entry.
  game/main.js ─ engine/renderer.js createRendererFor(canvas, look, ctx, r_renderer)
                  ├─ engine/gl.js          createRenderer      (WebGL 2)
                  └─ engine/gpu/renderer.js createGpuRenderer  (WebGPU)
-                       ├─ engine/shaders.js   the GLSL programs (one copy, gl.js compiles the same)
+                       ├─ engine/shaders.js   the GLSL programs (one copy, gl.js compiles the same;
+                       │                      decals and casings: engine/instanced.js)
+                       ├─ engine/lightstate.js the light state both backends run (light grid +
+                       │                      worker, dynamic lights, lamp-shadow scheduling)
                        └─ engine/gpu/wgsl.js  GLSL -> WGSL translator
 ```
 
@@ -63,7 +66,14 @@ Everything is drawn into an offscreen target (`rgba8unorm` + `depth24plus`, MSAA
 the AA mode asks for any MSAA: WebGPU has 1 or 4 samples), then the post pass (the GLSL
 `POST_FS`: plain copy or FXAA, upscaled for `r_render_scale`) puts it on the canvas. `r_aa
 auto` means MSAA 4x here. The sun shadow is a `depth32float` map rendered first in the
-same command buffer. The map's pipeline compiles in the background
+same command buffer, then (when the map has them) the lamp-shadow tiles and the muzzle
+lights' cube shadows. Lights are decided once, in `engine/lightstate.js`, which gl.js
+runs too; each backend only uploads and draws through its hooks. WebGPU clears and copies
+depth textures only whole, so a lamp or cube-shadow tile is cleared by a quad at depth 1
+(`DEPTH_FILL_VS`) and a static lamp tile copied into the live pool by a pass that writes
+the depth it reads (`DEPTH_COPY_FS`, `gl_FragDepth`). The device asks for the adapter's
+texture limits (array layers, size): a tall map's light grid has more than the default
+256 layers. The map's pipeline compiles in the background
 (`createRenderPipelineAsync`, as `KHR_parallel_shader_compile` on GL); a lockstep test
 page (`ctx.syncLoad`) creates it at once.
 
@@ -72,10 +82,9 @@ page (`ctx.syncLoad`) creates it at once.
 | | WebGPU |
 |---|---|
 | map + materials, sky, sun shadow, solids (blended ones too), viewmodel, moving treads, water fog, contact blobs, MSAA / FXAA / render scale | phase 1: done |
-| map lights (light grid, sky visibility indoors), lamp shadows, dynamic (muzzle) lights with cube shadows, decals and casings | phase 2 |
+| map lights (light grid, sky visibility indoors), lamp shadows (baked + live), dynamic (muzzle) lights with cube shadows and flood masks, decals and casings | phase 2: done |
 | map previews / thumbnails, GPU timings (timestamp queries), the garage scene and `/dev/assets` on WebGPU | phase 3 (they use WebGL meanwhile) |
 
-Until phase 2 a lit map looks as it did before map lights: sky ambient everywhere, no lamps.
 `gfx.sync()` (benchmarks) returns a promise on WebGPU (it can't block).
 
 ## Testing
@@ -87,6 +96,8 @@ Until phase 2 a lit map looks as it did before map lights: sky ambient everywher
   runs in a Chrome of its own with WebGPU on SwiftShader's Vulkan (`webgpuFlags` in
   cmd/sim/cdp.go) and GPU compositing (software compositing shows no WebGPU canvas, and
   without the Vulkan pair the GPU process can't present one headless); every other
-  scenario keeps the default flags. `__cs.state().renderer` says which backend runs and
+  scenario keeps the default flags. `renderer-webgpu-lights` and `renderer-webgpu-muzzle`
+  do the same for `lights-lab` and `muzzle-light-modes` (lamps, lamp shadows, muzzle
+  lights, the flood, bullet holes). `__cs.state().renderer` says which backend runs and
   lists WebGPU validation errors, WGSL compile errors and device loss.
 - Case `video-renderer-console`: the cvar from the console.

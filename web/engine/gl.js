@@ -5,7 +5,7 @@ import { perspective, mul, fpsView, basis, ortho, lookAt, identity, fogFor } fro
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
-import { createLightGridState, createDynLightState, createLampShadows, dynCasters } from "./lightstate.js";
+import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
 import { createInstanced } from "./instanced.js";
 import { prof } from "./prof.js";
 import { drawnMoverParts, replacedByMover } from "./movers.js";
@@ -900,15 +900,16 @@ export function createRenderer(canvas, look, ctx = {}) {
 }
 
 // ---- dynamic lights (engine/lightstate.js createDynLightState) on the GPU ----
-// Their cell masks (r_dynflood) in an R8 array texture, MASK layers a slot.
+// Their cell masks (r_dynflood) in an R8 array texture, MASK texels wide a slot, side
+// by side in x (MASK layers: the array-layer limit can be as low as 256).
 function createDynLights(gl, lg, enabled, flood) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
-  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, MASK, MASK, MAX_DYN_LIGHTS * MASK);
+  gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, MAX_DYN_LIGHTS * MASK, MASK, MASK);
   const st = createDynLightState(lg, enabled, flood, (slot, data) => {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slot * MASK, MASK, MASK, MASK, gl.RED, gl.UNSIGNED_BYTE, data);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, slot * MASK, 0, 0, MASK, MASK, MASK, gl.RED, gl.UNSIGNED_BYTE, data);
   });
   function uniforms(p) {
     const v = st.uniformValues();
@@ -991,14 +992,6 @@ function createLightGrid(gl, enabled) {
   }
 
   return { ...st, bind, uniforms, dummyData: () => empty.data };
-}
-
-// A light list padded to whole rows of LIST_W (the list texture's width).
-export function listRows(l) {
-  const rows = Math.max(1, Math.ceil(l.length / LIST_W));
-  const list = new Uint16Array(rows * LIST_W);
-  list.set(l);
-  return list;
 }
 
 // ---- small GL helpers ----

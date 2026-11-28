@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { translateProgram, uniformLayout, writeUniform, WgslError } from "./wgsl.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "../shaders.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
+import { DECAL_VS, decalFS, BIT_VS, bitFS } from "../instanced.js";
 import { MATERIALS } from "../../assets/materials/index.js";
 import { PALETTE } from "../../assets/palette.js";
 import { SKY } from "../../assets/sky.js";
@@ -40,6 +41,24 @@ test("the renderer's other programs translate (solid, depth, sky, post)", () => 
   const post = translateProgram({ vs: SKY_VS, fs: POST_FS, flipY: false, name: "post" });
   assert.deepEqual(post.bindings.map((b) => `${b.kind}:${b.name}`), ["texture:uSrc", "sampler:uSrc"]);
   assert.ok(!post.code.includes("-_glPosition.y"), "the canvas pass keeps GL's y");
+});
+
+test("decals, casings and the depth-tile programs translate; gl_FragDepth, no colour outputs", () => {
+  for (const defs of VARIANTS) {
+    const d = translateProgram({ vs: DECAL_VS, fs: decalFS(PALETTE, defs), name: "decal" });
+    assert.deepEqual(d.attribs.map((a) => a.name), ["aCorner", "aA", "aB"]);
+    const b = translateProgram({ vs: BIT_VS, fs: bitFS(PALETTE, defs), name: "bit" });
+    assert.equal(b.U.fields.uKBase.wgsl, "array<vec4f, 8>", "a float array widens to vec4");
+  }
+  translateProgram({ vs: DEPTH_FILL_VS, fs: DEPTH_FS, name: "fill" });
+  const fill = translateProgram({ vs: DEPTH_FILL_VS, fs: "#version 300 es\nprecision highp float;\nvoid main(){}", name: "none" });
+  assert.ok(!fill.code.includes("struct _FSOut"), "no outputs: no output struct");
+  assert.match(fill.code, /@fragment fn _fs\(_in: _FSIn\) \{/);
+  const copy = translateProgram({ vs: DEPTH_FILL_VS, fs: DEPTH_COPY_FS, name: "copy" });
+  assert.match(copy.code, /@builtin\(frag_depth\) _fd: f32/);
+  assert.match(copy.code, /_out\._fd = _glFragDepth;/);
+  assert.deepEqual(copy.bindings.map((b) => `${b.kind}:${b.name}:${b.sampleType}`), ["texture:uDepthSrc:unfilterable-float"]);
+  assert.throws(() => translateProgram({ vs: "#version 300 es\nvoid main(){ gl_FragDepth = 1.0; gl_Position = vec4(0.0); }", fs: DEPTH_FS, name: "v" }), /gl_FragDepth in a vertex shader/);
 });
 
 test("only what main reaches is emitted: unused functions, uniforms and samplers drop out", () => {

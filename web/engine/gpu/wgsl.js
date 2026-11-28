@@ -24,6 +24,7 @@
 // variables; functions (overloads, forward declarations dropped, sampler
 // parameters); declarations, if/else, for, while, return, break, continue,
 // discard, statement-level assignments and ++/--; every operator but the comma;
+// gl_Position, gl_FragCoord, gl_FragDepth, gl_FrontFacing, gl_VertexID, gl_InstanceID;
 // the GLSL built-ins in BUILTINS below. Not: out/inout parameters, switch,
 // do-while, local arrays, assignment to a multi-component swizzle, assignment
 // inside an expression, uniform blocks. Ternaries become select() (both sides
@@ -732,7 +733,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     if (n.name === "gl_FrontFacing") { builtinsUsed.fs.add("frontFacing"); return { c: "_glFrontFacing", t: "bool" }; }
     if (n.name === "gl_InstanceID") { builtinsUsed.vs.add("instance"); return { c: "_glInstanceID", t: "int" }; }
     if (n.name === "gl_VertexID") { builtinsUsed.vs.add("vertex"); return { c: "_glVertexID", t: "int" }; }
-    if (n.name === "gl_FragDepth") fail("gl_FragDepth is not supported");
+    if (n.name === "gl_FragDepth") { if (stage !== "fs") fail("gl_FragDepth in a vertex shader"); builtinsUsed.fs.add("fragDepth"); return { c: "_glFragDepth", t: "float", lv: true }; }
     for (let s = sc; s; s = s.up) if (s.vars.has(n.name)) return s.vars.get(n.name);
     const ioSym = sc.io.get(n.name);
     if (ioSym) return ioSym;
@@ -979,7 +980,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     const root = rootName(n);
     let sym = null;
     for (let s = sc; s; s = s.up) if (s.vars.has(root)) { sym = s.vars.get(root); break; }
-    if (!sym) sym = sc.io.get(root) || (root === "gl_Position" ? { lv: true } : null);
+    if (!sym) sym = sc.io.get(root) || (root === "gl_Position" || root === "gl_FragDepth" ? { lv: true } : null);
     if (!sym && globals.get(root)?.kind === "private") sym = { lv: true };
     if (!sym || !sym.lv) fail(`'${root}' is not assignable`);
     return r;
@@ -1207,6 +1208,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
   head.push("var<private> _glPosition: vec4f;");
   if (builtinsUsed.fs.has("fragCoord")) head.push("var<private> _glFragCoord: vec4f;");
   if (builtinsUsed.fs.has("frontFacing")) head.push("var<private> _glFrontFacing: bool;");
+  if (builtinsUsed.fs.has("fragDepth")) head.push("var<private> _glFragDepth: f32;");
   if (builtinsUsed.vs.has("instance")) head.push("var<private> _glInstanceID: i32;");
   if (builtinsUsed.vs.has("vertex")) head.push("var<private> _glVertexID: i32;");
 
@@ -1235,13 +1237,16 @@ ${varyings.map((v) => `  _out.${safe(v.name)} = ${safe(v.name)};`).join("\n")}
   if (!fin.length) fin.push("  @builtin(position) _fc0: vec4f,");
   ent.push(`struct _FSIn {\n${fin.join("\n")}\n}`);
   const outs = fsOut.map((o, i) => ({ ...o, loc: o.loc ?? i }));
-  ent.push(`struct _FSOut {\n${outs.map((o) => `  @location(${o.loc}) ${safe(o.name)}: ${wt(o.type)},`).join("\n")}\n}`);
-  ent.push(`@fragment fn _fs(_in: _FSIn) -> _FSOut {
+  const fd = builtinsUsed.fs.has("fragDepth");
+  const outFields = [...outs.map((o) => `  @location(${o.loc}) ${safe(o.name)}: ${wt(o.type)},`), ...(fd ? ["  @builtin(frag_depth) _fd: f32,"] : [])];
+  const hasOut = outFields.length > 0;
+  if (hasOut) ent.push(`struct _FSOut {\n${outFields.join("\n")}\n}`);
+  ent.push(`@fragment fn _fs(_in: _FSIn)${hasOut ? " -> _FSOut" : ""} {
 ${varyings.map((v) => `  ${safe(v.name)} = _in.${safe(v.name)};`).join("\n")}${builtinsUsed.fs.has("fragCoord") ? "\n  _glFragCoord = vec4f(_in._fc.xy, _in._fc.z, 1.0 / _in._fc.w);" : ""}${builtinsUsed.fs.has("frontFacing") ? "\n  _glFrontFacing = _in._ff;" : ""}
-  _main_fs();
+  _main_fs();${hasOut ? `
   var _out: _FSOut;
-${outs.map((o) => `  _out.${safe(o.name)} = ${safe(o.name)};`).join("\n")}
-  return _out;
+${outs.map((o) => `  _out.${safe(o.name)} = ${safe(o.name)};`).join("\n")}${fd ? "\n  _out._fd = _glFragDepth;" : ""}
+  return _out;` : ""}
 }`);
   const code = [...head, ...helpers.values(), ...fnOut, vsMain, fsMain, ...ent].join("\n\n") + "\n";
   return { code, U, D, bindings, attribs, varyings, outputs: outs.map((o) => ({ name: o.name, type: o.type, location: o.loc })) };

@@ -8,7 +8,7 @@ export const DECAL_MIN_PX = 4; // the smallest a hole's decal gets on screen (ra
 
 // Decal record (8 floats): pos.xyz, kind + seed (an integer kind, a seed in
 // [0, 1) as the fraction), normal.xyz, size (radius, m).
-const DECAL_VS = `#version 300 es
+export const DECAL_VS = `#version 300 es
 layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aA; layout(location=2) in vec4 aB;
 uniform mat4 uVP;
@@ -37,7 +37,7 @@ void main(){
 //   2 wood: a dark brown pit, fresh pale splinters along the grain
 //   3 glass: a small pit in a white cracked star with a ring crack
 //   4 soft (dirt, cardboard, carpet): a dark tear, a faint ring
-function decalFS(pal, defs) {
+export function decalFS(pal, defs) {
   return `${prelude(pal, defs)}
 in vec3 vWorld; in vec3 vNrm; in vec2 vUv; flat in float vSeed; flat in int vKind;
 out vec4 outCol;
@@ -94,8 +94,8 @@ void main(){
 
 // Bit record (8 floats): pos.xyz, kind, yaw, tilt, roll, unused. A kind is a
 // prism along x: {len, rad, color, base (share of the length in brass)}.
-const MAX_KINDS = 8;
-const BIT_VS = `#version 300 es
+export const MAX_KINDS = 8;
+export const BIT_VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm;
 layout(location=2) in vec4 aA; layout(location=3) in vec4 aB;
 uniform mat4 uVP; uniform vec2 uKDim[${MAX_KINDS}];
@@ -111,7 +111,7 @@ void main(){
   vWorld = w; vNrm = R * aNrm; vX = aPos.x + 0.5; vKind = k;
   gl_Position = uVP * vec4(w, 1.0);
 }`;
-function bitFS(pal, defs) {
+export function bitFS(pal, defs) {
   return `${prelude(pal, defs)}
 in vec3 vWorld; in vec3 vNrm; in float vX; flat in int vKind;
 uniform vec3 uKCol[${MAX_KINDS}]; uniform float uKBase[${MAX_KINDS}];
@@ -127,7 +127,7 @@ void main(){
 }
 
 // An octagonal prism along x: length 1 (x in -0.5..0.5), radius 1.
-function prism(sides = 8) {
+export function prism(sides = 8) {
   const pos = [], nrm = [];
   const tri = (a, b, c, n) => { for (const p of [a, b, c]) { pos.push(...p); nrm.push(...(n || [0, p[1], p[2]])); } };
   for (let i = 0; i < sides; i++) {

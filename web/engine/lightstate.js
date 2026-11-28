@@ -8,7 +8,7 @@
 //   createLampShadows: which shadowed lamps bake, and which get live tiles with
 //     the players drawn in (the GPU work through dev hooks)
 import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward } from "./lights.js";
-import { MAX_DYN_LIGHTS, MASK, MAX_SHADOW_SLOTS } from "../gen/glsl/lights.js";
+import { MAX_DYN_LIGHTS, MASK, MAX_SHADOW_SLOTS, LIST_W } from "../gen/glsl/lights.js";
 import { indoorAmbient } from "../gen/glsl/lighting.js";
 import { createLightPool, createMaskCache, planShadows } from "./dynlights.js";
 import { prof } from "./prof.js";
@@ -373,3 +373,11 @@ export function dynCasters(l, solids) {
   return out;
 }
 export { shadowViews };
+
+// A light list padded to whole rows of LIST_W (the list texture's width).
+export function listRows(l) {
+  const rows = Math.max(1, Math.ceil(l.length / LIST_W));
+  const list = new Uint16Array(rows * LIST_W);
+  list.set(l);
+  return list;
+}

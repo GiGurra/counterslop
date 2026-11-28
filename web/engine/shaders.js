@@ -117,3 +117,15 @@ void main(){
   outCol = vec4(uFxaa == 1 ? fxaa(uSrc, uv, uTexel) : texture(uSrc, uv).rgb, 1.0);
 }`;
 
+
+// Depth tiles where only whole textures can be copied or cleared (WebGPU: the lamp
+// shadow atlases): DEPTH_FILL_VS covers the viewport at depth 1 (a tile's clear, with
+// DEPTH_FS; drawn with the depth test off); DEPTH_COPY_FS writes the depth of the
+// texel uCopyOff away in uDepthSrc (a static tile into a live one).
+export const DEPTH_FILL_VS = `#version 300 es
+layout(location=0) in vec2 aPos;
+void main(){ gl_Position = vec4(aPos, 1.0, 1.0); }`;
+export const DEPTH_COPY_FS = `#version 300 es
+precision highp float;
+uniform highp sampler2D uDepthSrc; uniform vec2 uCopyOff;
+void main(){ gl_FragDepth = texelFetch(uDepthSrc, ivec2(gl_FragCoord.xy + uCopyOff), 0).r; }`;
