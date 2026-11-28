@@ -40,11 +40,11 @@ export function aaPlan(mode, gpu = {}, scale = 1) {
   return { mode, direct, samples, fxaa, scale: full ? 1 : scale, label };
 }
 
-// Modes the options menu offers on this GPU (MSAA counts it can't do are left out; the
-// current value always stays so the menu shows what is set).
+// Modes the options menu offers on this GPU: an MSAA count only if the GPU does exactly
+// that many (msaa2 on a GPU of 4 only, as WebGPU or SwiftShader, would fall back to none);
+// the current value always stays so the menu shows what is set.
 export function aaChoices(supported = [], current = "auto") {
-  const max = clampSamples(64, supported);
-  return AA_MODES.filter((m) => m === current || !want(m) || m === "auto" || want(m) <= max);
+  return AA_MODES.filter((m) => m === current || !want(m) || m === "auto" || clampSamples(want(m), supported) === want(m));
 }
 
 // Offscreen target size for a canvas and a render scale (percent 50..100 or fraction).

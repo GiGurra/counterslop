@@ -60,7 +60,8 @@ test("an unknown mode falls back to auto", () => {
 
 test("the menu offers only sample counts the GPU can do, plus the current value", () => {
   assert.deepEqual(aaChoices([8, 4, 2]), AA_MODES);
-  assert.deepEqual(aaChoices([4]), ["auto", "off", "msaa2", "msaa4", "fxaa", "msaa4_fxaa"]);
+  assert.deepEqual(aaChoices([4]), ["auto", "off", "msaa4", "fxaa", "msaa4_fxaa"], "WebGPU (1 or 4 samples): no msaa2, it would be none");
+  assert.deepEqual(aaChoices([8, 4]), ["auto", "off", "msaa4", "msaa8", "fxaa", "msaa4_fxaa"]);
   assert.deepEqual(aaChoices([]), ["auto", "off", "fxaa"]);
   assert.ok(aaChoices([4], "msaa8").includes("msaa8"));
   for (const m of AA_MODES) assert.ok(AA_LABELS[m], m);
