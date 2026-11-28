@@ -323,6 +323,8 @@ export function installTestApi(g) {
     },
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) g.frame(performance.now(), dt, i === n - 1);
+      // a drawn frame: probe its canvas in the frame's own task (the canvas isn't preserved)
+      if (!g.testCtl.noGL) g.testCtl.probe = g.gfx.probe?.(0.5, 0.25);
       return api.state();
     },
     // Controls menu: click the key button of the row labelled `label`, then press `code`
@@ -1626,6 +1628,7 @@ export function installTestApi(g) {
         audio: g.audioState?.(),
         gfx: (({ drawn, aa, renderScale, target, lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynLightsUnshadowed, dynFlood, dynShadowSize, dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, beltSteps, mapLoadMs, mapLoading }) => ({
           drawn, // frames rendered on the GPU (a lockstep page: only when a step asks, __cs.draw)
+          probe: g.testCtl.probe, // WebGL: the pixel a quarter up the canvas's middle after the last drawn step, and whether it is bare fog
           aa, renderScale, target, antialias: g.gfx.info().antialias, msaa: g.gfx.info().msaaSamples, // the AA path taken (engine/aa.js)
           lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, // map lights (engine/lights.js)
           lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, // lamp shadows: static tiles, lights baked / queued, memory, bake time

@@ -232,6 +232,10 @@ export function createRenderer(canvas, look, ctx = {}) {
       else gl.renderbufferStorage(gl.RENDERBUFFER, fmt, w, h);
       return r;
     };
+    // Set up on a unit no lit shader samples, so the frame's unit 0 (the sun shadow map) stays
+    // bound: tg.tex left on it made this frame's map and solid draws sample their own target
+    // (a feedback loop GL drops them for), so the first frame after a resize or AA change drew sky only.
+    gl.activeTexture(gl.TEXTURE15);
     tg.tex = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tg.tex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
@@ -253,6 +257,8 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, tg.msColor);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, tg.msDepth);
     }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     Object.assign(tg, { w, h, samples });
   }
@@ -896,7 +902,16 @@ export function createRenderer(canvas, look, ctx = {}) {
   // Bake every queued lamp shadow in the next frame instead of BAKE_TILES a frame
   // (tests: a settled picture in one frame; under software GL each frame costs seconds).
   const bakeLightShadows = () => lamps.bakeAll();
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers };
+  // Tests only (a sync point): the canvas pixel at (fx, fy) of its size (0..1, from the bottom
+  // left) right after a frame, and whether it is the bare fog colour (nothing drawn there).
+  function probe(fx, fy) {
+    const px = new Uint8Array(4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(Math.floor(canvas.width * fx), Math.floor(canvas.height * fy), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    const fog = fogColor().every((c, i) => Math.abs(c * 255 - px[i]) <= 3);
+    return { px: [...px.slice(0, 3)], fog };
+  }
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers, probe };
 }
 
 // ---- dynamic lights (engine/lightstate.js createDynLightState) on the GPU ----
