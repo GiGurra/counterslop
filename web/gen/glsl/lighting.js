@@ -10,8 +10,11 @@ export const indoorAmbient = (indoor, nLights) => (indoor > 0 ? indoor : nLights
 export const LIGHTING = `
 uniform vec3 uEye; uniform vec3 uSun; uniform vec3 uFog; uniform float uTime; uniform float uFogK;
 uniform int uLightDebug; // 1: local lights only (no sky, no sun): for checking lamp shadows
+//@file gen/glsl/shadow.js
 ${SHADOW}
+//@file gen/glsl/lights.js
 ${LIGHTS}
+//@file gen/glsl/lighting.js (after lights)
 // Contact shadows: a soft dark patch on the ground under each nearby player (xyz the
 // feet, w the radius), so a player stands on the floor even where many overlapping
 // lamps wash out their real shadow. Darkens the ambient and lamp light, not the sun

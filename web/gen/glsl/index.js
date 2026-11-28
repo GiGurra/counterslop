@@ -16,13 +16,19 @@ export function paletteGlsl(pal) {
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
 // Fragment shader prelude shared by every lit shader.
+// Each chunk starts with a //@file line: a comment to GL, the source name in the
+// WebGPU translator's errors (engine/gpu/wgsl.js).
 // defines: names #defined before the chunks (HAS_LIGHTS, HAS_LIGHT_SHADOWS: gen/glsl/lights.js).
 export function prelude(pal, defines = []) {
   return `#version 300 es
 precision highp float;
 ${defines.map((d) => `#define ${d}`).join("\n")}
+//@file assets/palette.js
 ${paletteGlsl(pal)}
+//@file gen/glsl/noise.js
 ${NOISE}
+//@file gen/glsl/patterns.js
 ${PATTERNS}
+//@file gen/glsl/lighting.js
 ${LIGHTING}`;
 }
