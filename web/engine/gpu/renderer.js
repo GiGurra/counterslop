@@ -348,7 +348,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
   const sh = { tex: null, view: null, size: 0, vp: null, texel: 0 };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -671,6 +671,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     p.set("uEye", eye); p.set("uSun", sun); p.set("uFog", fogColor());
     p.set("uFogK", underwater ? 0.15 : mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds));
     p.set("uTime", time);
+    p.set("uAaSharp", opts.aaSharp || 0);
     p.setAll(lg.uniformValues());
     p.setAll(fl.uniformValues());
     p.set("uDSTile", ds.size || 1);
@@ -799,7 +800,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     pickPrograms(pl.samples);
     isLoading();
     res = litRes();
-    const [w, h] = scaledSize(canvas.width, canvas.height, pl.scale);
+    const [w, h] = scaledSize(canvas.width, canvas.height, pl.scale, device.limits.maxTextureDimension2D);
     ensureTarget(w, h, pl.samples);
     const fc = fogColor();
     const hasOverlay = !!f.overlay?.length;
@@ -850,6 +851,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const out = beginPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
     postProg.set("uTexel", [1 / tg.w, 1 / tg.h]);
     postProg.set("uFxaa", pl.fxaa ? 1 : 0);
+    postProg.set("uOutTexel", [1 / canvas.width, 1 / canvas.height]);
+    postProg.set("uDown", tg.w > canvas.width ? 1 : 0);
     draw(out, postProg, { color: canvasFormat, samples: 1, depth: null }, { vbufs: [skyBuf], count: 3, res: { uSrc: tg.colorView } });
     out.end();
     prof.end();

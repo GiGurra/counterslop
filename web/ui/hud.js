@@ -682,8 +682,11 @@ export function mountHud(el, actions) {
             ${aaChoices(gi?.info.msaaSamples, v.r_aa).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
           </select></div>
         <div class="row"><span>Render scale</span>
-          <input type="range" class="render-scale" min="50" max="100" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
+          <input type="range" class="render-scale" min="50" max="200" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
           <span class="num">${v.r_render_scale}%</span></div>
+        <div class="row" title="Like a texture LOD bias: higher keeps bricks, tiles and stripes crisp in the distance, at the cost of shimmer"><span>Pattern sharpness</span>
+          <input type="range" class="pattern-sharpness" min="0" max="100" step="5" value=${v.r_pattern_sharpness} onInput=${(e) => set("r_pattern_sharpness", e.target.value)} />
+          <span class="num">${v.r_pattern_sharpness}%</span></div>
         ${aaStale ? html`<div class="row"><span class="hint">Auto ↔ other: fully applies after a reload</span>
           <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
         <div class="row"><span>Renderer (experimental: WebGPU)</span>

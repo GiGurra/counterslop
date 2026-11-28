@@ -11,15 +11,20 @@
 // on a per-pixel value (derivatives there are undefined).
 // aaStepRef/aaBandRef/aaPulseRef below are the same maths in JS for the unit tests.
 export const PATTERNS = `
+// r_pattern_sharpness: the share of the footprint the filters leave out (0 = the full
+// pixel footprint, today's look; up to 0.8 = sharper patterns in the distance, more shimmer).
+// Like a texture LOD bias. aaFw scales every footprint the helpers below filter over.
+uniform float uAaSharp;
+float aaFw(float fw){ return fw * (1.0 - uAaSharp); }
 // step(e, x), antialiased: the share of the pixel where x >= e.
 // aaStepFw/aaPulseFw take the footprint fw themselves, for a coordinate that jumps where
 // the pattern doesn't (atan's seam, a per-cell fract): pass fwidth of a continuous twin.
-float aaStepFw(float e, float x, float fw){ return clamp((x - e) / max(fw, 1e-6) + 0.5, 0.0, 1.0); }
+float aaStepFw(float e, float x, float fw){ return clamp((x - e) / max(aaFw(fw), 1e-6) + 0.5, 0.0, 1.0); }
 float aaStep(float e, float x){ return aaStepFw(e, x, fwidth(x)); }
 vec2 aaStep(vec2 e, vec2 x){ return vec2(aaStep(e.x, x.x), aaStep(e.y, x.y)); }
 
 // 1 where lo <= x <= hi, antialiased: the share of the pixel's footprint inside the band.
-float aaBand(float x, float lo, float hi){ float fw = max(fwidth(x), 1e-6); return clamp((min(x + 0.5*fw, hi) - max(x - 0.5*fw, lo)) / fw, 0.0, 1.0); }
+float aaBand(float x, float lo, float hi){ float fw = max(aaFw(fwidth(x)), 1e-6); return clamp((min(x + 0.5*fw, hi) - max(x - 0.5*fw, lo)) / fw, 0.0, 1.0); }
 
 // 1 where abs(x) <= w (a line of half width w centred on x = 0), antialiased.
 float aaLine(float x, float w){ return aaBand(x, -w, w); }
@@ -28,11 +33,11 @@ float aaLine(float x, float w){ return aaBand(x, -w, w); }
 // stripes, ribs, seams and scrolling arrows instead of step(.., fract(t)): it filters t
 // itself (no blur at fract's wrap) and a band finer than a pixel averages out (no moire).
 float aaPulseInt(float t, float a, float b){ return floor(t) * (b - a) + clamp(fract(t), a, b) - a; }
-float aaPulseFw(float t, float a, float b, float fw){ fw = max(fw, 1e-6); return clamp((aaPulseInt(t + 0.5*fw, a, b) - aaPulseInt(t - 0.5*fw, a, b)) / fw, 0.0, 1.0); }
+float aaPulseFw(float t, float a, float b, float fw){ fw = max(aaFw(fw), 1e-6); return clamp((aaPulseInt(t + 0.5*fw, a, b) - aaPulseInt(t - 0.5*fw, a, b)) / fw, 0.0, 1.0); }
 float aaPulse(float t, float a, float b){ return aaPulseFw(t, a, b, fwidth(t)); }
 
 // 1 on grid lines (integer crossings of x), antialiased; w is the half width in x units.
-float gridLine(float x, float w){ float d = abs(fract(x - 0.5) - 0.5); float fw = fwidth(x); return 1.0 - smoothstep(w - fw, w + fw, d); }
+float gridLine(float x, float w){ float d = abs(fract(x - 0.5) - 0.5); float fw = aaFw(fwidth(x)); return 1.0 - smoothstep(w - fw, w + fw, d); }
 
 // Grid lines along both axes every 'size' units.
 float tiles(vec2 uv, float size, float w){ return max(gridLine(uv.x/size, w), gridLine(uv.y/size, w)); }
@@ -81,7 +86,7 @@ float seg7(vec2 p, int m, float w){
   if ((m & 4) != 0) d = min(d, length(vec2(p.x - 0.9, max(abs(p.y - 0.55) - 0.4, 0.0))));
   if ((m & 16) != 0) d = min(d, length(vec2(p.x - 0.1, max(abs(p.y - 0.55) - 0.4, 0.0))));
   if ((m & 32) != 0) d = min(d, length(vec2(p.x - 0.1, max(abs(p.y - 1.45) - 0.4, 0.0))));
-  float fw = fwidth(d) + 1e-4;
+  float fw = aaFw(fwidth(d)) + 1e-4;
   return 1.0 - smoothstep(w - fw, w + fw, d);
 }
 

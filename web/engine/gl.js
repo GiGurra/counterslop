@@ -23,7 +23,7 @@ export const inWater = (ws, e) => ws.some((w) => e[0] >= w.min[0] && e[0] <= w.m
 // skies (names of the skies it draws: uSkyMode is the map's sky's index, 0 unknown), sun: [x,y,z]}
 // Options (setOptions): shadowSize (texels, power of two), shadowQuality 0 off .. 3 softest,
 // maxInFlight (0 = no limit: frames queued on the GPU before canRender() says no),
-// finish (gl.finish() after every frame), aa (r_aa mode, engine/aa.js), renderScale (0.5..1).
+// finish (gl.finish() after every frame), aa (r_aa mode, engine/aa.js), renderScale (0.5..2).
 // ctx: context creation flags {desynchronized, powerPreference, antialias (default true: the
 // browser's MSAA, what aa "auto" uses)}; changing them needs a new renderer.
 export function createRenderer(canvas, look, ctx = {}) {
@@ -125,7 +125,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
   const sh = { tex: null, fbo: null, size: 0, vp: null, texel: 0 };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
@@ -681,6 +681,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     // a map's own density scales with the fog option as the default does (previews use less)
     gl.uniform1f(loc(gl, p, "uFogK"), underwater ? 0.15 : mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds));
     gl.uniform1f(loc(gl, p, "uTime"), time);
+    gl.uniform1f(loc(gl, p, "uAaSharp"), opts.aaSharp || 0);
     lg.uniforms(p);
     fl.uniforms(p);
     gl.uniform1f(loc(gl, p, "uDSTile"), ds.size || 1);
@@ -797,7 +798,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       freeTarget();
       gl.viewport(0, 0, canvas.width, canvas.height);
     } else {
-      const [w, h] = scaledSize(canvas.width, canvas.height, pl.scale);
+      const [w, h] = scaledSize(canvas.width, canvas.height, pl.scale, Math.min(gl.getParameter(gl.MAX_TEXTURE_SIZE), gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)));
       ensureTarget(w, h, pl.samples);
       gl.bindFramebuffer(gl.FRAMEBUFFER, pl.samples ? tg.msFbo : tg.fbo);
       gl.viewport(0, 0, w, h);
@@ -876,6 +877,8 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.uniform1i(loc(gl, postProg, "uSrc"), 1);
     gl.uniform2f(loc(gl, postProg, "uTexel"), 1 / tg.w, 1 / tg.h);
     gl.uniform1i(loc(gl, postProg, "uFxaa"), pl.fxaa ? 1 : 0);
+    gl.uniform2f(loc(gl, postProg, "uOutTexel"), 1 / canvas.width, 1 / canvas.height);
+    gl.uniform1i(loc(gl, postProg, "uDown"), tg.w > canvas.width ? 1 : 0);
     gl.bindVertexArray(skyVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.activeTexture(gl.TEXTURE0);

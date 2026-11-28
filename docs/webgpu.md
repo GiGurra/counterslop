@@ -64,7 +64,7 @@ What changes on the way:
 
 Everything is drawn into an offscreen target (`rgba8unorm` + `depth24plus`, MSAA 4x when
 the AA mode asks for any MSAA: WebGPU has 1 or 4 samples), then the post pass (the GLSL
-`POST_FS`: plain copy or FXAA, upscaled for `r_render_scale`) puts it on the canvas. `r_aa
+`POST_FS`: plain copy or FXAA, upscaled for `r_render_scale` below 100, averaged down (4 taps) above it) puts it on the canvas. `r_aa
 auto` means MSAA 4x here. The sun shadow is a `depth32float` map rendered first in the
 same command buffer, then (when the map has them) the lamp-shadow tiles and the muzzle
 lights' cube shadows. Lights are decided once, in `engine/lightstate.js`, which gl.js

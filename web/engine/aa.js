@@ -23,12 +23,13 @@ export function clampSamples(n, supported = []) {
 
 // The render path for a mode.
 // gpu: { builtin: the canvas itself is multisampled (context antialias granted), samples: [..] }
-// scale: render scale 0.5..1 (offscreen target smaller than the canvas, upscaled).
+// scale: render scale 0.5..2 (offscreen target smaller than the canvas, upscaled; or
+// larger, supersampled: averaged down in the post pass).
 // Returns { mode, direct (draw straight into the canvas), samples (offscreen MSAA, 0 = none),
 //           fxaa, scale, label }.
 export function aaPlan(mode, gpu = {}, scale = 1) {
   if (!AA_MODES.includes(mode)) mode = "auto";
-  const builtin = !!gpu.builtin, full = scale >= 1;
+  const builtin = !!gpu.builtin, full = scale === 1;
   const fxaa = mode === "fxaa" || mode === "msaa4_fxaa";
   // auto on a multisampled canvas at full size: exactly the old path.
   if (mode === "auto" && builtin && full) return { mode, direct: true, samples: 0, fxaa: false, scale: 1, label: "auto (browser MSAA)" };
@@ -47,8 +48,10 @@ export function aaChoices(supported = [], current = "auto") {
   return AA_MODES.filter((m) => m === current || !want(m) || m === "auto" || clampSamples(want(m), supported) === want(m));
 }
 
-// Offscreen target size for a canvas and a render scale (percent 50..100 or fraction).
-export function scaledSize(w, h, scale) {
-  const s = Math.min(1, Math.max(0.25, scale > 1 ? scale / 100 : scale));
-  return [Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s))];
+// Offscreen target size for a canvas and a render scale (percent 50..200 or fraction
+// 0.25..2: above 1 the target is larger than the canvas, supersampled), at most maxDim a side.
+export function scaledSize(w, h, scale, maxDim = 8192) {
+  const s = Math.min(2, Math.max(0.25, scale > 4 ? scale / 100 : scale));
+  const k = Math.min(s, maxDim / Math.max(w, h, 1));
+  return [Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))];
 }

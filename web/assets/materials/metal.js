@@ -9,7 +9,7 @@ export default {
       vec2 q = mat2(0.7071, -0.7071, 0.7071, 0.7071) * s.wuv / 0.3;
       vec2 g = fract(q + vec2(0.5*mod(floor(q.y), 2.0), 0.0)) - 0.5;
       float d = abs(g.x)*0.35 + abs(g.y);
-      float fw = fwidth(d);
+      float fw = aaFw(fwidth(d));
       float bump = 1.0 - smoothstep(0.12 - fw, 0.12 + fw, d);
       col *= 0.92 + 0.16*bump;
       col = mix(col, col*0.75, tiles(s.wuv, 2.0, 0.008));

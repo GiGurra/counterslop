@@ -109,12 +109,19 @@ void main(){
 // below 100%), through FXAA when that is on.
 export const POST_FS = `#version 300 es
 precision highp float;
-uniform sampler2D uSrc; uniform vec2 uTexel; uniform int uFxaa;
+uniform sampler2D uSrc; uniform vec2 uTexel; uniform int uFxaa; uniform vec2 uOutTexel; uniform int uDown;
 in vec2 vNdc; out vec4 outCol;
 ${FXAA}
+// Supersampled (render scale > 100%): four bilinear taps a quarter of an output pixel
+// off the centre, a box over the output pixel's footprint (exact at 200%: 2x2 texels).
+vec3 down(vec2 uv){
+  vec2 o = 0.25 * uOutTexel;
+  return 0.25 * (texture(uSrc, uv + vec2(-o.x, -o.y)).rgb + texture(uSrc, uv + vec2(o.x, -o.y)).rgb
+               + texture(uSrc, uv + vec2(-o.x, o.y)).rgb + texture(uSrc, uv + vec2(o.x, o.y)).rgb);
+}
 void main(){
   vec2 uv = vNdc * 0.5 + 0.5;
-  outCol = vec4(uFxaa == 1 ? fxaa(uSrc, uv, uTexel) : texture(uSrc, uv).rgb, 1.0);
+  outCol = vec4(uFxaa == 1 ? fxaa(uSrc, uv, uTexel) : uDown == 1 ? down(uv) : texture(uSrc, uv).rgb, 1.0);
 }`;
 
 

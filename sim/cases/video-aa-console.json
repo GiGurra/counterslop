@@ -1,5 +1,5 @@
 {
-  "name": "Anti-aliasing and render scale from the console: r_aa takes the modes (an unknown one is refused), r_render_scale clamps to 50..100 (Options → Video has the same two)",
+  "name": "Anti-aliasing, render scale and pattern sharpness from the console: r_aa takes the modes (an unknown one is refused), r_render_scale clamps to 50..200 (above 100 supersampled), r_pattern_sharpness to 0..100 (Options → Video has the same three)",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -9,6 +9,12 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"r_aa\" = \"msaa4_fxaa\"" } } } },
     { "n": 2, "alice": { "exec": "r_render_scale 10; r_render_scale" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_render_scale\" = \"50\"" } } } },
+    { "n": 2, "alice": { "exec": "r_render_scale 500; r_render_scale" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_render_scale\" = \"200\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pattern_sharpness 150; r_pattern_sharpness" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pattern_sharpness\" = \"100\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pattern_sharpness 0; r_pattern_sharpness" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pattern_sharpness\" = \"0\"" } } } },
     { "n": 2, "alice": { "exec": "r_render_scale 100; r_aa auto; r_aa" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_aa\" = \"auto\"" } } } }
   ]

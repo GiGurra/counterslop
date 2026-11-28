@@ -22,6 +22,9 @@ test("auto without the browser's MSAA (or below full scale) uses our MSAA 4x", (
   const p = aaPlan("auto", GPU, 1);
   assert.equal(p.direct, false);
   assert.equal(p.samples, 4);
+  const ss = aaPlan("auto", { builtin: true, samples: [4] }, 1.5); // supersampled: offscreen, MSAA kept
+  assert.equal(ss.direct, false); assert.equal(ss.scale, 1.5); assert.equal(ss.samples, 4);
+  assert.equal(aaPlan("off", {}, 2).direct, false);
   const q = aaPlan("auto", { builtin: true, samples: [4] }, 0.75);
   assert.equal(q.direct, false);
   assert.equal(q.samples, 4);
@@ -72,6 +75,9 @@ test("render scale: percent or fraction, clamped, never zero", () => {
   assert.deepEqual(scaledSize(1920, 1080, 50), [960, 540]);
   assert.deepEqual(scaledSize(1920, 1080, 0.75), [1440, 810]);
   assert.deepEqual(scaledSize(1, 1, 50), [1, 1]);
+  assert.deepEqual(scaledSize(1920, 1080, 200), [3840, 2160]);
+  assert.deepEqual(scaledSize(1920, 1080, 1.5), [2880, 1620]);
+  assert.deepEqual(scaledSize(3840, 2160, 200, 4096), [4096, 2304]); // capped at the GPU's max side
   assert.deepEqual(aaPlan("off", GPU, 0.5).direct, false);
   assert.equal(aaPlan("off", GPU, 0.5).scale, 0.5);
 });
@@ -83,6 +89,6 @@ test("r_aa and r_render_scale cvars: defaults and parsing", () => {
   assert.equal(coerce("r_aa", "msaa16"), undefined);
   assert.equal(CVARS.r_render_scale.def, 100);
   assert.equal(coerce("r_render_scale", 10), 50);
-  assert.equal(coerce("r_render_scale", "200"), 100);
+  assert.equal(coerce("r_render_scale", "300"), 200);
   assert.equal(coerce("r_render_scale", 72.4), 72);
 });
