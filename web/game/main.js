@@ -18,7 +18,7 @@ import { pickupParts, PICKUP_NAMES } from "./pickups.js";
 import { createGhost, ghostParts, FOOT as G_FOOT, CAR as G_CAR, BOAT as G_BOAT } from "./ghost.js";
 import { createArsenal, shotAngles, recoilOffset, recoilAngles, applySpeeds } from "./arsenal.js";
 import { shotCone, createCrosshair } from "./crosshair.js";
-import { spatialize } from "./spatial.js";
+import { listenerFor, spatialize } from "./spatial.js";
 import { effectiveCvars, moveRules } from "./rules.js";
 import { createPredictor, peersFrom, peersAt, coresAhead, placePeers } from "./predict.js";
 import { applyPatches } from "./mappatch.js";
@@ -851,7 +851,7 @@ const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spa
 const radar = createRadar();
 // Bullet holes and casings for the round, with their sounds (anyone's, near us).
 const debris = createDebris({
-  sfx, spatial: (p) => spatial(p), listener: () => (me ? me.pos : null), cfg: () => settings.get(),
+  sfx, spatial: (p) => spatial(p), listener: () => ears()?.pos ?? null, cfg: () => settings.get(),
   boxes: () => (map ? phys.solids(moverTime(performance.now(), 0)) : []), raycast: (o, d, maxT) => phys.raycast(o, d, maxT), // casings bounce on the steps we see
 });
 let spot = new Set(); // enemies our team sees now (the server's list in each snapshot)
@@ -1234,13 +1234,21 @@ const hums = createHums({ start: (sp) => sfx.escalatorHum(sp), spatial: (p) => s
 // Where a sound is for our ears (game/spatial.js): direction from the view
 // (HRTF with snd_hrtf 1, stereo pan without), distance falloff, and muffled
 // behind walls (two rays through the map).
+// The ears: our body's while we play, the drawn camera's while we observe
+// (spectating, dead: following someone, free roam, the death cam; spatial.js listenerFor).
+let camEar = null; // the camera drawn last frame: {pos, yaw, pitch, frame}
+function ears() {
+  const obs = observing();
+  const body = me && !obs ? { pos: above(me.pos, me.grav | 0, me.eyeH ?? 1.6), yaw: me.yaw, pitch: me.pitch, frame: frameOf(me.grav) } : null;
+  return listenerFor({ observing: obs, body, camera: camEar });
+}
 function spatial(p) {
-  if (!me) return { pan: 0, gain: 0.3 };
-  const ear = above(me.pos, me.grav | 0, me.eyeH ?? 1.6);
-  const sp = spatialize({ pos: ear, yaw: me.yaw, pitch: me.pitch, frame: frameOf(me.grav) }, p, {
+  const l = ears();
+  if (!l) return { pan: 0, gain: 0.3 };
+  const sp = spatialize(l, p, {
     hrtf: !!settings.get().snd_hrtf, raycast: map ? (o, d, t) => phys.raycast(o, d, t) : null,
   });
-  if (TEST) testCtl.lastSpatial = { ...sp, at: [...p] };
+  if (TEST) testCtl.lastSpatial = { ...sp, at: [...p], ear: [...l.pos] };
   return sp;
 }
 
@@ -1890,6 +1898,7 @@ function render(now, alpha, latch, dt = 0) {
     const a = time * 0.08;
     eye = [Math.sin(a) * 34, 16, Math.cos(a) * 34]; yaw = a; pitch = -0.38;
   }
+  camEar = { pos: eye, yaw, pitch, frame }; // where we hear from while observing
   showObserverHud(watched, watchFirst);
   const bh = me && map && !observing() ? boatHud(me, boats.list) : null, bk = bh && `${bh.role}${bh.seat}${bh.tiller}`; // the HUD's boat badge
   if (bk !== boatShown) { boatShown = bk; hud.set({ boat: bh }); }

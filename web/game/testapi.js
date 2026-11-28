@@ -1042,9 +1042,10 @@ export function installTestApi(g) {
     },
     // Observer camera (spectating or dead): {mode: first|chase|free|overview,
     // follow: name, next: n, look: [dyaw, dpitch], fly: {f, r, up, fast, secs}}.
-    observe({ mode, follow, next, look, fly } = {}) {
+    observe({ mode, follow, next, look, fly, at } = {}) {
       const o = g.observer, players = g.sampleRemotes().filter((r) => r.team !== "spec");
       if (mode) o.setMode(mode);
+      if (at) o.free = { p: [...at.p], yaw: at.yaw ?? 0, pitch: at.pitch ?? 0 }; // free roam: put the camera here
       if (follow) { const t = players.find((r) => r.name === follow); if (!t) throw new Error(`no player ${follow}`); o.target = t.id; o.chase.set = false; }
       for (let i = 0; i < (next || 0); i++) o.next(players);
       if (look) o.update(0, look, { f: 0, r: 0, up: 0, fast: false });

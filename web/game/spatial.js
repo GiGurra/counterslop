@@ -41,6 +41,14 @@ export function occlusion(ear, src, raycast) {
   return blocked / 2;
 }
 
+// Whose ears: our body's (body: {pos: the ear, yaw, pitch, frame}) while we
+// play; the camera's (camera: {pos: the eye, yaw, pitch, frame}, what is drawn:
+// following someone, free roam, overview, the death cam) while we observe.
+// null: nowhere yet (no view drawn): sounds play flat.
+export function listenerFor({ observing, body, camera }) {
+  return (observing ? camera : body) ?? null;
+}
+
 // listener: {pos (the ear), yaw, pitch, frame?}; p: the sound's position;
 // opts: {hrtf, raycast}. Returns {pan, gain, dir, cut, hrtf} (see the top).
 export function spatialize(listener, p, { hrtf = true, raycast = null } = {}) {

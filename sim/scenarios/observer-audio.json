@@ -1,0 +1,30 @@
+{
+  "description": "Observer audio: a spectator hears from the camera drawn, not from a body (it has none; the dead's is left at the death spot). Following bob in first person, bob's shot is right at the ears (full, clear); in free roam behind de_slop's middle brick block, facing +z, the same shot is muffled and on the left (as sound-occlusion hears it with a body there)",
+  "clients": ["alice", "bob", "cam"],
+  "steps": [
+    {"client": "*", "call": "time", "args": [40]},
+    {"client": "alice", "call": "join", "args": ["alice", "vibe"]},
+    {"client": "bob", "call": "join", "args": ["bob", "artisan"]},
+    {"client": "cam", "call": "join", "args": ["cam", "spec"]},
+    {"wait": 300},
+    {"step": 20},
+    {"client": "alice", "call": "set", "args": [{"pos": [-14, 0, 6], "yaw": 0, "pitch": 0}]},
+    {"client": "bob", "call": "set", "args": [{"pos": [0, 0, 0], "yaw": 3.1416, "pitch": 0.3}]},
+    {"step": 20}, {"wait": 200}, {"step": 10},
+    {"client": "cam", "call": "observe", "args": [{"mode": "first", "follow": "bob"}]},
+    {"step": 4},
+    {"client": "bob", "call": "hold", "args": [[], true]},
+    {"step": 12},
+    {"client": "bob", "call": "hold", "args": [[], false]},
+    {"wait": 300}, {"step": 10},
+    {"client": "cam", "call": "expectState", "args": [{"team": "spec", "observe.name": "bob", "sound.cut": 20000, "sound.gain": [">", 0.8]}]},
+    {"client": "cam", "call": "observe", "args": [{"mode": "free", "at": {"p": [-10, 1.6, 0], "yaw": 3.1416, "pitch": 0}}]},
+    {"step": 4},
+    {"client": "bob", "call": "hold", "args": [[], true]},
+    {"step": 12},
+    {"client": "bob", "call": "hold", "args": [[], false]},
+    {"wait": 300}, {"step": 10},
+    {"client": "cam", "call": "expectState", "args": [{"sound.ear.0": ["~", [-10, 0.01]], "sound.ear.1": ["~", [1.6, 0.01]], "sound.ear.2": ["~", [0, 0.01]], "sound.cut": ["<", 1000], "sound.gain": ["<", 0.3]}]},
+    {"client": "cam", "call": "expectState", "args": [{"sound.pan": ["<", -0.5]}]}
+  ]
+}

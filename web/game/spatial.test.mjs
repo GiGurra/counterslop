@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spatialize, occlusion, falloff, NEAR, HALF, FAR, OPEN_CUT, WALL_CUT, WALL_GAIN } from "./spatial.js";
+import { listenerFor, spatialize, occlusion, falloff, NEAR, HALF, FAR, OPEN_CUT, WALL_CUT, WALL_GAIN } from "./spatial.js";
 import { createPhysics } from "../engine/physics.js";
 
 const near = (a, b, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} vs ${b}`);
@@ -64,4 +64,19 @@ test("snd_hrtf only picks the panner: gain, pan and muffling are the same either
   const a = spatialize(L(0.3, 0.1), [3, 2, -7], { hrtf: true }), b = spatialize(L(0.3, 0.1), [3, 2, -7], { hrtf: false });
   assert.equal(a.hrtf, true); assert.equal(b.hrtf, false);
   assert.deepEqual({ ...a, hrtf: 0 }, { ...b, hrtf: 0 });
+});
+
+test("listenerFor: our body's ears while playing; the drawn camera's while observing (spectating, dead), never the body left behind", () => {
+  // the operator's report: spectating (and after dying) sounds were placed
+  // against our body (a death spot, or none at all: flat at 0.3) instead of
+  // the observer camera, so they were muffled and didn't follow it.
+  const body = { pos: [0, 1.6, 0], yaw: 0, pitch: 0 }, camera = { pos: [30, 2, 5], yaw: 1, pitch: 0 };
+  assert.equal(listenerFor({ observing: false, body, camera }), body);
+  assert.equal(listenerFor({ observing: true, body, camera }), camera);
+  assert.equal(listenerFor({ observing: true, body: null, camera }), camera);
+  assert.equal(listenerFor({ observing: true, body, camera: null }), null);
+  // next to the camera: full and clear, though the body is far behind walls
+  const wall = () => ({ t: 1 });
+  const sp = spatialize(listenerFor({ observing: true, body, camera }), [31, 2, 5], { raycast: (o, d, t) => (o[0] < 10 ? wall() : null) });
+  assert.deepEqual([sp.gain, sp.cut], [1, OPEN_CUT]);
 });
