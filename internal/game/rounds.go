@@ -270,7 +270,7 @@ func (s *Server) tickRound(now time.Time) {
 			s.endHalftime(now)
 		}
 	case PhaseMatchOver:
-		if now.After(r.endsAt) {
+		if now.After(r.endsAt) && s.voteWin == nil { // a decided vote's map is coming: it starts the next match
 			s.restartMatch(now)
 		}
 	}

@@ -662,6 +662,7 @@ function onServerMsg(m) {
       hud.set({ openAdmin: !!m.openAdmin, admin: !!m.admin, cvars: m.cvars, cvarHelp: m.help ?? null });
       break;
     case "map": // changelevel (and the map editor's new/clone)
+      if (m.map?.name !== map?.name && hud.get().vote) hud.set({ vote: null }); // a vote (its result too) is this map's: never shown on the next
       if (m.map?.name !== map?.name && menuClosesOnMapChange(hud.get(), wantPlay)) hud.set({ screen: "playing" });
       loadMap(m.map);
       mapRev = 0;
@@ -684,9 +685,8 @@ function onServerMsg(m) {
       editor.setEditors(m.list, myId);
       break;
     case "mapvote": // end-of-match map vote: options + live counts, then the winner
-      if (m.done) {
+      if (m.done) { // decided: the cards close, the result shows until the winner loads ("map": gone with this map)
         hud.set({ vote: { ...(hud.get().vote || { options: [m.winner] }), votes: m.votes, done: true, winner: m.winner } });
-        setTimeout(() => { if (hud.get().vote?.done) hud.set({ vote: null }); }, 6000);
       } else {
         if (!hud.get().vote || hud.get().vote.done) con.print(`map vote: ${m.options.map((o, i) => `${i + 1} ${o}`).join(" · ")} (F1-F3 or vote <n>)`);
         hud.set({ vote: { options: m.options, votes: m.votes, mine: m.mine || "", endsAt: performance.now() + m.endsIn * 1000 } });

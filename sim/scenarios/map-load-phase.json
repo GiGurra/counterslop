@@ -15,7 +15,7 @@
     {"holdNav": 400},
     {"client": "bob", "call": "holdLoad", "args": [{"step": "lights", "pct": 40}]},
     {"client": "alice", "call": "exec", "args": ["mapvote end"]},
-    {"wait": 300},
+    {"wait": 2300},
     {"step": 2},
     {"client": "*", "call": "expectState", "args": [{"map": "de_serverless", "hud.loadScreen.map": "de_serverless", "hud.loadScreen.server.step": "nav", "link.mode": "ok"}]},
     {"client": "alice", "call": "expectState", "args": [{"hud.loadScreen.me.step": "ready", "hud.loadScreen.waiting.0.name": "bob", "hud.loadScreen.waiting.0.step": "lights", "hud.loadScreen.waiting.0.pct": 40, "hud.loadScreen.status": "Waiting for the server"}]},

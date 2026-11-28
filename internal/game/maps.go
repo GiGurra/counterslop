@@ -18,16 +18,29 @@ import (
 // A vote offers up to three maps from the rotation (the next ones after the
 // current map, in rotation order). Players send {t:"vote", map}; everyone gets
 // {t:"mapvote", options, votes:{map:n}, endsIn} on every change. When it ends
-// the map with the most votes loads (ties and no votes: the earliest option),
-// through the same path as changelevel. Match end (tk_87d8fded) calls
+// everyone gets the result ({t:"mapvote", done, winner}: the clients close the
+// vote for a NEXT MAP line) and voteResultHold later the map with the most
+// votes loads (ties and no votes: the earliest option), through the same path
+// as changelevel. Match end (tk_87d8fded) calls
 // StartMapVote; admins can start one with `mapvote [seconds]`.
 
 const defaultVoteSeconds = 15
+
+// voteResultHold: how long a decided vote's result shows ("NEXT MAP: x") on
+// this map before the winner loads.
+const voteResultHold = 2 * time.Second
+
+// voteResult: a decided vote, its winner loading at `at` (tickVote).
+type voteResult struct {
+	winner string
+	at     time.Time
+}
 
 type mapVote struct {
 	options []string
 	votes   map[int]string // player id -> map
 	endsAt  time.Time
+	hold    time.Duration // its result shows this long before the winner loads (voteResultHold, less at a short match end)
 }
 
 // rotation is mp_maprotation as known map names (empty or unknown: every map).
@@ -125,7 +138,8 @@ func (s *Server) voteOptions() []string {
 
 // StartMapVote opens a vote for d. Callers hold s.mu.
 func (s *Server) StartMapVote(d time.Duration) {
-	s.vote = &mapVote{options: s.voteOptions(), votes: map[int]string{}, endsAt: s.clock().Add(d)}
+	s.vote = &mapVote{options: s.voteOptions(), votes: map[int]string{}, endsAt: s.clock().Add(d), hold: voteResultHold}
+	s.voteWin = nil              // a new vote overrides a decided one
 	s.prewarmNav(s.vote.options) // every option's nav graph builds while people vote (maploading.go)
 	s.sendVote()
 }
@@ -163,8 +177,15 @@ func (s *Server) castVote(p *Player, m string) {
 	s.sendVote()
 }
 
-// tickVote ends a vote whose time is up and loads the winner. Callers hold s.mu.
+// tickVote ends a vote whose time is up: the result goes out (the clients
+// close the vote and show it) and its winner loads voteResultHold later.
+// Callers hold s.mu.
 func (s *Server) tickVote(now time.Time) {
+	if w := s.voteWin; w != nil && !now.Before(w.at) {
+		s.voteWin = nil
+		s.changeLevel(w.winner)
+		return
+	}
 	if s.vote == nil || now.Before(s.vote.endsAt) {
 		return
 	}
@@ -175,13 +196,14 @@ func (s *Server) tickVote(now time.Time) {
 			win = o
 		}
 	}
+	hold := s.vote.hold
 	s.vote = nil
 	b, _ := json.Marshal(map[string]any{"t": "mapvote", "done": true, "winner": win, "votes": counts})
 	for _, p := range s.players {
 		trySend(p, b)
 	}
 	s.announce(fmt.Sprintf("map vote: %s wins (%d votes)", win, counts[win]))
-	s.changeLevel(win)
+	s.voteWin = &voteResult{winner: win, at: now.Add(hold)}
 }
 
 // changeLevel loads a map for everyone and restarts the match, through the
@@ -230,7 +252,7 @@ func (s *Server) loadMap(m content.Map, nav bool) {
 	if nav {
 		s.autoNav()
 	}
-	s.vote = nil
+	s.vote, s.voteWin = nil, nil
 	s.round = newRound() // a new map is a new match: rounds start over from warmup
 	s.nades = nil
 	s.resetBoats()

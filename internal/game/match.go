@@ -168,7 +168,12 @@ func (s *Server) endMatch(now time.Time, winner string) {
 	r.Phase, r.endsAt, r.MatchWinner = PhaseMatchOver, now.Add(d), winner
 	s.sendAll(roundEvent{T: "round", Ev: "matchend", Winner: winner, Score: r.Score, Number: r.Number})
 	if s.vote == nil && len(s.voteOptions()) > 0 {
-		s.StartMapVote(d)
+		// ends before the end screen: its result shows on it (voteResultHold,
+		// half the screen when that is short), then the winner loads as the
+		// screen ends (tickVote)
+		hold := min(voteResultHold, d/2)
+		s.StartMapVote(d - hold)
+		s.vote.hold = hold
 	}
 }
 

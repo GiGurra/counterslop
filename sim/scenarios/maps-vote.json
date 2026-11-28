@@ -1,5 +1,5 @@
 {
-  "description": "Map selector (Esc → MAPS: previews rendered on the client, pick = changelevel) and the end-of-match map vote (F-keys, console vote, live counts, winner loads)",
+  "description": "Map selector (Esc → MAPS: previews rendered on the client, pick = changelevel) and the end-of-match map vote (F-keys, console vote, live counts; once decided the cards close for a short NEXT MAP line, then the winner loads with no vote on it)",
   "clients": ["alice", "bob"],
   "steps": [
     {"client": "*", "call": "time", "args": [40]},
@@ -26,8 +26,12 @@
     {"client": "alice", "call": "exec", "args": ["mapvote end"]},
     {"wait": 500},
     {"step": 2},
-    {"client": "*", "call": "expectState", "args": [{"map": "de_stack", "vote.done": true, "vote.winner": "de_stack"}]},
+    {"client": "*", "call": "expectState", "args": [{"map": "de_monorepo", "vote.done": true, "vote.winner": "de_stack", "voteCards": 0, "voteLine": "NEXT MAP: de_stack 2 votes"}]},
     {"snapshot": "vote-result"},
+    {"wait": 2000},
+    {"step": 2},
+    {"client": "*", "call": "expectState", "args": [{"map": "de_stack", "vote": null, "voteLine": ""}]},
+    {"snapshot": "next-map"},
     {"client": "alice", "call": "exec", "args": ["changelevel de_slop"]},
     {"wait": 400}
   ]

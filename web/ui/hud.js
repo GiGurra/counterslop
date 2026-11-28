@@ -422,6 +422,10 @@ export function mountHud(el, actions) {
       return () => removeEventListener("keydown", onKey);
     }, [v]);
     const left = v.done ? 0 : Math.max(0, Math.ceil((v.endsAt - performance.now()) / 1000));
+    if (v.done) { // decided: no cards, a short line until the winner loads
+      const n = v.votes?.[v.winner] ?? 0;
+      return html`<div class="map-vote done"><div class="mv-title">NEXT MAP: <b>${v.winner}</b> <span>${n} vote${n === 1 ? "" : "s"}</span></div></div>`;
+    }
     return html`<div class="map-vote">
       <div class="mv-title">${v.done ? html`NEXT MAP: <b>${v.winner}</b>` : html`VOTE FOR THE NEXT MAP <span>${left}s</span>`}</div>
       <div class="mv-cards">

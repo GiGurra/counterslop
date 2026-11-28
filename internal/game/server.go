@@ -272,7 +272,8 @@ type Server struct {
 	itemRespawn map[int]time.Time    // map item index -> when it comes back
 	bests       map[string][]float64 // parkour: each player's best run's splits by course (race.go bestKey)
 
-	vote *mapVote // the end-of-match map vote, while one is open
+	vote    *mapVote    // the end-of-match map vote, while one is open
+	voteWin *voteResult // a decided vote: its result shows, then its winner loads (tickVote)
 	// sidesSwapped: the players are on the other side since a halftime (until the next match).
 	sidesSwapped bool
 	warmupEnd    bool // admin mp_warmup_end: start the match on the next tick

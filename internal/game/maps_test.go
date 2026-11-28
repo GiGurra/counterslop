@@ -88,13 +88,47 @@ func TestMapVote(t *testing.T) {
 	if s.Map.Name != "de_slop" {
 		t.Fatal("vote ended early")
 	}
+	// Decided: the result goes out and shows for voteResultHold on this map
+	// (the panel closes, "NEXT MAP: de_stack"), then the winner loads.
 	s.tickVote(s.lastTickAt.Add(5 * time.Second))
-	if s.Map.Name != "de_stack" || s.vote != nil {
-		t.Fatalf("map %s after the vote", s.Map.Name)
-	}
 	done := ofType(a, "mapvote")
-	if len(done) == 0 || done[len(done)-1]["winner"] != "de_stack" {
+	if len(done) == 0 || done[len(done)-1]["winner"] != "de_stack" || done[len(done)-1]["done"] != true {
 		t.Fatalf("no result: %v", done)
+	}
+	if s.Map.Name != "de_slop" || s.vote != nil {
+		t.Fatalf("map %s at the result: the winner loads after the result has shown", s.Map.Name)
+	}
+	s.tickVote(s.lastTickAt.Add(5*time.Second + voteResultHold - time.Millisecond))
+	if s.Map.Name != "de_slop" {
+		t.Fatal("the winner loaded before the result had shown")
+	}
+	s.tickVote(s.lastTickAt.Add(5*time.Second + voteResultHold))
+	if s.Map.Name != "de_stack" || s.voteWin != nil {
+		t.Fatalf("map %s after the result", s.Map.Name)
+	}
+}
+
+// At match end the vote closes voteResultHold before the end screen does, so
+// the result shows on it and the winner loads as it ends; the end screen never
+// restarts the match on this map while a decided vote's map is coming.
+func TestMatchEndVoteResultBeforeTheMapChange(t *testing.T) {
+	s := authServer(t)
+	now := time.Now()
+	s.lastTickAt = now
+	s.join("1.1.1.1")
+	s.cvars["mp_match_restart_delay"] = "10"
+	s.endMatch(now, "vibe")
+	if s.vote == nil || !s.vote.endsAt.Equal(now.Add(10*time.Second-voteResultHold)) {
+		t.Fatalf("vote %+v: want it to end %v before the end screen", s.vote, voteResultHold)
+	}
+	for at := now; !at.After(now.Add(10*time.Second + voteResultHold)); at = at.Add(time.Second / SimHz) {
+		s.advance(at)
+		if s.Map.Name != "de_slop" {
+			break
+		}
+	}
+	if s.Map.Name != "de_monorepo" {
+		t.Fatalf("map %s, phase %s: the vote's winner didn't load", s.Map.Name, s.round.Phase)
 	}
 }
 
@@ -106,6 +140,7 @@ func TestMapVoteEndNow(t *testing.T) {
 	s.handle(p, inbound{T: "vote", Map: "de_standup"})
 	s.adminCommand(p, "mapvote", []string{"end"})
 	s.advance(s.lastTickAt.Add(time.Second / SimHz))
+	s.advance(s.lastTickAt.Add(time.Second/SimHz + voteResultHold)) // the result has shown
 	if s.Map.Name != "de_standup" {
 		t.Fatalf("map %s", s.Map.Name)
 	}
@@ -116,7 +151,8 @@ func TestMapVoteNoVotesTakesTheNextMap(t *testing.T) {
 	s.lastTickAt = time.Now()
 	s.join("1.1.1.1")
 	s.StartMapVote(time.Second)
-	s.advance(s.lastTickAt.Add(2 * time.Second)) // the server tick ends it
+	s.advance(s.lastTickAt.Add(2 * time.Second))                // the server tick ends it
+	s.advance(s.lastTickAt.Add(2*time.Second + voteResultHold)) // the result has shown
 	if s.Map.Name != "de_monorepo" {
 		t.Fatalf("map %s", s.Map.Name)
 	}
