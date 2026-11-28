@@ -1,0 +1,375 @@
+// The renderer's light state, backend-neutral: both engine/gl.js (WebGL) and
+// engine/gpu/renderer.js (WebGPU) run this one copy and only upload what it
+// produces (hooks). Moved out of gl.js unchanged in behaviour.
+//   createLightGridState: a map's light grid and sky visibility (lights.js
+//     computeLightGrid, in a worker when there is one), culling, lamp shadow rows
+//   createDynLightState: the dynamic (muzzle) lights: pool, flood masks, shadow
+//     planning, the packed uniform arrays
+//   createLampShadows: which shadowed lamps bake, and which get live tiles with
+//     the players drawn in (the GPU work through dev hooks)
+import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward } from "./lights.js";
+import { MAX_DYN_LIGHTS, MASK, MAX_SHADOW_SLOTS } from "../gen/glsl/lights.js";
+import { indoorAmbient } from "../gen/glsl/lighting.js";
+import { createLightPool, createMaskCache, planShadows } from "./dynlights.js";
+import { prof } from "./prof.js";
+
+// Cull walk: zones (4 m) within this many open zone boundaries of the camera count.
+const CULL_STEPS = 6;
+
+// ---- local lights and sky visibility (engine/lights.js) ----
+// hooks: upload(r, lights) -> GPU bytes (the textures of a computeLightGrid result;
+// r.grid null: none), updateRow(li, data) (row li of the light data changed: its
+// texel 3), free() (back to the placeholders). enabled(): opts.lights.
+export function createLightGridState(hooks, enabled) {
+  let grid = null, zones = null, lights = [], data = null, indoor = 0, hasCells = false;
+  let cOff = [0, 0, 0], cDims = [1, 1, 1], buildMs = 0, entries = 0, gpuBytes = 0, active = [];
+
+  // set: build and upload now. setAsync: build in a worker (lightgrid.worker.js),
+  // upload when it is done; onStep(step, frac) on the way, onDone() once uploaded.
+  // Until then the map draws without its lights. A newer set or setAsync drops an older one.
+  let gen = 0, worker = null, pending = null;
+  function clear(map) {
+    hooks.free();
+    gen++; pending = null;
+    lights = map.lights || [];
+    indoor = map.indoor || 0;
+    grid = null; zones = null; data = null; entries = 0; active = []; gpuBytes = 0; cOff = [0, 0, 0]; cDims = [1, 1, 1]; hasCells = false;
+  }
+  function set(map) {
+    clear(map);
+    const t0 = performance.now();
+    upload(computeLightGrid(map));
+    buildMs = performance.now() - t0;
+  }
+  function setAsync(map, onStep, onDone) {
+    clear(map);
+    if (!map.boxes.length) { upload(computeLightGrid(map)); onDone(); return; }
+    if (!worker) {
+      try { worker = new Worker(new URL("./lightgrid.worker.js", import.meta.url), { type: "module" }); } catch { worker = false; }
+      if (worker) worker.onmessage = (e) => pending?.(e.data);
+      if (worker) worker.onerror = (e) => { console.warn("light grid worker", e.message); worker = false; const p = pending; pending = null; p?.({ failed: true }); };
+    }
+    const t0 = performance.now(), mine = gen;
+    if (!worker) { set(map); onDone(); return; } // no workers here: on the main thread
+    pending = (m) => {
+      if (m.failed) { if (mine === gen) { set(map); onDone(); } return; }
+      if (m.gen !== mine) return;
+      if (!m.done) { onStep?.(m.step, m.frac); return; }
+      pending = null;
+      upload(m.done);
+      buildMs = performance.now() - t0;
+      onDone();
+    };
+    worker.postMessage({ gen: mine, map: { boxes: map.boxes, lights: map.lights || [], indoor: map.indoor || 0 } });
+  }
+  function upload(r) {
+    grid = r.grid;
+    if (!grid) return;
+    if (lights.length) {
+      zones = r.zones;
+      entries = r.entries;
+      if (r.cells) { cOff = r.cOff; cDims = r.cDims; hasCells = true; }
+      data = r.data;
+    }
+    gpuBytes = hooks.upload(r, lights);
+  }
+  function cull(eye, vp) { active = zones ? activeLights(grid, zones, lights, eye, vp, CULL_STEPS) : []; return active; }
+  const stats = () => ({ lights: lights.length, lightsActive: active.length, lightEntries: entries, lightBuildMs: buildMs, lightGpuKB: Math.round(gpuBytes / 1024) });
+
+  // A light's shadow tiles: texel 3 = (cos inner, static base tile, live base tile, live weight); -1 none.
+  function setShadow(li, base, dyn, w) {
+    const o = li * 16 + 13;
+    if (!data || (data[o] === base && data[o + 1] === dyn && data[o + 2] === w)) return;
+    data[o] = base; data[o + 1] = dyn; data[o + 2] = w;
+    hooks.updateRow(li, data);
+  }
+  // The uniforms gen/glsl/lights.js reads (uSkyOn ... uIndoor), for the backend to set.
+  const on = () => !!grid && enabled();
+  function uniformValues() {
+    const o = on();
+    if (!o) return { uSkyOn: 0, uLightsOn: 0 };
+    return {
+      uSkyOn: 1, uLightsOn: hasCells ? 1 : 0, uLGOrigin: grid.origin, uLGCell: grid.cell, uLGDims: [grid.nx, grid.ny, grid.nz],
+      uLCOff: cOff, uLCDims: cDims,
+      // Maps without lamps keep some sky ambient indoors (their interiors were made for it);
+      // a map can say how much (Map.Indoor: cq_moonshot's 12 m terminal, out of its lamps' reach).
+      uIndoor: indoorAmbient(indoor, lights.length),
+    };
+  }
+  return { set, setAsync, pending: () => !!pending, cull, stats, setShadow, uniformValues, active: () => active, lights: () => lights, grid: () => grid };
+}
+
+// ---- dynamic lights (engine/dynlights.js) ----
+
+// A pool of MAX_DYN_LIGHTS point lights (muzzle flashes, later explosions and the like).
+// Without the flood (flood() false, the default) a light is lit only through its cube
+// shadow (planShadows, rendered by the renderer's dyn shadow pass): no CPU work per shot
+// but the pool's, and a light that got no shadow slot isn't drawn. With it each new one
+// floods the light grid from its cell (cached per cell) and uploads its MASK^3 cell mask
+// into its slot's layers (uploadMask(slot, data): layers slot*MASK.. of the mask texture);
+// then a light without a shadow is still drawn, within its mask.
+export function createDynLightState(lg, enabled, flood, uploadMask) {
+  const pool = createLightPool(MAX_DYN_LIGHTS), offs = Array.from({ length: MAX_DYN_LIGHTS }, () => [0, 0, 0]);
+  const pos = new Float32Array(MAX_DYN_LIGHTS * 4), col = new Float32Array(MAX_DYN_LIGHTS * 4), off = new Int32Array(MAX_DYN_LIGHTS * 3);
+  const shs = new Float32Array(MAX_DYN_LIGHTS * 4);
+  // hasMask[slot]: the slot's light was added with its mask (flood on), so it may light
+  // without a shadow while the flood stays on.
+  const hasMask = new Uint8Array(MAX_DYN_LIGHTS);
+  // Per frame at most MAX_DYN_LIGHTS adds (more would only evict each other) and the
+  // mask cache's flood budget (createMaskCache): the worst frame's cost is bounded
+  // however many shooters there are. A slot already holding a mask skips its upload.
+  const slotKey = new Float64Array(MAX_DYN_LIGHTS).fill(-1);
+  let masks = null, masksOf = null, n = 0, eye = null, added = 0, dropped = 0, unshadowed = 0, addMs = 0, peak = 0, live = [];
+  let addsLeft = MAX_DYN_LIGHTS, frameMs = 0, frameMsMax = 0, uploads = 0;
+  function add(f, now) {
+    if (!enabled() || !(f.range > 0)) return -1;
+    const g = flood() ? lg.grid() : null;
+    if (flood() && !g) return -1;
+    if (addsLeft <= 0 && !f.own) { dropped++; return -1; }
+    const t0 = performance.now();
+    let m = null;
+    if (g) {
+      if (masksOf !== g) { masks = createMaskCache(g); masksOf = g; }
+      prof.begin("mask"); // flood + mask (cached per cell, a budget of new ones per frame)
+      m = masks.get(f.pos, Math.min(f.range, MASK / 2 * g.cell - g.cell), !!f.own);
+      prof.end();
+      if (!m) { dropped++; frameMs += performance.now() - t0; return -1; }
+    }
+    const slot = pool.add(f, now, eye);
+    if (slot < 0) { dropped++; frameMs += performance.now() - t0; return -1; }
+    addsLeft--;
+    hasMask[slot] = m ? 1 : 0;
+    if (m) {
+      offs[slot] = m.off;
+      if (slotKey[slot] !== m.key) {
+        slotKey[slot] = m.key;
+        prof.begin("upload");
+        uploadMask(slot, m.data);
+        prof.end();
+        uploads++;
+      }
+    }
+    added++;
+    const ms = performance.now() - t0;
+    addMs = addMs ? addMs * 0.9 + ms * 0.1 : ms;
+    peak = Math.max(peak, ms);
+    frameMs += ms;
+    return slot;
+  }
+  // The lights lit at now (then plan(): their shadows; pack(): the uniform arrays).
+  function update(now, e) {
+    eye = e;
+    addsLeft = MAX_DYN_LIGHTS; frameMsMax = Math.max(frameMsMax, frameMs); frameMs = 0;
+    masks?.frame();
+    live = now == null || !enabled() || (flood() && !lg.grid()) ? [] : pool.live(now);
+  }
+  // Shadow slots (budget of them) for the lit lights: the entries to render now.
+  const plan = (budget, onScreen) => planShadows(live, budget, eye || [0, 0, 0], onScreen);
+  // A new shadow atlas: every lit light is planned (and rendered) again.
+  const replan = () => { for (const { light } of live) delete light.sh; };
+  function pack() {
+    n = 0;
+    const fl = flood();
+    for (const { slot, light, strength } of live) {
+      const mask = fl && hasMask[slot], sh = light.sh >= 0 ? light.sh : -1;
+      // No mask: the shadow is the only occlusion, so a light without one isn't drawn
+      // (it would light through walls).
+      if (!mask && sh < 0) {
+        if (!light.unlit) { light.unlit = true; unshadowed++; }
+        continue;
+      }
+      pos.set([light.pos[0], light.pos[1], light.pos[2], light.range], n * 4);
+      const c = light.color || [1, 1, 1];
+      col.set([c[0] * strength, c[1] * strength, c[2] * strength, mask ? slot : -1], n * 4);
+      off.set(offs[slot], n * 3);
+      shs[n * 4] = sh;
+      const d = light.dir || [0, 0, 0]; // yzw: a forward direction (0: all round)
+      shs[n * 4 + 1] = d[0]; shs[n * 4 + 2] = d[1]; shs[n * 4 + 3] = d[2];
+      n++;
+    }
+  }
+  // The uniform arrays (uDynN, uDynPos, uDynCol, uDynOff, uDynSh) after pack().
+  const uniformValues = () => ({ uDynN: n, uDynPos: pos, uDynCol: col, uDynOff: off, uDynSh: shs });
+  // A new map: the flood's scratch (a few bytes per grid cell) is allocated now, not on the first shot.
+  function reset() {
+    pool.clear(); n = 0; live = []; slotKey.fill(-1); hasMask.fill(0);
+    const g = lg.grid();
+    masks = g && flood() ? createMaskCache(g) : null; masksOf = masks ? g : null;
+  }
+  // Perf overlay / benches: lit now, added / dropped (over the frame's budget, or weaker
+  // than all lit), not drawn for want of a shadow slot (no flood), the add cost (mask +
+  // upload; EMA and peak), the worst frame's total, floods / cache hits / skipped misses,
+  // mask uploads.
+  const stats = () => ({
+    dynLights: n, dynLightsAdded: added, dynLightsDropped: dropped, dynLightsUnshadowed: unshadowed, dynLightAddMs: addMs, dynLightAddPeakMs: peak,
+    dynLightFrameMsMax: Math.max(frameMsMax, frameMs), dynLightUploads: uploads,
+    ...(masks ? { dynLightFloods: masks.stats().floods, dynLightMaskHits: masks.stats().hits, dynLightMaskSkips: masks.stats().skipped } : {}),
+  });
+  return { add, update, plan, replan, pack, uniformValues, reset, stats, lit: () => live.length, shadowed: () => live.filter((e) => e.light.sh >= 0).length };
+}
+
+// ---- shadowed lamps ----
+// Static: every Shadow light gets its tiles in one atlas (lights.js atlasLayout),
+// the map's depth rendered once after load, BAKE_TILES a frame, so walls and shelves
+// always cast. Live: the lights with players near (dynamicScore, the top
+// r_light_shadows) copy their tiles into a small pool and draw the players on top,
+// fading in and out over FADE_S. Only visibility is cached: the lights themselves
+// stay live (on/off, flicker, colour).
+// dev (the backend's GPU work):
+//   alloc(lay): the static atlas (lay.width x lay.height) and its matrix rows (lay.tiles)
+//   allocPool(cols, rows, tile): the live pool (0 x 0: none); free(): both
+//   begin(): before a frame's tile renders; end(): after
+//   bake(vp, x, y, size): the map's depth into a static tile (cleared first)
+//   copy(sx, sy, dx, dy, size): a static tile into a live one
+//   casters(vp, x, y, size, solids): solids drawn into a live tile (on what was copied in)
+//   mats(mats, base, count): rows base.. of the matrices changed (20 floats a row)
+export const BAKE_TILES = 6, FADE_S = 0.3;
+export function createLampShadows(dev, lg) {
+  const ls = {
+    lay: null, mats: null, queue: [], baked: 0, bakeAll: false,
+    dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had}
+    t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, bytes: 0,
+  };
+  function free() {
+    dev.free();
+    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null });
+  }
+  // A new map: lay out the static atlas and queue every shadowed light for baking.
+  function setup(lights) {
+    free();
+    const lay = atlasLayout(lights);
+    if (!lay.tiles) return;
+    ls.lay = lay;
+    ls.mats = new Float32Array(lay.tiles * 20);
+    dev.alloc(lay);
+    ls.queue = lights.map((l, i) => i).filter((i) => lay.base[i] >= 0);
+    ls.bytes = lay.width * lay.height * 2 + lay.tiles * 80;
+  }
+  // The live pool: room for r_light_shadows lights of up to 6 tiles, plus one fading out.
+  function ensurePool(n) {
+    const cap = n ? (n + 1) * 6 : 0;
+    if (ls.dynCap === cap) return;
+    for (const [li] of ls.live) lg.setShadow(li, ls.lay.base[li], -1, 0);
+    ls.live = new Map();
+    ls.dynCap = cap;
+    ls.dynUsed = new Uint8Array(cap);
+    const T = ls.lay.tile;
+    ls.dynCols = cap ? Math.min(cap, Math.floor(4096 / T)) : 1;
+    dev.allocPool(cap ? ls.dynCols : 0, cap ? Math.ceil(cap / ls.dynCols) : 0, T);
+  }
+  // Solids that cast into a light's shadow: not glowing, their centre within range
+  // (plus their own size).
+  function castersFor(l, solids) {
+    const out = [];
+    for (const sd of solids) {
+      if (sd.emit >= 1 || sd.alpha < 1) continue;
+      const m = sd.m, r = Math.hypot(m[0], m[1], m[2]) + Math.hypot(m[4], m[5], m[6]) + Math.hypot(m[8], m[9], m[10]);
+      const dx = m[12] - l.pos[0], dy = m[13] - l.pos[1], dz = m[14] - l.pos[2];
+      if (dx * dx + dy * dy + dz * dz < (l.range + r) ** 2) out.push(sd);
+    }
+    return out;
+  }
+  // count: r_light_shadows; vp: the camera's (null: none yet), for which players are on screen.
+  function frame(eye, solids, players, vp, count) {
+    const lights = lg.lights(), lay = ls.lay;
+    if (!lay) return;
+    const now = performance.now(), dt = ls.t == null ? 0 : Math.min(0.1, (now - ls.t) / 1000);
+    ls.t = now;
+    const t0 = now, T = lay.tile;
+    dev.begin();
+    // Bake: the map's depth into the next queued lights' static tiles (all of
+    // them this frame after bakeAll()).
+    let budget = ls.bakeAll ? Infinity : BAKE_TILES;
+    ls.bakeAll = false;
+    const bakedNow = [];
+    while (ls.queue.length && budget > 0) {
+      const li = ls.queue.shift(), base = lay.base[li];
+      const views = shadowViews(lights[li], T);
+      views.forEach((v, f) => {
+        const [tx, ty] = tileXY(base + f, lay.cols);
+        ls.mats.set(v.vp, (base + f) * 20);
+        ls.mats[(base + f) * 20 + 16] = v.texel;
+        dev.bake(v.vp, tx * T, ty * T, T);
+      });
+      dev.mats(ls.mats, base, views.length);
+      bakedNow.push(li);
+      ls.baked++; ls.mapRenders += views.length; budget -= views.length;
+    }
+    for (const li of bakedNow) lg.setShadow(li, lay.base[li], -1, 0);
+    if (bakedNow.length) ls.bakeMs += performance.now() - t0;
+    // Live: score the baked lights by the players near them, keep the top n.
+    const n = Math.min(MAX_SHADOW_SLOTS, count | 0);
+    ensurePool(n);
+    if (n) {
+      const onScreen = (p) => !vp || sphereInFrustum(vp, [p[0], p[1] + 0.9, p[2]], 1);
+      const scores = lights.map((l, i) => (lay.base[i] >= 0 && !ls.queue.includes(i) ? dynamicScore(l, players, eye, onScreen) : 0));
+      const picks = new Set(pickDynamic(scores, n, new Set([...ls.live].filter(([, e]) => e.target).map(([i]) => i))));
+      for (const [li, e] of ls.live) e.target = picks.has(li) ? 1 : 0;
+      for (const li of picks) {
+        if (ls.live.has(li)) continue;
+        const k = tilesOf(lights[li]), base = allocTiles(ls.dynUsed, k);
+        if (base < 0) continue; // the pool is full of fading lights: next frame
+        ls.live.set(li, { base, n: k, w: 0, target: 1, had: -1 });
+      }
+      for (const [li, e] of ls.live) {
+        e.w = fadeToward(e.w, e.target, dt, FADE_S);
+        if (!e.w && !e.target) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); lg.setShadow(li, lay.base[li], -1, 0); continue; }
+        const casters = castersFor(lights[li], solids);
+        if (e.had === 0 && !casters.length) { lg.setShadow(li, lay.base[li], e.base, e.w); continue; } // still clean
+        // Copy the static tiles in, draw the players on top.
+        for (let f = 0; f < e.n; f++) {
+          const [sx, sy] = tileXY(lay.base[li] + f, lay.cols), [dx, dy] = tileXY(e.base + f, ls.dynCols);
+          dev.copy(sx * T, sy * T, dx * T, dy * T, T);
+        }
+        if (casters.length) {
+          for (let f = 0; f < e.n; f++) {
+            const [dx, dy] = tileXY(e.base + f, ls.dynCols);
+            dev.casters(ls.mats.subarray((lay.base[li] + f) * 20, (lay.base[li] + f) * 20 + 16), dx * T, dy * T, T, casters);
+          }
+          ls.solidRenders++;
+        }
+        e.had = casters.length;
+        lg.setShadow(li, lay.base[li], e.base, e.w);
+      }
+    }
+    dev.end();
+  }
+  // The uniforms of gen/glsl/lights.js's lamp shadows (uLSOn ... uLDCols).
+  function uniformValues() {
+    const lay = ls.lay;
+    if (!lay) return { uLSOn: 0 };
+    return {
+      uLSOn: ls.baked ? 1 : 0, uLSTile: lay.tile, uLSAtlas: [lay.width, lay.height], uLSCols: lay.cols,
+      uLDAtlas: [ls.dynCols * lay.tile, Math.max(1, Math.ceil(ls.dynCap / ls.dynCols)) * lay.tile], uLDCols: ls.dynCols,
+    };
+  }
+  const stats = (cpuMs, gpuMs) => ({
+    lightShadowTiles: ls.lay?.tiles ?? 0, lightShadowBaked: ls.baked, lightShadowQueued: ls.queue.length, lightShadowSize: ls.lay?.tile ?? 0,
+    lightShadowBakeMs: ls.bakeMs, lightShadowKB: Math.round((ls.bytes + (ls.dynCap ? ls.dynCols * ls.lay.tile * Math.ceil(ls.dynCap / ls.dynCols) * ls.lay.tile * 2 : 0)) / 1024),
+    lightShadows: [...ls.live.values()].filter((e) => e.target).length, lightShadowBudget: ls.dynCap ? ls.dynCap / 6 - 1 : 0,
+    lightShadowCpuMs: ls.lay ? cpuMs : 0, lightShadowGpuMs: ls.lay ? gpuMs : null,
+    lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders,
+  });
+  return {
+    setup, free, frame, uniformValues, stats,
+    bakeAll: () => { ls.bakeAll = true; return ls.queue.length; },
+    baked: () => ls.baked, has: () => !!ls.lay,
+  };
+}
+
+// ---- cube shadows for dynamic lights: which solids cast ----
+// Solids near a light that cast (not glowing, not see-through), and not those the
+// light sits in (the shooter's own gun: they'd shadow everything).
+export function dynCasters(l, solids) {
+  const out = [];
+  for (const sd of solids) {
+    if (sd.emit >= 1 || sd.alpha < 1) continue;
+    const m = sd.m, sx = Math.hypot(m[0], m[1], m[2]), sy = Math.hypot(m[4], m[5], m[6]), sz = Math.hypot(m[8], m[9], m[10]);
+    const dx = m[12] - l.pos[0], dy = m[13] - l.pos[1], dz = m[14] - l.pos[2], d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= (l.range + sx + sy + sz) ** 2) continue;
+    if (Math.sqrt(d2) <= 0.5 * Math.max(sx, sy, sz) + 0.15) continue;
+    out.push(sd);
+  }
+  return out;
+}
+export { shadowViews };

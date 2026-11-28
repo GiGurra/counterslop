@@ -4,17 +4,13 @@
 import { perspective, mul, fpsView, basis, ortho, lookAt, identity, fogFor } from "./math.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
 import { aaPlan, scaledSize } from "./aa.js";
-import {
-  computeLightGrid, activeLights, shadowViews, sphereInFrustum,
-  atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward, contactBlobs,
-} from "./lights.js";
+import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
+import { createLightGridState, createDynLightState, createLampShadows, dynCasters } from "./lightstate.js";
 import { createInstanced } from "./instanced.js";
 import { prof } from "./prof.js";
 import { drawnMoverParts, replacedByMover } from "./movers.js";
 import { splitCut, boxMesh, lowestFloor } from "./boxmesh.js";
-import { LIST_W, MAX_SHADOW_SLOTS, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
-import { indoorAmbient } from "../gen/glsl/lighting.js";
-import { createLightPool, createMaskCache, planShadows } from "./dynlights.js";
+import { LIST_W, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "./meshchunks.js";
 
 const FOG_DEFAULT = 0.014; // distance fog per metre (the fog option's default)
@@ -335,20 +331,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
-  // ---- shadowed local lights ----
-  // Static: every Shadow light gets its tiles in one atlas (lights.js atlasLayout),
-  // the map's depth rendered once after load, BAKE_TILES a frame, so walls and shelves
-  // always cast. Live: the lights with players near (dynamicScore, the top
-  // r_light_shadows) copy their tiles into a small pool and draw the players on top,
-  // fading in and out over FADE_S. Only visibility is cached: the lights themselves
-  // stay live (on/off, flicker, colour).
-  const BAKE_TILES = 6, FADE_S = 0.3, MAX_BLOBS = 8;
+  // ---- depth tiles (lamp shadows: engine/lightstate.js createLampShadows) ----
+  const MAX_BLOBS = 8;
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
-  const ls = {
-    lay: null, stat: null, statFbo: null, matTex: null, mats: null, queue: [], baked: 0, bakeAll: false,
-    dyn: null, dynFbo: null, dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had}
-    dummy: depthTex(1, 1, true), t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, bytes: 0,
-  };
   function depthTex(w, h, compare) {
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, t);
@@ -370,45 +355,6 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.drawBuffers([gl.NONE]);
     gl.readBuffer(gl.NONE);
     return f;
-  }
-  function freeLightShadows() {
-    for (const t of [ls.stat, ls.matTex, ls.dyn]) if (t) gl.deleteTexture(t);
-    for (const f of [ls.statFbo, ls.dynFbo]) if (f) gl.deleteFramebuffer(f);
-    Object.assign(ls, { lay: null, stat: null, statFbo: null, matTex: null, mats: null, queue: [], baked: 0,
-      dyn: null, dynFbo: null, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null });
-  }
-  // A new map: lay out the static atlas and queue every shadowed light for baking.
-  function setupLightShadows(lights) {
-    freeLightShadows();
-    const lay = atlasLayout(lights);
-    if (!lay.tiles) return;
-    ls.lay = lay;
-    ls.stat = depthTex(lay.width, lay.height, true);
-    ls.statFbo = depthFbo(ls.stat);
-    ls.mats = new Float32Array(lay.tiles * 20);
-    ls.matTex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, ls.matTex);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 5, lay.tiles, 0, gl.RGBA, gl.FLOAT, ls.mats);
-    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-    ls.queue = lights.map((l, i) => i).filter((i) => lay.base[i] >= 0);
-    ls.bytes = lay.width * lay.height * 2 + lay.tiles * 80;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
-  // The live pool: room for r_light_shadows lights of up to 6 tiles, plus one fading out.
-  function ensureDynPool(n) {
-    const cap = n ? (n + 1) * 6 : 0;
-    if (ls.dynCap === cap) return;
-    for (const [li] of ls.live) lg.setShadow(li, ls.lay.base[li], -1, 0);
-    ls.live = new Map();
-    if (ls.dyn) { gl.deleteTexture(ls.dyn); gl.deleteFramebuffer(ls.dynFbo); ls.dyn = ls.dynFbo = null; }
-    ls.dynCap = cap;
-    ls.dynUsed = new Uint8Array(cap);
-    if (!cap) return;
-    const T = ls.lay.tile;
-    ls.dynCols = Math.min(cap, Math.floor(4096 / T));
-    ls.dyn = depthTex(ls.dynCols * T, Math.ceil(cap / ls.dynCols) * T, true);
-    ls.dynFbo = depthFbo(ls.dyn);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   // map: true draws the whole map, an array of [offset, count, ...] ranges of the
   // column-sorted copy (chunkRanges) only those; either clears the tile first.
@@ -438,89 +384,49 @@ export function createRenderer(canvas, look, ctx = {}) {
       }
     }
   }
-  // Solids that cast into a light's shadow: not glowing, their centre within range
-  // (plus their own size).
-  function castersFor(l, solids) {
-    const out = [];
-    for (const sd of solids) {
-      if (sd.emit >= 1 || sd.alpha < 1) continue;
-      const m = sd.m, r = Math.hypot(m[0], m[1], m[2]) + Math.hypot(m[4], m[5], m[6]) + Math.hypot(m[8], m[9], m[10]);
-      const dx = m[12] - l.pos[0], dy = m[13] - l.pos[1], dz = m[14] - l.pos[2];
-      if (dx * dx + dy * dy + dz * dz < (l.range + r) ** 2) out.push(sd);
-    }
-    return out;
-  }
-  function lightShadowPass(eye, solids, players) {
-    const lights = lg.lights(), lay = ls.lay;
-    if (!lay || !opts.lights) return;
-    const now = performance.now(), dt = ls.t == null ? 0 : Math.min(0.1, (now - ls.t) / 1000);
-    ls.t = now;
-    const t0 = now, T = lay.tile;
-    gl.useProgram(depthProg);
-    gl.enable(gl.DEPTH_TEST);
-    gl.enable(gl.POLYGON_OFFSET_FILL);
-    gl.polygonOffset(2.0, 4.0);
-    // Bake: the map's depth into the next queued lights' static tiles (all of
-    // them this frame after bakeLightShadows()).
-    let budget = ls.bakeAll ? Infinity : BAKE_TILES;
-    ls.bakeAll = false;
-    const bakedNow = [];
-    while (ls.queue.length && budget > 0) {
-      const li = ls.queue.shift(), base = lay.base[li];
-      const views = shadowViews(lights[li], T);
-      views.forEach((v, f) => {
-        const [tx, ty] = tileXY(base + f, lay.cols);
-        ls.mats.set(v.vp, (base + f) * 20);
-        ls.mats[(base + f) * 20 + 16] = v.texel;
-        drawDepth(ls.statFbo, v.vp, tx * T, ty * T, T, true, null);
-      });
-      gl.bindTexture(gl.TEXTURE_2D, ls.matTex);
-      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, base, 5, views.length, gl.RGBA, gl.FLOAT, ls.mats, base * 20);
-      bakedNow.push(li);
-      ls.baked++; ls.mapRenders += views.length; budget -= views.length;
-    }
-    for (const li of bakedNow) lg.setShadow(li, lay.base[li], -1, 0);
-    if (bakedNow.length) ls.bakeMs += performance.now() - t0;
-    // Live: score the baked lights by the players near them, keep the top n.
-    const n = Math.min(MAX_SHADOW_SLOTS, opts.lightShadows | 0);
-    ensureDynPool(n);
-    if (n) {
-      const onScreen = (p) => !vp || sphereInFrustum(vp, [p[0], p[1] + 0.9, p[2]], 1);
-      const scores = lights.map((l, i) => (lay.base[i] >= 0 && !ls.queue.includes(i) ? dynamicScore(l, players, eye, onScreen) : 0));
-      const picks = new Set(pickDynamic(scores, n, new Set([...ls.live].filter(([, e]) => e.target).map(([i]) => i))));
-      for (const [li, e] of ls.live) e.target = picks.has(li) ? 1 : 0;
-      for (const li of picks) {
-        if (ls.live.has(li)) continue;
-        const k = tilesOf(lights[li]), base = allocTiles(ls.dynUsed, k);
-        if (base < 0) continue; // the pool is full of fading lights: next frame
-        ls.live.set(li, { base, n: k, w: 0, target: 1, had: -1 });
-      }
-      for (const [li, e] of ls.live) {
-        e.w = fadeToward(e.w, e.target, dt, FADE_S);
-        if (!e.w && !e.target) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); lg.setShadow(li, lay.base[li], -1, 0); continue; }
-        const casters = castersFor(lights[li], solids);
-        if (e.had === 0 && !casters.length) { lg.setShadow(li, lay.base[li], e.base, e.w); continue; } // still clean
-        // Copy the static tiles in, draw the players on top.
-        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ls.statFbo);
-        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, ls.dynFbo);
-        for (let f = 0; f < e.n; f++) {
-          const [sx, sy] = tileXY(lay.base[li] + f, lay.cols), [dx, dy] = tileXY(e.base + f, ls.dynCols);
-          gl.blitFramebuffer(sx * T, sy * T, (sx + 1) * T, (sy + 1) * T, dx * T, dy * T, (dx + 1) * T, (dy + 1) * T, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
-        }
-        if (casters.length) {
-          for (let f = 0; f < e.n; f++) {
-            const [dx, dy] = tileXY(e.base + f, ls.dynCols);
-            drawDepth(ls.dynFbo, ls.mats.subarray((lay.base[li] + f) * 20, (lay.base[li] + f) * 20 + 16), dx * T, dy * T, T, false, casters);
-          }
-          ls.solidRenders++;
-        }
-        e.had = casters.length;
-        lg.setShadow(li, lay.base[li], e.base, e.w);
-      }
-    }
-    gl.disable(gl.POLYGON_OFFSET_FILL);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-  }
+  // ---- shadowed lamps: engine/lightstate.js createLampShadows decides, these draw ----
+  const lsd = { stat: null, statFbo: null, matTex: null, dyn: null, dynFbo: null, dummy: depthTex(1, 1, true) };
+  const lamps = createLampShadows({
+    alloc(lay) {
+      lsd.stat = depthTex(lay.width, lay.height, true);
+      lsd.statFbo = depthFbo(lsd.stat);
+      lsd.matTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, lsd.matTex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 5, lay.tiles, 0, gl.RGBA, gl.FLOAT, new Float32Array(lay.tiles * 20));
+      for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    allocPool(cols, rows, T) {
+      if (lsd.dyn) { gl.deleteTexture(lsd.dyn); gl.deleteFramebuffer(lsd.dynFbo); lsd.dyn = lsd.dynFbo = null; }
+      if (!cols) return;
+      lsd.dyn = depthTex(cols * T, rows * T, true);
+      lsd.dynFbo = depthFbo(lsd.dyn);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    },
+    free() {
+      for (const t of [lsd.stat, lsd.matTex, lsd.dyn]) if (t) gl.deleteTexture(t);
+      for (const f of [lsd.statFbo, lsd.dynFbo]) if (f) gl.deleteFramebuffer(f);
+      Object.assign(lsd, { stat: null, statFbo: null, matTex: null, dyn: null, dynFbo: null });
+    },
+    begin() {
+      gl.useProgram(depthProg);
+      gl.enable(gl.DEPTH_TEST);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(2.0, 4.0);
+    },
+    end() { gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); },
+    bake: (vp, x, y, size) => drawDepth(lsd.statFbo, vp, x, y, size, true, null),
+    copy(sx, sy, dx, dy, T) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, lsd.statFbo);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, lsd.dynFbo);
+      gl.blitFramebuffer(sx, sy, sx + T, sy + T, dx, dy, dx + T, dy + T, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    },
+    casters: (vp, x, y, size, solids) => drawDepth(lsd.dynFbo, vp, x, y, size, false, solids),
+    mats(m, base, count) {
+      gl.bindTexture(gl.TEXTURE_2D, lsd.matTex);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, base, 5, count, gl.RGBA, gl.FLOAT, m, base * 20);
+    },
+  }, lg);
   // ---- cube shadows for dynamic lights ----
   // The most important dynamic lights (engine/dynlights.js planShadows) get 6 faces of
   // dynShadowSize^2 in one atlas (a row per slot): the map's columns within the light's
@@ -558,11 +464,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.polygonOffset(2.0, 4.0);
     for (const { light } of jobs) {
       const l = { kind: "point", pos: light.pos, range: light.range }, s = light.sh;
-      // Not the solids the light sits in (the shooter's own gun): they'd shadow everything.
-      const casters = castersFor(l, solids).filter((sd) => {
-        const m = sd.m, r = 0.5 * Math.max(Math.hypot(m[0], m[1], m[2]), Math.hypot(m[4], m[5], m[6]), Math.hypot(m[8], m[9], m[10]));
-        return Math.hypot(m[12] - l.pos[0], m[13] - l.pos[1], m[14] - l.pos[2]) > r + 0.15;
-      });
+      const casters = dynCasters(l, solids); // not the solids the light sits in (the shooter's own gun)
       const map = mapChunks ? chunkRanges(mapChunks, l.pos, l.range, ds.ranges) : true;
       shadowViews(l, S).forEach((v, f) => {
         ds.mats.set(v.vp, (s * 6 + f) * 20);
@@ -578,14 +480,14 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   function lightShadowUniforms(p) {
-    const lay = ls.lay;
-    gl.uniform1i(loc(gl, p, "uLSOn"), lay && ls.baked ? 1 : 0);
-    if (!lay) return;
-    gl.uniform1f(loc(gl, p, "uLSTile"), lay.tile);
-    gl.uniform2f(loc(gl, p, "uLSAtlas"), lay.width, lay.height);
-    gl.uniform1i(loc(gl, p, "uLSCols"), lay.cols);
-    gl.uniform2f(loc(gl, p, "uLDAtlas"), ls.dynCols * lay.tile, Math.max(1, Math.ceil(ls.dynCap / ls.dynCols)) * lay.tile);
-    gl.uniform1i(loc(gl, p, "uLDCols"), ls.dynCols);
+    const v = lamps.uniformValues();
+    gl.uniform1i(loc(gl, p, "uLSOn"), v.uLSOn);
+    if (!lamps.has()) return;
+    gl.uniform1f(loc(gl, p, "uLSTile"), v.uLSTile);
+    gl.uniform2f(loc(gl, p, "uLSAtlas"), ...v.uLSAtlas);
+    gl.uniform1i(loc(gl, p, "uLSCols"), v.uLSCols);
+    gl.uniform2f(loc(gl, p, "uLDAtlas"), ...v.uLDAtlas);
+    gl.uniform1i(loc(gl, p, "uLDCols"), v.uLDCols);
   }
 
   // Reads the GPU times that are in (frames come back in order); returns how many frames are still out.
@@ -630,11 +532,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       mapLoadMs: { ...loadMs }, // the last map load: mesh, light grid, shadow setup, shader compiles
       mapLoading: loading || !!gridStep, // the map's program is still compiling: the map isn't drawn yet
       // Lamp shadows: static tiles baked / to bake, their size, live ones (players drawn in) / budget.
-      lightShadowTiles: ls.lay?.tiles ?? 0, lightShadowBaked: ls.baked, lightShadowQueued: ls.queue.length, lightShadowSize: ls.lay?.tile ?? 0,
-      lightShadowBakeMs: ls.bakeMs, lightShadowKB: Math.round((ls.bytes + (ls.dyn ? ls.dynCols * ls.lay.tile * Math.ceil(ls.dynCap / ls.dynCols) * ls.lay.tile * 2 : 0)) / 1024),
-      lightShadows: [...ls.live.values()].filter((e) => e.target).length, lightShadowBudget: ls.dynCap ? ls.dynCap / 6 - 1 : 0,
-      lightShadowCpuMs: ls.lay ? cpuOf("lamps") : 0, lightShadowGpuMs: ls.lay ? gpuOf("lamps") : null,
-      lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders,
+      ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
     };
   }
 
@@ -736,7 +634,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     }
     // The light grid in a worker (seconds on a big lit map): the page, its
     // loading screen and its socket stay live meanwhile.
-    freeLightShadows();
+    lamps.free();
     gridStep = { step: "grid", frac: 0 };
     lg.setAsync(map, (step, frac) => { gridStep = { step, frac }; }, () => { gridStep = null; gridDone(t0, t1, false); });
     fl.reset(); // no grid yet: no dynamic lights until it lands
@@ -747,7 +645,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     fl.reset();
     if (!preview) mapBuilds++;
     const t2 = performance.now();
-    setupLightShadows(lg.lights());
+    lamps.setup(lg.lights());
     if (!preview) Object.assign(loadMs, { mesh: loadMs.mesh || t1 - t0, lights: t2 - t1, shadows: performance.now() - t2 });
   }
   // How far the last setMap is: null when its map is drawn; else the step
@@ -830,7 +728,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // ready (the map program only for the same material set: none right after a
   // map change, while the loading screen is up).
   function pickPrograms() {
-    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && ls.baked > 0);
+    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.baked() > 0);
     if (ready(want.solid) && (!want.map || ready(want.map))) {
       ({ map: mapProg, solid: solidProg, defs: litDefs } = want);
       mapProgKey = want.key;
@@ -866,7 +764,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     passEnd();
-    if (mapVao) { pass("lamps"); lightShadowPass(f.eye, f.solids || [], f.players || []); passEnd(); }
+    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows); passEnd(); }
     pass("dynshadow"); dynShadowPass(f.solids || []); passEnd();
     pass("setup");
     fl.pack();
@@ -876,15 +774,15 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.bindTexture(gl.TEXTURE_2D, sh.tex); // uShadowMap = unit 0 (after the passes that bind textures)
     lg.bind();
     gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, ls.stat || ls.dummy);
+    gl.bindTexture(gl.TEXTURE_2D, lsd.stat || lsd.dummy);
     gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, ls.matTex || lg.dummyData());
+    gl.bindTexture(gl.TEXTURE_2D, lsd.matTex || lg.dummyData());
     gl.activeTexture(gl.TEXTURE8);
-    gl.bindTexture(gl.TEXTURE_2D, ls.dyn || ls.dummy);
+    gl.bindTexture(gl.TEXTURE_2D, lsd.dyn || lsd.dummy);
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, fl.tex);
     gl.activeTexture(gl.TEXTURE10);
-    gl.bindTexture(gl.TEXTURE_2D, ds.tex || ls.dummy);
+    gl.bindTexture(gl.TEXTURE_2D, ds.tex || lsd.dummy);
     gl.activeTexture(gl.TEXTURE11);
     gl.bindTexture(gl.TEXTURE_2D, ds.matTex || lg.dummyData());
     gl.activeTexture(gl.TEXTURE0);
@@ -997,134 +895,34 @@ export function createRenderer(canvas, look, ctx = {}) {
 
   // Bake every queued lamp shadow in the next frame instead of BAKE_TILES a frame
   // (tests: a settled picture in one frame; under software GL each frame costs seconds).
-  const bakeLightShadows = () => { ls.bakeAll = true; return ls.queue.length; };
+  const bakeLightShadows = () => lamps.bakeAll();
   return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers };
 }
 
-// ---- dynamic lights (engine/dynlights.js on the GPU) ----
-
-// A pool of MAX_DYN_LIGHTS point lights (muzzle flashes, later explosions and the like).
-// Without the flood (flood() false, the default) a light is lit only through its cube
-// shadow (planShadows, rendered by the renderer's dynShadowPass): no CPU work per shot
-// but the pool's, and a light that got no shadow slot isn't drawn. With the flood each
-// new one floods the light grid from its cell (cached per cell) and uploads its MASK^3
-// cell mask into its slot's layers (the grid exists on every map but previews); then
-// a light without a shadow is still drawn, within its mask.
+// ---- dynamic lights (engine/lightstate.js createDynLightState) on the GPU ----
+// Their cell masks (r_dynflood) in an R8 array texture, MASK layers a slot.
 function createDynLights(gl, lg, enabled, flood) {
   const tex = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
   for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
   gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, MASK, MASK, MAX_DYN_LIGHTS * MASK);
-  const pool = createLightPool(MAX_DYN_LIGHTS), offs = Array.from({ length: MAX_DYN_LIGHTS }, () => [0, 0, 0]);
-  const pos = new Float32Array(MAX_DYN_LIGHTS * 4), col = new Float32Array(MAX_DYN_LIGHTS * 4), off = new Int32Array(MAX_DYN_LIGHTS * 3);
-  const shs = new Float32Array(MAX_DYN_LIGHTS * 4);
-  // hasMask[slot]: the slot's light was added with its mask (flood on), so it may light
-  // without a shadow while the flood stays on.
-  const hasMask = new Uint8Array(MAX_DYN_LIGHTS);
-  // Per frame at most MAX_DYN_LIGHTS adds (more would only evict each other) and the
-  // mask cache's flood budget (createMaskCache): the worst frame's cost is bounded
-  // however many shooters there are. A slot already holding a mask skips its upload.
-  const slotKey = new Float64Array(MAX_DYN_LIGHTS).fill(-1);
-  let masks = null, masksOf = null, n = 0, eye = null, added = 0, dropped = 0, unshadowed = 0, addMs = 0, peak = 0, live = [];
-  let addsLeft = MAX_DYN_LIGHTS, frameMs = 0, frameMsMax = 0, uploads = 0;
-  function add(f, now) {
-    if (!enabled() || !(f.range > 0)) return -1;
-    const g = flood() ? lg.grid() : null;
-    if (flood() && !g) return -1;
-    if (addsLeft <= 0 && !f.own) { dropped++; return -1; }
-    const t0 = performance.now();
-    let m = null;
-    if (g) {
-      if (masksOf !== g) { masks = createMaskCache(g); masksOf = g; }
-      prof.begin("mask"); // flood + mask (cached per cell, a budget of new ones per frame)
-      m = masks.get(f.pos, Math.min(f.range, MASK / 2 * g.cell - g.cell), !!f.own);
-      prof.end();
-      if (!m) { dropped++; frameMs += performance.now() - t0; return -1; }
-    }
-    const slot = pool.add(f, now, eye);
-    if (slot < 0) { dropped++; frameMs += performance.now() - t0; return -1; }
-    addsLeft--;
-    hasMask[slot] = m ? 1 : 0;
-    if (m) {
-      offs[slot] = m.off;
-      if (slotKey[slot] !== m.key) {
-        slotKey[slot] = m.key;
-        prof.begin("upload");
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slot * MASK, MASK, MASK, MASK, gl.RED, gl.UNSIGNED_BYTE, m.data);
-        prof.end();
-        uploads++;
-      }
-    }
-    added++;
-    const ms = performance.now() - t0;
-    addMs = addMs ? addMs * 0.9 + ms * 0.1 : ms;
-    peak = Math.max(peak, ms);
-    frameMs += ms;
-    return slot;
-  }
-  // The lights lit at now (then plan(): their shadows; pack(): the uniform arrays).
-  function update(now, e) {
-    eye = e;
-    addsLeft = MAX_DYN_LIGHTS; frameMsMax = Math.max(frameMsMax, frameMs); frameMs = 0;
-    masks?.frame();
-    live = now == null || !enabled() || (flood() && !lg.grid()) ? [] : pool.live(now);
-  }
-  // Shadow slots (budget of them) for the lit lights: the entries to render now.
-  const plan = (budget, onScreen) => planShadows(live, budget, eye || [0, 0, 0], onScreen);
-  // A new shadow atlas: every lit light is planned (and rendered) again.
-  const replan = () => { for (const { light } of live) delete light.sh; };
-  function pack() {
-    n = 0;
-    const fl = flood();
-    for (const { slot, light, strength } of live) {
-      const mask = fl && hasMask[slot], sh = light.sh >= 0 ? light.sh : -1;
-      // No mask: the shadow is the only occlusion, so a light without one isn't drawn
-      // (it would light through walls).
-      if (!mask && sh < 0) {
-        if (!light.unlit) { light.unlit = true; unshadowed++; }
-        continue;
-      }
-      pos.set([light.pos[0], light.pos[1], light.pos[2], light.range], n * 4);
-      const c = light.color || [1, 1, 1];
-      col.set([c[0] * strength, c[1] * strength, c[2] * strength, mask ? slot : -1], n * 4);
-      off.set(offs[slot], n * 3);
-      shs[n * 4] = sh;
-      const d = light.dir || [0, 0, 0]; // yzw: a forward direction (0: all round)
-      shs[n * 4 + 1] = d[0]; shs[n * 4 + 2] = d[1]; shs[n * 4 + 3] = d[2];
-      n++;
-    }
-  }
-  function uniforms(p) {
-    gl.uniform1i(loc(gl, p, "uDynN"), n);
-    if (!n) return;
-    gl.uniform4fv(loc(gl, p, "uDynPos[0]"), pos);
-    gl.uniform4fv(loc(gl, p, "uDynCol[0]"), col);
-    gl.uniform3iv(loc(gl, p, "uDynOff[0]"), off);
-    gl.uniform4fv(loc(gl, p, "uDynSh[0]"), shs);
-  }
-  // A new map: the flood's scratch (a few bytes per grid cell) is allocated now, not on the first shot.
-  function reset() {
-    pool.clear(); n = 0; live = []; slotKey.fill(-1); hasMask.fill(0);
-    const g = lg.grid();
-    masks = g && flood() ? createMaskCache(g) : null; masksOf = masks ? g : null;
-  }
-  // Perf overlay / benches: lit now, added / dropped (over the frame's budget, or weaker
-  // than all lit), not drawn for want of a shadow slot (no flood), the add cost (mask +
-  // upload; EMA and peak), the worst frame's total, floods / cache hits / skipped misses,
-  // mask uploads.
-  const stats = () => ({
-    dynLights: n, dynLightsAdded: added, dynLightsDropped: dropped, dynLightsUnshadowed: unshadowed, dynLightAddMs: addMs, dynLightAddPeakMs: peak,
-    dynLightFrameMsMax: Math.max(frameMsMax, frameMs), dynLightUploads: uploads,
-    ...(masks ? { dynLightFloods: masks.stats().floods, dynLightMaskHits: masks.stats().hits, dynLightMaskSkips: masks.stats().skipped } : {}),
+  const st = createDynLightState(lg, enabled, flood, (slot, data) => {
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slot * MASK, MASK, MASK, MASK, gl.RED, gl.UNSIGNED_BYTE, data);
   });
-  return { add, update, plan, replan, pack, uniforms, reset, stats, tex, lit: () => live.length, shadowed: () => live.filter((e) => e.light.sh >= 0).length };
+  function uniforms(p) {
+    const v = st.uniformValues();
+    gl.uniform1i(loc(gl, p, "uDynN"), v.uDynN);
+    if (!v.uDynN) return;
+    gl.uniform4fv(loc(gl, p, "uDynPos[0]"), v.uDynPos);
+    gl.uniform4fv(loc(gl, p, "uDynCol[0]"), v.uDynCol);
+    gl.uniform3iv(loc(gl, p, "uDynOff[0]"), v.uDynOff);
+    gl.uniform4fv(loc(gl, p, "uDynSh[0]"), v.uDynSh);
+  }
+  return { ...st, uniforms, tex };
 }
 
-// ---- local lights and sky visibility (engine/lights.js on the GPU) ----
-
-// Cull walk: zones (4 m) within this many open zone boundaries of the camera count.
-const CULL_STEPS = 6;
+// ---- local lights and sky visibility (engine/lightstate.js createLightGridState) on the GPU ----
 
 function createLightGrid(gl, enabled) {
   const tex = (target, setup) => {
@@ -1145,74 +943,33 @@ function createLightGrid(gl, enabled) {
     data: tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, 1, 0, gl.RGBA, gl.FLOAT, new Float32Array(16))),
     sky: tex(gl.TEXTURE_2D_ARRAY, () => gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, 1, 1, 1, 0, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array([255]))),
   };
-  let cur = { ...empty }, grid = null, zones = null, lights = [], data = null, indoor = 0;
-  let cOff = [0, 0, 0], cDims = [1, 1, 1], buildMs = 0, entries = 0, gpuBytes = 0, active = [];
-  const free = () => { for (const k of Object.keys(cur)) if (cur[k] !== empty[k]) gl.deleteTexture(cur[k]); cur = { ...empty }; };
-
-  // set: build (lights.js computeLightGrid) and upload now. setAsync: build in
-  // a worker (lightgrid.worker.js), upload when it is done; onStep(step, frac)
-  // on the way, onDone() once uploaded. Until then the map draws without its
-  // lights (the loading screen is up). A newer set or setAsync drops an older one.
-  let gen = 0, worker = null, pending = null;
-  function clear(map) {
-    free();
-    gen++; pending = null;
-    lights = map.lights || [];
-    indoor = map.indoor || 0;
-    grid = null; zones = null; data = null; entries = 0; active = []; gpuBytes = 0; cOff = [0, 0, 0]; cDims = [1, 1, 1];
-  }
-  function set(map) {
-    clear(map);
-    const t0 = performance.now();
-    upload(computeLightGrid(map));
-    buildMs = performance.now() - t0;
-  }
-  function setAsync(map, onStep, onDone) {
-    clear(map);
-    if (!map.boxes.length) { upload(computeLightGrid(map)); onDone(); return; }
-    if (!worker) {
-      try { worker = new Worker(new URL("./lightgrid.worker.js", import.meta.url), { type: "module" }); } catch { worker = false; }
-      if (worker) worker.onmessage = (e) => pending?.(e.data);
-      if (worker) worker.onerror = (e) => { console.warn("light grid worker", e.message); worker = false; const p = pending; pending = null; p?.({ failed: true }); };
-    }
-    const t0 = performance.now(), mine = gen;
-    if (!worker) { set(map); onDone(); return; } // no workers here: on the main thread
-    pending = (m) => {
-      if (m.failed) { if (mine === gen) { set(map); onDone(); } return; }
-      if (m.gen !== mine) return;
-      if (!m.done) { onStep?.(m.step, m.frac); return; }
-      pending = null;
-      upload(m.done);
-      buildMs = performance.now() - t0;
-      onDone();
-    };
-    worker.postMessage({ gen: mine, map: { boxes: map.boxes, lights: map.lights || [], indoor: map.indoor || 0 } });
-  }
-  function upload(r) {
-    grid = r.grid;
-    if (!grid) return;
-    cur.sky = tex(gl.TEXTURE_2D_ARRAY, () => {
-      gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, grid.nx, grid.nz, grid.ny, 0, gl.RED, gl.UNSIGNED_BYTE, r.sky);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    });
-    gpuBytes = grid.n;
-    if (!lights.length) return;
-    zones = r.zones;
-    entries = r.entries;
-    if (r.cells) {
-      cOff = r.cOff; cDims = r.cDims;
-      cur.cells = tex(gl.TEXTURE_2D_ARRAY, () => gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R32UI, cDims[0], cDims[2], cDims[1], 0, gl.RED_INTEGER, gl.UNSIGNED_INT, r.cells));
-      const rows = Math.max(1, Math.ceil(r.list.length / LIST_W));
-      const list = new Uint16Array(rows * LIST_W);
-      list.set(r.list);
-      cur.list = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16UI, LIST_W, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, list));
-      gpuBytes += r.cells.byteLength + list.byteLength;
-    }
-    data = r.data;
-    cur.data = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, lights.length, 0, gl.RGBA, gl.FLOAT, data));
-    gpuBytes += data.byteLength;
-  }
+  let cur = { ...empty };
+  const st = createLightGridState({
+    free() { for (const k of Object.keys(cur)) if (cur[k] !== empty[k]) gl.deleteTexture(cur[k]); cur = { ...empty }; },
+    upload(r, lights) {
+      const grid = r.grid;
+      cur.sky = tex(gl.TEXTURE_2D_ARRAY, () => {
+        gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, grid.nx, grid.nz, grid.ny, 0, gl.RED, gl.UNSIGNED_BYTE, r.sky);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      });
+      let bytes = grid.n;
+      if (!lights.length) return bytes;
+      if (r.cells) {
+        const d = r.cDims;
+        cur.cells = tex(gl.TEXTURE_2D_ARRAY, () => gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R32UI, d[0], d[2], d[1], 0, gl.RED_INTEGER, gl.UNSIGNED_INT, r.cells));
+        const list = listRows(r.list);
+        cur.list = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16UI, LIST_W, list.length / LIST_W, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, list));
+        bytes += r.cells.byteLength + list.byteLength;
+      }
+      cur.data = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, lights.length, 0, gl.RGBA, gl.FLOAT, r.data));
+      return bytes + r.data.byteLength;
+    },
+    updateRow(li, data) {
+      gl.bindTexture(gl.TEXTURE_2D, cur.data);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 3, li, 1, 1, gl.RGBA, gl.FLOAT, data, li * 16 + 12);
+    },
+  }, enabled);
 
   function bind() {
     const units = [[2, gl.TEXTURE_2D_ARRAY, cur.cells], [3, gl.TEXTURE_2D, cur.list], [4, gl.TEXTURE_2D, cur.data], [5, gl.TEXTURE_2D_ARRAY, cur.sky]];
@@ -1221,34 +978,27 @@ function createLightGrid(gl, enabled) {
   }
 
   function uniforms(p) {
-    const on = !!grid && enabled();
-    gl.uniform1i(loc(gl, p, "uSkyOn"), on ? 1 : 0);
-    gl.uniform1i(loc(gl, p, "uLightsOn"), on && cur.cells !== empty.cells ? 1 : 0);
-    if (!on) return;
-    u3(gl, p, "uLGOrigin", grid.origin);
-    gl.uniform1f(loc(gl, p, "uLGCell"), grid.cell);
-    gl.uniform3i(loc(gl, p, "uLGDims"), grid.nx, grid.ny, grid.nz);
-    gl.uniform3i(loc(gl, p, "uLCOff"), cOff[0], cOff[1], cOff[2]);
-    gl.uniform3i(loc(gl, p, "uLCDims"), cDims[0], cDims[1], cDims[2]);
-    // Maps without lamps keep some sky ambient indoors (their interiors were made for it);
-    // a map can say how much (Map.Indoor: cq_moonshot's 12 m terminal, out of its lamps' reach).
-    gl.uniform1f(loc(gl, p, "uIndoor"), indoorAmbient(indoor, lights.length));
+    const v = st.uniformValues();
+    gl.uniform1i(loc(gl, p, "uSkyOn"), v.uSkyOn);
+    gl.uniform1i(loc(gl, p, "uLightsOn"), v.uLightsOn);
+    if (!v.uSkyOn) return;
+    u3(gl, p, "uLGOrigin", v.uLGOrigin);
+    gl.uniform1f(loc(gl, p, "uLGCell"), v.uLGCell);
+    gl.uniform3i(loc(gl, p, "uLGDims"), ...v.uLGDims);
+    gl.uniform3i(loc(gl, p, "uLCOff"), ...v.uLCOff);
+    gl.uniform3i(loc(gl, p, "uLCDims"), ...v.uLCDims);
+    gl.uniform1f(loc(gl, p, "uIndoor"), v.uIndoor);
   }
 
-  function cull(eye, vp) { active = zones ? activeLights(grid, zones, lights, eye, vp, CULL_STEPS) : []; return active; }
+  return { ...st, bind, uniforms, dummyData: () => empty.data };
+}
 
-  const stats = () => ({ lights: lights.length, lightsActive: active.length, lightEntries: entries, lightBuildMs: buildMs, lightGpuKB: Math.round(gpuBytes / 1024) });
-
-  // A light's shadow tiles: texel 3 = (cos inner, static base tile, live base tile, live weight); -1 none.
-  function setShadow(li, base, dyn, w) {
-    const o = li * 16 + 13;
-    if (!data || (data[o] === base && data[o + 1] === dyn && data[o + 2] === w)) return;
-    data[o] = base; data[o + 1] = dyn; data[o + 2] = w;
-    gl.bindTexture(gl.TEXTURE_2D, cur.data);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 3, li, 1, 1, gl.RGBA, gl.FLOAT, data, li * 16 + 12);
-  }
-
-  return { set, setAsync, pending: () => !!pending, bind, uniforms, cull, stats, setShadow, active: () => active, lights: () => lights, grid: () => grid, dummyData: () => empty.data };
+// A light list padded to whole rows of LIST_W (the list texture's width).
+export function listRows(l) {
+  const rows = Math.max(1, Math.ceil(l.length / LIST_W));
+  const list = new Uint16Array(rows * LIST_W);
+  list.set(l);
+  return list;
 }
 
 // ---- small GL helpers ----
