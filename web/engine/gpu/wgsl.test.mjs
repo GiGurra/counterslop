@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { translateProgram, uniformLayout, writeUniform, WgslError } from "./wgsl.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
+import { translateProgram, uniformLayout, writeUniform, WgslError, fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS, rtLibrary, RT_ROOTS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS } from "../instanced.js";
 import { MATERIALS } from "../../assets/materials/index.js";
 import { PALETTE } from "../../assets/palette.js";
@@ -150,4 +150,77 @@ test("uniform layout follows WGSL's uniform rules; writeUniform packs like gl.un
   writeUniform(L, f, i, "m", Array.from({ length: 16 }, (_, k) => k));
   assert.deepEqual([...f.slice(8, 24)], Array.from({ length: 16 }, (_, k) => k));
   assert.equal(writeUniform(L, f, i, "nope", 1), false);
+});
+
+// ---- the compute option (the ray tracer's shading library: engine/gpu/raytrace.js) ----
+
+const LIB = (body) => `#version 300 es
+precision highp float;
+${body}`;
+const comp = (body, roots = ["f"], extra = {}) => translateProgram({ fs: LIB(body), name: "lib", compute: { roots, wgsl: "// hand", slots: 4, ...extra } });
+
+test("the ray tracer's library translates: every material, lit and not, all at once and one at a time", () => {
+  for (const defs of [[], ["HAS_LIGHTS"]]) {
+    const t = translateProgram({ fs: rtLibrary(PALETTE, MATERIALS, defs, null, SKY), name: "rt", compute: { roots: RT_ROOTS, wgsl: "// hand", slots: DERIV_SLOTS } });
+    for (const r of ["fn rtShadeMap(", "fn solidLit(", "fn sky(", "fn mapLit(", "fn rtMatDerivs("]) assert.ok(t.code.includes(r), r);
+    for (const m of MATERIALS) assert.ok(t.code.includes(`fn mat_${m.name}(`), m.name);
+    assert.ok(!/@vertex|@fragment|_main_fs/.test(t.code), "no entry points of its own");
+    assert.ok(t.code.trimEnd().endsWith("// hand"), "the hand-written WGSL comes last");
+    assert.match(t.code, /rtShadow\(/, "shadows are the tracer's rays");
+    assert.ok(!/_t_uShadowMap|_t_uLShadow|_t_uDynShadow/.test(t.code), "no shadow maps");
+    assert.ok("uSkyMode" in t.U.fields && "uEye" in t.U.fields);
+  }
+  MATERIALS.forEach((m, i) => {
+    const t = translateProgram({ fs: rtLibrary(PALETTE, MATERIALS, ["HAS_LIGHTS"], new Set([i]), SKY, new Set([i])), name: m.name, compute: { roots: RT_ROOTS, wgsl: "", slots: 4 } });
+    assert.ok(t.code.includes(`fn mat_${m.name}(`), m.name);
+    assert.match(t.code, new RegExp(`return \\(k == ${i}\\);`), `${m.name}: its record runs`);
+  });
+});
+
+test("compute: fwidth/dFdx/dFdy go through the record/replay state, one site each; mode calls drive it", () => {
+  const t = comp(`float f(vec2 p){
+    rtDerivMode(1); rtDerivCone(0.5);
+    float a = fwidth(p.x) + fwidth(p).y + dFdx(p.x) + dFdy(vec3(p, 1.0)).z;
+    return rtDerivFailed() ? 0.0 : a;
+  }`);
+  assert.equal(t.derivSites, 4);
+  assert.match(t.code, /_fwidth_f32\(0u, vec4f\(p\.x, 0\.0, 0\.0, 0\.0\)\)/);
+  assert.match(t.code, /_fwidth_vec2f\(1u, vec4f\(p, 0\.0, 0\.0\)\)/);
+  assert.match(t.code, /_dFdx_f32\(2u, /);
+  assert.match(t.code, /_dFdy_vec3f\(3u, vec4f\(vec3f\(p, 1\.0\), 0\.0\)\)/);
+  assert.match(t.code, /fn _dFdy_vec3f\(site: u32, p: vec4f\) -> vec3f \{ return vec3f\(_fwGet\(site, p, 2\)\.xyz\); \}/);
+  assert.match(t.code, /const _FWN: u32 = 4u;/);
+  assert.match(t.code, /var<private> _fwX: array<vec4f, 4>;/);
+  for (const c of ["_fw_rtDerivMode(1)", "_fw_rtDerivCone(0.5)", "_fw_rtDerivFailed()"]) assert.ok(t.code.includes(c), c);
+  const none = comp("float f(float x){ return x * 2.0; }");
+  assert.ok(!none.code.includes("_fwGet"), "no derivatives: no state");
+  assert.throws(() => comp("float f(){ rtDerivMode(1.0); return 0.0; }"), /rtDerivMode\(int\)/);
+});
+
+test("compute: prototypes are the hand-written WGSL's functions, typed by the prototype", () => {
+  const t = comp("float rtShadow(vec3 o, vec3 d, float tmax);\nfloat f(vec3 p){ return rtShadow(p, vec3(0.0, 1.0, 0.0), 10.0); }");
+  assert.match(t.code, /return rtShadow\(p, vec3f\(0\.0, 1\.0, 0\.0\), 10\.0\);/);
+  assert.ok(!t.code.includes("fn rtShadow("));
+  assert.throws(() => comp("float rtShadow(vec3 o, vec3 d, float tmax);\nfloat f(vec3 p){ return rtShadow(p, p, 1); }"), /takes \(vec3, vec3, float\)/);
+});
+
+test("compute: what has no meaning there is refused; roots must exist", () => {
+  assert.throws(() => comp("float f(){ return gl_FragCoord.x; }"), /gl_FragCoord in a compute library/);
+  assert.throws(() => comp("void f(){ discard; }"), /discard outside a fragment shader/);
+  assert.throws(() => comp("float f(){ return 1.0; }", ["g"]), /no function g\(\) to export/);
+  const t = comp("uniform float uA; uniform float uB; float f(){ return uA; } float g(){ return uB; }");
+  assert.deepEqual(Object.keys(t.U.fields), ["uA"], "only what the roots reach");
+});
+
+test("fwidthCounts: the most derivative calls on any path; both sides of ?: count; a loop is unbounded", () => {
+  const c = fwidthCounts(LIB(`float a(float x){ return fwidth(x); }
+    float b(float x){ if (x > 0.0) { return a(x) + a(x); } else { return dFdx(x); } }
+    float s(float x){ return x > 0.0 ? a(x) : fwidth(x) + fwidth(x); }
+    float l(float x){ float r = 0.0; for (int i = 0; i < 3; i++) r += a(x); return r; }
+    float n(float x){ for (int i = 0; i < 3; i++) x += 1.0; return x; }
+    float top(float x){ return b(x) + s(x); }`));
+  assert.deepEqual(Object.fromEntries(c), { a: 1, b: 2, s: 3, l: Infinity, n: 0, top: 5 });
+  const mats = fwidthCounts(rtLibrary(PALETTE, MATERIALS, ["HAS_LIGHTS"], null, SKY), { defines: ["RT_SHADOWS", "HAS_LIGHTS"] });
+  assert.equal(mats.get("mat_plaster"), 0, "plaster draws no lines");
+  assert.ok(mats.get("mat_brick") > 0, "bricks have mortar lines");
 });

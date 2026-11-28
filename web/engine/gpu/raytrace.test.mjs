@@ -1,0 +1,132 @@
+// The ray tracer's scene on the CPU (engine/gpu/raytrace.js): what goes into its BVHs and
+// records, the viewmodel's screen rectangle, the uniform block, and the shading library
+// it asks the translator for. The GPU side runs in scenario renderer-pathtrace(-lights).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WGSL } from "./raytrace.js";
+import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
+import { replacedByMover } from "../movers.js";
+import { mul, perspective, fpsView, translate, scale, rotY } from "../math.js";
+import { MATERIALS } from "../../assets/materials/index.js";
+import { PALETTE } from "../../assets/palette.js";
+import { SKY } from "../../assets/sky.js";
+
+const mapOf = (name) => JSON.parse(readFileSync(new URL(`../../../internal/content/maps/testdata/${name}.json`, import.meta.url)));
+const kindIndex = Object.fromEntries(MATERIALS.map((m, i) => [m.name, i]));
+const look = { palette: PALETTE, materials: MATERIALS, sky: SKY };
+const unpackBoxes = (prims, n) => Array.from({ length: n }, (_, k) => {
+  const o = k * BOX_VEC4 * 4;
+  return { min: [...prims.slice(o, o + 3)], max: [...prims.slice(o + 4, o + 7)], kind: prims[o + 3], ramp: prims[o + 7], flags: prims[o + 15] };
+});
+
+test("static scene: every drawn box once (movers' stand-ins out), water surfaces in, the lid flagged", () => {
+  const rack = mapOf("de_rackmount");
+  const st = buildStatic(rack, kindIndex);
+  const drawn = rack.boxes.filter((b) => !replacedByMover(b, rack.movers || []));
+  assert.equal(st.count, drawn.length);
+  const boxes = unpackBoxes(st.prims, st.count);
+  const lid = boxes.filter((b) => b.flags & FLAG_LID);
+  assert.equal(lid.length, drawn.filter((b) => b.min[1] >= rack.cut).length);
+  assert.ok(lid.length > 0, "de_rackmount has a lid above its cut");
+  for (const b of boxes) assert.equal(!!(b.flags & FLAG_LID), b.min[1] >= rack.cut);
+  // hits through the packed records find what the map's boxes give
+  const hit = trace({ nodes: st.nodes }, boxes, [0, 40, 0], [0, -1, 0]);
+  assert.ok(hit && hit.n[1] === 1);
+
+  const harbor = mapOf("lab_harbor");
+  const hs = buildStatic(harbor, kindIndex);
+  const water = unpackBoxes(hs.prims, hs.count).filter((b) => b.kind === kindIndex.water);
+  assert.equal(water.length, harbor.water.length);
+  assert.ok(Math.abs(water[0].max[1] - water[0].min[1] - 0.02) < 1e-5, "a thin slab at the top");
+  const ramps = unpackBoxes(hs.prims, hs.count).filter((b) => b.ramp > 0);
+  assert.equal(ramps.length, harbor.boxes.filter((b) => b.ramp > 0).length);
+
+  const empty = buildStatic({ boxes: [] }, kindIndex);
+  assert.equal(empty.count, 0);
+  assert.equal(empty.nodes.length, 8);
+});
+
+test("dynamic scene: movers' parts and opaque solids in the BVH, see-through ones left to the raster, the viewmodel after", () => {
+  const moon = mapOf("lab_crusher");
+  const solid = (m, extra = {}) => ({ m, color: [1, 0, 0], emit: 0, alpha: 1, ...extra });
+  const f = {
+    time: 3, moverTime: 3,
+    solids: [solid(translate(1, 2, 3)), solid(scale(2, 1, 1), { alpha: 0.5 }), solid(translate(0, 1, 0), { emit: 1 }), solid(scale(0, 0, 0))],
+    overlay: [solid(mul(translate(0, 1.5, -0.5), scale(0.1, 0.1, 0.4)))],
+  };
+  const d = buildDynamic(f, moon.movers, kindIndex);
+  const parts = d.n - 3; // three solids reach it: the opaque, the emissive and the degenerate one
+  assert.ok(parts > 0, "lab_crusher's movers have parts");
+  assert.equal(d.ovN, 1);
+  assert.equal(d.ovBase, d.n);
+  assert.equal(d.floats, (d.n + 1) * DYN_VEC4 * 4);
+  const rec = (k) => d.prims.slice(k * DYN_VEC4 * 4, (k + 1) * DYN_VEC4 * 4);
+  const kinds = Array.from({ length: d.n }, (_, k) => rec(k)[17]);
+  assert.equal(kinds.filter((t) => t === DYN_BOX).length, parts);
+  assert.equal(kinds.filter((t) => t === DYN_SOLID).length, 3);
+  const emissive = Array.from({ length: d.n }, (_, k) => rec(k)).find((r) => r[17] === DYN_SOLID && r[15] === 1);
+  assert.equal(emissive[16] & FLAG_NO_SHADOW, FLAG_NO_SHADOW, "emissive solids cast no shadow (the raster's shadow pass skips them)");
+  const ov = rec(d.ovBase);
+  assert.equal(ov[17], DYN_SOLID);
+  assert.equal(ov[16] & FLAG_NO_SHADOW, FLAG_NO_SHADOW);
+  // a solid's record is the inverse of its matrix: the cube's centre maps to the origin
+  const r = Array.from({ length: d.n }, (_, k) => rec(k)).find((x) => x[17] === DYN_SOLID && x[3] === -1 && x[7] === -2);
+  assert.ok(r, "translate(1, 2, 3)'s inverse rows");
+  // reuse: a second frame into the same scratch
+  const scratch = {};
+  buildDynamic(f, [], kindIndex, scratch);
+  const again = buildDynamic({ ...f, solids: [] }, [], kindIndex, scratch);
+  assert.equal(again.n, 0);
+  assert.equal(again.ovN, 1);
+  assert.equal(buildDynamic({ time: 0 }, null, kindIndex).n, 0);
+});
+
+test("affine inverse, solid bounds", () => {
+  const m = mul(translate(1, 2, 3), mul(rotY(0.7), scale(2, 3, 4)));
+  const inv = affineInverse(m), id = mul(inv, m);
+  for (let i = 0; i < 16; i++) assert.ok(Math.abs(id[i] - (i % 5 === 0 ? 1 : 0)) < 1e-9, `${i}: ${id[i]}`);
+  assert.equal(affineInverse(scale(1, 0, 1)), null);
+  const b = new Float32Array(6);
+  solidBounds(b, 0, mul(translate(1, 2, 3), scale(2, 4, 6)));
+  assert.deepEqual([...b], [0, 0, 0, 2, 4, 6]);
+});
+
+test("the viewmodel's rectangle on screen (GL rows), padded; off screen: none; a corner behind the near plane: everywhere (conservative)", () => {
+  const W = 480, H = 270, vp = mul(perspective(1.3, W / H, 0.05, 400), fpsView([0, 1.6, 0], 0, 0));
+  const front = [{ m: mul(translate(0.2, 1.4, -0.6), scale(0.05, 0.05, 0.3)) }];
+  const r = overlayRect(front, vp, W, H);
+  assert.ok(r[0] > W / 2 - 40 && r[2] < W && r[1] < H / 2 && r[3] > 0, `lower right: ${r}`);
+  assert.equal(overlayRect([{ m: mul(translate(50, 1.6, -5), scale(0.1, 0.1, 0.1)) }], vp, W, H), null, "off to the side");
+  assert.deepEqual(overlayRect([{ m: mul(translate(0, 1.6, 0), scale(1, 1, 1)) }], vp, W, H), [0, 0, W, H]);
+});
+
+test("the uniform block: the WGSL struct's offsets", () => {
+  const buf = new ArrayBuffer(RT_UNIFORM_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
+  const vp = Array.from({ length: 16 }, (_, k) => k + 0.5);
+  rtUniforms(buf, { cam: { eye: [1, 2, 3], fwd: [0, 0, -1], right: [4, 0, 0], up: [0, 5, 0] }, W: 480, H: 270, spread: 0.01, aa: 1, vp, cut: true, ovN: 7, ovBase: 9, underwater: false, ovRect: null, fog: [0.1, 0.2, 0.3], nDyn: 11 });
+  assert.deepEqual([...f.slice(0, 4)], [1, 2, 3, 480]);
+  assert.deepEqual([...f.slice(4, 8)], [0, 0, -1, 270]);
+  assert.equal(f[8], 4); assert.ok(Math.abs(f[11] - 0.01) < 1e-9);
+  assert.equal(f[13], 5); assert.equal(i[15], 1);
+  assert.deepEqual([...f.slice(16, 32)], vp);
+  assert.deepEqual([...u.slice(32, 36)], [1, 7, 9, 0]);
+  assert.deepEqual([...f.slice(36, 40)], [0, 0, -1, -1], "no rectangle: an empty one");
+  assert.equal(u[43], 11);
+  assert.equal(RT_UNIFORM_BYTES, 176);
+  for (const field of ["eye: vec3f, W: f32", "vp: mat4x4f", "cut: u32, ovN: u32, ovBase: u32, underwater: u32", "ovRect: vec4f", "fogCol: vec3f, nDyn: u32"]) assert.ok(RT_WGSL.includes(field), field);
+});
+
+test("the shading library: only the materials that draw lines run the record passes; slots from their counts", () => {
+  const used = new Set([kindIndex.plaster, kindIndex.brick, kindIndex.concrete]);
+  const s = rtSource(look, used, true);
+  assert.deepEqual([...s.kinds].sort(), [kindIndex.brick, kindIndex.concrete].sort());
+  assert.ok(s.slots >= 2 && s.slots <= 32);
+  assert.match(s.src, new RegExp(`bool rtMatDerivs\\(int k\\)\\{ return k == ${Math.min(kindIndex.brick, kindIndex.concrete)} \\|\\| k == ${Math.max(kindIndex.brick, kindIndex.concrete)}; \\}`));
+  assert.ok(s.src.includes("#define HAS_LIGHTS"));
+  const none = rtSource(look, new Set([kindIndex.plaster]), false);
+  assert.equal(none.kinds.size, 0);
+  assert.match(none.src, /bool rtMatDerivs\(int k\)\{ return false; \}/);
+  assert.ok(!none.src.includes("#define HAS_LIGHTS"));
+  assert.equal(rtSource(look, null, false).slots, 32, "a loop with lines in it (pctower): the cap");
+});

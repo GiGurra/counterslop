@@ -82,8 +82,9 @@ type Scenario struct {
 	Insecure bool `json:"insecure,omitempty"`
 	// Renderer: "webgpu" runs the pages with r_renderer webgpu (engine/gpu,
 	// docs/webgpu.md) in a browser launched with WebGPU on SwiftShader Vulkan
-	// (webgpuFlags). Such scenarios run on their own browser, one at a time;
-	// every other scenario keeps the default flags. Default "": WebGL.
+	// (webgpuFlags); "pathtrace" the same with the ray tracer (docs/raytrace.md).
+	// Such scenarios run on their own browser, one at a time; every other
+	// scenario keeps the default flags. Default "": WebGL.
 	Renderer string `json:"renderer,omitempty"`
 }
 
@@ -449,7 +450,7 @@ func phases(names []string, allRealtime bool) (lock, alone, real, gpu []string) 
 	for _, n := range names {
 		sc, err := loadScenario(n)
 		switch {
-		case err == nil && sc.Renderer == "webgpu":
+		case err == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace"):
 			gpu = append(gpu, n)
 		case err == nil && (sc.Realtime || allRealtime):
 			real = append(real, n)

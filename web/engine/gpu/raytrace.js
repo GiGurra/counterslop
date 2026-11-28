@@ -1,0 +1,396 @@
+// The ray tracer (r_renderer pathtrace, docs/raytrace.md), phase 1: a compute pass on the
+// WebGPU backend (engine/gpu/renderer.js runs it in place of its raster scene pass) that
+// casts one primary ray per pixel through a BVH of the map's boxes and wedges (built once
+// per map) and one of the frame's dynamic boxes (players' parts, movers, cars: rebuilt every
+// frame), shades the hit with the same materials and lighting as the raster (engine/shaders.js
+// rtLibrary, translated by wgsl.js's compute option) with shadow rays for the sun, the map's
+// lamps and the dynamic (muzzle) lights; ambient and sky visibility stay the light grid's.
+// It writes the colour and a depth the raster passes after it test against (decals, casings,
+// see-through solids are drawn over it by the raster programs), then the post pass.
+//
+// Derivatives: compute has no pixel quads, so fwidth comes from ray differentials. The
+// primary ray of pixel p is D = fwd + x*right + y*up (unnormalised); its neighbours differ
+// by dDx = right*2/W, dDy = up*2/H, and where D hits a plane at t the hit moves by
+// t*(dD - dot(dD, n)/dot(D, n) * D) (bvh.js hitDifferential). Materials that reach fwidth
+// (wgsl.js fwidthCounts) run at those two neighbouring points first, recording each fwidth
+// argument, then for real with GL's definitions (r_pt_aa 1); r_pt_aa 0, or a pixel whose
+// runs took different paths, uses the ray cone's width t*spread/|cos| (bvh.js coneWidth).
+// The cone (width, spread) is per-ray state for later bounce phases to grow.
+//
+// Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, denoising, traced
+// decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
+import { bvhBuild, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW } from "../bvh.js";
+import { rtLibrary, RT_ROOTS } from "../shaders.js";
+import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
+import { drawnMoverParts, replacedByMover } from "../movers.js";
+import { splitCut } from "../boxmesh.js";
+
+export const RT_WG = 8; // workgroup side
+const STACK = 48;
+const FAR = 400; // the raster's far plane
+
+// The RT uniform block (group 2 binding 0): its layout, packed by rtUniforms.
+//   eye, W | fwd, H | right (x tanX), spread | up (x tanY), aa | vp (mat4) |
+//   cut (1: skip lid boxes), ovN, ovBase, underwater | ovRect (px: x0 y0 x1 y1) | fog colour, nDyn
+const RT_STRUCT = `struct RT {
+  eye: vec3f, W: f32,
+  fwd: vec3f, H: f32,
+  right: vec3f, spread: f32,
+  up: vec3f, aa: i32,
+  vp: mat4x4f,
+  cut: u32, ovN: u32, ovBase: u32, underwater: u32,
+  ovRect: vec4f,
+  fogCol: vec3f, nDyn: u32,
+}`;
+export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16;
+
+// A traversal of one BVH (nodes N, records P of `stride` vec4) as WGSL, named suffix:
+// trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1).
+function traversal(suffix, N, P, test) {
+  return `fn trace${suffix}(o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> vec2f {
+  var best = tmax;
+  var bi = -1.0;
+  if (arrayLength(&${N}) < 2u || (${N}[1].w == 0.0 && ${N}[0].w == 0.0)) { return vec2f(best, bi); }
+  if (nodeT(${N}[0], ${N}[1], o, inv, best) >= best) { return vec2f(best, bi); }
+  var stack: array<vec2f, ${STACK}>;
+  var sp = 0u;
+  var ni = 0u;
+  loop {
+    let b = ${N}[ni * 2u + 1u];
+    let cnt = u32(b.w);
+    if (cnt > 0u) {
+      let first = u32(${N}[ni * 2u].w);
+      for (var k = first; k < first + cnt; k++) {
+        let t = ${test}(k, o, d, inv, tmin, best, anyHit);
+        if (t < best) {
+          best = t; bi = f32(k);
+          if (anyHit) { return vec2f(best, bi); }
+        }
+      }
+    } else {
+      let l = u32(${N}[ni * 2u].w);
+      let tl = nodeT(${N}[l * 2u], ${N}[l * 2u + 1u], o, inv, best);
+      let tr = nodeT(${N}[l * 2u + 2u], ${N}[l * 2u + 3u], o, inv, best);
+      if (tl < best && tr < best) {
+        if (sp < ${STACK}u) {
+          if (tl <= tr) { stack[sp] = vec2f(f32(l + 1u), tr); ni = l; } else { stack[sp] = vec2f(f32(l), tl); ni = l + 1u; }
+          sp++;
+        } else { ni = select(l + 1u, l, tl <= tr); }
+        continue;
+      }
+      if (tl < best) { ni = l; continue; }
+      if (tr < best) { ni = l + 1u; continue; }
+    }
+    var found = false;
+    loop {
+      if (sp == 0u) { break; }
+      sp--;
+      if (stack[sp].y < best) { ni = u32(stack[sp].x); found = true; break; }
+    }
+    if (!found) { break; }
+  }
+  return vec2f(best, bi);
+}`;
+}
+
+export const RT_WGSL = `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+${RT_STRUCT}
+@group(2) @binding(0) var<uniform> rt: RT;
+@group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
+@group(2) @binding(2) var<storage, read> sPrims: array<vec4f>;
+@group(2) @binding(3) var<storage, read> dNodes: array<vec4f>;
+@group(2) @binding(4) var<storage, read> dPrims: array<vec4f>;
+@group(2) @binding(5) var outCol: texture_storage_2d<rgba8unorm, write>;
+@group(2) @binding(6) var outDepth: texture_storage_2d<r32float, write>;
+@group(2) @binding(7) var<storage, read_write> rtStats: array<atomic<u32>, 4>;
+
+const INF = 1.0e30;
+
+// a non-zero copy of d (keeps the sign): no 0 * inf in the slab test
+fn safeDir(d: vec3f) -> vec3f {
+  let s = select(vec3f(-1.0), vec3f(1.0), d >= vec3f(0.0));
+  return select(d, s * 1.0e-20, abs(d) < vec3f(1.0e-20));
+}
+// entry distance of a node's box (INF on a miss or beyond tmax)
+fn nodeT(a: vec4f, b: vec4f, o: vec3f, inv: vec3f, tmax: f32) -> f32 {
+  let t0 = (a.xyz - o) * inv;
+  let t1 = (b.xyz - o) * inv;
+  let tn = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), 0.0));
+  let tf = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
+  return select(INF, tn, tn <= tf && tn < tmax);
+}
+
+// A map box or wedge (bvh.js packBox at P[base..base+3]): the entry t in (tmin, tmax) or
+// INF; a ray from inside gets INF (bvh.js rayBox/rayWedge). n: the entry normal.
+struct BoxHit { t: f32, n: vec3f }
+fn boxHit(a: vec4f, b: vec4f, pl: vec4f, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32) -> BoxHit {
+  let t0 = (a.xyz - o) * inv;
+  let t1 = (b.xyz - o) * inv;
+  let lo = min(t0, t1);
+  let hi = max(t0, t1);
+  var tn = max(max(lo.x, lo.y), lo.z);
+  var tf = min(min(hi.x, hi.y), hi.z);
+  var n = vec3f(0.0);
+  if (lo.x >= lo.y && lo.x >= lo.z) { n.x = -sign(d.x); } else if (lo.y >= lo.z) { n.y = -sign(d.y); } else { n.z = -sign(d.z); }
+  if (b.w > 0.0) { // a wedge: clipped by its slope plane
+    let dn = dot(pl.xyz, d);
+    let on = dot(pl.xyz, o);
+    if (abs(dn) < 1.0e-12) {
+      if (on > pl.w) { return BoxHit(INF, n); }
+    } else {
+      let tp = (pl.w - on) / dn;
+      if (dn < 0.0) { if (tp > tn) { tn = tp; n = pl.xyz; } } else { tf = min(tf, tp); }
+    }
+  }
+  if (tn > tf || tn <= tmin || tn >= tmax) { return BoxHit(INF, n); }
+  return BoxHit(tn, n);
+}
+fn statT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> f32 {
+  let base = k * ${BOX_VEC4}u;
+  if (rt.cut != 0u && (u32(sPrims[base + 3u].w) & ${FLAG_LID}u) != 0u) { return INF; }
+  return boxHit(sPrims[base], sPrims[base + 1u], sPrims[base + 2u], o, d, inv, tmin, tmax).t;
+}
+// A solid: its unit cube in its own space (rows r0..r2: world -> cube). n in world space.
+fn solidHit(base: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> BoxHit {
+  let r0 = dPrims[base]; let r1 = dPrims[base + 1u]; let r2 = dPrims[base + 2u];
+  let lo = vec3f(dot(r0.xyz, o) + r0.w, dot(r1.xyz, o) + r1.w, dot(r2.xyz, o) + r2.w);
+  let ld = vec3f(dot(r0.xyz, d), dot(r1.xyz, d), dot(r2.xyz, d));
+  let h = boxHit(vec4f(-0.5, -0.5, -0.5, 0.0), vec4f(0.5, 0.5, 0.5, 0.0), vec4f(0.0), lo, ld, 1.0 / safeDir(ld), tmin, tmax);
+  let m = mat3x3f(r0.xyz, r1.xyz, r2.xyz); // its transpose's columns are the rows: n_world ~ M^-T n_cube
+  return BoxHit(h.t, normalize(m * h.n));
+}
+fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> f32 {
+  let base = k * ${DYN_VEC4}u;
+  let f = dPrims[base + 4u];
+  if (anyHit && (u32(f.x) & ${FLAG_NO_SHADOW}u) != 0u) { return INF; }
+  if (f.y == 0.0) { return boxHit(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], o, d, inv, tmin, tmax).t; }
+  return solidHit(base, o, d, tmin, tmax).t;
+}
+${traversal("Stat", "sNodes", "sPrims", "statT")}
+${traversal("Dyn", "dNodes", "dPrims", "dynT")}
+
+// The shadow ray the lighting calls (gen/glsl shadow.js, lights.js): 1 lit, 0 blocked.
+fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
+  if (tmax <= 0.0) { return 1.0; }
+  let inv = 1.0 / safeDir(d);
+  if (traceStat(o, d, inv, 0.0, tmax, true).y >= 0.0) { return 0.0; }
+  if (rt.nDyn > 0u && traceDyn(o, d, inv, 0.0, tmax, true).y >= 0.0) { return 0.0; }
+  return 1.0;
+}
+
+// The face of a box a hit is on, as engine/boxmesh.js lays its uv out: x faces u=z v=y,
+// y faces (and a wedge's slope, stretched along its rise) u=x v=z, z faces u=x v=y.
+struct Face { uv: vec4f, du: vec2f, dv: vec2f }
+fn faceOf(a: vec4f, b: vec4f, n: vec3f, p: vec3f, dpx: vec3f, dpy: vec3f) -> Face {
+  let ax = abs(n);
+  var ua = 0; var va = 1;
+  if (ax.x > 0.5 && n.y == 0.0) { ua = 2; va = 1; } else if (ax.z > 0.5 && n.y == 0.0) { ua = 0; va = 1; } else { ua = 0; va = 2; }
+  var su = 1.0; var sv = 1.0;
+  if (b.w > 0.0 && n.y > 0.0 && n.y < 0.9999) { // the slope: its uv along its length (len / run)
+    let ramp = i32(b.w + 0.5);
+    let rax = select(2, 0, ramp <= 2);
+    let h = b.y - a.y;
+    let l = b[rax] - a[rax];
+    let st = sqrt(h * h + l * l) / l;
+    if (rax == ua) { su = st; } else { sv = st; }
+  }
+  var f: Face;
+  f.uv = vec4f((p[ua] - a[ua]) * su, (p[va] - a[va]) * sv, (b[ua] - a[ua]) * su, (b[va] - a[va]) * sv);
+  f.du = vec2f(dpx[ua] * su, dpx[va] * sv);
+  f.dv = vec2f(dpy[ua] * su, dpy[va] * sv);
+  return f;
+}
+
+fn depthOf(p: vec3f) -> f32 {
+  let c = rt.vp * vec4f(p, 1.0);
+  return clamp((c.z / c.w + 1.0) * 0.5, 0.0, 1.0);
+}
+
+@compute @workgroup_size(${RT_WG}, ${RT_WG})
+fn _cs(@builtin(global_invocation_id) gid: vec3u) {
+  let W = u32(rt.W); let H = u32(rt.H);
+  if (gid.x >= W || gid.y >= H) { return; }
+  // Rows as the raster's offscreen targets have them (GL's: row 0 at the bottom).
+  let ndc = vec2f((f32(gid.x) + 0.5) / rt.W * 2.0 - 1.0, (f32(gid.y) + 0.5) / rt.H * 2.0 - 1.0);
+  let D = rt.fwd + ndc.x * rt.right + ndc.y * rt.up;
+  let len = length(D);
+  let d = D / len;
+  let dDx = rt.right * (2.0 / rt.W);
+  let dDy = rt.up * (2.0 / rt.H);
+  let inv = 1.0 / safeDir(d);
+  let px = vec2i(gid.xy);
+  // The cone: the pixel's spread angle; width at a hit t*spread/|cos| (bounces will grow it).
+  let spread = rt.spread;
+
+  // The viewmodel (drawn over everything, as the raster's overlay pass): a flat list.
+  if (rt.ovN > 0u && f32(gid.x) >= rt.ovRect.x && f32(gid.x) <= rt.ovRect.z && f32(gid.y) >= rt.ovRect.y && f32(gid.y) <= rt.ovRect.w) {
+    var bt = INF; var bk = 0u; var bn = vec3f(0.0);
+    for (var k = 0u; k < rt.ovN; k++) {
+      let h = solidHit((rt.ovBase + k) * ${DYN_VEC4}u, rt.eye, d, 0.01, bt);
+      if (h.t < bt) { bt = h.t; bk = rt.ovBase + k; bn = h.n; }
+    }
+    if (bt < INF) {
+      let base = bk * ${DYN_VEC4}u;
+      let c = dPrims[base + 3u];
+      let p = rt.eye + d * bt;
+      textureStore(outCol, px, vec4f(solidLit(p, bn, c.xyz, c.w), 1.0));
+      textureStore(outDepth, px, vec4f(0.0));
+      return;
+    }
+  }
+
+  let hs = traceStat(rt.eye, d, inv, 0.0, ${FAR}.0, false);
+  var hd = vec2f(INF, -1.0);
+  if (rt.nDyn > 0u) { hd = traceDyn(rt.eye, d, inv, 0.0, min(hs.x, ${FAR}.0), false); }
+  var col: vec3f;
+  var depth = 1.0;
+  if (hd.y >= 0.0 && hd.x < hs.x) {
+    let base = u32(hd.y) * ${DYN_VEC4}u;
+    let p = rt.eye + d * hd.x;
+    if (dPrims[base + 4u].y == 0.0) {
+      let a = dPrims[base]; let b = dPrims[base + 1u];
+      let h = boxHit(a, b, dPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
+      col = shadeBox(a, b, dPrims[base + 3u], h.n, p, hd.x / len, D, dDx, dDy, spread);
+    } else {
+      let h = solidHit(base, rt.eye, d, 0.0, INF);
+      let c = dPrims[base + 3u];
+      col = solidLit(p, h.n, c.xyz, c.w);
+    }
+    depth = depthOf(p);
+  } else if (hs.y >= 0.0) {
+    let base = u32(hs.y) * ${BOX_VEC4}u;
+    let a = sPrims[base]; let b = sPrims[base + 1u];
+    let h = boxHit(a, b, sPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
+    let p = rt.eye + d * hs.x;
+    col = shadeBox(a, b, sPrims[base + 3u], h.n, p, hs.x / len, D, dDx, dDy, spread);
+    depth = depthOf(p);
+  } else if (rt.underwater != 0u) {
+    col = rt.fogCol;
+  } else {
+    col = sky(d);
+  }
+  textureStore(outCol, px, vec4f(col, 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+}
+
+// A hit on a map-material box at p (tD: its t along the unnormalised D): the face, the
+// neighbouring pixels' points on its plane, the cone, then the material and lighting.
+fn shadeBox(a: vec4f, b: vec4f, org: vec4f, n: vec3f, p: vec3f, tD: f32, D: vec3f, dDx: vec3f, dDy: vec3f, spread: f32) -> vec3f {
+  let dn = dot(D, n);
+  let dpx = tD * (dDx - (dot(dDx, n) / dn) * D);
+  let dpy = tD * (dDy - (dot(dDy, n) / dn) * D);
+  let f = faceOf(a, b, n, p, dpx, dpy);
+  let dist = tD * length(D);
+  let cone = dist * spread / max(abs(dn) / length(D), 0.05);
+  let c = rtShadeMap(p, org.xyz, n, f.uv, i32(a.w + 0.5), dpx, f.du, dpy, f.dv, cone, rt.aa);
+  if (rt.aa == 1 && rtMatDerivs(i32(a.w + 0.5))) {
+    atomicAdd(&rtStats[1], 1u);
+    if (_fw_rtDerivFailed()) { atomicAdd(&rtStats[0], 1u); }
+  }
+  return c;
+}
+`;
+
+// ---- the scene on the CPU ----
+
+// The map's static primitives (boxes, wedges, water surfaces, the lid above the cut),
+// in BVH order: {nodes, prims, count, depth, kinds: Set of material indices}.
+export function buildStatic(map, kindIndex) {
+  const movers = map.movers || [];
+  let solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;
+  const { below, lid } = splitCut(solids, map.cut ?? null);
+  const surfaces = (map.water || []).map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
+  const all = [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
+  const bounds = new Float32Array(all.length * 6);
+  all.forEach(([b], i) => bounds.set([...b.min, ...b.max], i * 6));
+  const bvh = bvhBuild(bounds, all.length);
+  const prims = new Float32Array(Math.max(1, all.length) * BOX_VEC4 * 4);
+  bvh.order.forEach((i, k) => packBox(prims, k * BOX_VEC4 * 4, all[i][0], kindIndex[all[i][0].kind], all[i][1]));
+  return { nodes: bvh.nodes.length ? bvh.nodes : new Float32Array(8), prims, count: all.length, depth: bvh.depth };
+}
+
+// The frame's dynamic primitives: movers' moving parts (map materials), the opaque solids
+// (see-through ones are the raster's: alpha < 1), then the overlay (viewmodel) after the
+// BVH'd ones: {nodes, prims, n (BVH'd), ovN, ovBase}. scratch: reused arrays.
+export function buildDynamic(f, movers, kindIndex, scratch = {}) {
+  const parts = movers?.length ? drawnMoverParts(movers, f.moverTime ?? f.time) : [];
+  const solids = (f.solids || []).filter((s) => !(s.alpha < 1));
+  const overlay = f.overlay || [];
+  const n = parts.length + solids.length, total = n + overlay.length;
+  const need = Math.max(1, total) * DYN_VEC4 * 4;
+  if (!scratch.prims || scratch.prims.length < need) scratch.prims = new Float32Array(need * 2);
+  if (!scratch.bounds || scratch.bounds.length < n * 6) scratch.bounds = new Float32Array(Math.max(6, n * 12));
+  const bounds = scratch.bounds, prims = scratch.prims;
+  const recs = [];
+  parts.forEach((b) => { if (b.kind in kindIndex) { bounds.set([...b.min, ...b.max], recs.length * 6); recs.push({ b }); } });
+  for (const s of solids) { solidBounds(bounds, recs.length * 6, s.m); recs.push({ s }); }
+  const bvh = bvhBuild(bounds, recs.length);
+  let k = 0;
+  for (const i of bvh.order) {
+    const r = recs[i], o = k * DYN_VEC4 * 4;
+    if (r.b) packDynBox(prims, o, r.b, kindIndex[r.b.kind]);
+    else if (!packSolid(prims, o, r.s.m, r.s.color, r.s.emit, r.s.emit >= 1 ? FLAG_NO_SHADOW : 0)) packDegenerate(prims, o);
+    k++;
+  }
+  let ov = 0;
+  for (const s of overlay) {
+    if (packSolid(prims, (k + ov) * DYN_VEC4 * 4, s.m, s.color, s.emit, FLAG_NO_SHADOW)) ov++;
+  }
+  return { nodes: bvh.nodes, prims, n: recs.length, ovN: ov, ovBase: k, floats: (k + ov) * DYN_VEC4 * 4 };
+}
+// a record nothing hits (a zero-size solid)
+function packDegenerate(prims, o) {
+  prims.fill(0, o, o + DYN_VEC4 * 4);
+  prims[o + 3] = 1e9; prims[o + 17] = 1;
+}
+
+// The overlay's screen rectangle in target pixels (GL rows), padded: [x0, y0, x1, y1], or
+// null when it is off screen. vp: the frame's view-projection.
+export function overlayRect(overlay, vp, W, H) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of overlay || []) {
+    const m = s.m;
+    for (let c = 0; c < 8; c++) {
+      const l = [c & 1 ? 0.5 : -0.5, c & 2 ? 0.5 : -0.5, c & 4 ? 0.5 : -0.5];
+      const p = [0, 1, 2].map((a) => m[a] * l[0] + m[4 + a] * l[1] + m[8 + a] * l[2] + m[12 + a]);
+      const cx = vp[0] * p[0] + vp[4] * p[1] + vp[8] * p[2] + vp[12];
+      const cy = vp[1] * p[0] + vp[5] * p[1] + vp[9] * p[2] + vp[13];
+      const cw = vp[3] * p[0] + vp[7] * p[1] + vp[11] * p[2] + vp[15];
+      if (cw < 0.01) return [0, 0, W, H]; // behind the near plane: anywhere
+      const sx = (cx / cw * 0.5 + 0.5) * W, sy = (cy / cw * 0.5 + 0.5) * H;
+      x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+    }
+  }
+  if (!(x1 >= 0 && y1 >= 0 && x0 <= W && y0 <= H)) return null;
+  return [Math.floor(x0) - 2, Math.floor(y0) - 2, Math.ceil(x1) + 2, Math.ceil(y1) + 2];
+}
+
+// The RT uniform block's bytes (RT_STRUCT). cam: {eye, fwd, right, up} with right/up
+// scaled by tanX/tanY.
+export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn }) {
+  const f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
+  f.set(cam.eye, 0); f[3] = W;
+  f.set(cam.fwd, 4); f[7] = H;
+  f.set(cam.right, 8); f[11] = spread;
+  f.set(cam.up, 12); i[15] = aa;
+  f.set(vp, 16);
+  u[32] = cut ? 1 : 0; u[33] = ovN; u[34] = ovBase; u[35] = underwater ? 1 : 0;
+  f.set(ovRect || [0, 0, -1, -1], 36);
+  f.set(fog, 40); u[43] = nDyn;
+}
+
+// The shading library for a map's materials (lit: the light-grid variant), its fwidth
+// record slots and the materials that need them.
+export function rtSource(look, used, lit) {
+  const defs = lit ? ["HAS_LIGHTS"] : [];
+  const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
+  const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
+  const kinds = new Set(), max = [0];
+  look.materials.forEach((m, i) => {
+    if (used && !used.has(i)) return;
+    const c = counts.get(`mat_${m.name}`) || 0;
+    if (c > 0) { kinds.add(i); max.push(c); }
+  });
+  const slots = Math.min(DERIV_SLOTS, Math.max(...max));
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: RT_WGSL };
+}

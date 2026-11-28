@@ -106,6 +106,10 @@ const gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: 
 const gfx = gfxStart.gfx;
 canvas = gfxStart.canvas;
 const gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
+// The ray tracer: half resolution by default (one ray per pixel and its shadow rays; the player can raise it).
+if (gfxBackend === "pathtrace") settings.setDefaults({ r_render_scale: 50 });
+// Previews and the garage: the ray tracer's backend rasterises them (WebGPU).
+const rasterBackend = gfxBackend === "pathtrace" ? "webgpu" : gfxBackend;
 // A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off (the player can turn them on).
 if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0 });
 // Map previews: each one onto its card the moment it is ready (ui/hud.js
@@ -116,7 +120,7 @@ if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0 });
 const previewStarts = [];
 const mapCatalog = createMapCatalog(look, {
   build: document.querySelector('meta[name="cs-build"]')?.content || "",
-  backend: gfxBackend, // previews drawn by the renderer the game runs
+  backend: rasterBackend, // previews drawn by the renderer the game runs
   onPreview: (name, url) => hud.set({ mapPreviews: { ...hud.get().mapPreviews, [name]: url } }),
   onStart: (name) => (hud.set({ previewBusy: name }), previewStarts.push([name, [...document.querySelectorAll(".map-card[data-map], .mv-card[data-map]")]
     .filter((c) => hud.get().mapPreviews?.[c.dataset.map] && !c.querySelector("img.map-preview-img")).map((c) => c.dataset.map), document.querySelectorAll(".map-preview.pending span").length])),
@@ -965,7 +969,7 @@ function closeBuyMenu() {
 // your car on a turntable and the shop on it. Presentation only: the body
 // stays where it is, game input is off while it is open (as the buy menu),
 // and it closes by itself when the garage does (GO, a death, another mode).
-const garageScene = createGarageScene({ look, before: document.getElementById("hud"), onPick: garagePick, backend: gfxBackend });
+const garageScene = createGarageScene({ look, before: document.getElementById("hud"), onPick: garagePick, backend: rasterBackend });
 const garageWhy = () => garageAllowed({ mode: lastRound?.mode, team: myTeam, onFoot: !!map?.onFoot });
 function openGarage() {
   if (!me || replay) return;
@@ -1200,8 +1204,9 @@ const con = createConsole({
   bot(cmd, arg) { net.send({ t: "bot", cmd, arg: String(arg ?? "") }); },
   send(m) { if (!net.open) return con.print("not connected", "warn"); net.send(m); },
 });
-if (gfxStart.fallback) con.print(`r_renderer webgpu: ${gfxStart.fallback}; running WebGL`, "warn");
+if (gfxStart.fallback) con.print(`r_renderer ${gfxWanted}: ${gfxStart.fallback}; running WebGL`, "warn");
 else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu}), experimental`, "dim");
+else if (gfxBackend === "pathtrace") con.print(`renderer: ray traced on WebGPU (${gfx.info().gpu}), experimental`, "dim");
 
 // Feed lines (joins, leaves, round ends) also go to the console scrollback.
 const feed = hud.feed;
@@ -2161,7 +2166,7 @@ const applyGfx = (s) => gfx.setOptions({
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: s.r_gpu_fence || (s.cl_loop === "unlocked" ? 2 : 0), finish: !!s.r_finish,
   aa: s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, dynShadows: s.r_dynlight_shadows,
-  dynFlood: !!s.r_dynflood, aaSharp: s.r_pattern_sharpness / 125,
+  dynFlood: !!s.r_dynflood, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa,
 });
 applyGfx(settings.get());
 settings.subscribe(applyGfx);

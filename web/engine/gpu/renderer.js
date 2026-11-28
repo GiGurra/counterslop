@@ -13,7 +13,10 @@
 // a time in WebGPU: a tile is cleared by a quad at depth 1 (DEPTH_FILL_VS) and copied
 // by a pass writing the depth it reads (DEPTH_COPY_FS).
 //
-// Not yet (docs/webgpu.md, phase 3): map previews, GPU timings.
+// ctx.pathtrace (r_renderer pathtrace, docs/raytrace.md): the ray tracer (engine/gpu/raytrace.js)
+// draws the scene in a compute pass instead (sky, map, movers, opaque solids, viewmodel);
+// decals, casings and see-through solids are rastered over it against its depth, then the
+// same post pass. No shadow maps are rendered then (the tracer casts shadow rays).
 import { perspective, mul, fpsView, basis, ortho, lookAt, fogFor } from "../math.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS, prism, MAX_KINDS } from "../instanced.js";
@@ -27,6 +30,7 @@ import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
+import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG } from "./raytrace.js";
 
 const FOG_DEFAULT = 0.014;
 const WATER_FOG = [0.08, 0.3, 0.34];
@@ -63,6 +67,7 @@ export async function createGpuRenderer(canvas, look, ctx = {}) {
 }
 
 function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
+  const PT = !!ctx.pathtrace, BACKEND = PT ? "pathtrace" : "webgpu";
   const errors = []; // the first few validation errors (stats, tests)
   device.addEventListener?.("uncapturederror", (e) => {
     const m = e.error?.message || String(e.error);
@@ -126,15 +131,17 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     free: Array.from({ length: RING }, () => device.createBuffer({ size: QMAX * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })),
     nodes: [], n: 0, pending: 0, done: 0, skipped: 0, on: false,
   } : null;
-  // A render pass, timed when there is room.
-  function beginPass(desc) {
+  // A render (or compute) pass, timed when there is room.
+  function timed(desc) {
     if (gt?.on && gt.n + 2 <= QMAX) {
       desc.timestampWrites = { querySet: gt.qs, beginningOfPassWriteIndex: gt.n, endOfPassWriteIndex: gt.n + 1 };
       gt.nodes.push(prof.cur());
       gt.n += 2;
     }
-    return enc.beginRenderPass(desc);
+    return desc;
   }
+  const beginPass = (desc) => enc.beginRenderPass(timed(desc));
+  const beginCompute = (desc = {}) => enc.beginComputePass(timed(desc));
   function timerStart() { if (gt) { gt.on = prof.on && gt.free.length > 0; gt.n = 0; gt.nodes = []; if (prof.on && !gt.on) gt.skipped++; } } // only while profiling, as gl.js
   function timerResolve() {
     if (!gt?.on || !gt.n) return null;
@@ -286,6 +293,64 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     return true;
   }
 
+  // A compute library (wgsl.js translateProgram's compute option) + hand-written WGSL with
+  // its own group 2 (layout entries g2): the same U/D arena and group-1 textures as program().
+  function computeProgram(name, src, { roots, wgsl, slots, g2, async = false }) {
+    const t0 = performance.now();
+    const t = translateProgram({ fs: src, name, compute: { roots, wgsl, slots } });
+    const module = device.createShaderModule({ code: t.code, label: name });
+    const CS = GPUShaderStage.COMPUTE;
+    const p = {
+      name, t, module, ready: false, failed: null, pipe: null, compileMs: 0,
+      U: null, D: null, uOff: -1, uFrame: -1, dirty: true, bg0: null, bg0Gen: -1, bg1: null, bg1Key: "",
+      set(n, v) { if (writeUniform(t.U, p.U.f32, p.U.i32, n, v)) p.dirty = true; },
+      setAll(o) { for (const k in o) p.set(k, o[k]); },
+    };
+    module.getCompilationInfo?.().then((ci) => {
+      const errs = ci.messages.filter((m) => m.type === "error");
+      if (errs.length) {
+        p.failed = errs.map((m) => `${m.lineNum}:${m.linePos} ${m.message}\n    ${t.code.split("\n")[m.lineNum - 1]?.trim()}`).join("\n");
+        console.error(`WGSL ${name}:\n${p.failed}`);
+      }
+    });
+    p.bgl0 = device.createBindGroupLayout({ entries: [
+      { binding: 0, visibility: CS, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: t.U.size } },
+      { binding: 1, visibility: CS, buffer: { type: "uniform", hasDynamicOffset: true, minBindingSize: t.D.size } },
+    ] });
+    p.bgl1 = device.createBindGroupLayout({ entries: t.bindings.map((b) => (b.kind === "texture"
+      ? { binding: b.binding, visibility: CS, texture: { sampleType: b.sampleType, viewDimension: b.viewDimension } }
+      : { binding: b.binding, visibility: CS, sampler: { type: b.comparison ? "comparison" : "filtering" } })) });
+    p.bgl2 = device.createBindGroupLayout({ entries: g2.map((e, i) => ({ binding: i, visibility: CS, ...e })) });
+    const Ub = new ArrayBuffer(t.U.size), Db = new ArrayBuffer(t.D.size);
+    p.U = { f32: new Float32Array(Ub), i32: new Int32Array(Ub), u8: new Uint8Array(Ub) };
+    p.D = { f32: new Float32Array(Db), i32: new Int32Array(Db), u8: new Uint8Array(Db) };
+    const desc = { label: name, layout: device.createPipelineLayout({ bindGroupLayouts: [p.bgl0, p.bgl1, p.bgl2] }), compute: { module, entryPoint: "_cs" } };
+    const done = (pipe) => { p.pipe = pipe; p.ready = true; p.compileMs = performance.now() - t0; loadMs.compile += p.compileMs; };
+    if (async) device.createComputePipelineAsync(desc).then(done).catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${name}:`, p.failed); });
+    else done(device.createComputePipeline(desc));
+    progs.push(p);
+    return p;
+  }
+  // One dispatch of a compute program over w x h invocations (workgroups of RT_WG^2).
+  function dispatch(pass, p, res, bg2, w, h) {
+    if (!p.pipe) return false;
+    if (p.dirty || p.uFrame !== frameNo) {
+      const off = alloc(p.t.U.size);
+      if (off < 0) return false;
+      arena.data.set(p.U.u8, off);
+      p.uOff = off; p.uFrame = frameNo; p.dirty = false;
+    }
+    const dOff = alloc(p.t.D.size);
+    if (dOff < 0) return false;
+    pass.setPipeline(p.pipe);
+    pass.setBindGroup(0, bind0(p), [p.uOff, dOff]);
+    pass.setBindGroup(1, bind1(p, res));
+    pass.setBindGroup(2, bg2);
+    pass.dispatchWorkgroups(Math.ceil(w / RT_WG), Math.ceil(h / RT_WG));
+    draws++;
+    return true;
+  }
+
   const loadMs = { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 };
   const depthProg = program("depth", DEPTH_VS, DEPTH_FS, { draw: ["uModel"] });
   const fillProg = program("depth-fill", DEPTH_FILL_VS, DEPTH_FS);
@@ -308,7 +373,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       variants[key] = { key, defs, maps: {}, solid: program(`solid${key}`, SOLID_VS, solidFS(pal, defs), { draw: SOLID_DRAW, async: key !== "00" && !ctx.syncLoad }), marks: null };
     }
     const v = variants[key];
-    if (usedKinds && !v.maps[usedKey]) {
+    if (usedKinds && !v.maps[usedKey] && !PT) { // (the tracer shades the map itself)
       const t0 = performance.now();
       v.maps[usedKey] = program(`map${key}[${usedKinds.size} materials]`, MAP_VS, mapFS(pal, look.materials, v.defs, usedKinds), { async: !ctx.syncLoad });
       loadMs.compile += performance.now() - t0;
@@ -334,7 +399,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const st = mainState(samples);
     pipeline(want.solid, st); // start their compiles
     if (want.map) pipeline(want.map, st);
-    if (want.solid.ready && (!want.map || want.map.ready)) {
+    if (PT && mapB) rtProgram(opts.lights && lg.lights().length > 0); // starts its compile
+    if (want.solid.ready && (PT || !want.map || want.map.ready)) {
       cur = want;
       mapProg = want.map; mapProgKey = want.key;
     } else if (mapProgKey !== want.key) mapProg = null;
@@ -503,20 +569,20 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   }
   const ainfo = adapter.info || {};
   const infoCache = {
-    backend: "webgpu", desynchronized: false, powerPreference: ctx.powerPreference || "default",
+    backend: BACKEND, desynchronized: false, powerPreference: ctx.powerPreference || "default",
     gpu: `WebGPU ${[ainfo.vendor, ainfo.architecture, ainfo.device, ainfo.description].filter(Boolean).join(" ")}`.trim(),
-    timerQuery: !!gt, antialias: false, msaaSamples: [4],
+    timerQuery: !!gt, antialias: false, msaaSamples: PT ? [] : [4],
   };
   const info = () => infoCache;
-  // WebGPU has 1 or 4 samples; no canvas MSAA (auto: our own, 4x).
-  const plan = () => aaPlan(opts.aa, { builtin: false, samples: [4] }, opts.renderScale);
+  // WebGPU has 1 or 4 samples; no canvas MSAA (auto: our own, 4x). The tracer: one ray per pixel (FXAA only).
+  const plan = () => aaPlan(opts.aa, { builtin: false, samples: PT ? [] : [4] }, opts.renderScale);
 
   // ---- targets ----
   const tg = { w: 0, h: 0, samples: -1, color: null, colorView: null, ms: null, msView: null, depth: null, depthView: null };
   function ensureTarget(w, h, samples) {
     if (tg.w === w && tg.h === h && tg.samples === samples) return;
     for (const t of [tg.color, tg.ms, tg.depth]) t?.destroy();
-    tg.color = device.createTexture({ size: [w, h], format: COLOR, usage: RA | TB });
+    tg.color = device.createTexture({ size: [w, h], format: COLOR, usage: RA | TB | (PT ? GPUTextureUsage.STORAGE_BINDING : 0) });
     tg.colorView = tg.color.createView();
     tg.ms = samples ? device.createTexture({ size: [w, h], format: COLOR, usage: RA, sampleCount: samples }) : null;
     tg.msView = tg.ms?.createView() ?? null;
@@ -608,6 +674,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     mapCutCount = lid.length ? boxMesh([...solids, ...surfaces], kindOf, belts.floor).idx.length : 0;
     const m = boxMesh([...solids, ...surfaces, ...lid], kindOf, belts.floor);
     belts.movers = movers;
+    if (PT && !preview) rtSetMap(map);
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);
     usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...movers.map((mv) => ({ kind: mv.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
     usedKey = preview ? "all" : [...usedKinds].sort((a, b) => a - b).join(",");
@@ -644,12 +711,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     fl.reset();
     if (!preview) mapBuilds++;
     const t2 = performance.now();
-    lamps.setup(lg.lights());
+    if (PT) rtMarkLamps(); else lamps.setup(lg.lights());
     if (!preview) Object.assign(loadMs, { mesh: loadMs.mesh || t1 - t0, lights: t2 - t1, shadows: performance.now() - t2 });
   }
   // The map's pipeline compiled (async): the map is drawn from now on.
   function isLoading() {
-    if (loading && mapProg?.ready) { loading = false; loadMs.ready = performance.now() - loadStart; }
+    if (loading && (PT ? !!rt.prog : mapProg?.ready)) { loading = false; loadMs.ready = performance.now() - loadStart; }
     return loading || !!gridStep;
   }
   const GRID_STEPS = { grid: [0, 0.15], sky: [0.15, 0.2], lights: [0.35, 0.55], zones: [0.9, 0.1] };
@@ -657,6 +724,154 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (gridStep) { const [a, w] = GRID_STEPS[gridStep.step] || [0, 0]; return { step: "lights", frac: Math.min(1, a + w * gridStep.frac) }; }
     return isLoading() && !ctx.syncLoad ? { step: "shaders", frac: 0 } : null;
   }
+
+  // ---- the ray tracer (PT: engine/gpu/raytrace.js) ----
+  const STO = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST;
+  const rt = PT ? {
+    boxes: [], movers: [], statN: 0, statDepth: 0, sNodes: null, sPrims: null, dNodes: null, dPrims: null, scratch: {},
+    uni: device.createBuffer({ size: RT_UNIFORM_BYTES, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }), ubuf: new ArrayBuffer(RT_UNIFORM_BYTES),
+    stats: device.createBuffer({ size: 16, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST }),
+    read: device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), reading: false,
+    progs: {}, prog: null, depth: null, depthView: null, dw: 0, dh: 0, bg2: null, bg2Key: "",
+    derivPixels: 0, fallbackPixels: 0, dyn: 0, ov: 0, lampsTraced: 0, buildMs: 0, dynMs: 0,
+  } : null;
+  const G2 = [
+    { buffer: { type: "uniform" } },
+    { buffer: { type: "read-only-storage" } }, { buffer: { type: "read-only-storage" } },
+    { buffer: { type: "read-only-storage" } }, { buffer: { type: "read-only-storage" } },
+    { storageTexture: { access: "write-only", format: COLOR } }, { storageTexture: { access: "write-only", format: "r32float" } },
+    { buffer: { type: "storage" } },
+  ];
+  const ZERO16 = new Uint32Array(4);
+  // The tracer's program for the map's materials, lit by the light grid or not.
+  function rtProgram(lit) {
+    const key = `${+lit}|${usedKey}`;
+    if (!rt.progs[key]) {
+      const t0 = performance.now();
+      const src = rtSource(look, usedKinds, lit);
+      rt.progs[key] = computeProgram(`pathtrace${+lit}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: G2, async: !ctx.syncLoad });
+      rt.progs[key].derivKinds = src.kinds.size;
+      loadMs.compile += performance.now() - t0;
+    }
+    const p = rt.progs[key];
+    if (p.ready) rt.prog = p;
+    return p;
+  }
+  // A storage buffer holding data, grown (doubled) when it no longer fits.
+  function storageFor(old, data) {
+    const bytes = Math.max(16, data.byteLength);
+    if (old && old.size >= bytes) { device.queue.writeBuffer(old, 0, data); return old; }
+    old?.destroy();
+    const b = device.createBuffer({ size: Math.ceil(bytes * 1.5 / 16) * 16, usage: STO });
+    device.queue.writeBuffer(b, 0, data);
+    return b;
+  }
+  function rtSetMap(map) {
+    const t0 = performance.now();
+    const st = buildStatic(map, kindIndex);
+    rt.sNodes?.destroy(); rt.sPrims?.destroy(); rt.sNodes = rt.sPrims = null;
+    rt.sNodes = storageFor(null, st.nodes);
+    rt.sPrims = storageFor(null, st.prims);
+    rt.statN = st.count; rt.statDepth = st.depth;
+    rt.boxes = map.boxes; rt.movers = map.movers || [];
+    rt.prog = null; rt.bg2 = null;
+    rt.buildMs = performance.now() - t0;
+  }
+  // The lamps the tracer shadows: every one whose light isn't inside a box (a fixture it
+  // sits in would shadow it whole); their row's texel 3 .y >= 0 says so (gen/glsl/lights.js).
+  function rtMarkLamps() {
+    const inside = (p) => rt.boxes.some((b) => p[0] > b.min[0] && p[0] < b.max[0] && p[1] > b.min[1] && p[1] < b.max[1] && p[2] > b.min[2] && p[2] < b.max[2]);
+    rt.lampsTraced = 0;
+    lg.lights().forEach((l, i) => { if (!inside(l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; } });
+  }
+  function rtTargets(w, h) {
+    if (rt.dw === w && rt.dh === h && rt.depth) return;
+    rt.depth?.destroy();
+    rt.depth = device.createTexture({ size: [w, h], format: "r32float", usage: GPUTextureUsage.STORAGE_BINDING | TB });
+    rt.depthView = rt.depth.createView();
+    rt.dw = w; rt.dh = h;
+    rt.bg2 = null;
+  }
+  function rtGroup(p) {
+    const key = [p.bgl2, rt.sNodes, rt.sPrims, rt.dNodes, rt.dPrims, tg.colorView, rt.depthView].map(idOf).join(",");
+    if (rt.bg2 && rt.bg2Key === key) return rt.bg2;
+    rt.bg2 = device.createBindGroup({ layout: p.bgl2, entries: [rt.uni, rt.sNodes, rt.sPrims, rt.dNodes, rt.dPrims, tg.colorView, rt.depthView, rt.stats]
+      .map((r, i) => ({ binding: i, resource: r instanceof GPUBuffer ? { buffer: r } : r })) });
+    rt.bg2Key = key;
+    return rt.bg2;
+  }
+  const PT_DEPTH_ST = { color: null, samples: 1, depth: DEPTH, depthWrite: true, depthCompare: "always", fragDepth: true };
+  // The traced scene into tg.color (+ its depth into tg.depth), then the raster's marks and see-through solids over it.
+  function rtScene(f, pl, w, h, fc) {
+    prof.begin("trace");
+    const p = mapB ? rtProgram(opts.lights && lg.lights().length > 0) : null;
+    const P = p?.ready ? p : rt.prog;
+    rtTargets(w, h);
+    const t0 = performance.now();
+    const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch);
+    rt.dNodes = storageFor(rt.dNodes, dyn.nodes.length ? dyn.nodes : new Float32Array(8));
+    rt.dPrims = storageFor(rt.dPrims, dyn.prims.subarray(0, Math.max(4, dyn.floats)));
+    rt.dynMs = performance.now() - t0;
+    const rect = dyn.ovN ? overlayRect(f.overlay, vp, w, h) : null;
+    rt.dyn = dyn.n; rt.ov = rect ? dyn.ovN : 0;
+    const b = basis(f.yaw, f.pitch, f.frame), ty = Math.tan(fov / 2), tx = ty * aspect;
+    rtUniforms(rt.ubuf, {
+      cam: { eye: f.eye, fwd: b.fwd, right: b.right.map((v) => v * tx), up: b.up.map((v) => v * ty) }, W: w, H: h, spread: (2 * ty) / h, aa: opts.ptAa ?? 1, vp,
+      cut: !!(mapCutCount && f.eye[1] > mapCut), ovN: rt.ov, ovBase: dyn.ovBase, underwater, ovRect: rect, fog: fc, nDyn: dyn.n,
+    });
+    device.queue.writeBuffer(rt.uni, 0, rt.ubuf);
+    device.queue.writeBuffer(rt.stats, 0, ZERO16);
+    let traced = false;
+    if (P && rt.sNodes) {
+      common(P, f.eye, f.time);
+      const fm = f.sky == null ? -1 : (look.skies ?? [""]).indexOf(f.sky);
+      P.set("uSkyMode", fm >= 0 ? fm : skyMode);
+      const cp = beginCompute();
+      traced = dispatch(cp, P, res, rtGroup(P), w, h);
+      cp.end();
+    }
+    prof.end();
+    prof.begin("marks"); // decals, casings, see-through solids: rastered against the traced depth
+    const st = mainState(0);
+    const clear = [fc[0], fc[1], fc[2], 1];
+    if (traced) {
+      const dp = beginPass({ colorAttachments: [], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+      copyProg.dset("uCopyOff", [0, 0]);
+      draw(dp, copyProg, PT_DEPTH_ST, { vbufs: [skyBuf], count: 3, res: { uDepthSrc: rt.depthView } });
+      dp.end();
+    }
+    const pass = beginPass({ colorAttachments: [{ view: tg.colorView, loadOp: traced ? "load" : "clear", storeOp: "store", clearValue: clear }],
+      depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: traced ? "load" : "clear", depthStoreOp: "discard" } });
+    if (traced) {
+      drawMarks(pass, f.marks, st, f.eye, f.time);
+      common(cur.solid, f.eye, f.time);
+      cur.solid.set("uVP", vp);
+      drawSolids(pass, (f.solids || []).filter((s) => s.alpha < 1), st);
+    }
+    pass.end();
+    prof.end();
+  }
+  function rtStatsCopy() {
+    if (rt.reading) return false;
+    enc.copyBufferToBuffer(rt.stats, 0, rt.read, 0, 16);
+    rt.reading = true;
+    return true;
+  }
+  function rtStatsRead() {
+    rt.read.mapAsync(GPUMapMode.READ).then(() => {
+      const v = new Uint32Array(rt.read.getMappedRange(0, 16));
+      rt.fallbackPixels = v[0]; rt.derivPixels = v[1];
+      rt.read.unmap();
+    }).catch(() => {}).finally(() => { rt.reading = false; });
+  }
+  const rtStatsOf = () => ({
+    rt: {
+      program: rt.prog?.name ?? null, compileMs: rt.prog?.compileMs ?? null, derivMaterials: rt.prog?.derivKinds ?? 0, aa: opts.ptAa ?? 1,
+      staticPrims: rt.statN, bvhDepth: rt.statDepth, bvhBuildMs: rt.buildMs, dynamicPrims: rt.dyn, overlayPrims: rt.ov, dynamicBuildMs: rt.dynMs,
+      lampsTraced: rt.lampsTraced, derivPixels: rt.derivPixels, derivFallbackPixels: rt.fallbackPixels,
+      traceCpuMs: cpuOf("trace"), traceGpuMs: gpuOf("trace"),
+    },
+  });
 
   function resize() {
     if (ctx.fixedSize) { aspect = canvas.width / Math.max(canvas.height, 1); return; }
@@ -778,7 +993,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount;
     enc = device.createCommandEncoder();
     timerStart();
-    if (mapB && opts.shadowQuality > 0) { prof.begin("shadow"); shadowPass(f.solids || []); prof.end(); }
+    if (mapB && opts.shadowQuality > 0 && !PT) { prof.begin("shadow"); shadowPass(f.solids || []); prof.end(); }
     prof.begin("lights");
     resize();
     fov = f.fov ?? 1.3;
@@ -786,13 +1001,14 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     prof.end();
-    if (mapB) {
+    if (mapB && !PT) {
       prof.begin("lamps");
       if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows);
       endTiles();
       prof.end();
     }
-    prof.begin("dynshadow"); dynShadowPass(f.solids || []); prof.end();
+    if (PT) fl.plan(MAX_DYN_LIGHTS, () => true); // every lit one gets a slot: the tracer shadows them all
+    else { prof.begin("dynshadow"); dynShadowPass(f.solids || []); prof.end(); }
     prof.begin("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
@@ -808,6 +1024,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       ? { view: tg.msView, resolveTarget: last ? tg.colorView : undefined, loadOp: load ? "load" : "clear", storeOp: last ? "discard" : "store", clearValue: [fc[0], fc[1], fc[2], 1] }
       : { view: tg.colorView, loadOp: load ? "load" : "clear", storeOp: "store", clearValue: [fc[0], fc[1], fc[2], 1] });
     prof.end();
+    if (PT) rtScene(f, pl, w, h, fc);
+    else {
     prof.begin("scene"); // the main pass: sky, world, marks, solids (one GPU time)
     let pass = beginPass({ colorAttachments: [colorAtt(false, !hasOverlay)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
 
@@ -847,6 +1065,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       pass.end();
       prof.end();
     }
+    }
     prof.begin("post");
     const out = beginPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
     postProg.set("uTexel", [1 / tg.w, 1 / tg.h]);
@@ -858,10 +1077,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     prof.end();
     prof.begin("submit");
     device.queue.writeBuffer(arena.buf, 0, arena.data.buffer, 0, arena.used);
-    const timed = timerResolve();
+    const timedQ = timerResolve();
+    const rtRead = PT ? rtStatsCopy() : false;
     device.queue.submit([enc.finish()]);
     enc = null;
-    if (timed) timerRead(timed, root, performance.now());
+    if (timedQ) timerRead(timedQ, root, performance.now());
+    if (rtRead) rtStatsRead();
     inFlight++;
     const t = performance.now(), latch = f.latch;
     device.queue.onSubmittedWorkDone().then(() => {
@@ -889,7 +1110,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function stats() {
     const q = mapB ? opts.shadowQuality : 0;
     return {
-      backend: "webgpu", shadowQuality: q, shadowSize: sh.size, shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
+      backend: BACKEND, shadowQuality: PT ? 0 : q, shadowSize: sh.size, shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
@@ -898,6 +1119,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats }, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
+      ...(PT ? rtStatsOf() : {}),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,
     };
   }
@@ -905,7 +1127,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const sync = () => device.queue.onSubmittedWorkDone();
   const addDynamicLight = (l, now) => fl.add(l, now);
   const bakeLightShadows = () => lamps.bakeAll();
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: "webgpu", device };
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: BACKEND, device };
 }
 
 const dimOf = (t) => (t === "float" ? 1 : +t.slice(-1));

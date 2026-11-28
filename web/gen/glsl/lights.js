@@ -99,8 +99,12 @@ vec3 dynLight(vec3 world, vec3 n){
     // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
     vec3 fdir = uDynSh[i].yzw;
     if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
+#ifdef RT_SHADOWS
+    att *= rtShadow(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1); // every one: a shadow ray (the shooter's own body aside)
+#else
     int sh = int(uDynSh[i].x);
     if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d);
+#endif
     sum += col.rgb * (ndl * att);
   }
   return sum;
@@ -144,6 +148,10 @@ vec3 localLight(vec3 world, vec3 n){
   return sum;
 }
 #endif
+#ifdef RT_SHADOWS
+// A shadow ray to the lamp (the ray tracer marks the lamps it traces: sh.y >= 0).
+float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return rtShadow(world + n*RT_EPS, toLight, dist - 0.05); }
+#else
 #ifndef HAS_LIGHT_SHADOWS
 float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return 1.0; }
 #else
@@ -185,5 +193,6 @@ float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float di
   if (sh.z >= 0.0 && sh.w > 0.0) vis = mix(vis, lsTap(uLShadowDyn, uLDAtlas, uLDCols, int(sh.z) + face, s), sh.w);
   return vis;
 }
+#endif
 #endif
 `;

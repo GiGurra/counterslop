@@ -689,9 +689,9 @@ export function mountHud(el, actions) {
           <span class="num">${v.r_pattern_sharpness}%</span></div>
         ${aaStale ? html`<div class="row"><span class="hint">Auto ↔ other: fully applies after a reload</span>
           <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
-        <div class="row"><span>Renderer (experimental: WebGPU)</span>
+        <div class="row"><span>Renderer (experimental: WebGPU, ray tracer)</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>
-            <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option>
+            <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option><option value="pathtrace">Ray traced (experimental, WebGPU)</option>
           </select></div>
         ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
         ${rendererStale ? html`<div class="row"><span class="hint">Renderer: applies after a reload</span>

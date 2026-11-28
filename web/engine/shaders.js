@@ -20,14 +20,15 @@ export const SURF = `struct Surf {
   bool top;  // upward-facing
 };`;
 
+// The map's materials and their shading, from what a fragment (or a ray's hit:
+// engine/gpu/raytrace.js) gives: world position, pattern origin, normal, face uv + size,
+// material. mapSurf builds the Surf, mapLit shades, lights and fogs it.
 // used: the material indices this map's boxes use (null = all); only those compile and
 // dispatch (a map pays for its own materials only; ids stay the registry's).
-export function mapFS(pal, materials, defs, used = null) {
+function mapLibrary(pal, materials, defs, used) {
   const mats = materials.map((m, i) => [m, i]).filter(([, i]) => !used || used.has(i));
   const dispatch = mats.map(([m, i]) => `if (k == ${i}) return mat_${m.name}(s);`).join("\n  ");
   return `${prelude(pal, defs)}
-in vec3 vWorld; in vec3 vNrm; in vec4 vFace; in vec3 vOrg; flat in int vKind;
-out vec4 outCol;
 ${SURF}
 // Emissive amount a material may set (0..1): that much of its colour is shown unlit
 // (screens, neon, LEDs glow in the shade). main() resets it before every shade().
@@ -38,21 +39,31 @@ vec3 shade(Surf s, int k){
   ${dispatch}
   return vec3(1.0, 0.0, 1.0);
 }
-void main(){
+// The pattern space: the world for the map, a mover's own space for its
+// boxes (org: where it has moved; the ship's carpet goes with the ship).
+// Lighting and fog use the real world position.
+Surf mapSurf(vec3 world, vec3 org, vec3 nrm, vec4 face){
   Surf s;
-  // The pattern space: the world for the map, a mover's own space for its
-  // boxes (vOrg: where it has moved; the ship's carpet goes with the ship).
-  // Lighting and fog use the real world position.
-  vec3 pw = vWorld - vOrg;
-  s.world = pw; s.n = normalize(vNrm); s.uv = vFace.xy; s.sz = vFace.zw;
+  vec3 pw = world - org;
+  s.world = pw; s.n = normalize(nrm); s.uv = face.xy; s.sz = face.zw;
   s.wuv = abs(s.n.x) > 0.5 ? pw.zy : abs(s.n.y) > 0.5 ? pw.xz : pw.xy;
   s.top = s.n.y > 0.5;
-  float ao = s.top ? 1.0 : mix(0.55, 1.0, smoothstep(0.0, 1.6, pw.y));
+  return s;
+}
+vec3 mapLit(Surf s, int k, vec3 world){
+  float ao = s.top ? 1.0 : mix(0.55, 1.0, smoothstep(0.0, 1.6, s.world.y));
   gEmit = 0.0;
-  vec3 col = shade(s, vKind);
-  vec3 lit = light(col, vWorld, s.n, ao);
-  outCol = vec4(fog(mix(lit, col, clamp(gEmit, 0.0, 1.0)), vWorld), 1.0);
+  vec3 col = shade(s, k);
+  vec3 lit = light(col, world, s.n, ao);
+  return fog(mix(lit, col, clamp(gEmit, 0.0, 1.0)), world);
 }`;
+}
+export function mapFS(pal, materials, defs, used = null) {
+  return `${mapLibrary(pal, materials, defs, used)}
+//@file engine/shaders.js (map main)
+in vec3 vWorld; in vec3 vNrm; in vec4 vFace; in vec3 vOrg; flat in int vKind;
+out vec4 outCol;
+void main(){ outCol = vec4(mapLit(mapSurf(vWorld, vOrg, vNrm, vFace), vKind, vWorld), 1.0); }`;
 }
 
 export const SOLID_VS = `#version 300 es
@@ -61,18 +72,57 @@ uniform mat4 uVP; uniform mat4 uModel;
 out vec3 vWorld; out vec3 vNrm;
 void main(){ vec4 w = uModel * vec4(aPos, 1.0); vWorld = w.xyz; vNrm = mat3(uModel) * aNrm; gl_Position = uVP * w; }`;
 
+// A solid (players, props, the viewmodel): flat colour, lit, a rim, emissive share.
+const SOLID_LIT = `vec3 solidLit(vec3 world, vec3 nrm, vec3 color, float emit){
+  vec3 n = normalize(nrm);
+  vec3 v = normalize(uEye - world);
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
+  vec3 c = light(color, world, n, 1.0) + rim*0.35*color;
+  c = mix(c, color*1.4, emit);
+  return fog(c, world);
+}`;
 export function solidFS(pal, defs) {
   return `${prelude(pal, defs)}
+//@file engine/shaders.js (solid)
 in vec3 vWorld; in vec3 vNrm;
 uniform vec3 uColor; uniform float uEmit; uniform float uAlpha;
 out vec4 outCol;
-void main(){
-  vec3 n = normalize(vNrm);
-  vec3 v = normalize(uEye - vWorld);
-  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  vec3 c = light(uColor, vWorld, n, 1.0) + rim*0.35*uColor;
-  c = mix(c, uColor*1.4, uEmit);
-  outCol = vec4(fog(c, vWorld), uAlpha);
+${SOLID_LIT}
+void main(){ outCol = vec4(solidLit(vWorld, vNrm, uColor, uEmit), uAlpha); }`;
+}
+
+// The ray tracer's shading library (engine/gpu/raytrace.js, translated with
+// translateProgram's compute option): the map's materials, the solids' and the sky's
+// shading as above, lit with shadow rays (RT_SHADOWS: gen/glsl shadow.js, lights.js call
+// rtShadow, defined in the tracer's WGSL). Roots: rtShadeMap, solidLit, sky.
+// derivKinds: the materials that reach fwidth (wgsl.js fwidthCounts): only those run the
+// two extra record passes for their derivatives (aa 1); aa 0 uses the cone width alone.
+export const RT_ROOTS = ["rtShadeMap", "solidLit", "sky"];
+export function rtLibrary(pal, materials, defs, used, sky, derivKinds = null) {
+  const need = derivKinds ? [...derivKinds].sort((a, b) => a - b).map((k) => `k == ${k}`).join(" || ") || "false" : "true";
+  return `${mapLibrary(pal, materials, ["RT_SHADOWS", ...defs], used)}
+//@file engine/shaders.js (solid)
+${SOLID_LIT}
+uniform int uSkyMode;
+//@file assets/sky.js
+${sky}
+//@file engine/shaders.js (ray tracer)
+bool rtMatDerivs(int k){ return ${need}; }
+// A hit on a map box: at world, its neighbouring pixels' points world + dpx / + dpy (face
+// uv + duvx / + duvy), cone the isotropic footprint width; aa 1: derivatives from the
+// two record runs, 0: the cone.
+vec3 rtShadeMap(vec3 world, vec3 org, vec3 nrm, vec4 face, int k, vec3 dpx, vec2 duvx, vec3 dpy, vec2 duvy, float cone, int aa){
+  rtDerivCone(cone);
+  if (aa == 1 && rtMatDerivs(k)) {
+    rtDerivMode(1);
+    shade(mapSurf(world + dpx, org, nrm, face + vec4(duvx, 0.0, 0.0)), k);
+    rtDerivMode(2);
+    shade(mapSurf(world + dpy, org, nrm, face + vec4(duvy, 0.0, 0.0)), k);
+    rtDerivMode(0);
+  } else {
+    rtDerivMode(3);
+  }
+  return mapLit(mapSurf(world, org, nrm, face), k, world);
 }`;
 }
 

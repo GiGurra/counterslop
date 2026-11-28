@@ -1640,7 +1640,7 @@ export function installTestApi(g) {
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
         // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
-        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost }))(g.gfx.stats()),
+        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, ...(rt ? { rt } : {}) }))(g.gfx.stats()),
         garageGfx: (({ backend, draws, gpuErrors = [], shaderErrors = [] } = {}) => ({ backend: backend ?? null, draws, gpuErrors, shaderErrors }))(g.garageGfx?.() ?? undefined), // the garage's own renderer (null backend: not made yet)
         bench: g.benchLog ?? null, // results of the bench calls so far
         prof: { on: g.prof.on, log: g.profLog ?? null, overlay: g.profView.view.text, verdict: g.profView.view.verdict?.kind ?? null, rows: g.prof.on ? g.prof.table().rows.map((r) => r.path) : [] }, // the frame profiler (engine/prof.js): profile() results, the cl_showprof overlay's text, the sections measured

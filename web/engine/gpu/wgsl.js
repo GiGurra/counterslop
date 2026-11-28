@@ -301,7 +301,7 @@ function parse(toks, structs) {
           if (is(",")) next();
         }
         eat(")");
-        if (is(";")) { next(); out.push({ k: "proto", name, at: a }); continue; }
+        if (is(";")) { next(); out.push({ k: "proto", name, ret: t, params, at: a }); continue; }
         out.push({ k: "fn", ret: t, name, params, body: block(), at: a });
         continue;
       }
@@ -529,6 +529,90 @@ export function writeUniform(L, f32, i32, name, v) {
   return true;
 }
 
+// ---- derivatives in a compute library (translateProgram's compute option) ----
+
+// Records per pixel and run (the most fwidth/dFdx/dFdy calls one shading can make;
+// the renderer passes the materials' static count, fwidthCounts, capped here).
+export const DERIV_SLOTS = 32;
+// The functions a compute library may call to drive them (engine/shaders.js rtLibrary):
+//   rtDerivMode(m): 1 = record at the +x neighbour's point, 2 = at the +y one, 0 = the
+//   real run (GL's definitions from the records), 3 = the isotropic cone width only;
+//   rtDerivCone(w): that width (metres); rtDerivFailed(): the real run fell back.
+const DERIV_CALLS = { rtDerivMode: ["int"], rtDerivCone: ["float"], rtDerivFailed: [] };
+function derivCode(N) {
+  return `// fwidth / dFdx / dFdy in a compute shader: no pixel quads, so the material first runs at
+// the two neighbouring pixels' points of the hit (modes 1, 2), each call recording its
+// argument; the real run (mode 0) then has GL's definitions: dFdx(x) = x(p + dPx) - x(p),
+// fwidth(x) = |dFdx(x)| + |dFdy(x)|. When the two record runs differ (count, call sites)
+// every call of the real run, else from a call with a missing record or another call
+// site on, uses the isotropic cone width (rtDerivFailed() says so). Mode 3: always it.
+const _FWN: u32 = ${N}u;
+var<private> _fwMode: i32 = 3;
+var<private> _fwK: u32; var<private> _fwNX: u32; var<private> _fwNY: u32;
+var<private> _fwBad: bool; var<private> _fwConeW: f32;
+var<private> _fwX: array<vec4f, ${N}>; var<private> _fwY: array<vec4f, ${N}>;
+var<private> _fwSX: array<u32, ${N}>; var<private> _fwSY: array<u32, ${N}>;
+fn _fw_rtDerivMode(m: i32) {
+  if (_fwMode == 1) { _fwNX = _fwK; } else if (_fwMode == 2) { _fwNY = _fwK; }
+  if (m == 1) { _fwBad = false; _fwNX = 0u; _fwNY = 0u; }
+  if (m == 0 && _fwNX != _fwNY) { _fwBad = true; }
+  if (m == 0 && !_fwBad) {
+    for (var k = 0u; k < min(_fwNX, _FWN); k++) { if (_fwSX[k] != _fwSY[k]) { _fwBad = true; break; } }
+  }
+  _fwMode = m; _fwK = 0u;
+}
+fn _fw_rtDerivCone(w: f32) { _fwConeW = w; }
+fn _fw_rtDerivFailed() -> bool { return _fwBad; }
+fn _fwGet(site: u32, p: vec4f, kind: i32) -> vec4f {
+  let k = _fwK;
+  _fwK = k + 1u;
+  if (_fwMode == 1 || _fwMode == 2) {
+    if (k < _FWN) { if (_fwMode == 1) { _fwX[k] = p; _fwSX[k] = site; } else { _fwY[k] = p; _fwSY[k] = site; } }
+    return vec4f(0.0);
+  }
+  var ok = _fwMode == 0 && !_fwBad && k < _fwNX && k < _FWN;
+  if (ok) { ok = _fwSX[k] == site; }
+  if (!ok) {
+    if (_fwMode == 0) { _fwBad = true; }
+    return select(vec4f(0.0), vec4f(_fwConeW), kind == 0);
+  }
+  let dx = _fwX[k] - p;
+  let dy = _fwY[k] - p;
+  if (kind == 1) { return dx; }
+  if (kind == 2) { return dy; }
+  return abs(dx) + abs(dy);
+}`;
+}
+
+// The most fwidth/dFdx/dFdy calls one call of each function can make (on any path,
+// both sides of a ?: as select() runs them; Infinity under a loop): name -> count.
+export function fwidthCounts(src, { defines = [], name = "library" } = {}) {
+  const decls = parse(lex(src, defines, name), new Set());
+  const fns = new Map();
+  for (const d of decls) if (d.k === "fn") fns.set(d.name, [...(fns.get(d.name) || []), d]);
+  const memo = new Map();
+  const fnCount = (n) => {
+    if (memo.has(n)) return memo.get(n);
+    memo.set(n, 0);
+    const c = Math.max(0, ...fns.get(n).map((f) => count(f.body)));
+    memo.set(n, c);
+    return c;
+  };
+  const sum = (xs) => xs.reduce((a, x) => a + count(x), 0);
+  function count(n) {
+    if (!n || typeof n !== "object") return 0;
+    if (Array.isArray(n)) return sum(n);
+    switch (n.k) {
+      case "call": return sum(n.args) + (n.name === "fwidth" || n.name === "dFdx" || n.name === "dFdy" ? 1 : fns.has(n.name) ? fnCount(n.name) : 0);
+      case "if": return count(n.c) + Math.max(count(n.t), count(n.e));
+      case "for": case "while": return count(n.init) + (count(n.c) + count(n.cond) + count(n.upd) + count(n.body) > 0 ? Infinity : 0);
+      case "decl": return sum(n.vars.map((v) => v.init));
+      default: return ["a", "b", "c", "i", "e", "t", "body"].reduce((a, k) => a + count(n[k]), 0);
+    }
+  }
+  return new Map([...fns.keys()].map((n) => [n, fnCount(n)]));
+}
+
 // ---- translation ----
 
 const COMPONENTWISE = {
@@ -540,9 +624,10 @@ const CMP = { lessThan: "<", lessThanEqual: "<=", greaterThan: ">", greaterThanE
 export const BUILTINS = [...Object.keys(COMPONENTWISE), ...Object.keys(CMP), "atan", "min", "max", "clamp", "mix", "step", "smoothstep", "pow", "mod",
   "dot", "length", "distance", "cross", "reflect", "any", "all", "not", "texture", "textureLod", "texelFetch", "textureSize", "transpose", "determinant"];
 
-export function translateProgram({ vs, fs, draw = [], flipY = true, name = "program", defines = [] }) {
+export function translateProgram({ vs, fs, draw = [], flipY = true, name = "program", defines = [], compute = null }) {
   const structs = new Set();
-  const stages = { vs: parse(lex(vs, defines, `${name}.vs`), structs), fs: parse(lex(fs, defines, `${name}.fs`), structs) };
+  const stages = compute ? { fs: parse(lex(fs, defines, name), structs) } : { vs: parse(lex(vs, defines, `${name}.vs`), structs), fs: parse(lex(fs, defines, `${name}.fs`), structs) };
+  const externs = new Map(); // compute: prototypes without a body, defined by the hand-written WGSL
   const drawSet = new Set(draw);
 
   // Globals of both stages, merged by name (the same uniform in both is one field).
@@ -555,7 +640,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     for (const d of decls) {
       const fail = (msg, a = d.at) => { throw new WgslError(`${a.file}:${a.line}: ${msg}\n    ${a.text}`); };
       if (d.k === "struct") { structDecls.set(d.name, d); continue; }
-      if (d.k === "proto") continue;
+      if (d.k === "proto") { externs.set(d.name, d); continue; }
       if (d.k === "fn") {
         if (d.name === "main") { mains[st] = d; continue; }
         const list = fns.get(d.name) || [];
@@ -590,7 +675,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       }
     }
   }
-  if (!mains.vs || !mains.fs) throw new WgslError(`${name}: both stages need a main()`);
+  if (!compute && (!mains.vs || !mains.fs)) throw new WgslError(`${name}: both stages need a main()`);
 
   // Reachability from the two mains, by name (all overloads of a reached name).
   const reach = { fns: new Set(), globals: new Set(), structs: new Set() };
@@ -614,8 +699,15 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     if (node.k === "decl" && structDecls.has(node.type)) reach.structs.add(node.type);
     for (const k of ["a", "b", "c", "i", "e", "t", "init", "cond", "upd", "body", "args", "vars"]) if (node[k]) walk(node[k], st);
   }
-  walk(mains.vs.body, "vs");
-  walk(mains.fs.body, "fs");
+  if (compute) {
+    for (const r of compute.roots) {
+      if (!fns.has(r)) throw new WgslError(`${name}: no function ${r}() to export`);
+      walk({ k: "call", name: r, args: [] }, "fs");
+    }
+  } else {
+    walk(mains.vs.body, "vs");
+    walk(mains.fs.body, "fs");
+  }
   for (const fl of fns.values()) for (const f of fl) {
     if (!reach.fns.has(f.name)) continue;
     for (const p of f.params) if (structDecls.has(p.type)) reach.structs.add(p.type);
@@ -649,6 +741,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
   };
 
   const samplerUse = new Map(); // global sampler name -> {sampled, fetched}
+  let derivUsed = false, derivSite = 0; // compute: fwidth & co. through the record/replay state (derivCode)
   const helpers = new Map(); // helper name -> code
   const used = { U: [], D: [] };
   const usedSet = new Set();
@@ -728,6 +821,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
   }
 
   function ident(n, sc, fail) {
+    if (compute && /^gl_/.test(n.name)) fail(`${n.name} in a compute library`);
     if (n.name === "gl_Position") { if (stage !== "vs") fail("gl_Position in a fragment shader"); return { c: "_glPosition", t: "vec4", lv: true }; }
     if (n.name === "gl_FragCoord") { builtinsUsed.fs.add("fragCoord"); return { c: "_glFragCoord", t: "vec4" }; }
     if (n.name === "gl_FrontFacing") { builtinsUsed.fs.add("frontFacing"); return { c: "_glFrontFacing", t: "bool" }; }
@@ -867,6 +961,17 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       });
       return { c: `${fnName(f)}(${parts.join(", ")})`, t: f.ret };
     }
+    if (compute && externs.has(name)) {
+      const f = externs.get(name), args = n.args.map((x) => E(x, sc));
+      if (f.params.length !== args.length || f.params.some((p, i) => p.type !== args[i].t)) fail(`${name}(${args.map((a) => a.t).join(", ")}): the prototype takes (${f.params.map((p) => p.type).join(", ")})`);
+      return { c: `${safe(name)}(${args.map((a) => a.c).join(", ")})`, t: f.ret };
+    }
+    if (compute && DERIV_CALLS[name]) {
+      const args = n.args.map((x) => E(x, sc));
+      if (args.length !== DERIV_CALLS[name].length || args.some((a, i) => a.t !== DERIV_CALLS[name][i])) fail(`${name}(${DERIV_CALLS[name].join(", ")})`);
+      derivUsed = true;
+      return { c: `_fw_${name}(${args.map((a) => a.c).join(", ")})`, t: name === "rtDerivFailed" ? "bool" : "void" };
+    }
     if (!BUILTINS.includes(name)) fail(`unknown function ${name}()`);
     const args = n.args.map((x) => E(x, sc));
     const A = args.map((a) => a.c), T = args.map((a) => a.t);
@@ -876,6 +981,14 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       need(1);
       if (scal(T[0]) !== "float" && !(name === "abs" || name === "sign")) fail(`${name}(${T[0]})`);
       if ((name === "fwidth" || name === "dFdx" || name === "dFdy") && stage !== "fs") fail(`${name}() outside a fragment shader`);
+      if (compute && (name === "fwidth" || name === "dFdx" || name === "dFdy")) {
+        if (dim(T[0]) > 4 || isMat(T[0])) fail(`${name}(${T[0]})`);
+        derivUsed = true;
+        const w = wt(T[0]), N = dim(T[0]), pack = N === 1 ? `vec4f(${A[0]}, 0.0, 0.0, 0.0)` : N === 4 ? A[0] : `vec4f(${A[0]}, ${"0.0, ".repeat(4 - N).slice(0, -2)})`;
+        const sw = N === 1 ? ".x" : N === 4 ? "" : "." + "xyzw".slice(0, N);
+        const h = helper(`_${name}_${w}`, `fn _${name}_${w}(site: u32, p: vec4f) -> ${w} { return ${N === 1 ? "" : w}(_fwGet(site, p, ${{ fwidth: 0, dFdx: 1, dFdy: 2 }[name]})${sw}); }`);
+        return { c: `${h}(${derivSite++}u, ${pack})`, t: T[0] };
+      }
       return { c: `${COMPONENTWISE[name]}(${A[0]})`, t: T[0] };
     }
     if (CMP[name]) { need(2); return { c: `(${A[0]} ${CMP[name]} ${A[1]})`, t: mkvec("bool", dim(T[0])) }; }
@@ -1065,7 +1178,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       }
       case "break": out.push(`${pad}break;`); return;
       case "continue": out.push(`${pad}continue;`); return;
-      case "discard": if (stage !== "fs") fail("discard outside a fragment shader"); out.push(`${pad}discard;`); return;
+      case "discard": if (stage !== "fs" || compute) fail(`discard outside a fragment shader`); out.push(`${pad}discard;`); return;
     }
     fail(`unsupported statement ${n.k}`);
   }
@@ -1162,10 +1275,13 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     f.stage = stage;
     fnOut.push(fnCode(f, new Map()));
   }
-  stage = "vs"; mains.vs.stage = "vs";
-  const vsMain = fnCode(mains.vs, ioVs);
-  stage = "fs"; mains.fs.stage = "fs";
-  const fsMain = fnCode(mains.fs, ioFs);
+  let vsMain = "", fsMain = "";
+  if (!compute) {
+    stage = "vs"; mains.vs.stage = "vs";
+    vsMain = fnCode(mains.vs, ioVs);
+    stage = "fs"; mains.fs.stage = "fs";
+    fsMain = fnCode(mains.fs, ioFs);
+  }
 
   // globals: consts and privates that are reached
   const gOut = [];
@@ -1201,6 +1317,11 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
     }
   }
   head.push(...gOut);
+  if (compute) {
+    if (derivUsed) head.push(derivCode(Math.max(1, compute.slots ?? DERIV_SLOTS)));
+    const code = [...head, ...helpers.values(), ...fnOut, compute.wgsl || ""].join("\n\n") + "\n";
+    return { code, U, D, bindings, derivSites: derivSite };
+  }
   // stage io as private globals, copied in and out by the entry points
   const priv = new Map();
   for (const v of [...io.vs.in, ...vsOut, ...fsIn, ...fsOut]) priv.set(v.name, v.type);
