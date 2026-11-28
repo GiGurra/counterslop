@@ -15,13 +15,14 @@ import { radarLayout, radarShade } from "./radar.js";
 const W = 384, H = 216;
 
 
-export function createMapCatalog(look, { build = "", onPreview = () => {}, onStart = null } = {}) {
+// backend: the renderer the previews are drawn with (the game's: r_renderer).
+export function createMapCatalog(look, { build = "", onPreview = () => {}, onStart = null, backend = "webgl" } = {}) {
   let list = null;      // Promise<[{name, desc, maxPlayers, size, boxes, ...}]>
   const previews = {};  // name -> object URL
   const hashes = {};    // name -> hash of the map's data (the cache key)
   const holders = {};   // name -> placeholder data URL
-  const thumbs = createWorkerThumbnailer(new URL("./thumbs.worker.js", import.meta.url), look, W, H);
-  const cache = openPreviewCache(build);
+  const thumbs = createWorkerThumbnailer(new URL("./thumbs.worker.js", import.meta.url), look, W, H, backend);
+  const cache = openPreviewCache(backend === "webgl" ? build : `${build}/${backend}`); // each renderer's own
   const counts = { rendered: 0, cached: 0, renderMs: [] };
   let evicted = false;
 

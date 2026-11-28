@@ -203,19 +203,19 @@ export function installTestApi(g) {
     // addMs, plus the cube shadows rendered once and the shading), then frozen frames
     // with them lit (lit: shading alone). Every frame waited for on the GPU (sync).
     // Medians over reps; pushed to the bench log.
-    flashBench(n = 1, reps = 3, id = "prompt") {
+    async flashBench(n = 1, reps = 3, id = "prompt") {
       const v = g.testCtl.camera || g.testCtl.view, med = (a) => round([...a].sort((x, y) => x - y)[a.length >> 1]);
-      const timed = (dt) => { const t = performance.now(); g.frame(performance.now(), dt, true); g.gfx.sync(); return performance.now() - t; };
+      const timed = async (dt) => { const t = performance.now(); g.frame(performance.now(), dt, true); await g.gfx.sync(); return performance.now() - t; }; // WebGPU's sync: a promise
       const base = [], start = [], lit = [], add = [];
       for (let r = 0; r < reps; r++) {
         for (let i = 0; i < 12; i++) g.frame(performance.now(), 1 / 60, false); // the last ones die out (not drawn)
-        g.gfx.sync();
-        base.push(timed(0));
+        await g.gfx.sync();
+        base.push(await timed(0));
         const t = performance.now();
         for (let i = 0; i < n; i++) g.muzzleLight(id, [v.eye[0] + (i % 4) * 0.7 - 1, v.eye[1], v.eye[2] + (i >> 2) * 0.7], v.yaw, v.pitch);
         add.push(performance.now() - t);
-        start.push(timed(0));
-        lit.push((timed(0) + timed(0) + timed(0)) / 3);
+        start.push(await timed(0));
+        lit.push(((await timed(0)) + (await timed(0)) + (await timed(0))) / 3);
       }
       const r = g.gfx.stats();
       const out = { flashes: n, flood: r.dynFlood, lit: r.dynLights, shadows: r.dynShadows, addCpuMs: med(add), baseMs: med(base), startMs: med(start), litMs: med(lit), shadowSize: r.dynShadowSize, mapDraws: r.dynShadowMapDraws, gpu: g.gfx.info().gpu };
@@ -257,13 +257,13 @@ export function installTestApi(g) {
     // opts.lights false: the same frames without map lights or sky occlusion (A/B).
     // opts.dt: seconds each frame advances (default 0: frozen frames; 1/60 runs the sim,
     // e.g. with fire held: the frame time while spraying).
-    bench(n = 30, opts = {}) {
+    async bench(n = 30, opts = {}) {
       g.gfx.setOptions({ lights: opts.lights ?? true });
       const dt = opts.dt ?? 0;
       g.frame(performance.now(), 0, true); // warm up
-      g.gfx.sync();
+      await g.gfx.sync(); // WebGPU: a promise
       const ms = [];
-      for (let i = 0; i < n; i++) { const t = performance.now(); g.frame(performance.now(), dt, true); g.gfx.sync(); ms.push(performance.now() - t); }
+      for (let i = 0; i < n; i++) { const t = performance.now(); g.frame(performance.now(), dt, true); await g.gfx.sync(); ms.push(performance.now() - t); }
       const r = g.gfx.stats(), avg = ms.reduce((a, b) => a + b, 0) / n;
       g.gfx.setOptions({ lights: true });
       const out = { avg: round(avg), min: round(Math.min(...ms)), max: round(Math.max(...ms)), lights: r.lights, active: r.lightsActive, shadows: r.lightShadows, shadowCpuMs: round(r.lightShadowCpuMs), buildMs: round(r.lightBuildMs), map: g.map?.name, on: opts.lights ?? true, marks: r.marks, median: round(ms.sort((a, b) => a - b)[n >> 1]), lightShadowBudget: r.lightShadowBudget, dynLights: r.dynLights, dynLightsAdded: r.dynLightsAdded, dynLightAddMs: round(r.dynLightAddMs ?? 0), dynLightAddPeakMs: round(r.dynLightAddPeakMs ?? 0), shots: g.testCtl.shots, gpu: g.gfx.info().gpu };
@@ -286,11 +286,13 @@ export function installTestApi(g) {
       g.profBench(true);
       const dt = opts.dt ?? 1 / 60;
       g.frame(performance.now(), 0, true); // a frame boundary: the profiler turns on here
-      g.gfx.sync();
+      await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
       g.prof.reset();
       for (let i = 0; i < n; i++) {
         g.frame(performance.now(), dt, true);
-        g.prof.scope("gpu-wait", () => g.gfx.sync());
+        g.prof.begin("gpu-wait");
+        await g.gfx.sync();
+        g.prof.end();
         await yieldTask();
       }
       g.prof.frame(); // closes the last frame
@@ -1636,6 +1638,7 @@ export function installTestApi(g) {
         }))(g.gfx.stats()),
         // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
         renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost }))(g.gfx.stats()),
+        garageGfx: (({ backend, draws, gpuErrors = [], shaderErrors = [] } = {}) => ({ backend: backend ?? null, draws, gpuErrors, shaderErrors }))(g.garageGfx?.() ?? undefined), // the garage's own renderer (null backend: not made yet)
         bench: g.benchLog ?? null, // results of the bench calls so far
         prof: { on: g.prof.on, log: g.profLog ?? null, overlay: g.profView.view.text, verdict: g.profView.view.verdict?.kind ?? null, rows: g.prof.on ? g.prof.table().rows.map((r) => r.path) : [] }, // the frame profiler (engine/prof.js): profile() results, the cl_showprof overlay's text, the sections measured
 
@@ -1643,7 +1646,7 @@ export function installTestApi(g) {
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts
-        thumbs: (({ mapPrograms, lightGridBuilds, times, where } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where }))(), // map previews: shaders compiled, light grids built
+        thumbs: (({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors }))(), // map previews: shaders compiled, light grids built, the renderer drawing them
         prediction: g.predictor && { ...g.predictor.stats, lastError: round(g.predictor.stats.lastError * 1e6) / 1e6 },
         radar: g.radar && { spot: [...g.spot], shown: g.radar.seen, small: document.querySelector(".radar")?.style.display === "block", big: document.querySelector(".radar-big")?.style.display === "block" },
         nades: g.nades && { live: g.nades.list.map((n) => ({ w: n.w, st: n.st, p: n.p })), blasts: g.nades.blastCount, events: g.nades.events, log: g.nades.log, white: +g.nades.whiteout(performance.now()).toFixed(2) },

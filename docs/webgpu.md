@@ -83,7 +83,13 @@ page (`ctx.syncLoad`) creates it at once.
 |---|---|
 | map + materials, sky, sun shadow, solids (blended ones too), viewmodel, moving treads, water fog, contact blobs, MSAA / FXAA / render scale | phase 1: done |
 | map lights (light grid, sky visibility indoors), lamp shadows (baked + live), dynamic (muzzle) lights with cube shadows and flood masks, decals and casings | phase 2: done |
-| map previews / thumbnails, GPU timings (timestamp queries), the garage scene and `/dev/assets` on WebGPU | phase 3 (they use WebGL meanwhile) |
+| map previews (in the preview worker, on an OffscreenCanvas), GPU timings (`timestamp-query`, `cl_showprof`), the garage scene, `/dev/assets` (`?renderer=webgpu`, else the saved `r_renderer`), the AA menu offering only the sample counts the GPU has | phase 3: done |
+
+Everything that draws follows `r_renderer`: the previews (a WebGPU that can't start in the
+worker falls back to WebGL there; they are cached per renderer), the garage (its own
+renderer, as before, made asynchronously on WebGPU: it draws once the device is up).
+WebGPU has 1 or 4 samples, so the options menu offers MSAA 4x and not 2x or 8x (before,
+2x quietly meant none on such a GPU, SwiftShader's GL included).
 
 `gfx.sync()` (benchmarks) returns a promise on WebGPU (it can't block).
 
@@ -100,4 +106,38 @@ page (`ctx.syncLoad`) creates it at once.
   do the same for `lights-lab` and `muzzle-light-modes` (lamps, lamp shadows, muzzle
   lights, the flood, bullet holes). `__cs.state().renderer` says which backend runs and
   lists WebGPU validation errors, WGSL compile errors and device loss.
+- `renderer-webgpu-previews` and `renderer-webgpu-garage`: maps-previews' and race-garage's
+  first views on WebGPU (`thumbs.backend`, `garageGfx.backend` in `__cs.state()`).
+- `perf-profile-webgpu`: perf-profile on WebGPU, for the frame-time table below.
 - Case `video-renderer-console`: the cvar from the console.
+
+## Frame time: WebGPU vs WebGL (SwiftShader, for comparison on real hardware)
+
+`perf-profile` and `perf-profile-webgpu` (the same maps, the same view from vibe's spawn,
+12 frames each, each waited for on the GPU; `cl_showprof 2` tables in each run's
+`profile.md`), one run of each on the same machine, 960×540, `r_aa auto` (WebGL: the
+canvas's own MSAA; WebGPU: our MSAA 4x target plus the post pass to the canvas, ~9 ms of
+the WebGPU column here). Headless means SwiftShader on the CPU for both (WebGL through
+ANGLE, WebGPU through Dawn, both on SwiftShader's Vulkan), so this says nothing about a real
+GPU: it is a baseline to rerun there (`go run ./cmd/sim perf-profile perf-profile-webgpu`
+in a Chrome with a GPU, or `cl_showprof 1` in the same spot with each `r_renderer`).
+
+| map | WebGL frame / GPU ms | WebGPU frame / GPU ms | renderer CPU (`gfx`) WebGL / WebGPU ms |
+|---|---:|---:|---:|
+| de_slop | 198 / 152 | 162 / 143 | 0.82 / 0.94 |
+| de_monorepo | 137 / 134 | 184 / 170 | 0.46 / 0.58 |
+| de_standup | 138 / 134 | 163 / 150 | 0.63 / 0.61 |
+| de_stack | 346 / 339 | 430 / 411 | 1.01 / 3.05 |
+| de_pipeline | 164 / 159 | 209 / 196 | 0.58 / 0.61 |
+| de_legacy | 153 / 151 | 197 / 183 | 0.44 / 0.60 |
+| de_hackathon | 175 / 174 | 217 / 204 | 0.65 / 0.94 |
+| de_cloudfarm | 206 / 203 | 264 / 251 | 0.43 / 0.60 |
+| de_runway | 229 / 222 | 265 / 251 | 0.69 / 0.57 |
+| de_rackmount | 314 / 312 | 348 / 334 | 1.09 / 1.12 |
+| de_hostile_takeover | 331 / 345 | 193 / 179 | 1.03 / 0.99 |
+
+Read: on SwiftShader WebGPU is mostly 10-35 % slower per frame (software rasterising the
+same shaders, plus the extra post pass), with two maps the other way. The renderer's own
+CPU work is about the same (under 1 ms but on de_stack): what matters on a real GPU is that
+column and the GPU column there. The WebGPU tree has one GPU time for the main pass
+(`gfx/scene`: sky, world, marks, solids) where WebGL times each.

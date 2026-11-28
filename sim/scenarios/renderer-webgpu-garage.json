@@ -1,0 +1,101 @@
+{
+  "description": "The race garage (race-garage's first view: H in lab_race's warmup, the buggy on the turntable) drawn by its own WebGPU renderer when the game runs WebGPU (garagescene.js, r_renderer webgpu); compare with race-garage's stock shot",
+  "clients": [
+    "alice"
+  ],
+  "steps": [
+    {
+      "client": "*",
+      "call": "time",
+      "args": [
+        40
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "join",
+      "args": [
+        "alice",
+        "vibe"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "changelevel lab_race"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "client": "alice",
+      "call": "team",
+      "args": [
+        "vibe"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "step": 20
+    },
+    {
+      "client": "alice",
+      "call": "keyTap",
+      "args": [
+        "KeyH"
+      ]
+    },
+    {
+      "step": 30
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "hud.garage": true,
+          "hud.garageCar": "T1 Intern Buggy"
+        }
+      ]
+    },
+    {
+      "snapshot": "stock",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "buy car:tank; buy up:plating; buy up:plating; buy up:tank; buy up:engine; buy up:tyres; buy up:charges; buy front:force_push"
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 1
+    },
+    {
+      "step": 90
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "garageGfx.backend": "webgpu",
+          "garageGfx.gpuErrors.length": 0,
+          "garageGfx.shaderErrors.length": 0,
+          "renderer.backend": "webgpu"
+        }
+      ]
+    }
+  ],
+  "renderer": "webgpu"
+}

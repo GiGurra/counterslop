@@ -7,11 +7,13 @@
 // targets are HTML (ui/garage.js): every frame each element with a
 // data-ganchor ("slot:<id>", "bay:<type>", "card") is moved to where its
 // anchor is on screen (and marked "back" when it faces away).
-//   createGarageScene({look, before, onPick})
+//   createGarageScene({look, before, onPick, backend})   backend: the game's renderer
+//     (r_renderer; WebGPU starts asynchronously: frames draw nothing until it is up)
 //     .frame(view, {dt, glow, focusSlot, hold, noGL})  draw (view: garageView; dt: s since the last frame)
 //     .show() / .hide()   the canvas on / off
 //     .pick(x, y)         the anchor nearest a screen point ({kind, id} | null)
 import { createRenderer } from "../engine/gl.js";
+import { createRendererFor } from "../engine/renderer.js";
 import { chain, translate, rotY } from "../engine/math.js";
 import { GARAGE_ROOM, BAYS, TURNTABLE, garageProps } from "../assets/garage.js";
 import { carParts, newCarAnim, stepCarAnim } from "../assets/models/car.js";
@@ -26,7 +28,7 @@ const ROLL_S = 1.1; // a picked car rolls from its bay onto the turntable in thi
 
 const angleDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
-export function createGarageScene({ look, before = null, onPick = null }) {
+export function createGarageScene({ look, before = null, onPick = null, backend = "webgl" }) {
   let canvas = null, gfx = null, clock = 0; // s: the scene's own time, advanced by each frame's dt
   const cam = { yaw: 0.3, pitch: 0.3, dist: 8, target: [0, 0.8, 1.2] };
   let angle = 0.6, shownId = "", rollFrom = -1, rollAt = -Infinity;
@@ -38,9 +40,20 @@ export function createGarageScene({ look, before = null, onPick = null }) {
     canvas = document.createElement("canvas");
     canvas.className = "garage-view";
     (before?.parentNode || document.body).insertBefore(canvas, before);
-    gfx = createRenderer(canvas, look);
-    gfx.setOptions({ shadowQuality: 1, shadowSize: 2048 });
-    gfx.setMap({ ...GARAGE_ROOM, boxes: [...GARAGE_ROOM.boxes, ...signBoxes(GARAGE_ROOM.signs)] });
+    const ready = (g) => {
+      gfx = g;
+      gfx.setOptions({ shadowQuality: 1, shadowSize: 2048 });
+      gfx.setMap({ ...GARAGE_ROOM, boxes: [...GARAGE_ROOM.boxes, ...signBoxes(GARAGE_ROOM.signs)] });
+    };
+    if (backend === "webgpu") {
+      createRendererFor(canvas, look, { syncLoad: !!globalThis.__vclock }, backend).then((r) => {
+        if (r.canvas !== canvas) { canvas = r.canvas; listen(); } // WebGPU failed after claiming it: a fresh one (engine/renderer.js)
+        ready(r.gfx);
+      });
+    } else ready(createRenderer(canvas, look));
+    listen();
+  }
+  function listen() {
     canvas.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture?.(e.pointerId); });
     canvas.addEventListener("pointermove", (e) => {
       if (!drag) return;
@@ -69,6 +82,8 @@ export function createGarageScene({ look, before = null, onPick = null }) {
 
   const api = {
     get canvas() { return canvas; },
+    // The garage renderer's stats (null until it is up): its backend, GPU errors.
+    gfxStats: () => (gfx ? { backend: gfx.backend || "webgl", ...gfx.stats() } : null),
     show() { if (!canvas) make(); canvas.style.display = ""; },
     hide() { if (canvas) canvas.style.display = "none"; drag = null; },
     camera: cam,
@@ -99,6 +114,7 @@ export function createGarageScene({ look, before = null, onPick = null }) {
       const base = chain(translate(...pose.pos), rotY(pose.yaw));
       solids.push(...kitParts(sp, view.card, base, { time, glow }));
       const o = orbitEye(cam.target, cam.yaw, cam.pitch, cam.dist);
+      if (!gfx) return; // WebGPU still starting
       gfx.frame({ eye: o.eye, yaw: o.yaw, pitch: o.pitch, time, solids, players: [], noGL });
       // The click targets this frame.
       anchors = [];

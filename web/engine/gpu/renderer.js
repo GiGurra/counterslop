@@ -47,7 +47,8 @@ export async function createGpuRenderer(canvas, look, ctx = {}) {
   // a tall map's light grid has more than 256 cell rows, as on GL
   // (MAX_ARRAY_TEXTURE_LAYERS, MAX_TEXTURE_SIZE).
   const L = adapter.limits, want = ["maxTextureArrayLayers", "maxTextureDimension2D", "maxTextureDimension3D"];
-  const device = await adapter.requestDevice({ requiredLimits: Object.fromEntries(want.filter((k) => L?.[k]).map((k) => [k, L[k]])) });
+  const requiredFeatures = adapter.features?.has("timestamp-query") ? ["timestamp-query"] : []; // GPU times per pass (cl_showprof)
+  const device = await adapter.requestDevice({ requiredFeatures, requiredLimits: Object.fromEntries(want.filter((k) => L?.[k]).map((k) => [k, L[k]])) });
   if (!device) throw new Error("requestDevice() failed");
   const gctx = canvas.getContext("webgpu");
   if (!gctx) throw new Error("the canvas gave no webgpu context");
@@ -113,6 +114,53 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const enc = device.createCommandEncoder();
     enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: t.createView(), depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } }).end();
     device.queue.submit([enc.finish()]);
+  }
+
+  // ---- GPU times (timestamp-query): a begin/end pair per render pass, the pass's time
+  // going to the prof section open when it began (as gl.js's timer queries: from a pass()
+  // to the next); read back a few frames later through a small ring of map buffers. ----
+  const QMAX = 64, RING = 4;
+  const gt = device.features.has("timestamp-query") ? {
+    qs: device.createQuerySet({ type: "timestamp", count: QMAX }),
+    resolve: device.createBuffer({ size: QMAX * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+    free: Array.from({ length: RING }, () => device.createBuffer({ size: QMAX * 8, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST })),
+    nodes: [], n: 0, pending: 0, done: 0, skipped: 0, on: false,
+  } : null;
+  // A render pass, timed when there is room.
+  function beginPass(desc) {
+    if (gt?.on && gt.n + 2 <= QMAX) {
+      desc.timestampWrites = { querySet: gt.qs, beginningOfPassWriteIndex: gt.n, endOfPassWriteIndex: gt.n + 1 };
+      gt.nodes.push(prof.cur());
+      gt.n += 2;
+    }
+    return enc.beginRenderPass(desc);
+  }
+  function timerStart() { if (gt) { gt.on = prof.on && gt.free.length > 0; gt.n = 0; gt.nodes = []; if (prof.on && !gt.on) gt.skipped++; } } // only while profiling, as gl.js
+  function timerResolve() {
+    if (!gt?.on || !gt.n) return null;
+    const rb = gt.free.pop();
+    enc.resolveQuerySet(gt.qs, 0, gt.n, gt.resolve, 0);
+    enc.copyBufferToBuffer(gt.resolve, 0, rb, 0, gt.n * 8);
+    return { rb, n: gt.n, nodes: gt.nodes };
+  }
+  function timerRead(r, root, at) {
+    gt.pending++;
+    r.rb.mapAsync(GPUMapMode.READ).then(() => {
+      const t = new BigUint64Array(r.rb.getMappedRange(0, r.n * 8));
+      const per = new Map();
+      let total = 0;
+      for (let i = 0; i < r.n; i += 2) {
+        const ms = t[i + 1] > t[i] ? Number(t[i + 1] - t[i]) / 1e6 : 0;
+        total += ms;
+        const node = r.nodes[i / 2];
+        if (node && node !== root) per.set(node, (per.get(node) || 0) + ms);
+      }
+      r.rb.unmap();
+      for (const [node, ms] of per) prof.gpuSample(node, ms, at);
+      if (root) prof.gpuSample(root, total, at);
+      prof.gpuFrameSample(total, at);
+      gt.done++;
+    }).catch(() => {}).finally(() => { gt.pending--; gt.free.push(r.rb); });
   }
   function buffer(data, usage) {
     const b = device.createBuffer({ size: Math.max(4, Math.ceil(data.byteLength / 4) * 4), usage: usage | GPUBufferUsage.COPY_DST });
@@ -313,7 +361,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function tilePass(view) {
     if (tp?.view === view) return tp.pass;
     tp?.pass.end();
-    tp = { view, pass: enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: "load", depthStoreOp: "store" } }) };
+    tp = { view, pass: beginPass({ colorAttachments: [], depthStencilAttachment: { view, depthLoadOp: "load", depthStoreOp: "store" } }) };
     return tp.pass;
   }
   function endTiles() { tp?.pass.end(); tp = null; }
@@ -457,10 +505,11 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const infoCache = {
     backend: "webgpu", desynchronized: false, powerPreference: ctx.powerPreference || "default",
     gpu: `WebGPU ${[ainfo.vendor, ainfo.architecture, ainfo.device, ainfo.description].filter(Boolean).join(" ")}`.trim(),
-    timerQuery: false, antialias: false, msaaSamples: [4],
+    timerQuery: !!gt, antialias: false, msaaSamples: [4],
   };
   const info = () => infoCache;
-  const plan = () => aaPlan(opts.aa === "auto" ? "msaa4" : opts.aa, { builtin: false, samples: [4] }, opts.renderScale);
+  // WebGPU has 1 or 4 samples; no canvas MSAA (auto: our own, 4x).
+  const plan = () => aaPlan(opts.aa, { builtin: false, samples: [4] }, opts.renderScale);
 
   // ---- targets ----
   const tg = { w: 0, h: 0, samples: -1, color: null, colorView: null, ms: null, msView: null, depth: null, depthView: null };
@@ -504,7 +553,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function shadowPass(solids) {
     ensureShadowMap();
     if (!sh.vp) fitShadow();
-    const pass = enc.beginRenderPass({ colorAttachments: [], depthStencilAttachment: { view: sh.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+    const pass = beginPass({ colorAttachments: [], depthStencilAttachment: { view: sh.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
     const st = { ...DEPTH_ST, bias: [2, 1.5] };
     depthProg.set("uVP", sh.vp);
     depthProg.dset("uModel", ID);
@@ -706,8 +755,10 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
 
   function frame(f) {
     prof.begin("gfx");
+    root = prof.cur();
     try { frameIn(f); } finally { prof.end(); }
   }
+  let root = null;
   function frameIn(f) {
     if (f.noGL) {
       resize();
@@ -725,6 +776,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount;
     enc = device.createCommandEncoder();
+    timerStart();
     if (mapB && opts.shadowQuality > 0) { prof.begin("shadow"); shadowPass(f.solids || []); prof.end(); }
     prof.begin("lights");
     resize();
@@ -754,8 +806,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const colorAtt = (load, last) => (pl.samples
       ? { view: tg.msView, resolveTarget: last ? tg.colorView : undefined, loadOp: load ? "load" : "clear", storeOp: last ? "discard" : "store", clearValue: [fc[0], fc[1], fc[2], 1] }
       : { view: tg.colorView, loadOp: load ? "load" : "clear", storeOp: "store", clearValue: [fc[0], fc[1], fc[2], 1] });
-    let pass = enc.beginRenderPass({ colorAttachments: [colorAtt(false, !hasOverlay)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
     prof.end();
+    prof.begin("scene"); // the main pass: sky, world, marks, solids (one GPU time)
+    let pass = beginPass({ colorAttachments: [colorAtt(false, !hasOverlay)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
 
     prof.begin("sky");
     const st = mainState(pl.samples);
@@ -785,15 +838,16 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     drawSolids(pass, f.solids || [], st);
     prof.end();
     pass.end();
+    prof.end(); // scene
     if (hasOverlay) {
       prof.begin("viewmodel");
-      pass = enc.beginRenderPass({ colorAttachments: [colorAtt(true, true)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+      pass = beginPass({ colorAttachments: [colorAtt(true, true)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
       drawSolids(pass, f.overlay, st);
       pass.end();
       prof.end();
     }
     prof.begin("post");
-    const out = enc.beginRenderPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
+    const out = beginPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
     postProg.set("uTexel", [1 / tg.w, 1 / tg.h]);
     postProg.set("uFxaa", pl.fxaa ? 1 : 0);
     draw(out, postProg, { color: canvasFormat, samples: 1, depth: null }, { vbufs: [skyBuf], count: 3, res: { uSrc: tg.colorView } });
@@ -801,8 +855,10 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     prof.end();
     prof.begin("submit");
     device.queue.writeBuffer(arena.buf, 0, arena.data.buffer, 0, arena.used);
+    const timed = timerResolve();
     device.queue.submit([enc.finish()]);
     enc = null;
+    if (timed) timerRead(timed, root, performance.now());
     inFlight++;
     const t = performance.now(), latch = f.latch;
     device.queue.onSubmittedWorkDone().then(() => {
@@ -824,18 +880,21 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     return [(x / w * 0.5 + 0.5) * canvas.clientWidth, (1 - (y / w * 0.5 + 0.5)) * canvas.clientHeight, w];
   }
 
+  // A prof section's CPU and GPU ms (smoothed), as gl.js cpuOf / gpuOf.
+  const node = (name) => root?.byName?.get(name);
+  const cpuOf = (name) => node(name)?.ema ?? 0, gpuOf = (name) => node(name)?.gpuEma ?? null;
   function stats() {
     const q = mapB ? opts.shadowQuality : 0;
     return {
-      backend: "webgpu", shadowQuality: q, shadowSize: sh.size, shadowCpuMs: 0, shadowGpuMs: null,
+      backend: "webgpu", shadowQuality: q, shadowSize: sh.size, shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
-      gpuFrameMs: null, gpuTimer: null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
+      gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: 0, dynShadowGpuMs: null,
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats }, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
-      ...lamps.stats(0, null),
+      ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,
     };
   }
@@ -843,7 +902,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const sync = () => device.queue.onSubmittedWorkDone();
   const addDynamicLight = (l, now) => fl.add(l, now);
   const bakeLightShadows = () => lamps.bakeAll();
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => 0, backend: "webgpu", device };
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: "webgpu", device };
 }
 
 const dimOf = (t) => (t === "float" ? 1 : +t.slice(-1));

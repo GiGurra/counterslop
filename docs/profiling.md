@@ -57,18 +57,21 @@ for vsync or the cap, the browser's own work (compositing, input, GC).
 | `.../gfx/lamps` | lamp shadows: baking static tiles, players drawn into live ones |
 | `.../gfx/dynshadow` | cube shadows of dynamic lights (muzzle flashes): rendered once when a flash starts, the map's columns within its range only (`engine/meshchunks.js`). With `r_dynflood 0` (the default) they are the flashes' only occlusion; a flash's main-thread cost is the pool add, no flood. With `r_dynflood 1` the add floods the light grid (`net/shot/light/add/mask`, `upload` for a remote shot) |
 | `.../gfx/setup` | packing lights, contact blobs, programs, binding textures, the render target, clear |
-| `.../gfx/sky`, `world`, `marks`, `solids`, `viewmodel`, `post` | the main passes: sky, the map (and escalator treads), bullet holes and casings (instanced), solids, the viewmodel, the AA/upscale resolve |
+| `.../gfx/sky`, `world`, `marks`, `solids`, `viewmodel`, `post` | the main passes: sky, the map (and escalator treads), bullet holes and casings (instanced), solids, the viewmodel, the AA/upscale resolve. On WebGPU (`r_renderer webgpu`) sky to solids are one render pass, under `.../gfx/scene`, which has their GPU time |
 | `.../gfx/submit` | the frame's fence, `flush` (and `finish` with `r_finish`) |
 | `frame/render/hud` | radar, screen effects, name tags |
 | `net` | socket messages between frames: `decode` (JSON / delta snapshots), then one section per message type (`snap`: `remotes` ingest, `reconcile`) |
 | `ui` | Preact re-rendering the HUD and menus (batched, after the frame) |
 | `audio` | building WebAudio graphs for sounds (top level, or inside the section that played them) |
-| `gpu-wait` | benches only: waiting for the GPU to finish the frame (`gl.readPixels`) |
+| `gpu-wait` | benches only: waiting for the GPU to finish the frame (`gl.readPixels`; WebGPU: `onSubmittedWorkDone`) |
 
 GPU times come from `EXT_disjoint_timer_query_webgl2`: one `TIME_ELAPSED` query per pass,
 back to back (queries can't nest), so the passes add up to the frame. Results arrive a
 few frames later (WebGL hands them out only between tasks); at most 6 frames are in
 flight, a disjoint event throws them away. Without the extension the GPU column says `n/a`.
+On WebGPU they come from `timestamp-query`: a begin/end pair per render pass, the pass's
+time going to the section open when it began, read back through a small ring of map
+buffers (`engine/gpu/renderer.js`).
 
 ## Headless: test API and `cmd/sim`
 

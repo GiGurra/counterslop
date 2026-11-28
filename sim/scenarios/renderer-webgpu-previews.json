@@ -1,0 +1,98 @@
+{
+  "description": "Map previews (maps-previews' first view) drawn by WebGPU in the preview worker (engine/thumbs.js on an OffscreenCanvas) when the game runs WebGPU; compare with maps-previews' top shot",
+  "clients": [
+    "bob"
+  ],
+  "steps": [
+    {
+      "client": "*",
+      "call": "time",
+      "args": [
+        40
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "ui",
+      "args": [
+        "maps"
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "mapPreviews"
+    },
+    {
+      "client": "bob",
+      "call": "expectState",
+      "args": [
+        {
+          "previewLabels": 0,
+          "previews.labels": [
+            "<",
+            2
+          ],
+          "previews.log": [
+            "has",
+            "start de_slop,done de_slop,start de_monorepo,done de_monorepo,start de_standup"
+          ],
+          "previews.late": 0,
+          "previews.cached": 0,
+          "previews.rendered": [
+            ">",
+            3
+          ],
+          "thumbs.mapPrograms": [
+            "<",
+            2
+          ]
+        }
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "expectState",
+      "args": [
+        {
+          "previews.log": [
+            "lacks",
+            "pk_happy_path"
+          ],
+          "previews.rendered": [
+            "<",
+            14
+          ]
+        }
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "expectState",
+      "args": [
+        {
+          "previews.log": [
+            "lacks",
+            "rc_merge_train"
+          ]
+        }
+      ]
+    },
+    {
+      "snapshot": "top"
+    },
+    {
+      "client": "bob",
+      "call": "expectState",
+      "args": [
+        {
+          "thumbs.backend": "webgpu",
+          "thumbs.where": "worker",
+          "thumbs.fallback": null,
+          "thumbs.gpuErrors.length": 0,
+          "renderer.backend": "webgpu"
+        }
+      ]
+    }
+  ],
+  "renderer": "webgpu"
+}

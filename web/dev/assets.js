@@ -1,6 +1,7 @@
 // Asset gallery: renders every registered material and model with the real
 // renderer and plays every sound recipe. A test harness for gen/ + assets/.
-import { createRenderer } from "../engine/gl.js";
+import { createRendererFor } from "../engine/renderer.js";
+import { settings } from "../ui/settings.js";
 import { PALETTE } from "../assets/palette.js";
 import { MATERIALS } from "../assets/materials/index.js";
 import { SKY, SKIES, SUN_DIR } from "../assets/sky.js";
@@ -21,8 +22,11 @@ import { newGait, gaitStep } from "../gen/gait.js";
 import { LINES, VOICES, sayPhonemes } from "../assets/voice/index.js";
 import { createMusic, LOOPS, STINGERS, RACE_LOOP_IDS, loopTheme } from "../assets/music/index.js";
 
-const canvas = document.getElementById("gl");
-const gfx = createRenderer(canvas, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR });
+// The renderer: ?renderer=webgl|webgpu, else the game's saved r_renderer (ui/settings.js).
+const wantRenderer = new URLSearchParams(location.search).get("renderer") || settings.get().r_renderer;
+const started = await createRendererFor(document.getElementById("gl"), { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, {}, wantRenderer);
+const canvas = started.canvas, gfx = started.gfx;
+console.info(`gallery renderer: ${started.backend}${started.fallback ? ` (WebGPU failed: ${started.fallback})` : ""}`);
 
 // A sand slab with one 2 m cube per material along x, plus a low 'step' so edges show.
 const spacing = 4, x0 = -((MATERIALS.length - 1) * spacing) / 2;
