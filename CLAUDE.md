@@ -243,6 +243,8 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
 - **Every bug fix lands with a test that failed before the fix.** Every feature lands with unit
   tests, plus a scenario assertion or sim/case if it is user-visible. A new command, bind or cvar
   needs a sim/case that exercises it (the CI action-registry check enforces this).
+  A player-facing option (every renderer/video cvar included) also gets its control in the Options
+  menu (web/ui/hud.js), checked by a `uiField` step in a scenario: never a console-only setting.
 - **Tests never depend on real-time clocks; every clock is scriptable.** The server runs on game
   time stepped by the harness (lockstep), every page on the virtual clock (`cmd/sim/vclock.js`).
   Real time only for hang guards, reports and the nightly `"realtime"` scenarios about wall time
