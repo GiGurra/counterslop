@@ -49,3 +49,48 @@ test("a wreck's explosion: fireball, shockwave, flying bits, smoke; all gone by 
   for (const p of [...early, ...mid, ...late, ...flashParts([1, 2, 3], 0.8, 0.05)]) assert.ok(p.m.every(Number.isFinite));
   assert.equal(flashParts([0, 0, 0], 1, 0.2).length, 0);
 });
+
+test("lights: rockets burn behind them (seeded flicker on the server clock), orbs glow, beams are line lights; flashes on fire, blast, wreck, ram", async () => {
+  const { gearLights, GEAR_LIGHT, rocketBurn } = await import("./cargear.js");
+  const shots = [{ id: 3, k: "hotfix_missiles", p: [10, 1, 0], v: [-60, 0, 0] }, { id: 4, k: "rollback_rockets", p: [0, 1, 5], v: [0, 0, 45] },
+    { id: 5, k: "synergy_orbs", p: [2, 1, 2], v: [0, 0, -30] }, { id: 6, k: "tech_debt", p: [0, 0, 0], v: [0, 0, 0] }];
+  const L = gearLights(shots, [{ a: [0, 1, 0], b: [30, 1, 0], t: 0, car: 2, by: 9 }], 12.5, (g) => g.p, (by) => by === 9);
+  assert.deepEqual(L.map((l) => l.key), ["gear:3", "gear:4", "gear:5", "beam:2"], "no light for a mine");
+  const [r, big, orb, beam] = L;
+  assert.deepEqual(r.pos, [10.8, 1, 0], "0.8 m behind the missile, along its flight");
+  assert.ok(Math.abs(big.pos[2] - (5 - 0.8 * 1.4)) < 1e-9, "the heavy rocket's flame further back");
+  assert.ok(big.range > r.range);
+  assert.equal(r.intensity, GEAR_LIGHT.rocket.intensity * rocketBurn(3, 12.5));
+  assert.ok(r.shadow && orb.shadow && !beam.shadow && beam.open);
+  assert.deepEqual(beam.seg, [30, 0, 0]);
+  assert.ok(beam.own);
+  // The flicker: the same at the same server time, alive over time.
+  const at = (t) => gearLights(shots.slice(0, 1), [], t, (g) => g.p)[0].intensity;
+  assert.equal(at(12.5), r.intensity);
+  const vals = Array.from({ length: 40 }, (_, i) => at(i * 0.05));
+  assert.ok(Math.max(...vals) - Math.min(...vals) > 2, "the rocket flickers");
+  assert.ok(vals.every((v) => v > 0));
+  // A faded beam is gone.
+  assert.equal(gearLights([], [{ a: [0, 0, 0], b: [1, 0, 0], t: 1 }], 0, (g) => g.p).length, 0);
+  // Events: flashes through deps.light; ours marked own.
+  const lit = [];
+  const st = createCarGear({ light: (f) => lit.push(f), own: (by) => by === 1 });
+  st.event({ ev: "fire", k: "hotfix_missiles", p: [0, 1, 0], by: 1 });
+  st.event({ ev: "fire", k: "synergy_orbs", p: [0, 1, 0], by: 2 });
+  st.event({ ev: "fire", k: "tech_debt", p: [0, 1, 0], by: 2 }); // a drop: no flash
+  st.event({ ev: "boom", p: [5, 0, 5], r: 5, by: 2 });
+  st.event({ ev: "wreck", p: [5, 0, 5] });
+  st.event({ ev: "ram", p: [5, 0, 5], by: 2 });
+  assert.deepEqual(lit.map((f) => [f.intensity, !!f.own]), [[GEAR_LIGHT.fireRocket.intensity, true], [GEAR_LIGHT.fireOrb.intensity, false], [GEAR_LIGHT.boom.intensity, false], [GEAR_LIGHT.wreck.intensity, false], [GEAR_LIGHT.ram.intensity, false]]);
+  assert.equal(lit[2].range, 9, "a 5 m blast: the most range");
+  assert.ok(lit.every((f) => f.life > 0 && f.range < 10 && f.shadow));
+  // The live gear's lights come from the snapshot, on its server clock.
+  st.ingest([{ id: 3, k: "hotfix_missiles", p: [10, 1, 0], v: [-60, 0, 0] }], 1000, 12.5);
+  st.event({ ev: "beam", p: [0, 1, 0], to: [10, 1, 0], car: 2 });
+  st.event({ ev: "beam", p: [0, 1, 0], to: [12, 1, 0], car: 2 }); // the next tenth's beam replaces it
+  const now = st.lights(1000);
+  assert.deepEqual(now.map((l) => l.key), ["gear:3", "beam:2"]);
+  assert.equal(now[0].intensity, r.intensity);
+  assert.deepEqual(now[1].seg, [12, 0, 0]);
+  assert.equal(st.fxCount, 5, "the rocket's and the ram's flashes, a blast, a wreck, one beam");
+});

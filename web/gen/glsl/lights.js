@@ -76,7 +76,9 @@ float flicker(float seed){
 
 float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist);
 
-// Dynamic lights (engine/dynlights.js): up to MAX_DYN_LIGHTS brief point lights. With the
+// Dynamic lights (engine/dynlights.js): up to MAX_DYN_LIGHTS point lights (flashes, and
+// moving ones: rockets, orbs), or line lights (beams: uDynPos.w < 0, -range; the segment
+// from xyz along uDynSh.yzw, which is otherwise a forward direction). With the
 // flood (r_dynflood) each may have a MASK^3 cell mask around it (uDynCol.w = its slot:
 // x slot*MASK + x, layer y of uDynMask) of the cells its flood reached, so a muzzle flash
 // doesn't light the room behind a wall; uDynCol.w -1: no mask (never read), the light's
@@ -116,7 +118,12 @@ vec3 dynLight(vec3 world, vec3 n){
   for (int i = 0; i < ${MAX_DYN_LIGHTS}; i++) {
     if (i >= uDynN) break;
     vec4 a = uDynPos[i];
-    vec3 L = a.xyz - world;
+    vec3 fdir = uDynSh[i].yzw, lp = a.xyz;
+    if (a.w < 0.0) { // a line light (a beam): lit from the segment's closest point; no spread
+      lp += fdir * clamp(dot(world - lp, fdir) / max(dot(fdir, fdir), 1e-6), 0.0, 1.0);
+      fdir = vec3(0.0);
+    }
+    vec3 L = lp - world;
     float d2 = dot(L, L), r2 = a.w*a.w;
     if (d2 >= r2) continue;
     float d = sqrt(d2);
@@ -130,7 +137,6 @@ vec3 dynLight(vec3 world, vec3 n){
     }
     float w = 1.0 - d2/r2, att = w*w / (1.0 + d2);
     // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
-    vec3 fdir = uDynSh[i].yzw;
     if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
 #ifdef RT_SHADOWS
     att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2); // every one: a shadow ray (the shooter's own body aside)

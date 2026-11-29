@@ -2,6 +2,16 @@
 // pure, no GL (gl.js uploads what this builds). Game-agnostic: a light is
 // {pos, color, intensity, range (< MASK/2 cells), life (seconds, Infinity = until
 // removed), curve (a CURVES name or a function (age, life) -> 0..1; default "flash")}.
+// Optional: own (the local player's: ranks first), shadow, dir (a forward spread), and
+// - key: a moving, lasting light (a rocket's flame, an orb, a beam): adding a key that
+//   holds a slot updates it in place (pos, colour, strength, range...) and keeps its slot
+//   and shadow; it stays lit only while it is added again every frame (one not added
+//   since the last live() goes out in the next). Default curve steady.
+// - seg: [dx, dy, dz], a line light from pos to pos + seg (a beam): each point is lit
+//   from its closest point on the segment (a representative point light); no cube
+//   shadow (its occlusion: the flood mask, the tracer's shadow rays, or open: true).
+// - open: may be drawn with neither a mask nor a shadow (short range, in open air: a
+//   beam's glow, a flight light past the shadow budget).
 //
 // - CURVES.flash: a fast attack from half to full, then an exponential decay windowed to
 //   exactly zero at the end, with zero slope there (no hard cut).
@@ -33,22 +43,45 @@ export const CURVES = {
   flash: envelope,
   steady: (t, life) => (t >= 0 && t < life ? 1 : 0),
 };
-export const curveOf = (l) => (typeof l.curve === "function" ? l.curve : CURVES[l.curve || "flash"] || envelope);
+export const curveOf = (l) => (typeof l.curve === "function" ? l.curve : CURVES[l.curve || (l.key != null ? "steady" : "flash")] || envelope);
+
+// The point of light l (a point, or its segment's closest point) nearest p.
+export function nearestPoint(l, p) {
+  const s = l.seg;
+  if (!s) return l.pos;
+  const ss = s[0] * s[0] + s[1] * s[1] + s[2] * s[2];
+  const t = ss > 0 ? Math.min(1, Math.max(0, ((p[0] - l.pos[0]) * s[0] + (p[1] - l.pos[1]) * s[1] + (p[2] - l.pos[2]) * s[2]) / ss)) : 0;
+  return [l.pos[0] + s[0] * t, l.pos[1] + s[1] * t, l.pos[2] + s[2] * t];
+}
+const distTo = (l, p) => { const q = nearestPoint(l, p); return Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); };
+
+// Seeded flicker 0..1 at time t (seconds, a clock every client shares: the server's),
+// for a burning light: smooth value noise at two rates (fast crackle over a slow
+// breath). Same seed and t, same value on every client.
+export function flicker(seed, t, rate = 14) {
+  const h = (i) => { let x = Math.imul((i | 0) ^ Math.imul(seed | 0, 0x9e3779b1), 0x85ebca6b); x ^= x >>> 13; x = Math.imul(x, 0xc2b2ae35); x ^= x >>> 16; return (x >>> 0) / 4294967296; };
+  const vn = (u, o) => { const i = Math.floor(u), f = u - i, w = f * f * (3 - 2 * f); return h(i * 2 + o) * (1 - w) + h(i * 2 + 2 + o) * w; };
+  return 0.65 * vn(t * rate, 0) + 0.35 * vn(t * rate * 0.27, 1);
+}
 
 // A pool of n light slots. add() returns the slot taken (-1: dropped); live(now) the
-// slots still lit with their strength (intensity x curve) this instant.
+// slots still lit with their strength (intensity x curve) this instant. What matters
+// least goes first: strength x apparent size from the eye (x4 for own lights).
 export function createLightPool(n = MAX_DYN_LIGHTS) {
   const slots = Array.from({ length: n }, () => null);
-  let seq = 0;
+  let seq = 0, gen = 0; // gen: the frame live() lights next (a moving light added since the last live() is seen in it)
   // How much slot s matters at now: its strength, times its apparent size from eye.
   const weight = (f, now, eye) => {
-    const k = f.intensity * (f.t0 === now ? 1 : f.curveFn(now - f.t0, f.life)); // a new light at its peak
+    const k = f.intensity * (f.t0 === now ? 1 : f.curveFn(now - f.t0, f.life)) * (f.own ? 4 : 1); // a new light at its peak
     if (!eye) return k;
-    const d = Math.hypot(f.pos[0] - eye[0], f.pos[1] - eye[1], f.pos[2] - eye[2]);
-    return k * Math.min(4, f.range / Math.max(d, 0.5));
+    return k * Math.min(4, f.range / Math.max(distTo(f, eye), 0.5));
   };
   function add(f, now, eye) {
-    const e = { ...f, t0: now, seq: seq++, curveFn: curveOf(f) };
+    if (f.key != null) { // a moving light already lit: update it in place
+      const i = slots.findIndex((s) => s && s.key === f.key);
+      if (i >= 0) { Object.assign(slots[i], f, { seen: gen }); return i; }
+    }
+    const e = { life: f.key != null ? Infinity : undefined, ...f, t0: now, seen: gen, seq: seq++, curveFn: curveOf(f) };
     let pick = slots.findIndex((s) => !s || now - s.t0 >= s.life);
     if (pick < 0) {
       let best = Infinity;
@@ -65,13 +98,17 @@ export function createLightPool(n = MAX_DYN_LIGHTS) {
     const out = [];
     slots.forEach((s, i) => {
       if (!s) return;
+      if (s.key != null && s.seen !== gen) { slots[i] = null; return; } // not added again since the last frame: gone
       const k = s.curveFn(now - s.t0, s.life);
       if (k <= 0) { if (now - s.t0 >= s.life) slots[i] = null; return; }
       out.push({ slot: i, light: s, strength: s.intensity * k });
     });
+    gen++;
     return out;
   }
-  return { add, live, slots, clear: () => slots.fill(null) };
+  // The slot a moving light (key) holds, -1 none.
+  const slotOf = (key) => slots.findIndex((s) => s && s.key === key);
+  return { add, live, slotOf, slots, clear: () => slots.fill(null) };
 }
 
 // The cells a light at pos with range reaches (open cells + the walls around them),
@@ -158,7 +195,7 @@ export const LIVE_SHADOW_S = 0.2;
 // distance, capped near the eye) x 0.25 when off screen. (The local player's own
 // lights, own: true, outrank every other in planShadows.)
 export function dynImportance(l, eye, onScreen = () => true) {
-  const d = Math.hypot(l.pos[0] - eye[0], l.pos[1] - eye[1], l.pos[2] - eye[2]);
+  const d = distTo(l, eye);
   return l.intensity * Math.min(4, l.range / Math.max(d, 0.5)) * (onScreen(l) ? 1 : 0.25);
 }
 

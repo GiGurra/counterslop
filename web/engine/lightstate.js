@@ -120,15 +120,28 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
   // however many shooters there are. A slot already holding a mask skips its upload.
   const slotKey = new Float64Array(MAX_DYN_LIGHTS).fill(-1);
   let masks = null, masksOf = null, n = 0, eye = null, added = 0, dropped = 0, unshadowed = 0, addMs = 0, peak = 0, live = [];
-  let addsLeft = MAX_DYN_LIGHTS, frameMs = 0, frameMsMax = 0, uploads = 0;
+  let addsLeft = MAX_DYN_LIGHTS, frameMs = 0, frameMsMax = 0, uploads = 0, refreshed = 0;
+  // A moving light (f.key) already lit: updated in place; its mask follows it to a new
+  // cell within the flood budget (until then the last one stays).
+  function refresh(slot, f, now, g) {
+    if (g && !f.seg) {
+      if (masksOf !== g) { masks = createMaskCache(g); masksOf = g; }
+      const m = masks.get(f.pos, Math.min(f.range, MASK / 2 * g.cell - g.cell), !!f.own);
+      if (m) { hasMask[slot] = 1; offs[slot] = m.off; if (slotKey[slot] !== m.key) { slotKey[slot] = m.key; uploadMask(slot, m.data); uploads++; } }
+    }
+    pool.add(f, now, eye);
+    refreshed++;
+    return slot;
+  }
   function add(f, now) {
     if (!enabled() || !(f.range > 0)) return -1;
     const g = flood() ? lg.grid() : null;
     if (flood() && !g) return -1;
+    if (f.key != null) { const s = pool.slotOf(f.key); if (s >= 0) return refresh(s, f, now, g); }
     if (addsLeft <= 0 && !f.own) { dropped++; return -1; }
     const t0 = performance.now();
     let m = null;
-    if (g) {
+    if (g && !f.seg) { // a line light has no mask (its occlusion: open, or the tracer's rays)
       if (masksOf !== g) { masks = createMaskCache(g); masksOf = g; }
       prof.begin("mask"); // flood + mask (cached per cell, a budget of new ones per frame)
       m = masks.get(f.pos, Math.min(f.range, MASK / 2 * g.cell - g.cell), !!f.own);
@@ -171,19 +184,20 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
     n = 0;
     const fl = flood();
     for (const { slot, light, strength } of live) {
-      const mask = fl && hasMask[slot], sh = light.sh >= 0 ? light.sh : -1;
+      const mask = fl && hasMask[slot], sh = light.sh >= 0 && !light.seg ? light.sh : -1;
       // No mask: the shadow is the only occlusion, so a light without one isn't drawn
-      // (it would light through walls).
-      if (!mask && sh < 0) {
+      // (it would light through walls), unless it may (open: short, in open air).
+      if (!mask && sh < 0 && !light.open) {
         if (!light.unlit) { light.unlit = true; unshadowed++; }
         continue;
       }
-      pos.set([light.pos[0], light.pos[1], light.pos[2], light.range], n * 4);
+      // A line light: a negative range, its segment in uDynSh.yzw (gen/glsl/lights.js dynLight).
+      pos.set([light.pos[0], light.pos[1], light.pos[2], light.seg ? -light.range : light.range], n * 4);
       const c = light.color || [1, 1, 1];
-      col.set([c[0] * strength, c[1] * strength, c[2] * strength, mask ? slot : -1], n * 4);
+      col.set([c[0] * strength, c[1] * strength, c[2] * strength, mask && !light.seg ? slot : -1], n * 4);
       off.set(offs[slot], n * 3);
       shs[n * 4] = sh;
-      const d = light.dir || [0, 0, 0]; // yzw: a forward direction (0: all round)
+      const d = light.seg || light.dir || [0, 0, 0]; // yzw: a forward direction (0: all round), or the segment
       shs[n * 4 + 1] = d[0]; shs[n * 4 + 2] = d[1]; shs[n * 4 + 3] = d[2];
       n++;
     }
@@ -202,7 +216,7 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
   // mask uploads.
   const stats = () => ({
     dynLights: n, dynLightsAdded: added, dynLightsDropped: dropped, dynLightsUnshadowed: unshadowed, dynLightAddMs: addMs, dynLightAddPeakMs: peak,
-    dynLightFrameMsMax: Math.max(frameMsMax, frameMs), dynLightUploads: uploads,
+    dynLightFrameMsMax: Math.max(frameMsMax, frameMs), dynLightUploads: uploads, dynLightsRefreshed: refreshed,
     ...(masks ? { dynLightFloods: masks.stats().floods, dynLightMaskHits: masks.stats().hits, dynLightMaskSkips: masks.stats().skipped } : {}),
   });
   return { add, update, plan, replan, pack, uniformValues, reset, stats, lit: () => live.length, shadowed: () => live.filter((e) => e.light.sh >= 0).length };

@@ -563,7 +563,7 @@ function onServerMsg(m) {
       nades.ingest(m.nades, now);
       boats.ingest(m.boats, now);
       cars.ingest(m.cars, now, m.tick);
-      carGear.ingest(m.gear, now);
+      carGear.ingest(m.gear, now, m.tick != null ? m.tick * simDt : undefined);
       spot = new Set(m.spot || []);
       if (m.round) rounds.ingest(m.round, now);
       if (m.round?.lim !== undefined && m.round.lim !== hud.get().teamLimit) hud.set({ teamLimit: m.round.lim }); // mp_limitteams in force: the team menu's rule
@@ -844,7 +844,7 @@ const predictor = createPredictor(phys);
 const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mode });
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT) });
 const nades = createNades({ sfx, spatial, myId: () => myId });
-const carGear = createCarGear({ sfx, spatial });
+const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
 const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now) }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
 const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
 const radar = createRadar();
@@ -1631,6 +1631,15 @@ function muzzleLight(id, eye, yaw, pitch, own = false, frame = null) {
   gfx.addDynamicLight({ ...ml, shadow: true, own, pos, dir }, flashClock);
   prof.end();
 }
+// An effect's light (the cars' weapons: cargear.js GEAR_LIGHT): a flash, or a moving
+// light (f.key) added again every frame while it lasts. r_fx_lights, under r_muzzle_light.
+function fxLight(f) {
+  const s = settings.get();
+  if (!s.r_muzzle_light || !s.r_fx_lights) return;
+  prof.begin("fxlight");
+  gfx.addDynamicLight(f, flashClock);
+  prof.end();
+}
 function remoteMuzzleLight(id, w) {
   prof.begin("sample");
   const now = performance.now(), r = cars.seat(remotes.sample(now), now).find((x) => x.id === id);
@@ -1949,6 +1958,7 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...rounds.solids(players, time, now, watchFirst ? watched?.id : 0, map));
   solids.push(...nades.solids(time, now));
   solids.push(...carGear.solids(time, now));
+  for (const l of carGear.lights(now)) fxLight(l); // rockets, orbs, beams in flight: refreshed every frame
   solids.push(...boats.solids(time, now, ownBoat));
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
   if (TEST && testCtl.seatGap) seatGapProbe(testCtl.seatGap, cars.drawn, shown); // seated remotes vs their cars' seats as drawn (testapi seatGapStart)
@@ -2207,7 +2217,7 @@ window.cs = { get me() { return me; }, remotes, net };
 
 if (TEST) {
   installTestApi({
-    frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, get simDt() { return simDt; }, loop,
+    frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, gfx, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,

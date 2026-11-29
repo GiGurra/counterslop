@@ -78,7 +78,8 @@ solid fragment shader calls too. With `RT_SHADOWS` defined, the lighting chunks 
   as the raster's shadow pass);
 - lamps: `lightShadow()` is a ray to the lamp, for every lamp not inside a box (a light in
   its fixture would shadow itself whole); `__cs.state().renderer.rt.lampsTraced`;
-- dynamic (muzzle) lights: a ray each, no cube shadows.
+- dynamic (muzzle) lights: a ray each, no cube shadows; a line light (a car's beam) a ray to
+  the segment's closest point.
 
 ### fwidth in a compute shader
 

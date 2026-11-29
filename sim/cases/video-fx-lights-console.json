@@ -1,0 +1,130 @@
+{
+ "name": "Car weapon lights from the console: r_fx_lights (default 1; Options \u2192 Video 'Car weapon & blast lighting', under r_muzzle_light) gives a car's shots their lights (a flash when fired, the rocket burning in flight, the blast); 0 none. Alice in the Senior Racecar on lab_kart fires a Hotfix Missile with it on (a flash light added), then with it off (none)",
+ "levels": [
+  "e2e"
+ ],
+ "map": "lab_kart",
+ "players": {
+  "alice": {
+   "team": "vibe",
+   "pos": [
+    -60,
+    0,
+    29
+   ],
+   "yaw": -1.5708,
+   "cur": "melee",
+   "car": 2,
+   "carAt": {
+    "pos": [
+     -60,
+     0,
+     31
+    ],
+    "yaw": -1.5708
+   }
+  }
+ },
+ "script": [
+  {
+   "n": 30
+  },
+  {
+   "n": 2,
+   "alice": {
+    "exec": "r_muzzle_light 1; r_fx_lights"
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "car": 2,
+     "consoleText": {
+      "contains": "\"r_fx_lights\" = \"1\""
+     },
+     "dynLights": 0
+    }
+   }
+  },
+  {
+   "n": 3,
+   "alice": {
+    "b": [
+     "carfront"
+    ]
+   }
+  },
+  {
+   "n": 5
+  },
+  {
+   "expect": {
+    "world": {
+     "gear": 1
+    }
+   }
+  },
+  {
+   "n": 20
+  },
+  {
+   "expect": {
+    "alice": {
+     "dynLights": 1
+    }
+   }
+  },
+  {
+   "n": 2,
+   "alice": {
+    "exec": "r_fx_lights 0; r_fx_lights"
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "consoleText": {
+      "contains": "\"r_fx_lights\" = \"0\""
+     }
+    }
+   }
+  },
+  {
+   "n": 200
+  },
+  {
+   "n": 3,
+   "alice": {
+    "b": [
+     "carfront"
+    ]
+   }
+  },
+  {
+   "n": 5
+  },
+  {
+   "expect": {
+    "world": {
+     "gear": 1
+    }
+   }
+  },
+  {
+   "n": 20
+  },
+  {
+   "expect": {
+    "alice": {
+     "dynLights": 1
+    }
+   }
+  },
+  {
+   "n": 2,
+   "alice": {
+    "exec": "r_fx_lights 1; r_muzzle_light 0"
+   }
+  }
+ ]
+}

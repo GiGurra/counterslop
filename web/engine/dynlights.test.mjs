@@ -181,3 +181,63 @@ test("shadow-only (no flood): a full pool's lights all get a slot; past the budg
   assert.equal(by[9], -1);
   assert.equal(by[30], -1);
 });
+
+test("moving lights (key): updated in place, keeping slot and shadow; out the frame after they stop being added", async () => {
+  const { planShadows } = await import("./dynlights.js");
+  const p = createLightPool(3), eye = [0, 1.6, 0];
+  const R = (x, i = 10) => ({ key: "gear:7", pos: [x, 1, 0], color: [1, 0.6, 0.3], intensity: i, range: 6, shadow: true });
+  const s = p.add(R(2), 0, eye);
+  assert.equal(p.slotOf("gear:7"), s);
+  let live = p.live(0);
+  assert.equal(live.length, 1);
+  assert.equal(live[0].strength, 10, "steady by default, no end");
+  planShadows(live, 2, eye);
+  const sh = p.slots[s].sh;
+  assert.ok(sh >= 0);
+  assert.equal(p.add(R(3, 6), 0.5, eye), s, "the same slot");
+  live = p.live(0.5);
+  assert.deepEqual(live[0].light.pos, [3, 1, 0]);
+  assert.equal(live[0].strength, 6);
+  assert.equal(planShadows(live, 2, eye).length, 1, "a long-lived light re-renders its shadow every frame");
+  assert.equal(p.slots[s].sh, sh, "and keeps its shadow slot");
+  p.add(R(4), 30, eye); // a minute on: still lit as long as it is added
+  assert.equal(p.live(30).length, 1);
+  assert.equal(p.live(30.02).length, 0, "not added since the last frame: gone");
+  assert.equal(p.slotOf("gear:7"), -1);
+  // Two keys, two slots; a flash beside them is a light of its own.
+  p.add({ ...R(1), key: "a" }, 40, eye); p.add({ ...R(1), key: "b" }, 40, eye); p.add({ pos: [1, 1, 0], intensity: 5, range: 5, life: 0.1 }, 40, eye);
+  assert.equal(p.live(40).length, 3);
+});
+
+test("own lights outlast others' when the pool is full", () => {
+  const p = createLightPool(2), eye = [0, 1.6, 0];
+  const L = (x, own) => ({ pos: [x, 1.6, 0], intensity: 10, range: 6, life: 1, own });
+  p.add(L(10, true), 0, eye); p.add(L(4, false), 0, eye); // weights 24 (6 x4: own) and 15
+  p.add(L(3, false), 0, eye); // 20: evicts the other one at 4, not our farther own
+  assert.deepEqual(p.slots.map((s) => [s.pos[0], !!s.own]).sort(), [[10, true], [3, false]]);
+});
+
+test("line lights: the closest point on the segment; importance by it", async () => {
+  const { nearestPoint, dynImportance } = await import("./dynlights.js");
+  const l = { pos: [0, 1, 0], seg: [10, 0, 0], intensity: 5, range: 3 };
+  assert.deepEqual(nearestPoint(l, [4, 3, 2]), [4, 1, 0]);
+  assert.deepEqual(nearestPoint(l, [-5, 1, 0]), [0, 1, 0]);
+  assert.deepEqual(nearestPoint(l, [15, 1, 0]), [10, 1, 0]);
+  assert.deepEqual(nearestPoint({ pos: [1, 2, 3] }, [9, 9, 9]), [1, 2, 3]);
+  assert.ok(dynImportance(l, [5, 1, 1]) > dynImportance({ ...l, seg: undefined }, [5, 1, 1]), "a beam passing by matters more than its far start");
+});
+
+test("flicker: seeded, 0..1, smooth, the same for the same seed and time, different per seed", async () => {
+  const { flicker } = await import("./dynlights.js");
+  let prev = flicker(7, 0), lo = 1, hi = 0, same = 0;
+  for (let t = 0; t < 3; t += 0.001) {
+    const v = flicker(7, t);
+    assert.ok(v >= 0 && v <= 1);
+    assert.ok(Math.abs(v - prev) < 0.05, `smooth at ${t}`);
+    assert.equal(v, flicker(7, t));
+    if (Math.abs(v - flicker(8, t)) < 1e-3) same++;
+    lo = Math.min(lo, v); hi = Math.max(hi, v); prev = v;
+  }
+  assert.ok(hi - lo > 0.4, `it flickers: ${lo}..${hi}`);
+  assert.ok(same < 300, "another seed, another flicker");
+});

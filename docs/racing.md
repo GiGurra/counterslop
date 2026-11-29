@@ -353,6 +353,22 @@ a fireball, a shockwave ring, bits flung up, a smoke column. The items:
 rockets with fins and a smoke trail, orbs with satellites, oil with a sheen,
 mines pulsing, Scope Creep on legs; flashes on launches and rams.
 
+**Lights** (cargear.js GEAR_LIGHT on engine/dynlights.js; `r_fx_lights`, Options →
+Video "Car weapon & blast lighting", under `r_muzzle_light`): a rocket or an orb
+launched flashes like a muzzle; in flight a rocket burns, a warm light 0.8 m behind
+it at its exhaust (the flame boxes flicker with it), an orb glows blue as it pulses;
+the Linter Beam is a line light along its length; a blast, a wreck and a ram flash.
+The flicker is seeded per shot and runs on the server's clock (the snapshot's tick),
+so every client sees the same. Moving lights are keyed (`key`): added again every
+frame, they keep their slot and their cube shadow (re-rendered every frame while
+they fly) and go out the frame they are not. A beam has no cube shadow (`open`: it
+lights the open air it fired through); the ray tracer traces a shadow ray to its
+closest point like any other. They share the 8 dynamic light slots with the muzzle
+flashes: when full, what matters least (strength x apparent size from the eye; the
+local player's own x4) is dropped, and comes back the frame it matters more. Same
+shader (gen/glsl/lights.js dynLight) on WebGL, WebGPU and the tracer. Scenario
+`race-fx-lights` (and `-webgpu`, `-pathtrace`), cost `perf-fx-lights`.
+
 **Sounds** (sounds/cars.js, in the gallery): an engine per type that revs
 with the speed and roars with the boost (one per driven car within 45 m), and
 one-shots for every item, booms, wrecks, rams, skids, the boost and the pit.

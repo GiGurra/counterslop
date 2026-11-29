@@ -281,6 +281,34 @@ export function installTestApi(g) {
     // writes to the run's profile.md and the CI summary. Headless is SwiftShader: compare
     // sections within a run, not machines.
     // WebGL hands out GPU timer results only between tasks: each frame yields to the browser.
+    // A synthetic car-weapon storm for the profiler (profile's opts.storm): `cars` shooters
+    // on a ring of `radius` m round `centre` (default: 30 m ahead of the camera), each
+    // firing every `every` frames (staggered), rockets and orbs by turns, flying round the
+    // ring at 50 m/s for 1.2 s, then a blast; every fourth car holds a beam across the ring.
+    // Fed to the cars' gear as snapshots and events would (the lights, models, flashes):
+    // frame i of the storm. Returns the shots in the air.
+    gearStorm(i, { cars = 8, every = 27, radius = 18, centre = null } = {}) {
+      const st = (g.testCtl.storm ||= { shots: [], id: 1 }), v = g.testCtl.camera || g.testCtl.view, dt = 1 / 60;
+      const c = centre || [v.eye[0] - Math.sin(v.yaw) * 30, v.eye[1] - 1, v.eye[2] - Math.cos(v.yaw) * 30];
+      const ring = (a, h = 1) => [c[0] + radius * Math.cos(a), c[1] + h, c[2] + radius * Math.sin(a)];
+      for (let k = 0; k < cars; k++) {
+        const a = (2 * Math.PI * k) / cars;
+        if ((i + k * 3) % every === 0) {
+          const k2 = (i / every + k) % 2 < 1 ? "hotfix_missiles" : "synergy_orbs", p = ring(a);
+          st.shots.push({ id: st.id++, k: k2, p, v: [-Math.sin(a) * 50, 0, Math.cos(a) * 50], age: 0, a });
+          g.carGear.event({ ev: "fire", k: k2, p, by: 0 });
+        }
+        if (k % 4 === 0 && i % 6 === 0) g.carGear.event({ ev: "beam", p: ring(a, 1.2), to: ring(a + Math.PI, 1.2), car: 1000 + k, by: 0 });
+      }
+      for (const s of st.shots) {
+        s.age += dt; s.a += (50 / radius) * dt;
+        s.p = ring(s.a); s.v = [-Math.sin(s.a) * 50, 0, Math.cos(s.a) * 50];
+      }
+      for (const s of st.shots.filter((s) => s.age > 1.2)) g.carGear.event({ ev: "boom", p: s.p, r: 3.5, by: 0 });
+      st.shots = st.shots.filter((s) => s.age <= 1.2);
+      g.carGear.ingest(st.shots.map(({ id, k, p, v }) => ({ id, k, p, v })), performance.now(), i * dt);
+      return st.shots.length;
+    },
     async profile(n = 60, opts = {}) {
       const yieldTask = () => new Promise((r) => setTimeout(r, 0)); // wall: lets the GPU timer queries resolve (between tasks), no game time
       g.profBench(true);
@@ -289,6 +317,7 @@ export function installTestApi(g) {
       await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
       g.prof.reset();
       for (let i = 0; i < n; i++) {
+        if (opts.storm) { g.testCtl.stormF = (g.testCtl.stormF ?? 0) + 1; api.gearStorm(g.testCtl.stormF, opts.storm); } // a car-weapon load (gearStorm)
         g.frame(performance.now(), dt, true);
         g.prof.begin("gpu-wait");
         await g.gfx.sync();
@@ -304,6 +333,8 @@ export function installTestApi(g) {
         map: g.map?.name, label: opts.label ?? "", frames: t.frames, gpu: e.gpu, res: e.res, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
         frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: verdict(t, e).text,
         rows: t.rows.map((r) => ({ path: r.path, mean: r2(r.mean), self: r2(r.self), p95: r2(r.p95), max: r2(r.max), calls: r2(r.calls), gpu: r.gpu ? r2(r.gpu.mean) : null })),
+        ...(opts.storm ? { storm: { ...opts.storm, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>
+          ({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }))(g.gfx.stats()) } } : {}),
         text: formatProf(t, 2, e),
       };
       (g.profLog ||= []).push(out);
