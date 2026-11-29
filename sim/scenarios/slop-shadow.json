@@ -73,6 +73,21 @@
    "step": 2
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_slop",
+     "renderer.shadowQuality": 2,
+     "renderer.shadowCascades": 3
+    }
+   ]
+  },
+  {
    "snapshot": "shadow-across-slop",
    "clients": [
     "alice"
