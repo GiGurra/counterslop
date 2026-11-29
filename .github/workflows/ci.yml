@@ -214,8 +214,8 @@ jobs:
   # Headless Chrome (preinstalled on the runner) drives the real client through
   # the sim scenarios; a failed expectation, step error or uncaught page
   # exception fails the job.
-  # gate: the smoke subset (Makefile SMOKE) in 4 shards. No PNGs (-no-shots: no
-  # assertion reads pixels, so nothing is drawn on the GPU; the full scope takes
+  # gate: the smoke subset (Makefile SMOKE) in 4 shards. No PNGs (-no-shots: only a
+  # snapshot's lum check reads pixels and draws its own; the full scope takes
   # the pictures), but every snapshot's JSON state and a failed step's
   # fail-<client>.png are uploaded.
   # full: every scenario with screenshots, and a golden-image diff against the

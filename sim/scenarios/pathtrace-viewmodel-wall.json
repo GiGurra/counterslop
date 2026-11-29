@@ -1,0 +1,164 @@
+{
+ "description": "The ray tracer (hard shadows) shades the held gun up against a wall on its shadow side (de_standup, the 0.4 m plaster wall at z 8..8.4, from the south): the gun reaches through the wall and must stay in its shadow, not lit by the sun on the far side (tk_c606f6e5: its body read 0.18 lit before the fix, 0.12 after; lum checks the body's dark side); then a step back, and the wall's sunny side",
+ "renderer": "pathtrace",
+ "callTimeout": 240,
+ "callTimeoutReason": "drawUntil waits for the tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_standup"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      17,
+      0,
+      7.6
+     ],
+     "yaw": 3.1416,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_standup",
+     "me.pos.2": [
+      "~",
+      [
+       7.6,
+       0.1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "against-wall",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.615,
+     0.86,
+     0.64,
+     0.93
+    ],
+    "max": 0.15
+   }
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      17,
+      0,
+      6.4
+     ],
+     "yaw": 3.1416,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "step-back",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      17,
+      0,
+      8.8
+     ],
+     "yaw": 0,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "sunny-side",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

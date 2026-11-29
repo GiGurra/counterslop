@@ -23,13 +23,15 @@ three shards), the long timing-sensitive scenarios at 6x CPU (`make sim-throttle
 each throttled, too slow for the gate) and every case, plus a golden-image diff against the previous
 nightly's snapshots. That diff is advisory and goes in the summary.
 
-**What CI draws:** nothing, unless a step asks. No assertion reads pixels, and software GL
+**What CI draws:** nothing, unless a step asks. Only a snapshot's `lum` reads pixels, and software GL
 (SwiftShader) costs seconds a frame, so a lockstep page's frames do all but the GPU work (the
 camera for `gfx.project`, HUD, tags, radar; `noGL` in `engine/gl.js`). A `snapshot` draws one frame
 (`__cs.draw`, once the map is ready; `settleLights` first for baked lamp shadows) and saves the PNG; under `-no-shots` (the CI targets)
 it writes only the JSON. A step that asserts what the renderer did (`gfx.*`, `marks.*` stats) puts
 `{"draw": true}` (`"bake": true` for lamp-shadow counts) before it. A failed step always writes
-its `fail-<client>.png`.
+its `fail-<client>.png`. A snapshot with `"lum": {"rect": [x0, y0, x1, y1], "min"/"max": v}` asserts the mean
+luminance of that part of its picture (what only the pixels show, e.g. the ray tracer's shading:
+`pathtrace-viewmodel-wall`); it is drawn and saved even under `-no-shots` (cmd/sim lum.go).
 
 ## The layers
 

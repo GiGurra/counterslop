@@ -244,7 +244,16 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
     if (bt < INF) {
       let base = bk * ${DYN_VEC4}u;
       let c = dPrims[base + 3u];
-      let p = rt.eye + d * bt;
+      // The viewmodel is drawn over everything: up against a wall it reaches into or past it,
+      // and a shadow ray from there misses the wall (a ray leaving a box doesn't hit it). Lit
+      // from just before the first wall or solid along the eye ray instead (as the raster's
+      // depth compare does).
+      var tl = bt;
+      let ws = traceStat(rt.eye, d, inv, 0.0, bt, false).x;
+      tl = min(tl, ws);
+      if (rt.nDyn > 0u) { tl = min(tl, traceDyn(rt.eye, d, inv, 0.0, tl, false).x); }
+      if (tl < bt) { tl = max(tl - 0.02, 0.01); }
+      let p = rt.eye + d * tl;
       rtOut(px, solidLit(p, bn, c.xyz, c.w), 0.0, bn, 0.0);
       return;
     }
