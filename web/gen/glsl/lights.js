@@ -100,7 +100,7 @@ vec3 dynLight(vec3 world, vec3 n){
     vec3 fdir = uDynSh[i].yzw;
     if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
 #ifdef RT_SHADOWS
-    att *= rtShadow(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1); // every one: a shadow ray (the shooter's own body aside)
+    att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2); // every one: a shadow ray (the shooter's own body aside)
 #else
     int sh = int(uDynSh[i].x);
     if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d);
@@ -150,7 +150,7 @@ vec3 localLight(vec3 world, vec3 n){
 #endif
 #ifdef RT_SHADOWS
 // A shadow ray to the lamp (the ray tracer marks the lamps it traces: sh.y >= 0).
-float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return rtShadow(world + n*RT_EPS, toLight, dist - 0.05); }
+float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return rtShadowL(world + n*RT_EPS, toLight, dist - 0.05, 1); }
 #else
 #ifndef HAS_LIGHT_SHADOWS
 float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return 1.0; }

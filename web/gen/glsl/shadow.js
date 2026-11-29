@@ -4,14 +4,21 @@
 //   uShadowVP    world -> light clip space
 //   uShadowQ     0 off, 1 one tap, 2 3x3 taps, 3 5x5 taps
 //   uShadowTexel world metres per shadow-map texel (for the normal offset)
-// RT_SHADOWS (the ray tracer, r_renderer pathtrace: engine/gpu/raytrace.js): a shadow ray
-// instead, rtShadow(origin, direction, max distance) 1 lit .. 0 blocked; RT_EPS lifts the
-// origin off the surface along its normal.
+// RT_SHADOWS (the ray tracer, r_renderer pathtrace: engine/gpu/raytrace.js): the lights'
+// shadows are its rtShadowL(origin, direction, max distance, light kind: 0 sun, 1 lamp,
+// 2 muzzle) 1 lit .. 0 blocked, per variant (r_pt_shadows: engine/gpu/rtshadow.js); RT_EPS
+// lifts the origin off the surface along its normal. The sun's too, but with RT_SUN_MAP
+// (the hybrid variant), which keeps this shadow map for the sun.
 export const SHADOW = `
 #ifdef RT_SHADOWS
 #define RT_EPS 0.003
-float rtShadow(vec3 o, vec3 d, float tmax);
-float shadow(vec3 world, vec3 n){ return rtShadow(world + n*RT_EPS, uSun, 1.0e4); }
+float rtShadowL(vec3 o, vec3 d, float tmax, int kind);
+#ifndef RT_SUN_MAP
+#define RT_SUN_RAY
+#endif
+#endif
+#ifdef RT_SUN_RAY
+float shadow(vec3 world, vec3 n){ return rtShadowL(world + n*RT_EPS, uSun, 1.0e4, 0); }
 #else
 uniform highp sampler2DShadow uShadowMap; uniform mat4 uShadowVP;
 uniform int uShadowQ; uniform float uShadowTexel;

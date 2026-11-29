@@ -34,6 +34,12 @@ float contact(vec3 world, vec3 n){
   }
   return c;
 }
+// RT_CONTACT (the ray tracer's contact-hardening shadows, engine/gpu/rtshadow.js): the sun's
+// unshadowed term as it reaches the pixel (light, then the emissive mix and fog scale it),
+// for the filter pass that softens its shadow.
+#ifdef RT_CONTACT
+vec3 gSun;
+#endif
 // Ambient (sky/ground hemisphere x sky visibility) + sun diffuse x shadow + local
 // lights; world is the shaded point.
 vec3 light(vec3 col, vec3 world, vec3 n, float ao){
@@ -43,12 +49,19 @@ vec3 light(vec3 col, vec3 world, vec3 n, float ao){
   float diff = max(dot(n, uSun), 0.0);
   float sh = diff > 0.0 ? shadow(world, n) : 1.0;
   vec3 hemi = mix(PAL_HEMI_GROUND, PAL_HEMI_SKY, n.y*0.5 + 0.5);
+#ifdef RT_CONTACT
+  gSun = col * PAL_SUN_LIGHT*diff*0.95 * mix(1.0, ao, 0.35);
+#endif
   float sky = mix(uIndoor, 1.0, skyVis(world, n));
   return col * (hemi*0.6*ao*sky*cs + PAL_SUN_LIGHT*diff*sh*0.95 * mix(1.0, ao, 0.35)
     + local * mix(1.0, ao, 0.5) * cs);
 }
 vec3 fog(vec3 col, vec3 world){
   float d = length(world - uEye);
-  return mix(col, uFog, (1.0 - exp(-d*uFogK)) * 0.85);
+  float f = (1.0 - exp(-d*uFogK)) * 0.85;
+#ifdef RT_CONTACT
+  gSun *= 1.0 - f;
+#endif
+  return mix(col, uFog, f);
 }
 `;

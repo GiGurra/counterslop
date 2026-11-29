@@ -1,0 +1,1387 @@
+{
+ "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays)",
+ "renderer": "pathtrace",
+ "callTimeout": 240,
+ "callTimeoutReason": "drawUntil waits for a variant's tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_render_scale 100"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_legacy"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_legacy",
+     "team": "vibe",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "rays",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows contact"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "contact",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows cone"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "cone",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hybrid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "hybrid",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "hard"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "rays"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rays",
+    "8"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadow_rays": 8
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rays",
+    "16"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "contact"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "contact"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "cone"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "cone"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "hybrid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "hybrid"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "hybrid",
+     "settings.r_pt_shadow_rays": 16,
+     "renderer.backend": "pathtrace"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_lights"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      3.6,
+      0,
+      -8.4
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "lab_lights",
+     "renderer.rt.lampsTraced": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-hard",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "rays",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-rays",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows contact"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "contact",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-contact",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows cone"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "cone",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-cone",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hybrid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "hybrid",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "*",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ]
+}

@@ -104,7 +104,7 @@ test("the viewmodel's rectangle on screen (GL rows), padded; off screen: none; a
 test("the uniform block: the WGSL struct's offsets", () => {
   const buf = new ArrayBuffer(RT_UNIFORM_BYTES), f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
   const vp = Array.from({ length: 16 }, (_, k) => k + 0.5);
-  rtUniforms(buf, { cam: { eye: [1, 2, 3], fwd: [0, 0, -1], right: [4, 0, 0], up: [0, 5, 0] }, W: 480, H: 270, spread: 0.01, aa: 1, vp, cut: true, ovN: 7, ovBase: 9, underwater: false, ovRect: null, fog: [0.1, 0.2, 0.3], nDyn: 11 });
+  rtUniforms(buf, { cam: { eye: [1, 2, 3], fwd: [0, 0, -1], right: [4, 0, 0], up: [0, 5, 0] }, W: 480, H: 270, spread: 0.01, aa: 1, vp, cut: true, ovN: 7, ovBase: 9, underwater: false, ovRect: null, fog: [0.1, 0.2, 0.3], nDyn: 11, shadowRays: 13 });
   assert.deepEqual([...f.slice(0, 4)], [1, 2, 3, 480]);
   assert.deepEqual([...f.slice(4, 8)], [0, 0, -1, 270]);
   assert.equal(f[8], 4); assert.ok(Math.abs(f[11] - 0.01) < 1e-9);
@@ -113,8 +113,9 @@ test("the uniform block: the WGSL struct's offsets", () => {
   assert.deepEqual([...u.slice(32, 36)], [1, 7, 9, 0]);
   assert.deepEqual([...f.slice(36, 40)], [0, 0, -1, -1], "no rectangle: an empty one");
   assert.equal(u[43], 11);
-  assert.equal(RT_UNIFORM_BYTES, 176);
-  for (const field of ["eye: vec3f, W: f32", "vp: mat4x4f", "cut: u32, ovN: u32, ovBase: u32, underwater: u32", "ovRect: vec4f", "fogCol: vec3f, nDyn: u32"]) assert.ok(RT_WGSL.includes(field), field);
+  assert.equal(u[44], 13);
+  assert.equal(RT_UNIFORM_BYTES, 192);
+  for (const field of ["eye: vec3f, W: f32", "vp: mat4x4f", "cut: u32, ovN: u32, ovBase: u32, underwater: u32", "ovRect: vec4f", "fogCol: vec3f, nDyn: u32", "shadowRays: u32"]) assert.ok(RT_WGSL.includes(field), field);
 });
 
 test("the shading library: only the materials that draw lines run the record passes; slots from their counts", () => {

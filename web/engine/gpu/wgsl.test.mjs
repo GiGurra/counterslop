@@ -166,7 +166,7 @@ test("the ray tracer's library translates: every material, lit and not, all at o
     for (const m of MATERIALS) assert.ok(t.code.includes(`fn mat_${m.name}(`), m.name);
     assert.ok(!/@vertex|@fragment|_main_fs/.test(t.code), "no entry points of its own");
     assert.ok(t.code.trimEnd().endsWith("// hand"), "the hand-written WGSL comes last");
-    assert.match(t.code, /rtShadow\(/, "shadows are the tracer's rays");
+    assert.match(t.code, /rtShadowL\(/, "shadows are the tracer's rays");
     assert.ok(!/_t_uShadowMap|_t_uLShadow|_t_uDynShadow/.test(t.code), "no shadow maps");
     assert.ok("uSkyMode" in t.U.fields && "uEye" in t.U.fields);
   }

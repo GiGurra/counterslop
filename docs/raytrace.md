@@ -13,6 +13,8 @@ renderers (engine/lightstate.js).
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
 | Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
+| `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
+| `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
 | render scale | defaults to 50% on this renderer (`r_render_scale`, the player can change it) |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).
@@ -101,12 +103,89 @@ pattern's scale, as a pattern's coordinate is rarely in metres). The cone (width
 per-ray state so later bounce phases can grow it. `aaFw` (`r_pattern_sharpness`) applies to
 these footprints as on the raster.
 
+## Soft shadows (`r_pt_shadows`)
+
+Every light's shadow goes through one WGSL function, `rtShadowL(origin, dir, max, kind)`
+(kind 0 sun, 1 lamp, 2 muzzle), which the lighting chunks call under `RT_SHADOWS`
+(gen/glsl shadow.js, lights.js). `engine/gpu/rtshadow.js` writes its body per variant; each
+variant is its own pipeline (`pathtrace<lit>-<variant>[...]`), so none pays for another's
+code. The lights have a size, the same for every variant so they compare:
+
+| light | size | cone seen from the receiver |
+|---|---|---|
+| sun | 1° angular radius (the real one: 0.27°; 1.7 cm of penumbra per metre from the blocker) | tan 1° |
+| lamp | a 10 cm sphere | 0.1 / distance |
+| muzzle light | a 4 cm sphere | 0.04 / distance |
+
+| variant | sun | lamps | muzzle lights | how |
+|---|---|---|---|---|
+| `hard` | ray | ray | ray | phase 1's: one ray to the sun's direction / the light's centre |
+| `rays` | N rays | N rays | N rays | the reference: N (`r_pt_shadow_rays`) rays over the light's disc, averaged |
+| `contact` | ray + filter | ray | ray | one ray; the sun's blocker distance sets a screen-space blur of its shadow |
+| `cone` | cone | cone | cone | one cone per light against the boxes' distance fields, through the BVH |
+| `hybrid` | shadow map | ray | ray | the raster's sun shadow map with its PCF (`r_shadow_quality`) |
+
+- **rays** (reference): the disc samples are a Vogel (golden-angle) spiral, area-uniform and
+  stratified at any N, rotated per pixel by interleaved gradient noise (so the noise is fine
+  grain, not blobs); each is a hard ray. No history: at small N the penumbra is grainy; at 64
+  it is the ground truth the others are judged by. Cost: N × lights shadow rays per pixel.
+- **contact** (PCSS on ray data): the sun's ray finds the nearest blocker (static BVH: the
+  nearest; dynamic: any). The trace writes the colour with that hard shadow and, per pixel,
+  the sun's unshadowed contribution as it reaches the pixel (`gSun`: `light()` records it,
+  the emissive mix and fog scale it, `RT_CONTACT`), the hard visibility, the normal
+  (octahedral), the distance, and the penumbra width: `2 · tan(sun) · blocker distance / n·L`
+  metres, in pixels at that distance (capped at 48). A filter pass then takes, per pixel, the
+  widest penumbra of the blocked pixels around it (12 taps within 24 px) whose penumbra
+  reaches it, and blurs the visibility over half that radius (16 taps, weighted by normal
+  agreement and relative distance), adding `sun term × (blurred − hard)`. No extra rays.
+  Limits: the sun only (each lamp would need its own term and width per pixel); a blocker
+  seen past the screen edge or behind something can't widen a penumbra; the penumbra grows
+  both ways from the hard edge, so inner shadow corners lighten a little; one blocker
+  distance per pixel (the nearest), so overlapping blockers at different heights get one width.
+- **cone** (distance-field soft shadow on boxes): the map is boxes and wedges and the solids
+  are oriented boxes, whose signed distance is analytic. One walk of each BVH, every node
+  grown by the cone's radius at `min(max, 48 m)`; per primitive whose grown box the ray passes:
+  - missed by the ray: the least `sd(o + t·d) / (t · k)` over the ray's span in the grown box.
+    `sd` is convex (a box; a wedge is `max(box, slope plane)`, exact inside, a lower bound
+    outside: a touch darker off the slope's edges), so the ratio is quasiconvex in t and a
+    10-step golden-section search finds it;
+  - hit by the ray: the SDF can't say how deep in the shadow that is (inside it is bounded by
+    half the box's thickness: a thin wall would leak light), so the measure is the ray's
+    distance to the box's outline seen along d, `−depth / (t_hit · k)`: the projection of a
+    convex polytope is a convex polygon whose sides are ⊥ `d × e` for its edge directions e
+    (the axes, and a wedge's slope), so the depth is the least `support(±m) − m·o` over them
+    (`silhouetteDepth`; a solid's from its rows: the inverse's columns are its half axes).
+
+  The least h over all of them (`h ≤ −1` stops the walk) gives the visible share of a disc
+  past a straight edge h radii from its centre: `1 − (acos h − h√(1−h²))/π`. The union of
+  several boxes is taken as the nearest one's (the classic SDF approximation: where two
+  blockers each cover part of the disc it is lighter than the rays). Blockers further than
+  48 m along the ray shadow with the penumbra they would have at 48 m.
+  `rtshadow.test.mjs` pins it against the 1024-ray reference across a box's edge (sun and a
+  lamp, near and far: within 0.04) and a wedge's slope.
+- **hybrid**: the sun's term is the raster's `shadow()` (shadow map + PCF, `r_shadow_quality`;
+  0: unshadowed, as on the raster), so the tracer renders the sun's shadow map again in this
+  variant only; lamps and muzzle lights keep their hard rays. It is as soft as the raster
+  (the PCF kernel's width, the same everywhere, not growing with the blocker's distance) and
+  as blocky as its texels on large maps.
+
+Seen side by side (renderer-pathtrace-shadows): `cone` agrees with `rays` closely, near
+and far, sun and lamps (thin limbs under a lamp cast faint, mostly-penumbra shadows in both);
+it is darker than the reference in one place, sunlight through an opening framed by several
+boxes (de_legacy's long-doors, lower left): the nearest-box approximation. `contact` hardens towards the
+contact point as `rays` does; its blur is on screen, so a penumbra stops at the screen's edge
+and at a foreground object.
+`hybrid` is uniformly soft.
+
+All of them softening lamps as well show the bulbs' housings: a 10 cm bulb half under its
+fixture lights the wall around it that the hard ray (from its centre) leaves in the
+housing's shadow (lab_lights).
+
 ## Not in phase 1
 
 - Bounces / GI, temporal accumulation, denoising (later phases, behind options of their own).
 - Decals, casings and see-through solids are rastered over the traced image: lit by the light
   grid and lamps but without sun or lamp shadows (no shadow maps are rendered).
-- Soft shadows: the shadow rays are hard (one ray to the sun's direction, to a lamp's centre).
 - MSAA (one ray per pixel; FXAA and render scale above 100% work).
 - The map previews and the garage are WebGPU raster.
 
@@ -122,7 +201,19 @@ these footprints as on the raster.
 - Scenarios `renderer-pathtrace` and `renderer-pathtrace-lights`: renderer-webgpu's and
   renderer-webgpu-lights' views at 100% render scale (compare the PNGs), backend `pathtrace`,
   no GPU or shader errors. `perf-profile-pathtrace`: the frame-time table below.
-- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`.
+- `node --test web/engine/gpu/rtshadow.test.mjs`: the shadow variants' pure parts: light
+  sizes, the disc samples (in the disc, area-uniform, stratified, rotated), the cone rays,
+  the penumbra width (vs the light's edges through the blocker's), the box and wedge SDF (vs a
+  dense surface), the disc-past-an-edge share (Monte Carlo), the golden-section minimum (vs a
+  dense scan), the cone shadow vs the reference rays, the silhouette depth (vs the smallest
+  shift that misses the box; a solid's the same box's), octahedral normals, each variant's WGSL
+  and defines.
+- Scenario `renderer-pathtrace-shadows`: every variant at the same views (de_legacy in the
+  sun, lab_lights' lamps): `<view>-<variant>.png` side by side; the Options rows (shown only on
+  pathtrace; the ray count only with `rays`). `renderer-pathtrace` (in the smoke set) checks the
+  rows too; `pattern-sharpness` checks they're absent on WebGL. `perf-profile-pathtrace-shadows`:
+  the per-variant frame-time table below.
+- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)
 
@@ -151,3 +242,27 @@ a module this size: the same dispatch returning at once costs 550–650 ms, so t
 are SwiftShader's compute overhead far more than the tracing (fewer invocations, each doing
 2×2 pixels, was slower). Rerun on a GPU: `go run ./cmd/sim perf-profile-pathtrace` in a
 Chrome with one, or `cl_showprof 1` with each `r_renderer` in the same spot.
+
+### Per shadow variant
+
+`perf-profile-pathtrace-shadows` (one run, 6 frames per variant and view, waited for on the
+GPU; 960×540 at 50%: 480×270 rays): frame ms / trace (GPU) ms, the trace pass including
+contact's filter; hybrid's sun shadow map pass is 4–9 ms more GPU. SwiftShader again: the
+module's fixed cost per invocation dominates and differs per variant's code size, so read
+the order, not the ratios (on an RTX 5080 the tracer holds a vsync-capped 120 fps above
+100% render scale in `hard`).
+
+| view | hard | rays 4 | rays 16 | contact | cone | hybrid |
+|---|---:|---:|---:|---:|---:|---:|
+| de_slop spawn (sun) | 715 / 678 | 896 / 867 | 1472 / 1445 | 678 / 652 | 739 / 712 | 480 / 448 |
+| de_legacy spawn (sun) | 777 / 753 | 1014 / 987 | 1627 / 1600 | 770 / 742 | 904 / 876 | 551 / 521 |
+| lab_lights spots (lamps) | 1172 / 1146 | 2105 / 2070 | 3420 / 3393 | 1915 / 1858 | 2103 / 2054 | 1483 / 1409 |
+
+- `rays` grows with N × lights (16 rays: about 2–3× `hard`): the reference, not a setting.
+- `contact` costs about what `hard` does in the sun (the filter is a few ms), but lab_lights
+  is slower, more than its filter explains: its larger module (the aux writes, the sun's
+  closest-hit walk) through SwiftShader.
+- `cone` is `hard` + 3–15% in the sun, about `rays 4` under many lamps (one walk per lamp,
+  each primitive near the ray costs a 10-step search).
+- `hybrid` is the cheapest in the sun: no sun rays at all, the shadow map is a raster pass.
+

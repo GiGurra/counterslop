@@ -24,6 +24,7 @@ import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
 import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut } from "../boxmesh.js";
+import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX } from "./rtshadow.js";
 
 export const RT_WG = 8; // workgroup side
 const STACK = 48;
@@ -31,7 +32,8 @@ const FAR = 400; // the raster's far plane
 
 // The RT uniform block (group 2 binding 0): its layout, packed by rtUniforms.
 //   eye, W | fwd, H | right (x tanX), spread | up (x tanY), aa | vp (mat4) |
-//   cut (1: skip lid boxes), ovN, ovBase, underwater | ovRect (px: x0 y0 x1 y1) | fog colour, nDyn
+//   cut (1: skip lid boxes), ovN, ovBase, underwater | ovRect (px: x0 y0 x1 y1) | fog colour, nDyn |
+//   shadowRays (r_pt_shadow_rays: the rays variant's per light), 3 spare
 const RT_STRUCT = `struct RT {
   eye: vec3f, W: f32,
   fwd: vec3f, H: f32,
@@ -41,8 +43,9 @@ const RT_STRUCT = `struct RT {
   cut: u32, ovN: u32, ovBase: u32, underwater: u32,
   ovRect: vec4f,
   fogCol: vec3f, nDyn: u32,
+  shadowRays: u32, _s0: u32, _s1: u32, _s2: u32,
 }`;
-export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16;
+export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16 + 16;
 
 // A traversal of one BVH (nodes N, records P of `stride` vec4) as WGSL, named suffix:
 // trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1).
@@ -93,7 +96,8 @@ function traversal(suffix, N, P, test) {
 }`;
 }
 
-export const RT_WGSL = `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+// The tracer's WGSL for a shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
+export const rtWgsl = (mode = "hard") => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
 ${RT_STRUCT}
 @group(2) @binding(0) var<uniform> rt: RT;
 @group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
@@ -103,6 +107,8 @@ ${RT_STRUCT}
 @group(2) @binding(5) var outCol: texture_storage_2d<rgba8unorm, write>;
 @group(2) @binding(6) var outDepth: texture_storage_2d<r32float, write>;
 @group(2) @binding(7) var<storage, read_write> rtStats: array<atomic<u32>, 4>;
+${mode === "contact" ? `@group(2) @binding(8) var outAux0: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(9) var outAux1: texture_storage_2d<rgba16float, write>;` : ""}
 
 const INF = 1.0e30;
 
@@ -169,7 +175,8 @@ fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bo
 ${traversal("Stat", "sNodes", "sPrims", "statT")}
 ${traversal("Dyn", "dNodes", "dPrims", "dynT")}
 
-// The shadow ray the lighting calls (gen/glsl shadow.js, lights.js): 1 lit, 0 blocked.
+// A hard shadow ray: 1 lit, 0 blocked. The lighting (gen/glsl shadow.js, lights.js) calls
+// rtShadowL, the variant's (below), which casts these or its own.
 fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
   let inv = 1.0 / safeDir(d);
@@ -177,6 +184,9 @@ fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
   if (rt.nDyn > 0u && traceDyn(o, d, inv, 0.0, tmax, true).y >= 0.0) { return 0.0; }
   return 1.0;
 }
+
+${shadowWgsl(mode)}
+${outWgsl(mode)}
 
 // The face of a box a hit is on, as engine/boxmesh.js lays its uv out: x faces u=z v=y,
 // y faces (and a wedge's slope, stretched along its rise) u=x v=z, z faces u=x v=y.
@@ -221,6 +231,7 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
   let px = vec2i(gid.xy);
   // The cone: the pixel's spread angle; width at a hit t*spread/|cos| (bounces will grow it).
   let spread = rt.spread;
+  rtPixelBegin(gid.xy);
 
   // The viewmodel (drawn over everything, as the raster's overlay pass): a flat list.
   if (rt.ovN > 0u && f32(gid.x) >= rt.ovRect.x && f32(gid.x) <= rt.ovRect.z && f32(gid.y) >= rt.ovRect.y && f32(gid.y) <= rt.ovRect.w) {
@@ -233,8 +244,7 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
       let base = bk * ${DYN_VEC4}u;
       let c = dPrims[base + 3u];
       let p = rt.eye + d * bt;
-      textureStore(outCol, px, vec4f(solidLit(p, bn, c.xyz, c.w), 1.0));
-      textureStore(outDepth, px, vec4f(0.0));
+      rtOut(px, solidLit(p, bn, c.xyz, c.w), 0.0, bn, 0.0);
       return;
     }
   }
@@ -244,6 +254,7 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
   if (rt.nDyn > 0u) { hd = traceDyn(rt.eye, d, inv, 0.0, min(hs.x, ${FAR}.0), false); }
   var col: vec3f;
   var depth = 1.0;
+  var hn = vec3f(0.0); var hdist = 0.0; // the hit's normal and distance (0: none)
   if (hd.y >= 0.0 && hd.x < hs.x) {
     let base = u32(hd.y) * ${DYN_VEC4}u;
     let p = rt.eye + d * hd.x;
@@ -251,12 +262,15 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
       let a = dPrims[base]; let b = dPrims[base + 1u];
       let h = boxHit(a, b, dPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
       col = shadeBox(a, b, dPrims[base + 3u], h.n, p, hd.x / len, D, dDx, dDy, spread);
+      hn = h.n;
     } else {
       let h = solidHit(base, rt.eye, d, 0.0, INF);
       let c = dPrims[base + 3u];
       col = solidLit(p, h.n, c.xyz, c.w);
+      hn = h.n;
     }
     depth = depthOf(p);
+    hdist = hd.x;
   } else if (hs.y >= 0.0) {
     let base = u32(hs.y) * ${BOX_VEC4}u;
     let a = sPrims[base]; let b = sPrims[base + 1u];
@@ -264,13 +278,13 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
     let p = rt.eye + d * hs.x;
     col = shadeBox(a, b, sPrims[base + 3u], h.n, p, hs.x / len, D, dDx, dDy, spread);
     depth = depthOf(p);
+    hn = h.n; hdist = hs.x;
   } else if (rt.underwater != 0u) {
     col = rt.fogCol;
   } else {
     col = sky(d);
   }
-  textureStore(outCol, px, vec4f(col, 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtOut(px, col, depth, hn, hdist);
 }
 
 // A hit on a map-material box at p (tD: its t along the unnormalised D): the face, the
@@ -290,6 +304,40 @@ fn shadeBox(a: vec4f, b: vec4f, org: vec4f, n: vec3f, p: vec3f, tD: f32, D: vec3
   return c;
 }
 `;
+
+// The pixel's start (the rays variant's rotation; contact: its records reset) and its
+// writes: colour and depth; contact also the sun's term, its hard visibility, the normal,
+// the distance and the penumbra width in pixels for the filter pass (rtshadow.js
+// CONTACT_WGSL). dist 0: no hit, or the viewmodel (the filter keeps those).
+function outWgsl(mode) {
+  if (mode !== "contact") {
+    return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); }
+fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
+  textureStore(outCol, px, vec4f(col, 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+}`;
+  }
+  return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); rtSunT = -1.0; gSun = vec3f(0.0); }
+fn rtOctEncode(n: vec3f) -> vec2f {
+  let s = abs(n.x) + abs(n.y) + abs(n.z);
+  var e = vec2f(n.x, n.z) / s;
+  if (n.y < 0.0) { e = (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)); }
+  return e;
+}
+fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
+  textureStore(outCol, px, vec4f(col, 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+  var w = 0.0;
+  if (rtSunT >= 0.0 && dist > 0.0) { // rtshadow.js penumbraWidth, penumbraPixels
+    let ws = 2.0 * SUN_TAN * rtSunT / max(dot(n, rtSunD), 0.1);
+    w = min(${2 * CONTACT_MAX_PX}.0, ws / max(dist * rt.spread, 1.0e-6));
+  }
+  textureStore(outAux0, px, vec4f(gSun, select(1.0, 0.0, rtSunT >= 0.0)));
+  textureStore(outAux1, px, vec4f(rtOctEncode(n), dist, w));
+}`;
+}
+
+export const RT_WGSL = rtWgsl("hard");
 
 // ---- the scene on the CPU ----
 
@@ -367,7 +415,7 @@ export function overlayRect(overlay, vp, W, H) {
 
 // The RT uniform block's bytes (RT_STRUCT). cam: {eye, fwd, right, up} with right/up
 // scaled by tanX/tanY.
-export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn }) {
+export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn, shadowRays = 1 }) {
   const f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
   f.set(cam.eye, 0); f[3] = W;
   f.set(cam.fwd, 4); f[7] = H;
@@ -377,12 +425,13 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
   u[32] = cut ? 1 : 0; u[33] = ovN; u[34] = ovBase; u[35] = underwater ? 1 : 0;
   f.set(ovRect || [0, 0, -1, -1], 36);
   f.set(fog, 40); u[43] = nDyn;
+  u[44] = shadowRays;
 }
 
-// The shading library for a map's materials (lit: the light-grid variant), its fwidth
-// record slots and the materials that need them.
-export function rtSource(look, used, lit) {
-  const defs = lit ? ["HAS_LIGHTS"] : [];
+// The shading library for a map's materials (lit: the light-grid variant) and a shadow
+// variant (r_pt_shadows), its fwidth record slots and the materials that need them.
+export function rtSource(look, used, lit, mode = "hard") {
+  const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode)];
   const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
   const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
   const kinds = new Set(), max = [0];
@@ -392,5 +441,5 @@ export function rtSource(look, used, lit) {
     if (c > 0) { kinds.add(i); max.push(c); }
   });
   const slots = Math.min(DERIV_SLOTS, Math.max(...max));
-  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: RT_WGSL };
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode) };
 }

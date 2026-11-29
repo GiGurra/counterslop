@@ -321,6 +321,20 @@ export function installTestApi(g) {
       }
       return true;
     },
+    // Frozen frames (dt 0) until expectState(want) holds, e.g. a renderer program that
+    // compiles in the background ({"renderer.rt.shadows": "cone"}); throws after ms.
+    async drawUntil(want, ms = 60000) {
+      const t0 = wallNow(); // wall: hang guard (pipelines compile in real time)
+      for (;;) {
+        try { return api.expectState(want); } catch (e) {
+          if (wallNow() - t0 > ms) throw e; // wall: hang guard
+        }
+        g.frame(performance.now(), 0, true);
+        await g.gfx.sync?.();
+        await new Promise((r) => setTimeout(r, 5)); // wall: polls browser work (no game time)
+        await pumpPage();
+      }
+    },
     step(n = 1, dt = 1 / 60) {
       for (let i = 0; i < n; i++) g.frame(performance.now(), dt, i === n - 1);
       // a drawn frame: probe its canvas in the frame's own task (the canvas isn't preserved)

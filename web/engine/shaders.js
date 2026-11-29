@@ -55,6 +55,9 @@ vec3 mapLit(Surf s, int k, vec3 world){
   gEmit = 0.0;
   vec3 col = shade(s, k);
   vec3 lit = light(col, world, s.n, ao);
+#ifdef RT_CONTACT
+  gSun *= 1.0 - clamp(gEmit, 0.0, 1.0);
+#endif
   return fog(mix(lit, col, clamp(gEmit, 0.0, 1.0)), world);
 }`;
 }
@@ -79,6 +82,9 @@ const SOLID_LIT = `vec3 solidLit(vec3 world, vec3 nrm, vec3 color, float emit){
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 c = light(color, world, n, 1.0) + rim*0.35*color;
   c = mix(c, color*1.4, emit);
+#ifdef RT_CONTACT
+  gSun *= 1.0 - emit;
+#endif
   return fog(c, world);
 }`;
 export function solidFS(pal, defs) {

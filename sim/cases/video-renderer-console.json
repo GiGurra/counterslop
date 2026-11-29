@@ -1,5 +1,5 @@
 {
-  "name": "Renderer from the console: r_renderer takes webgl, webgpu and pathtrace (an unknown one is refused); it is latched, the page keeps its renderer until a reload (Options → Video has the same choice; scenarios renderer-webgpu and renderer-pathtrace draw with them). r_pt_aa (the ray tracer's pattern antialiasing: 1 ray differentials, 0 the cone width) takes 0 and 1",
+  "name": "Renderer from the console: r_renderer takes webgl, webgpu and pathtrace (an unknown one is refused); it is latched, the page keeps its renderer until a reload (Options → Video has the same choice; scenarios renderer-webgpu and renderer-pathtrace draw with them). r_pt_aa (the ray tracer's pattern antialiasing: 1 ray differentials, 0 the cone width) takes 0 and 1. r_pt_shadows (the tracer's shadow variant: hard, rays, contact, cone, hybrid; an unknown one is refused) and r_pt_shadow_rays (the rays variant's count, 1..64) take their values and are restored",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -11,6 +11,14 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"r_renderer\" = \"pathtrace\"" } } } },
     { "n": 2, "alice": { "exec": "r_pt_aa 0; r_pt_aa" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_aa\" = \"0\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_shadows cone; r_pt_shadows" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadows\" = \"cone\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_shadows soft; r_pt_shadows" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadows\" = \"cone\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_shadow_rays 4; r_pt_shadow_rays" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadow_rays\" = \"4\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_shadow_rays 16; r_pt_shadows hard; r_pt_shadows" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadows\" = \"hard\"" } } } },
     { "n": 2, "alice": { "exec": "r_pt_aa 1; r_renderer webgl; r_renderer" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_renderer\" = \"webgl\"" } } } }
   ]
