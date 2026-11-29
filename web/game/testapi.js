@@ -1776,7 +1776,7 @@ export function installTestApi(g) {
         crosshair: g.testCtl.crosshair ?? null, // drawn last frame (crosshair.js, centred): gap (px, the lines' inner tips), r (the spread cone's own radius, px), x/y (where the next shot's cone is centred, px from the screen centre)
         spray: { idx: g.arsenal.recoil, shot: g.arsenal.shotIdx }, // the recoil spray: index as of the last shot, the index that shot used
         replay: g.replay ? api.replayState() : null, screen: h.screen, recordings: g.recorder.list(), saved: g.testCtl.saved ?? null, // replays (replayer.js, recorder.js)
-        id: g.myId, team: h.myTeam, sockets: g.net.sockets ?? 0, arsenal: Object.entries(g.arsenal.slots || {}).map(([s, w]) => w && `${s}=${w.id}:${w.ammo}/${w.reserve}`).filter(Boolean).join(" "), // our weapons: id:mag/reserve per slot observe: h.observe ?? null, round: g.rounds?.state ?? null, roundEnd: h.roundEnd ?? null,
+        id: g.myId, team: h.myTeam, sockets: g.net.sockets ?? 0, arsenal: Object.entries(g.arsenal.slots || {}).map(([s, w]) => w && `${s}=${w.id}:${w.ammo}/${w.reserve}`).filter(Boolean).join(" "), observe: h.observe ?? null, round: g.rounds?.state ?? null, roundEnd: h.roundEnd ?? null, // arsenal: our weapons, slot=id:mag/reserve
         items: g.items?.() ?? [],
         me: me && { pos: me.pos.map(round), vel: me.vel.map(round), yaw: round(me.yaw), pitch: round(me.pitch), crouched: me.crouched, onGround: me.onGround, jumps: me.jumps || 0, grav: me.grav | 0, ride: me.ride | 0, seat: me.seat | 0, car: me.car | 0, deck: me.deck?.pos ?? null, noclip: !!me.noclip, boots: !!me.boots }, // ride: the boat we ride (0: on foot; predict.js adoptRide)
         editor: g.editor?.hud() ?? null, // the map editor's panel (editor.js): null when not editing
