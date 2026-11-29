@@ -219,7 +219,9 @@ test("the WGSL per variant: its rtShadowL, its defines; the library and the trac
     assert.equal((rtWgsl(m).match(/fn rtShadowL\(/g) || []).length, 1, m);
   }
   assert.match(shadowWgsl("rays"), /rt\.shadowRays/);
-  assert.match(shadowWgsl("cone"), /coneStat\(.*\n.*coneDyn\(/);
+  assert.match(shadowWgsl("cone"), /coneCollectStat\(.*\n.*coneCollectDyn\(/);
+  assert.match(shadowWgsl("cone"), /return coneBlocked\(o, d, tmax, k, h0\);/);
+  assert.ok(!/traceStat|traceDyn/.test(shadowWgsl("cone")), "no BVH traversal of its own but the walks");
   assert.match(shadowWgsl("contact"), /rtSunT = t/);
   assert.deepEqual(shadowDefines("hard"), []);
   assert.deepEqual(shadowDefines("hybrid"), ["RT_SUN_MAP"]);
@@ -265,4 +267,63 @@ test("silhouette depth (a ray through a box): its distance to the box's outline 
   const inv = [[c, 0, -s], [0, 1, 0], [s, 0, c]];
   const turned = rows.map((r) => [0, 1, 2].map((j) => r[0] * inv[0][j] + r[1] * inv[1][j] + r[2] * inv[2][j]).concat(r[3]));
   close(solidDepth(rot([1, 4, 2]), rot(d), turned), solidDepth([1, 4, 2], d, rows), 1e-9, "turned with its ray");
+});
+
+test("cone shadow of a wall built from adjacent boxes = of one box (no light through the seams)", () => {
+  // one wall 0..0.2 x 0..2.4, and the same wall as two stacked boxes (seam at y 1.2) and as two
+  // side by side (seam at z 0): the shadow on the floor behind it, across the seam's shadow line
+  const one = [{ min: [0, 0, -5], max: [0.2, 2.4, 5] }];
+  const stacked = [{ min: [0, 0, -5], max: [0.2, 1.2, 5] }, { min: [0, 1.2, -5], max: [0.2, 2.4, 5] }];
+  const sideBySide = [{ min: [0, 0, -5], max: [0.2, 2.4, 0] }, { min: [0, 0, 0], max: [0.2, 2.4, 5] }];
+  const d = norm([-0.8, 0.5, 0.33]), k = 3 * SUN_TAN;
+  for (const t of [1.6, 2.0, 2.4, 2.8, 3.2]) for (const dz of [-0.05, -0.01, 0, 0.01, 0.05]) {
+    // receivers on the floor whose ray to the light passes the wall at height ~t*0.5 and z ~ dz
+    const o = [0.1 - d[0] * t, 0.003, dz - d[2] * t];
+    o[1] = 0.003;
+    const ref = coneShadow(o, d, 1e4, k, one);
+    close(coneShadow(o, d, 1e4, k, stacked), ref, 1e-6, `stacked, t ${t} dz ${dz}`);
+    close(coneShadow(o, d, 1e4, k, sideBySide), ref, 1e-6, `side by side, t ${t} dz ${dz}`);
+  }
+});
+
+test("cone shadow vs the reference rays at a crease, a seam and a vertex", () => {
+  const scene = [
+    { min: [-6, -1, -6], max: [0, 0, 6] }, { min: [0, -1, -6], max: [6, 0, 6] }, // the floor: two tiles
+    { min: [2, 0, -3], max: [2.3, 1.2, 3] }, { min: [2, 1.2, -3], max: [2.3, 2.5, 3] }, // a wall of two
+    { min: [-2, 0, -0.5], max: [-1, 1, 0.5] }, // a crate
+  ];
+  const k = 3 * SUN_TAN;
+  const cases = [
+    // through the wall's seam (it was lit 0.2 where the rays see none)
+    { o: [4.551, 0.003, -3.327], d: [-0.87, 0.43, 0.25] },
+    { o: [4.588, 0.003, -2.115], d: [-0.87, 0.43, 0.25] },
+    // the floor at the wall's foot (a crease), the sun grazing the wall
+    { o: [2.303, 0.003, 1], d: [0.05, 0.6, 0.8] },
+    // the floor at the crate's corner (a vertex)
+    { o: [-0.997, 0.003, 0.503], d: [-0.3, 0.6, -0.7] },
+    { o: [-2.003, 0.003, -0.503], d: [0.6, 0.5, 0.6] },
+  ];
+  for (const c of cases) {
+    const d = norm(c.d);
+    close(coneShadow(c.o, d, 1e4, k, scene), raysShadow(c.o, d, 1e4, k, 4096, scene), 0.06, JSON.stringify(c));
+  }
+});
+
+test("cone shadow of an opening: a wall beside it and a lintel over it, across the corner of the light they let through", () => {
+  // a door 0..1 wide (x), 0..2 high in a wall at z 0..0.2: the jamb (x < 0) and the lintel
+  // (over the door, ending at the jamb: a seam) are separate boxes, as de_legacy's long doors
+  const jamb = { min: [-3, 0, 0], max: [0, 3, 0.2] }, lintel = { min: [0, 2, 0], max: [3, 3, 0.2] };
+  const scene = [jamb, lintel];
+  const d = norm([0.35, 0.6, 0.72]), k = 3 * SUN_TAN;
+  // the floor behind the door, where the jamb's and the lintel's shadow lines meet; a grid
+  // across that corner, finer than the penumbra
+  const corner = [0, 2, 0.1], t = 2 / d[1];
+  const c0 = [corner[0] - d[0] * t, 0.003, corner[2] - d[2] * t];
+  let worst = 0;
+  for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) {
+    const o = [c0[0] + i * 0.012, 0.003, c0[2] + j * 0.012];
+    const cone = coneShadow(o, d, 1e4, k, scene), ref = raysShadow(o, d, 1e4, k, 4096, scene);
+    worst = Math.max(worst, Math.abs(cone - ref));
+  }
+  assert.ok(worst < 0.06, `worst ${worst}`);
 });

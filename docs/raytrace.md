@@ -142,27 +142,44 @@ code. The lights have a size, the same for every variant so they compare:
   seen past the screen edge or behind something can't widen a penumbra; the penumbra grows
   both ways from the hard edge, so inner shadow corners lighten a little; one blocker
   distance per pixel (the nearest), so overlapping blockers at different heights get one width.
-- **cone** (distance-field soft shadow on boxes): the map is boxes and wedges and the solids
-  are oriented boxes, whose signed distance is analytic. One walk of each BVH, every node
-  grown by the cone's radius at `min(max, 48 m)`; per primitive whose grown box the ray passes:
-  - missed by the ray: the least `sd(o + t·d) / (t · k)` over the ray's span in the grown box.
-    `sd` is convex (a box; a wedge is `max(box, slope plane)`, exact inside, a lower bound
-    outside: a touch darker off the slope's edges), so the ratio is quasiconvex in t and a
-    10-step golden-section search finds it;
-  - hit by the ray: the SDF can't say how deep in the shadow that is (inside it is bounded by
-    half the box's thickness: a thin wall would leak light), so the measure is the ray's
-    distance to the box's outline seen along d, `−depth / (t_hit · k)`: the projection of a
-    convex polytope is a convex polygon whose sides are ⊥ `d × e` for its edge directions e
-    (the axes, and a wedge's slope), so the depth is the least `support(±m) − m·o` over them
-    (`silhouetteDepth`; a solid's from its rows: the inverse's columns are its half axes).
+- **cone** (one cone per light, analytic on boxes): the map is boxes and wedges and the
+  solids are oriented boxes. One walk of each BVH, every node grown by the cone's radius at
+  `min(max, 48 m)`, collects the primitives whose grown box the ray passes (up to 48, in a list
+  every light shares; more: that light's shadow is hard there). Everything after runs on the
+  list, analytically: the centre ray's test, then one of two halves of the penumbra:
+  - **lit centre** (the distance-field soft shadow): per listed primitive, the least
+    `sd(o + t·d) / (t · k)` over the ray's span near it. `sd` is the box's signed distance (a
+    wedge: `max(box, slope plane)`, a lower bound outside: a touch darker off the slope's
+    edges), convex, so the ratio is quasiconvex in t and a 10-step golden-section search finds
+    it. The least h over them is the distance to the union of the boxes (exact: the distance
+    to a union is the least distance), and the disc's share past a straight edge h radii from
+    its centre, `1 − (acos h − h√(1−h²))/π`, is the visibility.
+  - **blocked centre**: no distance field says how deep in a union of boxes the ray is (a box's
+    is bounded by half its thickness, and a box's own outline ends at the seam where the next
+    box carries on: a wall of several boxes, a lintel on its jamb; measured per box, light
+    leaks along every seam's shadow: the "knife cuts" the first version had). So the free
+    share of the disc is integrated, polar: in 16 directions across d (rotated per pixel), the
+    first free angle λ, marching out of the box hit across its outline (`exitAlong`: the
+    outline of a convex box seen along d is a convex polygon with sides ⊥ `d × e` for its edge
+    directions e, so the exit along m is the least `(support(n) − n·o) / n·m`; a solid's from
+    its rows) and testing the list again, box to box; free share = mean(1 − min(λ/k, 1)²)
+    (`½∫(1 − λ²)dθ`: exact for a straight edge, right at corners). If the box hit alone is
+    deeper than the disc (its outline at its far end), it is umbra at once. At most 24 tests
+    of the list per light and pixel; a direction still marching then counts as blocked
+    (darker, never a leak).
 
-  The least h over all of them (`h ≤ −1` stops the walk) gives the visible share of a disc
-  past a straight edge h radii from its centre: `1 − (acos h − h√(1−h²))/π`. The union of
-  several boxes is taken as the nearest one's (the classic SDF approximation: where two
-  blockers each cover part of the disc it is lighter than the rays). Blockers further than
-  48 m along the ray shadow with the penumbra they would have at 48 m.
-  `rtshadow.test.mjs` pins it against the 1024-ray reference across a box's edge (sun and a
-  lamp, near and far: within 0.04) and a wedge's slope.
+  Both halves meet at 0.5 on the hard edge. No BVH traversal but the two collecting walks:
+  every call site of a traversal is a copy in the compiled shader (sun, lamps and muzzle
+  lights each call it), and a version marching with any-hit rays (two traversals more per
+  light) crashed SwiftShader's compiler on a lit map. Limits: on the lit side two blockers each
+  covering part of the disc count as the nearer one (a convex corner of a blocker is darker
+  than the rays, up to ~0.2 at a stacked crate's corner); on the blocked side a direction is
+  taken to stay free once out (a second blocker beyond a gap is missed); 16 directions leave
+  a fine grain (±0.02) where the free part is a narrow wedge. Blockers further than 48 m along
+  the ray shadow with the penumbra they would have at 48 m. `rtshadow.test.mjs` pins it
+  against the reference rays across a box's edge (sun and lamp, near and far: within 0.04), a
+  wedge's slope, a wall of two boxes (equal to one box), an opening's corner (jamb + lintel)
+  and at a crease, a seam and a vertex.
 - **hybrid**: the sun's term is the raster's `shadow()` (shadow map + PCF, `r_shadow_quality`;
   0: unshadowed, as on the raster), so the tracer renders the sun's shadow map again in this
   variant only; lamps and muzzle lights keep their hard rays. It is as soft as the raster
@@ -171,8 +188,10 @@ code. The lights have a size, the same for every variant so they compare:
 
 Seen side by side (renderer-pathtrace-shadows): `cone` agrees with `rays` closely, near
 and far, sun and lamps (thin limbs under a lamp cast faint, mostly-penumbra shadows in both);
-it is darker than the reference in one place, sunlight through an opening framed by several
-boxes (de_legacy's long-doors, lower left): the nearest-box approximation. `contact` hardens towards the
+where the lit penumbras of two boxes meet at a corner of an opening (de_legacy's long-doors,
+lower left: jamb and lintel) it shows a soft crease the rays round off (the lit half takes the
+nearer edge only). The first version cut sharp light lines into shadows there and along every
+seam of boxes ("knife cuts"), fixed by the blocked half's march (above). `contact` hardens towards the
 contact point as `rays` does; its blur is on screen, so a penumbra stops at the screen's edge
 and at a foreground object.
 `hybrid` is uniformly soft.
@@ -188,6 +207,10 @@ housing's shadow (lab_lights).
   grid and lamps but without sun or lamp shadows (no shadow maps are rendered).
 - MSAA (one ray per pixel; FXAA and render scale above 100% work).
 - The map previews and the garage are WebGPU raster.
+- SwiftShader (headless) can't compile the lit tracer for maps with many materials
+  (gs_megabyte: 20, cq_moonshot: 19), whatever the shadow variant (`hard` included): its
+  GPU process dies in the compile. de_* maps (up to 9) compile; the bigger soft variants take
+  ~2–3× `hard`'s compile time there.
 
 ## Testing
 
@@ -254,15 +277,15 @@ the order, not the ratios (on an RTX 5080 the tracer holds a vsync-capped 120 fp
 
 | view | hard | rays 4 | rays 16 | contact | cone | hybrid |
 |---|---:|---:|---:|---:|---:|---:|
-| de_slop spawn (sun) | 715 / 678 | 896 / 867 | 1472 / 1445 | 678 / 652 | 739 / 712 | 480 / 448 |
-| de_legacy spawn (sun) | 777 / 753 | 1014 / 987 | 1627 / 1600 | 770 / 742 | 904 / 876 | 551 / 521 |
-| lab_lights spots (lamps) | 1172 / 1146 | 2105 / 2070 | 3420 / 3393 | 1915 / 1858 | 2103 / 2054 | 1483 / 1409 |
+| de_slop spawn (sun) | 666 / 635 | 867 / 839 | 1370 / 1344 | 672 / 645 | 1094 / 1068 | 429 / 399 |
+| de_legacy spawn (sun) | 751 / 725 | 987 / 961 | 1739 / 1712 | 779 / 754 | 1292 / 1267 | 505 / 476 |
+| lab_lights spots (lamps) | 1156 / 1129 | 1634 / 1607 | 3274 / 3248 | 1127 / 1101 | 2353 / 2329 | 930 / 901 |
 
 - `rays` grows with N × lights (16 rays: about 2–3× `hard`): the reference, not a setting.
-- `contact` costs about what `hard` does in the sun (the filter is a few ms), but lab_lights
-  is slower, more than its filter explains: its larger module (the aux writes, the sun's
-  closest-hit walk) through SwiftShader.
-- `cone` is `hard` + 3–15% in the sun, about `rays 4` under many lamps (one walk per lamp,
-  each primitive near the ray costs a 10-step search).
+- `contact` costs what `hard` does (the filter is a few ms).
+- `cone` is 1.5–2× `hard`, 0.7–0.8× `rays 16`. Its first version (no seam handling: the
+  knife cuts) was `hard` + 3–15% in the sun; the blocked half's march and the shared list
+  of the boxes near each cone (private memory, slow on SwiftShader) cost the rest. Knobs, if
+  it matters on real GPUs: `CONE_DIRS`, `CONE_RAYS`, `CONE_LIST` in rtshadow.js.
 - `hybrid` is the cheapest in the sun: no sun rays at all, the shadow map is a raster pass.
 
