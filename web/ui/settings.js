@@ -21,6 +21,7 @@ export const CVARS = {
   r_finish: { def: 0, bool: true, help: "experimental: gl.finish() after every frame" },
   r_desynchronized: { def: 0, bool: true, help: "experimental: desynchronized (low-latency) WebGL canvas; applies on reload" },
   r_renderer: { def: "webgl", enum: ["webgl", "webgpu", "pathtrace"], help: "experimental: the renderer, WebGL 2 (default), WebGPU, or pathtrace (a ray tracer on WebGPU: shadow rays for sun, lamps and muzzle lights; render scale defaults to 50%); WebGPU's fall back to WebGL where they can't start (the console says why); applies on reload" },
+  r_pt_antialias: { def: "off", enum: ["off", "fxaa"], help: "ray tracer (r_renderer pathtrace): its anti-aliasing, kept apart from r_aa (the raster renderers' own, remembered for them): off, fxaa (post pass); render scale above 100% supersamples on top. Applies live" },
   r_pt_aa: { def: 1, min: 0, max: 1, int: true, help: "ray tracer (r_renderer pathtrace): how its materials antialias their lines: 1 = derivatives from ray differentials (the material runs at both neighbouring pixels' points too, ~3x shading where it draws lines), 0 = the ray cone's width only (cheaper, wrong by each pattern's scale)" },
   r_power_preference: { def: "default", enum: ["default", "high-performance", "low-power"], help: "experimental: WebGL powerPreference; applies on reload" },
   cl_loop: { def: "raf", enum: ["raf", "unlocked"], help: "raf = one frame per vsync, unlocked = experimental low-latency loop off vsync (fps_max_unlocked)" },

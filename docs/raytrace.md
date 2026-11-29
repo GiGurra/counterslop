@@ -12,6 +12,7 @@ renderers (engine/lightstate.js).
 | Options → Video | Renderer: "Ray traced (experimental, WebGPU)" |
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
 | Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |
+| `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
 | render scale | defaults to 50% on this renderer (`r_render_scale`, the player can change it) |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).

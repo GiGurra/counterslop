@@ -604,7 +604,11 @@ export function mountHud(el, actions) {
     const div = v.fps_limiter !== "latency" && v.fps_limit === "custom" && v.fps_max > 0 ? Math.min(4, Math.max(1, Math.round(hz / v.fps_max))) : 1;
     const counts360 = Math.round(360 / (v.sensitivity * M_YAW));
     const gi = actions.gfxInfo?.();
-    const aaStale = !!gi && gi.requested.antialias !== (v.r_aa === "auto");
+    // the ray tracer has its own AA setting (no MSAA: one ray per pixel); r_aa stays the raster renderers'
+    const ptRun = gi?.backend === "pathtrace";
+    const aaKey = ptRun ? "r_pt_antialias" : "r_aa";
+    // the context's antialias flag (auto = the browser's MSAA) only means something on WebGL
+    const aaStale = !!gi && gi.backend === "webgl" && gi.requested.antialias !== (v.r_aa === "auto");
     // r_renderer applies on reload: stale while the setting differs from what was asked for at load
     const rendererStale = !!gi && (gi.wanted ?? "webgl") !== v.r_renderer;
     const check = (k, label, cls = "") => html`<label class="row check"><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
@@ -682,8 +686,8 @@ export function mountHud(el, actions) {
             <option value="0">Off</option>${[1, 2, 3, 4].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
         <div class="row"><span>Anti-aliasing</span>
-          <select class="aa-mode" value=${v.r_aa} onChange=${(e) => set("r_aa", e.target.value)}>
-            ${aaChoices(gi?.info.msaaSamples, v.r_aa).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
+          <select class="aa-mode" value=${v[aaKey]} onChange=${(e) => set(aaKey, e.target.value)}>
+            ${(ptRun ? ["off", "fxaa"] : aaChoices(gi?.info.msaaSamples, v.r_aa)).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
           </select></div>
         <div class="row"><span>Render scale</span>
           <input type="range" class="render-scale" min="50" max="200" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
@@ -691,7 +695,7 @@ export function mountHud(el, actions) {
         <div class="row" title="Like a texture LOD bias: higher keeps bricks, tiles and stripes crisp in the distance, at the cost of shimmer"><span>Pattern sharpness</span>
           <input type="range" class="pattern-sharpness" min="0" max="100" step="5" value=${v.r_pattern_sharpness} onInput=${(e) => set("r_pattern_sharpness", e.target.value)} />
           <span class="num">${v.r_pattern_sharpness}%</span></div>
-        ${aaStale ? html`<div class="row"><span class="hint">Auto ↔ other: fully applies after a reload</span>
+        ${aaStale ? html`<div class="row aa-reload"><span class="hint">Auto ↔ other: fully applies after a reload</span>
           <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
         <div class="row"><span>Renderer (experimental: WebGPU, ray tracer)</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>

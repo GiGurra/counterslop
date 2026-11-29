@@ -2174,7 +2174,7 @@ const applyGfx = (s) => gfx.setOptions({
   // Unlocked mode always limits the GPU queue (2 unless set lower): submitting
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: s.r_gpu_fence || (s.cl_loop === "unlocked" ? 2 : 0), finish: !!s.r_finish,
-  aa: s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, dynShadows: s.r_dynlight_shadows,
+  aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa,
 });
 applyGfx(settings.get());

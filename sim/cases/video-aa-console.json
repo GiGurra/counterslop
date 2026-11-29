@@ -1,5 +1,5 @@
 {
-  "name": "Anti-aliasing, render scale and pattern sharpness from the console: r_aa takes the modes (an unknown one is refused), r_render_scale clamps to 50..200 (above 100 supersampled), r_pattern_sharpness to 0..100 (Options → Video has the same three)",
+  "name": "Anti-aliasing, render scale and pattern sharpness from the console: r_aa takes the modes (an unknown one is refused), r_pt_antialias (the ray tracer's own) off or fxaa only, r_render_scale clamps to 50..200 (above 100 supersampled), r_pattern_sharpness to 0..100 (Options → Video has the same three)",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -15,7 +15,9 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"r_pattern_sharpness\" = \"100\"" } } } },
     { "n": 2, "alice": { "exec": "r_pattern_sharpness 0; r_pattern_sharpness" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_pattern_sharpness\" = \"0\"" } } } },
-    { "n": 2, "alice": { "exec": "r_render_scale 100; r_aa auto; r_aa" } },
+    { "n": 2, "alice": { "exec": "r_pt_antialias fxaa; r_pt_antialias msaa4; r_pt_antialias" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_antialias\" = \"fxaa\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_antialias off; r_render_scale 100; r_aa auto; r_aa" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_aa\" = \"auto\"" } } } }
   ]
 }
