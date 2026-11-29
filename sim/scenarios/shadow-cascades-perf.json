@@ -234,6 +234,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -309,6 +313,10 @@
      "label": "rifle c1-tent"
     }
    ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
   },
   {
    "client": "alice",
@@ -388,6 +396,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -463,6 +475,10 @@
      "label": "rifle c3-tent"
     }
    ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
   },
   {
    "client": "alice",
@@ -542,6 +558,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -557,7 +577,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_shadow_filter grid"
+    "r_shadow_cascades 1; r_shadow_filter tent"
    ]
   }
  ]

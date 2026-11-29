@@ -126,7 +126,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 0, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to

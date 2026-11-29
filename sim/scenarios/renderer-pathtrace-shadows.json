@@ -622,7 +622,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_shadow_filter grid"
+    "r_shadow_cascades 1; r_shadow_filter tent"
    ]
   },
   {

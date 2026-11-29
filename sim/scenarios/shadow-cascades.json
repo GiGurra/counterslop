@@ -1,5 +1,5 @@
 {
- "description": "Sun shadow cascades and filters (r_shadow_cascades 1-4, r_shadow_filter grid/tent/disc) at the same views: the Code Review rifle on the floor close up, a body's edge, a standing player, a crate edge, far: one snapshot per <view>-c<cascades>-<filter>; c1-grid is the old look; then Options → Video's Shadow cascades and Shadow filter rows",
+ "description": "Sun shadow cascades and filters (r_shadow_cascades 1-4, r_shadow_filter grid/tent/disc) at the same views: the Code Review rifle on the floor close up, a body's edge, a standing player, a crate edge, far: one snapshot per <view>-c<cascades>-<filter>; c1-grid is the old look, c1-tent the default; then Options → Video's Shadow cascades and Shadow filter rows",
  "clients": [
   "alice",
   "bob",
@@ -287,6 +287,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -422,6 +426,10 @@
    "clients": [
     "alice"
    ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
   },
   {
    "client": "alice",
@@ -561,6 +569,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -696,6 +708,10 @@
    "clients": [
     "alice"
    ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
   },
   {
    "client": "alice",
@@ -835,6 +851,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -970,6 +990,10 @@
    "clients": [
     "alice"
    ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
   },
   {
    "client": "alice",
@@ -1109,6 +1133,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -1246,6 +1274,10 @@
    ]
   },
   {
+   "draw": true,
+   "client": "alice"
+  },
+  {
    "client": "alice",
    "call": "expectState",
    "args": [
@@ -1259,7 +1291,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_shadow_filter grid"
+    "r_shadow_cascades 1; r_shadow_filter tent"
    ]
   },
   {
@@ -1328,7 +1360,7 @@
    "call": "uiField",
    "args": [
     ".shadow-filter",
-    "grid"
+    "tent"
    ]
   },
   {
@@ -1337,7 +1369,7 @@
    "args": [
     {
      "settings.r_shadow_cascades": 1,
-     "settings.r_shadow_filter": "grid"
+     "settings.r_shadow_filter": "tent"
     }
    ]
   },
