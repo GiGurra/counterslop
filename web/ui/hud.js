@@ -749,7 +749,8 @@ export function mountHud(el, actions) {
           <input type="range" class="pattern-sharpness" min="0" max="100" step="5" value=${v.r_pattern_sharpness} onInput=${(e) => set("r_pattern_sharpness", e.target.value)} />
           <span class="num">${v.r_pattern_sharpness}%</span></div>
         ${check("r_decals", "Bullet holes")}
-        ${check("r_casings", "Ejected casings")}`)}
+        ${check("r_casings", "Ejected casings")}
+        <label class="row check" data-k="r_casing_shadows casings shadows" title="Casings cast into every shadow: the sun's, the lamps', the muzzle and fire lights', the ray tracer's (costs a draw per shadow map)"><input type="checkbox" class="casing-shadows" checked=${!!v.r_casing_shadows} disabled=${!+v.r_casings} onChange=${(e) => set("r_casing_shadows", e.target.checked)} /> Casing shadows</label>`)}
       ${sec("Renderer", html`
         <div class="row" data-k="r_renderer webgpu"><span>Renderer</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>

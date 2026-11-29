@@ -6,7 +6,7 @@ import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, PO
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
-import { createInstanced } from "./instanced.js";
+import { createInstanced, sunPull, pointPull } from "./instanced.js";
 import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
 import { drawnMoverParts, replacedByMover } from "./movers.js";
@@ -25,6 +25,8 @@ export const inWater = (ws, e) => ws.some((w) => e[0] >= w.min[0] && e[0] <= w.m
 // Options (setOptions): shadowSize (texels, power of two), shadowQuality 0 off .. 3 softest,
 // maxInFlight (0 = no limit: frames queued on the GPU before canRender() says no),
 // finish (gl.finish() after every frame), aa (r_aa mode, engine/aa.js), renderScale (0.5..2).
+// casingShadows (r_casing_shadows): the marks' casings cast into every shadow map (sun, lamps,
+// muzzle-light cubes): an instanced depth draw each (engine/instanced.js BIT_DEPTH_VS).
 // ctx: context creation flags {desynchronized, powerPreference, antialias (default true: the
 // browser's MSAA, what aa "auto" uses)}; changing them needs a new renderer.
 export function createRenderer(canvas, look, ctx = {}) {
@@ -126,7 +128,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
@@ -302,7 +304,8 @@ export function createRenderer(canvas, look, ctx = {}) {
   }
 
   // cam: {eye, fwd, fov, aspect}: the view the cascades fit (the base alone without one).
-  function shadowPass(solids, cam) {
+  // casings: the marks with r_casing_shadows on (null: off), one instanced draw a cascade.
+  function shadowPass(solids, cam, casings) {
     ensureShadowMap();
     if (!sh.base) sh.base = fitSun(mapBounds, sun, sh.size); // one fixed frustum around the map: stable
     sh.cs = fitCascades(sh.base, cam, sh.layers);
@@ -325,6 +328,7 @@ export function createRenderer(canvas, look, ctx = {}) {
         gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, s.m);
         gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
       }
+      if (casings && inst.drawDepth(casings, c.vp, null, [sun[0], sun[1], sun[2], sunPull(c.texel, sh.cs[sh.cs.length - 1].texel, opts.shadowQuality, opts.shadowFilter | 0)])) gl.useProgram(depthProg);
     });
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -414,7 +418,10 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.polygonOffset(2.0, 4.0);
     },
     end() { gl.disable(gl.POLYGON_OFFSET_FILL); gl.bindFramebuffer(gl.FRAMEBUFFER, null); },
-    bake: (vp, x, y, size) => drawDepth(lsd.statFbo, vp, x, y, size, true, null),
+    bake(vp, x, y, size, casings, cull, texel) {
+      drawDepth(lsd.statFbo, vp, x, y, size, true, null);
+      if (casings && inst.drawDepth(casings, vp, cull, pointPull(texel))) gl.useProgram(depthProg);
+    },
     copy(sx, sy, dx, dy, T) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, lsd.statFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, lsd.dynFbo);
@@ -449,7 +456,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
-  function dynShadowPass(solids) {
+  function dynShadowPass(solids, casings) {
     if (!fl.lit()) return; // nothing lit: no atlas either (r_muzzle_light 0 never allocates one)
     const n = !mapVao || !opts.lights ? 0 : opts.dynFlood ? Math.max(0, Math.min(4, opts.dynShadows | 0)) : MAX_DYN_LIGHTS;
     ensureDynShadows(n, opts.dynShadowSize | 0 || 128);
@@ -470,6 +477,7 @@ export function createRenderer(canvas, look, ctx = {}) {
         ds.mats[(s * 6 + f) * 20 + 16] = v.texel;
         drawDepth(ds.fbo, v.vp, f * S, s * S, S, map, casters);
         ds.draws += map === true ? 1 : map.length / 2;
+        if (casings && inst.drawDepth(casings, v.vp, [l.pos[0], l.pos[1], l.pos[2], l.range], pointPull(v.texel))) gl.useProgram(depthProg);
       });
       ds.renders++;
     }
@@ -526,7 +534,8 @@ export function createRenderer(canvas, look, ctx = {}) {
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
-      marks: inst.stats(), // {decals, bits, draws}
+      marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
+      casingShadows: !!opts.casingShadows, // r_casing_shadows
       beltSteps: belts.steps, // moving escalator steps drawn last frame
       mapLoadMs: { ...loadMs }, // the last map load: mesh, light grid, shadow setup, shader compiles
       mapLoading: loading || !!gridStep, // the map's program is still compiling: the map isn't drawn yet
@@ -768,9 +777,11 @@ export function createRenderer(canvas, look, ctx = {}) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     passEnd();
-    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect)); passEnd(); }
-    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows); passEnd(); }
-    pass("dynshadow"); dynShadowPass(f.solids || []); passEnd();
+    const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
+    inst.resetDepth();
+    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
+    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings); passEnd(); }
+    pass("dynshadow"); dynShadowPass(f.solids || [], casings); passEnd();
     pass("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
@@ -833,7 +844,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     }
     passEnd();
     pass("marks");
-    inst.draw(f.marks, litDefs, vp, (p) => common(p, f.eye, f.time), { eye: f.eye, pxAngle: (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height) }); // bullet holes, casings: one draw each
+    inst.draw(f.marks, litDefs, vp, (p) => common(p, f.eye, f.time), { eye: f.eye, pxAngle: (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height) }, !!casings); // bullet holes, casings: one draw each
 
     passEnd();
     pass("solids");

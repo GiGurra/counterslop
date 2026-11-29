@@ -17,9 +17,12 @@
 // runs took different paths, uses the ray cone's width t*spread/|cos| (bvh.js coneWidth).
 // The cone (width, spread) is per-ray state for later bounce phases to grow.
 //
+// Casings (r_casing_shadows) are in the dynamic BVH as oriented boxes only shadow rays hit
+// (FLAG_SHADOW_ONLY): they shadow the traced scene; their prisms are still the raster's.
 // Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, denoising, traced
 // decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
-import { bvhBuild, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW } from "../bvh.js";
+import { bvhBuild, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
+import { bitMatrix } from "../instanced.js";
 import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
 import { drawnMoverParts, replacedByMover } from "../movers.js";
@@ -170,6 +173,7 @@ fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bo
   let base = k * ${DYN_VEC4}u;
   let f = dPrims[base + 4u];
   if (anyHit && (u32(f.x) & ${FLAG_NO_SHADOW}u) != 0u) { return INF; }
+  if (!anyHit && (u32(f.x) & ${FLAG_SHADOW_ONLY}u) != 0u) { return INF; }
   if (f.y == 0.0) { return boxHit(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], o, d, inv, tmin, tmax).t; }
   return solidHit(base, o, d, tmin, tmax).t;
 }
@@ -382,13 +386,16 @@ export function buildStatic(map, kindIndex) {
 }
 
 // The frame's dynamic primitives: movers' moving parts (map materials), the opaque solids
-// (see-through ones are the raster's: alpha < 1), then the overlay (viewmodel) after the
-// BVH'd ones: {nodes, prims, n (BVH'd), ovN, ovBase}. scratch: reused arrays.
-export function buildDynamic(f, movers, kindIndex, scratch = {}) {
+// (see-through ones are the raster's: alpha < 1), the casings (casings: the marks with
+// r_casing_shadows on, else null: an oriented box each, instanced.js bitMatrix, that only
+// shadow rays hit), then the overlay (viewmodel) after the BVH'd ones:
+// {nodes, prims, n (BVH'd), ovN, ovBase, casings}. scratch: reused arrays.
+export function buildDynamic(f, movers, kindIndex, scratch = {}, casings = null) {
   const parts = movers?.length ? drawnMoverParts(movers, f.moverTime ?? f.time) : [];
   const solids = (f.solids || []).filter((s) => !(s.alpha < 1));
   const overlay = f.overlay || [];
-  const n = parts.length + solids.length, total = n + overlay.length;
+  const bits = casings?.bits?.count && casings.kinds ? casings.bits : null, nc = bits ? bits.count : 0;
+  const n = parts.length + solids.length + nc, total = n + overlay.length;
   const need = Math.max(1, total) * DYN_VEC4 * 4;
   if (!scratch.prims || scratch.prims.length < need) scratch.prims = new Float32Array(need * 2);
   if (!scratch.bounds || scratch.bounds.length < n * 6) scratch.bounds = new Float32Array(Math.max(6, n * 12));
@@ -396,11 +403,20 @@ export function buildDynamic(f, movers, kindIndex, scratch = {}) {
   const recs = [];
   parts.forEach((b) => { if (b.kind in kindIndex) { bounds.set([...b.min, ...b.max], recs.length * 6); recs.push({ b }); } });
   for (const s of solids) { solidBounds(bounds, recs.length * 6, s.m); recs.push({ s }); }
+  const nr = recs.length;
+  for (let i = 0; i < nc; i++) {
+    const o = i * bits.stride, kind = casings.kinds[bits.data[o + 3] | 0];
+    if (!kind) continue;
+    const m = bitMatrix(bits.data, o, kind);
+    solidBounds(bounds, recs.length * 6, m);
+    recs.push({ c: m });
+  }
   const bvh = bvhBuild(bounds, recs.length);
   let k = 0;
   for (const i of bvh.order) {
     const r = recs[i], o = k * DYN_VEC4 * 4;
     if (r.b) packDynBox(prims, o, r.b, kindIndex[r.b.kind]);
+    else if (r.c) { if (!packSolid(prims, o, r.c, CASING_COL, 0, FLAG_SHADOW_ONLY)) packDegenerate(prims, o); }
     else if (!packSolid(prims, o, r.s.m, r.s.color, r.s.emit, r.s.emit >= 1 ? FLAG_NO_SHADOW : 0)) packDegenerate(prims, o);
     k++;
   }
@@ -408,8 +424,9 @@ export function buildDynamic(f, movers, kindIndex, scratch = {}) {
   for (const s of overlay) {
     if (packSolid(prims, (k + ov) * DYN_VEC4 * 4, s.m, s.color, s.emit, FLAG_NO_SHADOW)) ov++;
   }
-  return { nodes: bvh.nodes, prims, n: recs.length, ovN: ov, ovBase: k, floats: (k + ov) * DYN_VEC4 * 4 };
+  return { nodes: bvh.nodes, prims, n: recs.length, ovN: ov, ovBase: k, floats: (k + ov) * DYN_VEC4 * 4, casings: recs.length - nr };
 }
+const CASING_COL = [0, 0, 0]; // never shaded (FLAG_SHADOW_ONLY)
 // a record nothing hits (a zero-size solid)
 function packDegenerate(prims, o) {
   prims.fill(0, o, o + DYN_VEC4 * 4);

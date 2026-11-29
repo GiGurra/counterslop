@@ -5,8 +5,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WGSL } from "./raytrace.js";
-import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
+import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
 import { replacedByMover } from "../movers.js";
+import { createRing } from "../../game/marks.js";
 import { mul, perspective, fpsView, translate, scale, rotY } from "../math.js";
 import { MATERIALS } from "../../assets/materials/index.js";
 import { PALETTE } from "../../assets/palette.js";
@@ -130,4 +131,23 @@ test("the shading library: only the materials that draw lines run the record pas
   assert.match(none.src, /bool rtMatDerivs\(int k\)\{ return false; \}/);
   assert.ok(!none.src.includes("#define HAS_LIGHTS"));
   assert.equal(rtSource(look, null, false).slots, 32, "a loop with lines in it (pctower): the cap");
+});
+
+test("dynamic scene with casings (r_casing_shadows): an oriented box each in the BVH, hit by shadow rays only; none without the option", () => {
+  const ring = createRing(16, 8), kinds = [{ len: 0.065, rad: 0.01 }];
+  ring.data.set([1, 0.01, 2, 0, 0.5, 0, 0, 0], ring.add() * 8);
+  ring.data.set([3, 0.01, 2, 0, 1.5, 0.2, 0.4, 0], ring.add() * 8);
+  const f = { time: 0, solids: [{ m: translate(0, 1, 0), color: [1, 1, 1], emit: 0, alpha: 1 }] };
+  assert.equal(buildDynamic(f, [], kindIndex, {}, null).n, 1);
+  const d = buildDynamic(f, [], kindIndex, {}, { bits: ring, kinds });
+  assert.equal(d.n, 3);
+  assert.equal(d.casings, 2);
+  const recs = Array.from({ length: d.n }, (_, k) => d.prims.slice(k * DYN_VEC4 * 4, (k + 1) * DYN_VEC4 * 4));
+  const cas = recs.filter((r) => r[16] & FLAG_SHADOW_ONLY);
+  assert.equal(cas.length, 2);
+  assert.ok(cas.every((r) => r[17] === DYN_SOLID && !(r[16] & FLAG_NO_SHADOW)));
+  // the first casing's box: its centre maps to the cube's origin
+  const c = cas.find((r) => Math.abs(r[0] * 1 + r[1] * 0.01 + r[2] * 2 + r[3]) < 1e-5 && Math.abs(r[8] * 1 + r[9] * 0.01 + r[10] * 2 + r[11]) < 1e-5);
+  assert.ok(c, "a box centred on the casing");
+  assert.ok(RT_WGSL.includes(`if (!anyHit && (u32(f.x) & ${FLAG_SHADOW_ONLY}u) != 0u) { return INF; }`), "primary rays pass through them");
 });

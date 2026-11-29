@@ -152,6 +152,7 @@ export function slopePlane(b) {
 // -0.5..0.5), (colour, emit), (flags, DYN_SOLID, 0, 0).
 export const DYN_VEC4 = 5, DYN_BOX = 0, DYN_SOLID = 1;
 export const FLAG_NO_SHADOW = 2; // casts no shadow (an emissive or see-through solid, as the raster's shadow pass)
+export const FLAG_SHADOW_ONLY = 4; // only shadow rays hit it (a casing: the raster draws its prism over the traced image)
 export function packDynBox(out, o, b, kind, flags = 0) {
   packBox(out, o, b, kind, flags);
   out[o + 16] = flags; out[o + 17] = DYN_BOX; out[o + 18] = 0; out[o + 19] = 0;

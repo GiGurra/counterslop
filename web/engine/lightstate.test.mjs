@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDynLightState } from "./lightstate.js";
+import { createDynLightState, createLampShadows, casingSig } from "./lightstate.js";
+import { createRing } from "../game/marks.js";
 
 // No flood (the default): a light is drawn through its cube shadow, or open, or not at all.
 const state = () => createDynLightState({ grid: () => null }, () => true, () => false, () => {});
@@ -33,4 +34,49 @@ test("dynamic light state: moving lights refresh in place; a line light packs as
   assert.equal(s.dynLightsAdded, 3);
   assert.equal(s.dynLightsRefreshed, 1);
   assert.equal(s.dynLightsUnshadowed, 1);
+});
+
+// ---- casings in the lamps' static tiles (r_casing_shadows) ----
+
+test("casingSig: 0 with none in reach; any casing in reach moving changes it, one out of reach doesn't", () => {
+  const ring = createRing(8, 8), l = { pos: [0, 3, 0], range: 5 };
+  assert.equal(casingSig(l, ring), 0);
+  assert.equal(casingSig(l, null), 0);
+  const put = (p) => { const o = ring.add() * 8; ring.data.set([...p, 1, 0.5, 0, 0, 0], o); return o; };
+  const far = put([20, 0, 0]);
+  assert.equal(casingSig(l, ring), 0, "out of reach");
+  const near = put([1, 0, 1]);
+  const s1 = casingSig(l, ring);
+  assert.ok(s1 !== 0);
+  ring.data[far] = 21;
+  assert.equal(casingSig(l, ring), s1, "the far one moved: same");
+  ring.data[near + 4] = 1.5; // turned
+  assert.notEqual(casingSig(l, ring), s1);
+});
+
+test("lamp shadows with casings: baked in; a lamp whose casings in reach changed bakes again, the others and an unchanged ring don't; off bakes them out", () => {
+  const lights = [{ kind: "point", pos: [0, 3, 0], range: 5, shadow: true }, { kind: "point", pos: [40, 3, 0], range: 5, shadow: true }];
+  const bakes = [];
+  const dev = { alloc() {}, allocPool() {}, free() {}, begin() {}, end() {}, copy() {}, casters() {}, mats() {}, bake: (vp, x, y, size, casings, cull) => bakes.push({ x, y, casings: !!casings, cull }) };
+  const lg = { lights: () => lights, setShadow() {} };
+  const ls = createLampShadows(dev, lg);
+  ls.setup(lights);
+  const ring = createRing(8, 8), marks = { bits: ring, kinds: [{ len: 0.06, rad: 0.01 }] };
+  const frame = (m) => { bakes.length = 0; ls.frame([0, 1.6, 0], [], [], null, 0, m); return bakes.length; };
+  ls.bakeAll();
+  assert.equal(frame(marks), 12, "both lamps baked: 6 faces each");
+  assert.ok(bakes.every((b) => b.casings), "with the casings");
+  assert.deepEqual(bakes[0].cull, [0, 3, 0, 5], "culled to the lamp's reach");
+  assert.equal(frame(marks), 0, "nothing changed");
+  ring.data.set([1, 0, 1, 0, 0, 0, 0, 0], ring.add() * 8); // one lands by the first lamp
+  assert.equal(frame(marks), 6, "the first lamp bakes again");
+  assert.ok(bakes.every((b) => b.cull[0] === 0));
+  ring.touch();
+  assert.equal(frame(marks), 0, "the ring changed, not in reach of either: no bake");
+  ring.data.set([41, 0, 0, 0, 0, 0, 0, 0], ring.add() * 8);
+  assert.equal(frame(marks), 6, "now the second");
+  assert.equal(frame(null), 12, "off: both bake the casings out");
+  assert.ok(bakes.every((b) => !b.casings));
+  assert.equal(frame(null), 0);
+  assert.equal(ls.stats(0, 0).lightShadowCasingRebakes, 4);
 });

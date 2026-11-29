@@ -2192,7 +2192,7 @@ const applyGfx = (s) => gfx.setOptions({
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: s.r_gpu_fence || (s.cl_loop === "unlocked" ? 2 : 0), finish: !!s.r_finish,
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, dynShadows: s.r_dynlight_shadows,
-  dynFlood: !!s.r_dynflood, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptShadowDebug: s.r_pt_shadow_debug,
+  dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptShadowDebug: s.r_pt_shadow_debug,
 });
 applyGfx(settings.get());
 settings.subscribe(applyGfx);

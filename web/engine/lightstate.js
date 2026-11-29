@@ -229,11 +229,16 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
 // r_light_shadows) copy their tiles into a small pool and draw the players on top,
 // fading in and out over FADE_S. Only visibility is cached: the lights themselves
 // stay live (on/off, flicker, colour).
+// Casings (r_casing_shadows) lie still for the round, so they go into the static tiles: a
+// lamp whose casings in reach changed (one landed, one flew through, the option toggled)
+// bakes again that frame, outside the bake budget (casingSig decides).
 // dev (the backend's GPU work):
 //   alloc(lay): the static atlas (lay.width x lay.height) and its matrix rows (lay.tiles)
 //   allocPool(cols, rows, tile): the live pool (0 x 0: none); free(): both
 //   begin(): before a frame's tile renders; end(): after
-//   bake(vp, x, y, size): the map's depth into a static tile (cleared first)
+//   bake(vp, x, y, size, casings, cull, texel): the map's depth into a static tile (cleared first),
+//     and the casings (r_casing_shadows: the marks' bits, null: off) within cull [x, y, z, range]
+//     (texel: the view's, metres per metre: the casings' pull, instanced.js pointPull)
 //   copy(sx, sy, dx, dy, size): a static tile into a live one
 //   casters(vp, x, y, size, solids): solids drawn into a live tile (on what was copied in)
 //   mats(mats, base, count): rows base.. of the matrices changed (20 floats a row)
@@ -243,10 +248,11 @@ export function createLampShadows(dev, lg) {
     lay: null, mats: null, queue: [], baked: 0, bakeAll: false,
     dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had}
     t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, bytes: 0,
+    sig: null, casingVer: -1, casingOn: false, casingRebakes: 0, // per light: the casings baked into it (casingSig)
   };
   function free() {
     dev.free();
-    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null });
+    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null, sig: null, casingVer: -1, casingOn: false });
   }
   // A new map: lay out the static atlas and queue every shadowed light for baking.
   function setup(lights) {
@@ -255,6 +261,7 @@ export function createLampShadows(dev, lg) {
     if (!lay.tiles) return;
     ls.lay = lay;
     ls.mats = new Float32Array(lay.tiles * 20);
+    ls.sig = new Float64Array(lights.length);
     dev.alloc(lay);
     ls.queue = lights.map((l, i) => i).filter((i) => lay.base[i] >= 0);
     ls.bytes = lay.width * lay.height * 2 + lay.tiles * 80;
@@ -283,8 +290,26 @@ export function createLampShadows(dev, lg) {
     }
     return out;
   }
+  // A light's static tiles: its views baked (map + casings), its matrices uploaded.
+  function bakeLight(li, casings) {
+    const lights = lg.lights(), lay = ls.lay, T = lay.tile, base = lay.base[li], l = lights[li];
+    const views = shadowViews(l, T), cull = casings ? [l.pos[0], l.pos[1], l.pos[2], l.range] : null;
+    views.forEach((v, f) => {
+      const [tx, ty] = tileXY(base + f, lay.cols);
+      ls.mats.set(v.vp, (base + f) * 20);
+      ls.mats[(base + f) * 20 + 16] = v.texel;
+      dev.bake(v.vp, tx * T, ty * T, T, casings, cull, v.texel);
+    });
+    dev.mats(ls.mats, base, views.length);
+    ls.sig[li] = casings ? casingSig(l, casings.bits) : 0;
+    const e = ls.live.get(li);
+    if (e) e.had = -1; // its live copy is stale: copy again
+    ls.mapRenders += views.length;
+    return views.length;
+  }
   // count: r_light_shadows; vp: the camera's (null: none yet), for which players are on screen.
-  function frame(eye, solids, players, vp, count) {
+  // casings: the marks ({bits, kinds}) with r_casing_shadows on, else null.
+  function frame(eye, solids, players, vp, count, casings = null) {
     const lights = lg.lights(), lay = ls.lay;
     if (!lay) return;
     const now = performance.now(), dt = ls.t == null ? 0 : Math.min(0.1, (now - ls.t) / 1000);
@@ -297,19 +322,24 @@ export function createLampShadows(dev, lg) {
     ls.bakeAll = false;
     const bakedNow = [];
     while (ls.queue.length && budget > 0) {
-      const li = ls.queue.shift(), base = lay.base[li];
-      const views = shadowViews(lights[li], T);
-      views.forEach((v, f) => {
-        const [tx, ty] = tileXY(base + f, lay.cols);
-        ls.mats.set(v.vp, (base + f) * 20);
-        ls.mats[(base + f) * 20 + 16] = v.texel;
-        dev.bake(v.vp, tx * T, ty * T, T);
-      });
-      dev.mats(ls.mats, base, views.length);
+      const li = ls.queue.shift();
+      budget -= bakeLight(li, casings);
       bakedNow.push(li);
-      ls.baked++; ls.mapRenders += views.length; budget -= views.length;
+      ls.baked++;
     }
     for (const li of bakedNow) lg.setShadow(li, lay.base[li], -1, 0);
+    // Casings: the baked lights whose casings in reach changed bake again (none while
+    // the ring and the option stay as they were).
+    const ver = casings?.bits ? casings.bits.version : -1;
+    if (ver !== ls.casingVer || !!casings !== ls.casingOn) {
+      ls.casingVer = ver; ls.casingOn = !!casings;
+      lights.forEach((l, li) => {
+        if (lay.base[li] < 0 || ls.queue.includes(li) || bakedNow.includes(li)) return;
+        if ((casings ? casingSig(l, casings.bits) : 0) === ls.sig[li]) return;
+        bakeLight(li, casings);
+        ls.casingRebakes++;
+      });
+    }
     if (bakedNow.length) ls.bakeMs += performance.now() - t0;
     // Live: score the baked lights by the players near them, keep the top n.
     const n = Math.min(MAX_SHADOW_SLOTS, count | 0);
@@ -362,13 +392,29 @@ export function createLampShadows(dev, lg) {
     lightShadowBakeMs: ls.bakeMs, lightShadowKB: Math.round((ls.bytes + (ls.dynCap ? ls.dynCols * ls.lay.tile * Math.ceil(ls.dynCap / ls.dynCols) * ls.lay.tile * 2 : 0)) / 1024),
     lightShadows: [...ls.live.values()].filter((e) => e.target).length, lightShadowBudget: ls.dynCap ? ls.dynCap / 6 - 1 : 0,
     lightShadowCpuMs: ls.lay ? cpuMs : 0, lightShadowGpuMs: ls.lay ? gpuMs : null,
-    lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders,
+    lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders, lightShadowCasingRebakes: ls.casingRebakes,
   });
   return {
     setup, free, frame, uniformValues, stats,
     bakeAll: () => { ls.bakeAll = true; return ls.queue.length; },
     baked: () => ls.baked, has: () => !!ls.lay,
   };
+}
+
+// The casings a lamp's static tiles hold: a sum over the records within its reach (its
+// range plus a casing's length) of their slot, place and turn, 0 for none. Any casing
+// landing, moving or recycled in reach changes it (bits: a casings ring, CASING_STRIDE
+// floats a record: pos.xyz, kind, yaw, tilt, roll).
+export function casingSig(l, bits) {
+  if (!bits?.count) return 0;
+  const d = bits.data, st = bits.stride, r2 = (l.range + 0.1) ** 2;
+  let h = 0;
+  for (let i = 0; i < bits.count; i++) {
+    const o = i * st, dx = d[o] - l.pos[0], dy = d[o + 1] - l.pos[1], dz = d[o + 2] - l.pos[2];
+    if (dx * dx + dy * dy + dz * dz > r2) continue;
+    h += 1 + (i + 1) * 1e-3 + d[o] * 12.9898 + d[o + 1] * 78.233 + d[o + 2] * 37.719 + d[o + 4] * 3.1 + d[o + 5] * 1.7 + d[o + 6] * 2.3 + d[o + 3] * 0.37;
+  }
+  return h;
 }
 
 // ---- cube shadows for dynamic lights: which solids cast ----

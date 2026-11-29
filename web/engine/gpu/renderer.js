@@ -20,7 +20,7 @@
 import { perspective, mul, fpsView, basis, fogFor } from "../math.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "../shadowfit.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
-import { DECAL_VS, decalFS, BIT_VS, bitFS, prism, MAX_KINDS } from "../instanced.js";
+import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS, kindUniforms, prism, sunPull, pointPull } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
 import { contactBlobs, sphereInFrustum } from "../lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, shadowViews, listRows } from "../lightstate.js";
@@ -416,7 +416,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0 };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -435,6 +435,19 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function endTiles() { tp?.pass.end(); tp = null; }
   function tile(pass, x, y, size) { pass.setViewport(x, y, size, size, 0, 1); pass.setScissorRect(x, y, size, size); }
   const clearTile = (pass) => draw(pass, fillProg, FILL_ST, { vbufs: [skyBuf], count: 3 });
+  // The casings into a depth pass (r_casing_shadows, engine/instanced.js BIT_DEPTH_VS): one
+  // instanced draw. v: the view's matrix, cull: [x, y, z, range] of a light (null: all).
+  const bitDepthProg = program("bit-depth", BIT_DEPTH_VS, DEPTH_FS, { buffers: [{ stride: 12, attrs: { aPos: 0 } }, { stride: 32, step: "instance", attrs: { aA: 0, aB: 16 } }] });
+  const bitDepth = { draws: 0, casings: 0 };
+  // pull: the sun's [x, y, z, metres] or a point light's pointPull (instanced.js).
+  function depthBits(pass, m, v, st, cull = null, pull = null) {
+    if (!m?.bits?.count || !m.kinds) return;
+    bitDepthProg.set("uVP", v);
+    bitDepthProg.set("uKDim", kindUniforms(m.kinds).dims);
+    bitDepthProg.set("uCull", cull ?? [0, 0, 0, 0]);
+    bitDepthProg.set("uPull", pull ?? [0, 0, 0, 0]);
+    if (draw(pass, bitDepthProg, st, { vbufs: [prismB.pos, ringBuffer(rings.bits, m.bits)], count: prismMesh.n, instances: m.bits.count })) { bitDepth.draws++; bitDepth.casings += m.bits.count; }
+  }
   function depthSolids(pass, solids, st) {
     for (const sd of solids) {
       depthProg.dset("uModel", sd.m);
@@ -493,13 +506,14 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     },
     begin() {},
     end() {},
-    bake(v, x, y, size) {
+    bake(v, x, y, size, casings, cull, texel) {
       const pass = tilePass(lsd.statView);
       tile(pass, x, y, size);
       clearTile(pass);
       depthProg.set("uVP", v);
       depthProg.dset("uModel", ID);
       draw(pass, depthProg, LAMP_ST, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
+      if (casings) depthBits(pass, casings, v, LAMP_ST, cull, pointPull(texel));
     },
     copy(sx, sy, dx, dy, T) {
       const pass = tilePass(lsd.dynView);
@@ -531,7 +545,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     ds.mats = new Float32Array(n * 6 * 20);
     ds.mat = texture("rgba32float", 5, n * 6, 1, ds.mats, 80);
   }
-  function dynShadowPass(solids) {
+  function dynShadowPass(solids, casings) {
     if (!fl.lit()) return;
     const n = !mapB || !opts.lights ? 0 : opts.dynFlood ? Math.max(0, Math.min(4, opts.dynShadows | 0)) : MAX_DYN_LIGHTS;
     ensureDynShadows(n, opts.dynShadowSize | 0 || 128);
@@ -555,6 +569,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
         else draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
         ds.draws += map ? map.length / 2 : 1;
         depthSolids(pass, casters, st);
+        if (casings) depthBits(pass, casings, v.vp, st, [l.pos[0], l.pos[1], l.pos[2], l.range], pointPull(v.texel));
       });
       ds.renders++;
     }
@@ -605,7 +620,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     sh.base = null;
   }
   // cam: {eye, fwd, fov, aspect}: the view the cascades fit (the base alone without one).
-  function shadowPass(solids, cam) {
+  // casings: the marks with r_casing_shadows on (null: off), one instanced draw a cascade.
+  function shadowPass(solids, cam, casings) {
     ensureShadowMap();
     if (!sh.base) sh.base = fitSun(mapBounds, sun, sh.size); // one fixed frustum around the map: stable
     sh.cs = fitCascades(sh.base, cam, sh.layers);
@@ -618,6 +634,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       depthProg.dset("uModel", ID);
       draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: drawCount });
       depthSolids(pass, casters, st);
+      if (casings) depthBits(pass, casings, c.vp, st, null, [sun[0], sun[1], sun[2], sunPull(c.texel, sh.cs[sh.cs.length - 1].texel, opts.shadowQuality, opts.shadowFilter | 0)]);
       pass.end();
     });
   }
@@ -728,7 +745,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     read: device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), reading: false,
     progs: {}, prog: null, depth: null, depthView: null, dw: 0, dh: 0, bg2: null, bg2Key: "",
     aux: null, filter: null, filterBg: null, filterKey: "", // contact: the trace's own colour + aux targets, the filter pass
-    derivPixels: 0, fallbackPixels: 0, dyn: 0, ov: 0, lampsTraced: 0, buildMs: 0, dynMs: 0,
+    derivPixels: 0, fallbackPixels: 0, dyn: 0, ov: 0, casings: 0, lampsTraced: 0, buildMs: 0, dynMs: 0,
   } : null;
   const G2 = [
     { buffer: { type: "uniform" } },
@@ -834,12 +851,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const P = p?.ready ? p : rt.prog;
     rtTargets(w, h, P?.mode === "contact");
     const t0 = performance.now();
-    const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch);
+    const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch, opts.casingShadows ? f.marks : null);
     rt.dNodes = storageFor(rt.dNodes, dyn.nodes.length ? dyn.nodes : new Float32Array(8));
     rt.dPrims = storageFor(rt.dPrims, dyn.prims.subarray(0, Math.max(4, dyn.floats)));
     rt.dynMs = performance.now() - t0;
     const rect = dyn.ovN ? overlayRect(f.overlay, vp, w, h) : null;
-    rt.dyn = dyn.n; rt.ov = rect ? dyn.ovN : 0;
+    rt.dyn = dyn.n; rt.ov = rect ? dyn.ovN : 0; rt.casings = dyn.casings;
     const b = basis(f.yaw, f.pitch, f.frame), ty = Math.tan(fov / 2), tx = ty * aspect;
     rtUniforms(rt.ubuf, {
       cam: { eye: f.eye, fwd: b.fwd, right: b.right.map((v) => v * tx), up: b.up.map((v) => v * ty) }, W: w, H: h, spread: (2 * ty) / h, aa: opts.ptAa ?? 1, vp,
@@ -895,7 +912,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const rtStatsOf = () => ({
     rt: {
       program: rt.prog?.name ?? null, compileMs: rt.prog?.compileMs ?? null, derivMaterials: rt.prog?.derivKinds ?? 0, aa: opts.ptAa ?? 1,
-      staticPrims: rt.statN, bvhDepth: rt.statDepth, bvhBuildMs: rt.buildMs, dynamicPrims: rt.dyn, overlayPrims: rt.ov, dynamicBuildMs: rt.dynMs,
+      staticPrims: rt.statN, bvhDepth: rt.statDepth, bvhBuildMs: rt.buildMs, dynamicPrims: rt.dyn, overlayPrims: rt.ov, casingPrims: rt.casings, dynamicBuildMs: rt.dynMs,
       lampsTraced: rt.lampsTraced, derivPixels: rt.derivPixels, derivFallbackPixels: rt.fallbackPixels,
       shadows: rt.prog?.mode ?? null, shadowRays: Math.max(1, Math.min(64, opts.ptShadowRays | 0)),
       traceCpuMs: cpuOf("trace"), traceGpuMs: gpuOf("trace"),
@@ -975,7 +992,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     r.version = ring.version;
     return r.buf;
   }
-  function drawMarks(pass, m, st, eye, time) {
+  function drawMarks(pass, m, st, eye, time, lift = !!opts.casingShadows) { // lift: instanced.js CASING_LIFT
     markStats.decals = markStats.bits = markStats.draws = 0;
     if (!m) return;
     const mp = marksOf(cur.v);
@@ -983,9 +1000,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       const p = mp.bit;
       common(p, eye, time);
       p.set("uVP", vp);
-      const dims = new Float32Array(MAX_KINDS * 2), cols = new Float32Array(MAX_KINDS * 3), base = new Float32Array(MAX_KINDS);
-      m.kinds.slice(0, MAX_KINDS).forEach((k, i) => { dims.set([k.len, k.rad], i * 2); cols.set(k.color, i * 3); base[i] = k.base ?? 1; });
-      p.set("uKDim", dims); p.set("uKCol", cols); p.set("uKBase", base);
+      const { dims, cols, base } = kindUniforms(m.kinds);
+      p.set("uKDim", dims); p.set("uKCol", cols); p.set("uKBase", base); p.set("uLift", lift ? 1 : 0);
       if (draw(pass, p, st, { vbufs: [prismB.pos, prismB.nrm, ringBuffer(rings.bits, m.bits)], count: prismMesh.n, instances: m.bits.count, res })) {
         markStats.bits = m.bits.count; markStats.draws++;
       }
@@ -1035,15 +1051,17 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     prof.end();
-    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect)); prof.end(); }
+    const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
+    bitDepth.draws = bitDepth.casings = 0;
+    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
     if (mapB && !PT) {
       prof.begin("lamps");
-      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows);
+      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings);
       endTiles();
       prof.end();
     }
     if (PT) fl.plan(MAX_DYN_LIGHTS, () => true); // every lit one gets a slot: the tracer shadows them all
-    else { prof.begin("dynshadow"); dynShadowPass(f.solids || []); prof.end(); }
+    else { prof.begin("dynshadow"); dynShadowPass(f.solids || [], casings); prof.end(); }
     prof.begin("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
@@ -1152,7 +1170,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
-      marks: { ...markStats }, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
+      marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings }, casingShadows: !!opts.casingShadows, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       ...(PT ? rtStatsOf() : {}),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,

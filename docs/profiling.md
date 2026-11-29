@@ -85,6 +85,38 @@ buffers (`engine/gpu/renderer.js`).
   Headless Chrome renders with SwiftShader (software GL): the GPU is the CPU, so compare
   sections within a run, never across machines.
 
+## Casing shadows (`r_casing_shadows`): what they cost
+
+Off by default. With it on, the casings (an instanced batch, `engine/instanced.js`) go into
+every shadow: one instanced depth draw per sun cascade (`gfx/shadow`), into a lamp's static
+tiles when the casings in its reach change (`gfx/lamps`: none while they lie still; a spray
+under a lamp bakes its tiles again each frame a casing moves), into each face of a muzzle or
+fire light's cube when it renders (`gfx/dynshadow`), and into the ray tracer's dynamic BVH
+as oriented boxes only shadow rays hit (`rt.casingPrims`, built per frame:
+`rt.dynamicBuildMs`). `gfx.casingDepthDraws` / `casingDepthCasings` count a frame's depth
+draws, `lightShadowCasingRebakes` the lamps baked again.
+
+A lying casing (~2 cm) is less than the normal offset each shadow lookup lifts its receiver
+by, so the depth pass pulls the casings toward the light by that much (`sunPull`,
+`pointPull`; along the light's rays: the footprint stays put) and the casings shade from a
+point lifted off themselves. Whether a shadow shows at all is the map's texel: the sun's
+nearest cascade (`r_shadow_cascades 3`: ~0.8 cm) and a narrow spot lamp (gs_megabyte's at
+(0, 4.3, -6): ~2 cm on the floor) show them; gs_megabyte's wide ceiling panels (~40 cm a
+texel on the floor) and a 128² muzzle cube (~4 cm at 2-3 m) are too coarse for a casing
+lying still (one in the air near the flash does cast). The tracer's are exact.
+
+`perf-casing-shadows` and `perf-casing-shadows-webgpu` (realtime) profile 512 lying casings
+off then on. SwiftShader (headless, 960×540), the `gfx/shadow` GPU time, 3 cascades:
+
+| | WebGL off | WebGL on | WebGPU off | WebGPU on |
+|---|---|---|---|---|
+| de_slop | 21.3 ms | 28.9 ms | 12.1 ms | 23.9 ms |
+| gs_megabyte | 56.5 ms | 79.7 ms | 25.0 ms | 30.5 ms |
+
+Lamps cost nothing while the casings lie still; the CPU side is under 0.1 ms. SwiftShader
+rasterises in software, so 512 × 32 triangles per cascade show up; compare off and on on a
+real GPU (`cl_showprof 2`, the same views) before reading anything into these.
+
 ## Server: `sv_prof`
 
 `rcon sv_prof` (admin; the MCP's `server_profile` tool returns the same as JSON) prints the

@@ -217,6 +217,11 @@ housing's shadow (lab_lights).
 - Bounces / GI, temporal accumulation, denoising (later phases, behind options of their own).
 - Decals, casings and see-through solids are rastered over the traced image: lit by the light
   grid and lamps but without sun or lamp shadows (no shadow maps are rendered).
+  With `r_casing_shadows 1` the casings do cast: each is an oriented box in the frame's
+  dynamic BVH (`engine/instanced.js` `bitMatrix`: the prism's length by its octagon's mean
+  width) that only shadow rays hit (`bvh.js` `FLAG_SHADOW_ONLY`; primary rays pass through
+  to the raster's prism). Shadow rays need no normal offset, so a lying casing's shadow is
+  as crisp as the sun's on anything else (scenario `casing-shadows-pathtrace`).
 - MSAA (one ray per pixel; FXAA and render scale above 100% work).
 - The map previews and the garage are WebGPU raster.
 - SwiftShader (headless) can't compile the lit tracer for maps with many materials

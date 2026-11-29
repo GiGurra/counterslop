@@ -3,6 +3,7 @@
 // however many there are. Game-agnostic: the caller hands in rings of float
 // records ({data, count, version}, layouts below) and the kinds' look.
 import { prelude } from "../gen/glsl/index.js";
+import { DEPTH_FS } from "./shaders.js";
 
 export const DECAL_MIN_PX = 4; // the smallest a hole's decal gets on screen (radius, px)
 
@@ -111,17 +112,97 @@ void main(){
   vWorld = w; vNrm = R * aNrm; vX = aPos.x + 0.5; vKind = k;
   gl_Position = uVP * vec4(w, 1.0);
 }`;
+// A casing closer than this (m) to a light casts nothing into its shadow (BIT_DEPTH_VS uCull).
+export const CULL_NEAR = 0.15;
+// A lying casing is ~2 cm tall, less than the normal offset every shadow lookup lifts its
+// receiver by (gen/glsl shadow.js, lights.js: a few texels, 3-9 cm), so drawn as it is it
+// would shadow nothing. The depth pass pulls the casings toward the light by that offset
+// (uPull; along the light's own rays, so the shadow's footprint stays where it was), and
+// the casings shade themselves from a point CASING_LIFT off them (uLift 1, bitFS), toward
+// the sun and up, so they don't fall in their own pulled shadow. Pulls stay under
+// PULL_MAX, the lift above it.
+export const PULL_MAX = 0.1, CASING_LIFT = { sun: 0.25, up: 0.15 };
+// The sun's pull for a cascade of texel (m) under shadow.js's kernel: its normal offset at
+// a typical 45 deg (te (1 + r) (1 + 1.5 (1 - ndl))) and the depth bias's few mm.
+// last: the whole-map cascade's texel, q: r_shadow_quality (r = q - 1), filter: 0 grid,
+// 1 tent, 2 disc.
+export function sunPull(texel, last, q, filter) {
+  const r = Math.max(0, q - 1), kmax = r > 0 && filter ? (filter === 2 ? 4 : r === 1 ? 2 : 6 / 3.5) : 1;
+  const te = texel * Math.min(kmax, Math.max(1, last / texel));
+  return Math.min(PULL_MAX, te * (1 + r) * 1.5 + 0.01);
+}
+// A point light's (lamp tiles, muzzle cubes): metres per metre of distance (lights.js's
+// offset, texel * dist * (2 + 2 (1 - ndl)), at its widest) and a margin.
+export const pointPull = (texelPerM) => [texelPerM * 4, 0.01, 0, 0];
+// The casings into a depth map (r_casing_shadows: the sun's cascades, the lamps' tiles,
+// the muzzle lights' cubes): BIT_VS's placement, depth only. uCull (light pos, range; w 0:
+// none) drops a casing out of the light's reach, or one the light sits in (a fresh casing
+// at the shooter's ejection port would shadow its muzzle light whole, as lightstate.js
+// dynCasters skips the shooter's gun), by moving its every vertex outside the clip volume.
+export const BIT_DEPTH_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=2) in vec4 aA; layout(location=3) in vec4 aB;
+uniform mat4 uVP; uniform vec2 uKDim[${MAX_KINDS}]; uniform vec4 uCull;
+uniform vec4 uPull; // the sun: xyz toward it, w the pull; a point light (uCull.w > 0): x per metre of distance, y a margin
+mat3 rx(float a){ float c = cos(a), s = sin(a); return mat3(1.0,0.0,0.0, 0.0,c,s, 0.0,-s,c); }
+mat3 ry(float a){ float c = cos(a), s = sin(a); return mat3(c,0.0,-s, 0.0,1.0,0.0, s,0.0,c); }
+mat3 rz(float a){ float c = cos(a), s = sin(a); return mat3(c,s,0.0, -s,c,0.0, 0.0,0.0,1.0); }
+void main(){
+  int k = int(aA.w + 0.5);
+  vec2 dim = uKDim[k];
+  if (uCull.w > 0.0) {
+    float d = length(aA.xyz - uCull.xyz);
+    if (d > uCull.w + dim.x || d < ${CULL_NEAR.toFixed(2)}) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  }
+  mat3 R = ry(aB.x) * rz(aB.y) * rx(aB.z);
+  vec3 w = aA.xyz + R * (aPos * vec3(dim.x, dim.y, dim.y));
+  if (uCull.w > 0.0) {
+    vec3 tl = uCull.xyz - w;
+    float d = max(length(tl), 1e-4);
+    w += tl / d * min(uPull.x * d + uPull.y, ${PULL_MAX.toFixed(2)});
+  } else {
+    w += uPull.xyz * uPull.w;
+  }
+  gl_Position = uVP * vec4(w, 1.0);
+}`;
+
+// The kinds' uniforms (uKDim, uKCol, uKBase) from [{len, rad, color, base}].
+export function kindUniforms(kinds) {
+  const dims = new Float32Array(MAX_KINDS * 2), cols = new Float32Array(MAX_KINDS * 3), base = new Float32Array(MAX_KINDS);
+  kinds.slice(0, MAX_KINDS).forEach((k, i) => { dims.set([k.len, k.rad], i * 2); cols.set(k.color, i * 3); base[i] = k.base ?? 1; });
+  return { dims, cols, base };
+}
+
+// A casing record's placement as a column-major mat4 of the unit cube (-0.5..0.5) that
+// bounds its prism (BIT_VS: R = ry(yaw) rz(tilt) rx(roll), scaled len x 2rad x 2rad): the
+// ray tracer's oriented box for it (bvh.js packSolid). The octagon's flats sit at
+// cos(22.5 deg) of its radius, its corners at the radius: the box's half side is their
+// mean, so it neither grows nor thins the shadow much. d: the ring's floats, o: the record.
+export const BOX_FIT = (1 + Math.cos(Math.PI / 8)) / 2;
+export function bitMatrix(d, o, kind, out = new Array(16)) {
+  const p = [d[o], d[o + 1], d[o + 2]], a = d[o + 4], b = d[o + 5], c = d[o + 6];
+  const ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b), cc = Math.cos(c), sc = Math.sin(c);
+  // columns of ry(a) * rz(b) * rx(c)
+  const Ry = [[ca, 0, -sa], [0, 1, 0], [sa, 0, ca]], Rz = [[cb, sb, 0], [-sb, cb, 0], [0, 0, 1]], Rx = [[1, 0, 0], [0, cc, sc], [0, -sc, cc]];
+  const mul = (A, B) => B.map((col) => [0, 1, 2].map((r) => A[0][r] * col[0] + A[1][r] * col[1] + A[2][r] * col[2]));
+  const R = mul(mul(Ry, Rz), Rx), s = [kind.len, 2 * kind.rad * BOX_FIT, 2 * kind.rad * BOX_FIT];
+  for (let j = 0; j < 3; j++) { for (let r = 0; r < 3; r++) out[j * 4 + r] = R[j][r] * s[j]; out[j * 4 + 3] = 0; }
+  out[12] = p[0]; out[13] = p[1]; out[14] = p[2]; out[15] = 1;
+  return out;
+}
 export function bitFS(pal, defs) {
   return `${prelude(pal, defs)}
 in vec3 vWorld; in vec3 vNrm; in float vX; flat in int vKind;
 uniform vec3 uKCol[${MAX_KINDS}]; uniform float uKBase[${MAX_KINDS}];
+uniform float uLift; // 1 with r_casing_shadows: lit from CASING_LIFT off (BIT_DEPTH_VS's pull), 0 as before
 out vec4 outCol;
 void main(){
   vec3 n = normalize(vNrm), v = normalize(uEye - vWorld);
   vec3 brass = vec3(0.86, 0.66, 0.3);
   vec3 col = vX > 1.0 - uKBase[vKind] ? (uKBase[vKind] >= 1.0 ? uKCol[vKind] : brass) : uKCol[vKind];
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-  vec3 c = light(col, vWorld, n, 1.0) + rim * 0.3 * col;
+  vec3 lp = vWorld + (uSun * ${CASING_LIFT.sun.toFixed(2)} + vec3(0.0, ${CASING_LIFT.up.toFixed(2)}, 0.0)) * uLift;
+  vec3 c = light(col, lp, n, 1.0) + rim * 0.3 * col;
   outCol = vec4(fog(c, vWorld), 1.0);
 }`;
 }
@@ -195,7 +276,8 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
   // m: {decals?: ring, bits?: ring, kinds?: [{len, rad, color, base}]}; common(p) sets the
   // shared lighting uniforms on a program (the renderer's), vp the view-projection,
   // cam {eye, pxAngle (radians per pixel)}: the decals' on-screen size floor.
-  function draw(m, defs, vp, common, cam = null) {
+  // lift: r_casing_shadows on (the casings shade from CASING_LIFT off, BIT_DEPTH_VS's pull).
+  function draw(m, defs, vp, common, cam = null, lift = false) {
     stats.decals = stats.bits = stats.draws = 0;
     if (!m) return;
     const p = progsFor(defs);
@@ -203,11 +285,11 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
       upload(bits, m.bits);
       common(p.bit);
       gl.uniformMatrix4fv(loc(gl, p.bit, "uVP"), false, vp);
-      const dims = new Float32Array(MAX_KINDS * 2), cols = new Float32Array(MAX_KINDS * 3), base = new Float32Array(MAX_KINDS);
-      m.kinds.slice(0, MAX_KINDS).forEach((k, i) => { dims.set([k.len, k.rad], i * 2); cols.set(k.color, i * 3); base[i] = k.base ?? 1; });
+      const { dims, cols, base } = kindUniforms(m.kinds);
       gl.uniform2fv(loc(gl, p.bit, "uKDim[0]"), dims);
       gl.uniform3fv(loc(gl, p.bit, "uKCol[0]"), cols);
       gl.uniform1fv(loc(gl, p.bit, "uKBase[0]"), base);
+      gl.uniform1f(loc(gl, p.bit, "uLift"), lift ? 1 : 0);
       gl.bindVertexArray(bits.vao);
       gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, m.bits.count);
       stats.bits = m.bits.count; stats.draws++;
@@ -231,5 +313,28 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
     }
     gl.bindVertexArray(null);
   }
-  return { draw, stats: () => ({ ...stats }) };
+  // The casings into the depth target bound now (r_casing_shadows): one instanced draw.
+  // vp: the shadow view's; cull: [x, y, z, range] of the light (null: every casing);
+  // pull: the sun's [x, y, z (toward it), metres], a point light's pointPull.
+  // Leaves its program in use: the caller rebinds its own. Returns whether it drew.
+  let depthProg = null;
+  const depth = { draws: 0, casings: 0 };
+  function drawDepth(m, vp, cull = null, pull = null) {
+    if (!m?.bits?.count || !m.kinds) return false;
+    if (!depthProg) depthProg = program(gl, BIT_DEPTH_VS, DEPTH_FS);
+    upload(bits, m.bits);
+    gl.useProgram(depthProg);
+    gl.uniformMatrix4fv(loc(gl, depthProg, "uVP"), false, vp);
+    gl.uniform2fv(loc(gl, depthProg, "uKDim[0]"), kindUniforms(m.kinds).dims);
+    gl.uniform4f(loc(gl, depthProg, "uCull"), cull?.[0] ?? 0, cull?.[1] ?? 0, cull?.[2] ?? 0, cull?.[3] ?? 0);
+    gl.uniform4f(loc(gl, depthProg, "uPull"), pull?.[0] ?? 0, pull?.[1] ?? 0, pull?.[2] ?? 0, pull?.[3] ?? 0);
+    gl.bindVertexArray(bits.vao);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, m.bits.count);
+    gl.bindVertexArray(null);
+    depth.draws++; depth.casings += m.bits.count;
+    return true;
+  }
+  // This frame's depth draws and the casings they drew (resetDepth at the frame's start).
+  const resetDepth = () => { depth.draws = depth.casings = 0; };
+  return { draw, drawDepth, resetDepth, stats: () => ({ ...stats, depthDraws: depth.draws, depthCasings: depth.casings }) };
 }

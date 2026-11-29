@@ -198,6 +198,14 @@ export function installTestApi(g) {
       g.frame(performance.now(), 0, true);
       return g.gfx.stats().dynLights;
     },
+    // One muzzle light of weapon id fired from eye (yaw, pitch), as a shot there would light
+    // it, drawn at its peak (dt 0): a flash at a known place and frame, no network timing.
+    // The scenario casing-shadows' muzzle views.
+    muzzleFlashAt(eye, yaw = 0, pitch = 0, id = "prompt") {
+      g.muzzleLight(id, eye, yaw, pitch, true); // own: past the per-frame add budget (a lockstep page draws rarely, so it refills rarely)
+      g.frame(performance.now(), 0, true);
+      return g.gfx.stats().dynLights;
+    },
     // Cost of n simultaneous muzzle lights (the current r_dynflood mode), reps times: a
     // frame with none lit (base), the frame they start in (start: their adds' CPU in
     // addMs, plus the cube shadows rendered once and the shading), then frozen frames
@@ -1756,7 +1764,7 @@ export function installTestApi(g) {
         codec: api.netCodec(), // snapshot codec errors / mismatches / fulls asked (engine/net.js)
         net: g.netDebug && (({ sent, acked, queue, dropped, serverTick, lastShot }) => ({ sent, acked, backlog: sent - acked, queue, dropped, serverTick, lastShot, viewDelayMs: Math.round(g.remotes.timing(performance.now()).viewDelayMs) }))(g.netDebug.state),
         audio: g.audioState?.(),
-        gfx: (({ drawn, aa, renderScale, target, lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynLightsUnshadowed, dynFlood, dynShadowSize, dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, beltSteps, mapLoadMs, mapLoading }) => ({
+        gfx: (({ drawn, aa, renderScale, target, lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynLightsUnshadowed, dynFlood, dynShadowSize, dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, beltSteps, mapLoadMs, mapLoading, casingShadows, marks, lightShadowCasingRebakes }) => ({
           drawn, // frames rendered on the GPU (a lockstep page: only when a step asks, __cs.draw)
           probe: g.testCtl.probe, // WebGL: the pixel a quarter up the canvas's middle after the last drawn step, and whether it is bare fog
           aa, renderScale, target, antialias: g.gfx.info().antialias, msaa: g.gfx.info().msaaSamples, // the AA path taken (engine/aa.js)
@@ -1766,6 +1774,7 @@ export function installTestApi(g) {
           dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynShadowSize, // their cube shadows: in use, budget, renders, map draws (all faces), texels per face
           dynFlood, dynLightsUnshadowed, // r_dynflood; without it, lights not drawn for want of a shadow slot
           beltSteps, // mover boxes (escalator treads) drawn (engine/movers.js)
+          casingShadows: !!casingShadows, casingDepthDraws: marks?.depthDraws ?? 0, casingDepthCasings: marks?.depthCasings ?? 0, lightShadowCasingRebakes: lightShadowCasingRebakes ?? 0, // r_casing_shadows: the casings' depth draws last frame (sun cascades, lamp tiles, muzzle cubes), lamps baked again for them
           mapLoadMs, mapLoading, // where the last map load's time went; still compiling (engine/gl.js)
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),

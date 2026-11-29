@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { translateProgram, uniformLayout, writeUniform, WgslError, fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS, rtLibrary, RT_ROOTS } from "../shaders.js";
-import { DECAL_VS, decalFS, BIT_VS, bitFS } from "../instanced.js";
+import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS } from "../instanced.js";
 import { MATERIALS } from "../../assets/materials/index.js";
 import { PALETTE } from "../../assets/palette.js";
 import { SKY } from "../../assets/sky.js";
@@ -50,6 +50,9 @@ test("decals, casings and the depth-tile programs translate; gl_FragDepth, no co
     const b = translateProgram({ vs: BIT_VS, fs: bitFS(PALETTE, defs), name: "bit" });
     assert.equal(b.U.fields.uKBase.wgsl, "array<vec4f, 8>", "a float array widens to vec4");
   }
+  const bd = translateProgram({ vs: BIT_DEPTH_VS, fs: DEPTH_FS, name: "bit-depth" }); // r_casing_shadows
+  assert.deepEqual(bd.attribs.map((a) => a.name), ["aPos", "aA", "aB"]);
+  assert.ok(bd.U.fields.uCull && bd.U.fields.uKDim, "uCull, uKDim");
   translateProgram({ vs: DEPTH_FILL_VS, fs: DEPTH_FS, name: "fill" });
   const fill = translateProgram({ vs: DEPTH_FILL_VS, fs: "#version 300 es\nprecision highp float;\nvoid main(){}", name: "none" });
   assert.ok(!fill.code.includes("struct _FSOut"), "no outputs: no output struct");

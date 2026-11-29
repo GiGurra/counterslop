@@ -1,0 +1,310 @@
+{
+ "description": "Cost of casing shadows (r_casing_shadows): a round's worth of casings (512, lying still) profiled with the option off then on: de_slop in the sun (3 cascades: an instanced draw each), gs_megabyte under its spot lamp (static tiles: no cost while the casings lie still); then flashBench (4 muzzle lights with cube shadows: the casings drawn into each face) off then on, both maps. The profile tables go to the run's profile.md. Headless is SwiftShader: compare within a run, never across machines",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "profiles and benches under software rendering (SwiftShader): a frame of gs_megabyte takes ~1 s on a CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "viewport": [
+    960,
+    540
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_muzzle_light 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop sun c3, 512 casings, casing shadows off"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop sun c3, 512 casings, casing shadows on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel gs_megabyte"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "settleLights",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -6.2
+     ],
+     "yaw": 3.1416,
+     "pitch": -0.4
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "gs_megabyte under the spot lamp, 512 casings, casing shadows off"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "gs_megabyte under the spot lamp, 512 casings, casing shadows on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.0.frames": 30,
+     "prof.log.3.frames": 30,
+     "debris.casings": 512
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0; r_shadow_cascades 1; r_muzzle_light 0"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,837 @@
+{
+ "description": "Casing shadows (r_casing_shadows, default off): the same views off then on: a rifle spray onto de_slop's floor in the sun (3 cascades: a casing is ~2 cm) and a round's worth (512) from above; on gs_megabyte in the server room under bob's muzzle light (its cube) over his spray, then 512 under the narrow spot lamp at (0, 4.3, -6) (its static tile bakes again with the casings; the wide ceiling panels' tiles are ~40 cm a texel on the floor: too coarse for a casing), far and close; then Options → Video's checkbox",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_respawn 0; mp_freezetime 0; mp_round_restart_delay 30; mp_warmup_end"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "give prompt"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "give prompt"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_muzzle_light 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "pitch": -0.7
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -24,
+      0,
+      10
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 150
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    false
+   ]
+  },
+  {
+   "step": 120
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "debris.casings": [
+      ">",
+      8
+     ]
+    }
+   ]
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -11.8,
+      0.9,
+      0.6
+     ],
+     "yaw": 0.9,
+     "pitch": -0.75
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "sun-spray-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.casingShadows": true,
+     "gfx.casingDepthDraws": [
+      ">",
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "sun-spray-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.2,
+      0.32,
+      0.05
+     ],
+     "yaw": 0.9,
+     "pitch": -0.7
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "sun-spray-close-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "snapshot": "sun-spray-close-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -14,
+      2.2,
+      3.2
+     ],
+     "yaw": 0,
+     "pitch": -0.75
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "sun-512-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.casingShadows": true,
+     "gfx.casingDepthCasings": [
+      ">",
+      1535
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "sun-512-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel gs_megabyte"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "settleLights",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "give prompt"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "give prompt"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -24,
+      0,
+      -19
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      1.5,
+      -5,
+      36
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 150
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [],
+    false
+   ]
+  },
+  {
+   "step": 120
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      1.0,
+      -3.9,
+      33.0
+     ],
+     "yaw": -2.78,
+     "pitch": -0.57
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "muzzleFlashAt",
+   "args": [
+    [
+     1.5,
+     -3.38,
+     36
+    ],
+    0.57,
+    -0.7
+   ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.dynLights": [
+      ">",
+      0
+     ],
+     "gfx.dynShadowRenders": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "muzzle-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "muzzleFlashAt",
+   "args": [
+    [
+     1.5,
+     -3.38,
+     36
+    ],
+    0.57,
+    -0.7
+   ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.dynLights": [
+      ">",
+      0
+     ],
+     "gfx.dynShadowRenders": [
+      ">",
+      0
+     ],
+     "gfx.casingShadows": true
+    }
+   ]
+  },
+  {
+   "snapshot": "muzzle-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -6.2
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -24,
+      0,
+      -19
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      0,
+      2.2,
+      -9.5
+     ],
+     "yaw": 3.1416,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "lamp-512-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.casingShadows": true,
+     "gfx.lightShadowCasingRebakes": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "lamp-512-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      0.4,
+      0.8,
+      -3.8
+     ],
+     "yaw": 0,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "lamp-512-close-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "snapshot": "lamp-512-close-on",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadows 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadows",
+    "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.casingShadows": true
+    }
+   ]
+  },
+  {
+   "snapshot": "options-video",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadows",
+    "0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.casingShadows": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_muzzle_light 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ]
+}
