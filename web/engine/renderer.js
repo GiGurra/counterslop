@@ -4,7 +4,7 @@
 // (game/main.js, garage, gallery) get an object with RENDERER_API and don't care which one it is.
 
 // What every backend's renderer object has (gl.js's public API, which the WebGPU one copies).
-export const RENDERER_API = ["setMap", "setOptions", "frame", "project", "stats", "canRender", "info", "sync", "addDynamicLight", "bakeLightShadows", "loading", "loadStep", "pollGpu"];
+export const RENDERER_API = ["setMap", "setOptions", "frame", "project", "stats", "canRender", "info", "sync", "addDynamicLight", "bakeLightShadows", "loading", "loadStep", "pollGpu", "destroy", "destroyed"];
 export const BACKENDS = ["webgl", "webgpu", "pathtrace"];
 
 // want: "webgl" | "webgpu" | "pathtrace" (WebGPU's, tracing the scene). WebGPU that can't start (no navigator.gpu, no adapter or

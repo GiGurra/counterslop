@@ -115,3 +115,21 @@ test("contextmenu: only on text fields and data-native-menu, never in game", () 
   assert.equal(menu("[data-native-menu]"), false, "mouse captured");
   assert.equal(menu("input"), false, "mouse captured");
 });
+
+// A live renderer switch (game/main.js swapRenderer) replaces the canvas: a click on the new one
+// aims, the old one's listener is gone, and the lock is asked of the new one.
+test("setCanvas moves the click-to-aim and the lock to a new canvas", () => {
+  const fake = (name) => {
+    const c = { name, on: new Map(), asks: 0 };
+    c.addEventListener = (t, fn) => c.on.set(t, fn);
+    c.removeEventListener = (t, fn) => { if (c.on.get(t) === fn) c.on.delete(t); };
+    c.requestPointerLock = () => { c.asks++; return Promise.resolve(); };
+    return c;
+  };
+  const a = fake("a"), b = fake("b");
+  const input = createInput(a, () => false);
+  input.setCanvas(b);
+  assert.equal(a.on.has("click"), false, "the old canvas no longer listens");
+  b.on.get("click")();
+  assert.deepEqual([a.asks, b.asks], [0, 1], "the lock is asked of the new canvas");
+});

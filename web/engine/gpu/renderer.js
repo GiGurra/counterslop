@@ -76,7 +76,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (errors.length < 20) { errors.push(m); console.error("WebGPU:", m); }
   });
   let lost = null;
-  device.lost?.then((i) => { lost = i.message || i.reason || "lost"; console.error("WebGPU device lost:", lost); });
+  let destroyed = false, gone = false; // destroy(): the device ends on purpose, not a loss; gone: it has ended
+  device.lost?.then((i) => { gone = true; if (destroyed) return; lost = i.message || i.reason || "lost"; console.error("WebGPU device lost:", lost); });
 
   const pal = look.palette, sun = norm(look.sun), fogCol = pal.fog;
   const kindIndex = Object.fromEntries(look.materials.map((m, i) => [m.name, i]));
@@ -1180,7 +1181,17 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const sync = () => device.queue.onSubmittedWorkDone();
   const addDynamicLight = (l, now) => fl.add(l, now);
   const bakeLightShadows = () => lamps.bakeAll();
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: BACKEND, device };
+  // The renderer is replaced (a live renderer switch, docs/webgpu.md): the light grid's worker
+  // ends, the canvas lets go of the device and the device is destroyed, freeing every buffer and texture.
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    lg.dispose();
+    try { gctx.unconfigure(); } catch { /* already gone */ }
+    device.destroy();
+  }
+  // destroyed(): destroy() ran and the context / device really has ended (tests: no leak).
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: BACKEND, device, destroy, destroyed: () => destroyed && gone };
 }
 
 const dimOf = (t) => (t === "float" ? 1 : +t.slice(-1));

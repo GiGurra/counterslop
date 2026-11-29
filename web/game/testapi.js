@@ -71,6 +71,8 @@ export function installTestApi(g) {
   let contextMenu = "";
   addEventListener("contextmenu", (e) => { contextMenu = `${e.target?.className || e.target?.tagName}:${e.defaultPrevented ? "prevented" : "allowed"}`; });
   // Let Preact render. A timer, not rAF: background headless tabs throttle rAF.
+  // A live renderer switch under way (game/main.js swapRenderer: r_renderer or a canvas flag changed): done.
+  const gfxSettled = async () => { while (g.gfxSwap?.busy) await g.gfxSwap.busy; };
   const nextFrame = () => new Promise((r) => setTimeout(r, 30)).then(() => globalThis.__vclock?.settle()); // wall: the browser's own work (Preact renders), no game time
   const round = (v) => Math.round(v * 1000) / 1000;
 
@@ -932,6 +934,23 @@ export function installTestApi(g) {
       if (!ok) throw new Error(`expectCrosshair failed: gap ${c.gap.toFixed(2)} px, want ${op} ${name} (${ref.toFixed(2)}) x ${factor}`);
       return c;
     },
+    // Mark the state at these paths (dotted, as expectState), then expectMarked: the same values now
+    // (deep equal), e.g. the player across a live renderer switch (id, team, pos, ammo, money).
+    markState(paths) {
+      const st = api.state();
+      gate.stateMark = Object.fromEntries(paths.map((p) => [p, JSON.stringify(p.split(".").reduce((o, k) => o?.[k], st))]));
+      return Object.fromEntries(Object.entries(gate.stateMark).map(([p, v]) => [p, v === undefined ? undefined : JSON.parse(v)]));
+    },
+    expectMarked() {
+      if (!gate.stateMark) throw new Error("expectMarked: nothing marked (markState first)");
+      const st = api.state(), bad = [];
+      for (const [p, v] of Object.entries(gate.stateMark)) {
+        const got = JSON.stringify(p.split(".").reduce((o, k) => o?.[k], st));
+        if (got !== v) bad.push(`${p}: ${got}, marked ${v}`);
+      }
+      if (bad.length) throw new Error("expectMarked failed: " + bad.join("; "));
+      return true;
+    },
     expectState(want) {
       const st = api.state(), bad = [];
       for (const [path, w] of Object.entries(want)) {
@@ -1119,6 +1138,7 @@ export function installTestApi(g) {
       if (el.type === "checkbox") el.checked = String(value) === "1";
       else el.value = String(value);
       el.dispatchEvent(new Event("change", { bubbles: true }));
+      await gfxSettled();
       await nextFrame();
       return true;
     },
@@ -1175,7 +1195,7 @@ export function installTestApi(g) {
       if (fly) for (let i = 0; i < Math.round((fly.secs ?? 1) * 60); i++) o.update(1 / 60, [0, 0], { f: fly.f || 0, r: fly.r || 0, up: fly.up || 0, fast: !!fly.fast });
       return { mode: o.mode, target: o.target, free: o.free.p.map(round), freeze: !!o.freeze };
     },
-    exec(line) { g.con.exec(line); return true; },
+    async exec(line) { g.con.exec(line); await gfxSettled(); return true; },
     // A map load (game/loading.js): this client stays at a step ({step, pct}) as
     // a slow machine would, or goes on (null): the others' loading screens wait for it.
     holdLoad(at = null) { g.testCtl.holdLoad = at; return true; },
@@ -1683,7 +1703,7 @@ export function installTestApi(g) {
       for (const el of [document.getElementById("hud"), document.querySelector(".tags")]) if (el) el.style.display = show ? "" : "none";
       return true;
     },
-    cvar(k, v) { g.settings.set({ [k]: v }); return g.settings.get()[k]; },
+    async cvar(k, v) { g.settings.set({ [k]: v }); await gfxSettled(); return g.settings.get()[k]; },
     // Set a form field in the open UI as a user would (value + change event).
     // Fails when an element matching selector is on the page (an Options row shown only in some state).
     // Open an Options tab by clicking it (controls, sound, video, renderer, perf, game).
@@ -1706,6 +1726,7 @@ export function installTestApi(g) {
       else el.value = String(value);
       if (el.type === "range") el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
+      await gfxSettled();
       await nextFrame();
       return true;
     },
@@ -1755,7 +1776,7 @@ export function installTestApi(g) {
         crosshair: g.testCtl.crosshair ?? null, // drawn last frame (crosshair.js, centred): gap (px, the lines' inner tips), r (the spread cone's own radius, px), x/y (where the next shot's cone is centred, px from the screen centre)
         spray: { idx: g.arsenal.recoil, shot: g.arsenal.shotIdx }, // the recoil spray: index as of the last shot, the index that shot used
         replay: g.replay ? api.replayState() : null, screen: h.screen, recordings: g.recorder.list(), saved: g.testCtl.saved ?? null, // replays (replayer.js, recorder.js)
-        id: g.myId, team: h.myTeam, observe: h.observe ?? null, round: g.rounds?.state ?? null, roundEnd: h.roundEnd ?? null,
+        id: g.myId, team: h.myTeam, sockets: g.net.sockets ?? 0, arsenal: Object.entries(g.arsenal.slots || {}).map(([s, w]) => w && `${s}=${w.id}:${w.ammo}/${w.reserve}`).filter(Boolean).join(" "), // our weapons: id:mag/reserve per slot observe: h.observe ?? null, round: g.rounds?.state ?? null, roundEnd: h.roundEnd ?? null,
         items: g.items?.() ?? [],
         me: me && { pos: me.pos.map(round), vel: me.vel.map(round), yaw: round(me.yaw), pitch: round(me.pitch), crouched: me.crouched, onGround: me.onGround, jumps: me.jumps || 0, grav: me.grav | 0, ride: me.ride | 0, seat: me.seat | 0, car: me.car | 0, deck: me.deck?.pos ?? null, noclip: !!me.noclip, boots: !!me.boots }, // ride: the boat we ride (0: on foot; predict.js adoptRide)
         editor: g.editor?.hud() ?? null, // the map editor's panel (editor.js): null when not editing
@@ -1779,7 +1800,10 @@ export function installTestApi(g) {
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
         // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
-        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0 }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, ...(rt ? { rt } : {}) }))(g.gfx.stats()),
+        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0 }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, ...(rt ? { rt } : {}),
+          // live switches (game/main.js swapRenderer): how many, the last one, the game canvases in the page (always 1)
+          swaps: g.gfxSwap?.count ?? 0, swap: g.gfxSwap?.last ?? null, canvases: document.querySelectorAll("canvas#gl").length,
+          retiredLive: (g.gfxSwap?.retired ?? []).filter((r) => !r.destroyed?.()).length }))(g.gfx.stats()), // swapped-out renderers whose context/device hasn't ended (a leak)
         garageGfx: (({ backend, draws, gpuErrors = [], shaderErrors = [] } = {}) => ({ backend: backend ?? null, draws, gpuErrors, shaderErrors }))(g.garageGfx?.() ?? undefined), // the garage's own renderer (null backend: not made yet)
         bench: g.benchLog ?? null, // results of the bench calls so far
         prof: { on: g.prof.on, log: g.profLog ?? null, overlay: g.profView.view.text, verdict: g.profView.view.verdict?.kind ?? null, rows: g.prof.on ? g.prof.table().rows.map((r) => r.path) : [] }, // the frame profiler (engine/prof.js): profile() results, the cl_showprof overlay's text, the sections measured

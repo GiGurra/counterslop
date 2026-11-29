@@ -134,7 +134,6 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 .options.searching .opt-body > section { border-top: 0 !important; }
 .options.tabbed .row > span:first-child { width: 160px; }
 .options .tab-tag { display: none; }
-.panel.options .reload-now { font-size: 14px; padding: 4px 14px; box-shadow: 0 2px 0 #000; }
 .options.tabbed .readout .row > span:first-child { width: auto; flex: 1; }
 .options.searching .tab-tag { display: inline; margin-left: 8px; font-size: 10px; color: var(--hud); opacity: 0.6; border: 1px solid #fff4; border-radius: 3px; padding: 0 4px; vertical-align: middle; letter-spacing: 0.5px; }
 .options.searching .row.sr-miss, .options .opt-body > section.sr-empty, .options.searching section > .hint, .options.searching .xh-preview, .options.searching .readout { display: none; }

@@ -71,7 +71,14 @@ export function createInput(canvas, wantRaw = () => true) {
       st.onKey?.(code, true); st.onKey?.(code, false);
     }
   }, { passive: true });
-  canvas.addEventListener("click", () => st.locked || (st.onClickLock ? st.onClickLock() : st.lock()));
+  const onClick = () => st.locked || (st.onClickLock ? st.onClickLock() : st.lock());
+  canvas.addEventListener("click", onClick);
+  // A live renderer switch puts a fresh canvas in the old one's place: clicks and the lock move to it.
+  st.setCanvas = (c) => {
+    canvas.removeEventListener("click", onClick);
+    canvas = c;
+    canvas.addEventListener("click", onClick);
+  };
   document.addEventListener("pointerlockchange", () => {
     st.locked = document.pointerLockElement === canvas;
     if (!st.locked) for (const c of [...keys]) if (c.startsWith("Mouse")) release(c); // keys stay: keep walking while re-aiming

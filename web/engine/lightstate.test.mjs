@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDynLightState, createLampShadows, casingSig } from "./lightstate.js";
+import { createDynLightState, createLampShadows, casingSig, createLightGridState } from "./lightstate.js";
 import { createRing } from "../game/marks.js";
 
 // No flood (the default): a light is drawn through its cube shadow, or open, or not at all.
@@ -79,4 +79,25 @@ test("lamp shadows with casings: baked in; a lamp whose casings in reach changed
   assert.ok(bakes.every((b) => !b.casings));
   assert.equal(frame(null), 0);
   assert.equal(ls.stats(0, 0).lightShadowCasingRebakes, 4);
+});
+
+// A live renderer switch destroys the old renderer (game/main.js swapRenderer): its light grid's
+// worker ends, a build under way never lands, and the GPU side is freed.
+test("light grid state: dispose ends the worker and drops a build under way", () => {
+  const made = [];
+  globalThis.Worker = class { constructor() { this.posted = []; this.ended = false; made.push(this); } postMessage(m) { this.posted.push(m); } terminate() { this.ended = true; } };
+  try {
+    let frees = 0, uploads = 0, done = 0;
+    const st = createLightGridState({ free() { frees++; }, upload() { uploads++; } }, () => true);
+    st.setAsync({ boxes: [{ min: [0, 0, 0], max: [1, 1, 1] }], lights: [] }, null, () => done++);
+    assert.equal(made.length, 1);
+    assert.equal(st.pending(), true, "a build under way");
+    const gen = made[0].posted[0].gen;
+    st.dispose();
+    assert.equal(made[0].ended, true, "the worker ends");
+    assert.equal(st.pending(), false);
+    made[0].onmessage?.({ data: { gen, done: { grid: null } } }); // a late answer
+    assert.deepEqual([uploads, done], [0, 0], "nothing lands after dispose");
+    assert.ok(frees >= 2, "the GPU side freed");
+  } finally { delete globalThis.Worker; }
 });

@@ -96,7 +96,9 @@ export function createLightGridState(hooks, enabled) {
       uIndoor: indoorAmbient(indoor, lights.length),
     };
   }
-  return { set, setAsync, pending: () => !!pending, cull, stats, setShadow, uniformValues, active: () => active, lights: () => lights, grid: () => grid };
+  // The renderer is going away (a live renderer switch): the worker ends, a build under way is dropped.
+  function dispose() { gen++; pending = null; if (worker) worker.terminate(); worker = false; hooks.free(); }
+  return { set, setAsync, dispose, pending: () => !!pending, cull, stats, setShadow, uniformValues, active: () => active, lights: () => lights, grid: () => grid };
 }
 
 // ---- dynamic lights (engine/dynlights.js) ----

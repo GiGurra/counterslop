@@ -923,7 +923,17 @@ export function createRenderer(canvas, look, ctx = {}) {
     const fog = fogColor().every((c, i) => Math.abs(c * 255 - px[i]) <= 3);
     return { px: [...px.slice(0, 3)], fog };
   }
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers, probe };
+  // The renderer is replaced (a live renderer switch, docs/webgpu.md): the light grid's worker
+  // ends and the context is lost on purpose, which frees every buffer and texture it holds at once.
+  let destroyed = false;
+  function destroy() {
+    if (destroyed) return;
+    destroyed = true;
+    lg.dispose();
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  // destroyed(): destroy() ran and the context / device really has ended (tests: no leak).
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers, probe, destroy, destroyed: () => destroyed && gl.isContextLost() };
 }
 
 // ---- dynamic lights (engine/lightstate.js createDynLightState) on the GPU ----

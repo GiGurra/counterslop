@@ -51,7 +51,7 @@ export function createNet(onMsg) {
   // but nothing gets through either way (a dead link); "closed" = the socket
   // drops and every reconnect fails until the cut is lifted. A barrier() then has
   // nothing to wait for (it resolves false at once).
-  const st = { open: false, ping: null, codec: "json", codecErrors: 0, codecErrorsClean: 0, codecMismatches: 0, codecLastError: "", fullsAsked: 0, fakeLag: 0, faults: { loss: 0, dup: 0, jitter: 0, reorder: 0 }, faultRand: null, delayed: { up: 0, down: 0 }, lost: { up: 0, down: 0 }, connecting: () => ws?.readyState === 0, connect, send, hello, disconnect, barrier,
+  const st = { open: false, sockets: 0, ping: null, codec: "json", codecErrors: 0, codecErrorsClean: 0, codecMismatches: 0, codecLastError: "", fullsAsked: 0, fakeLag: 0, faults: { loss: 0, dup: 0, jitter: 0, reorder: 0 }, faultRand: null, delayed: { up: 0, down: 0 }, lost: { up: 0, down: 0 }, connecting: () => ws?.readyState === 0, connect, send, hello, disconnect, barrier,
     wanted: false, attempt: 0, retryAt: 0, cut: null, retryNow, setCut };
   // A fake link fault on (or one that held back a snapshot still due): snapshots may go missing.
   const faked = () => { const f = st.faults; return st.fakeLag > 0 || f.loss > 0 || f.dup > 0 || f.jitter > 0 || f.reorder > 0 || st.delayed.down > 0 || st.lost.down > 0; };
@@ -194,6 +194,7 @@ export function createNet(onMsg) {
     if (st.cut === "closed") { retry = setTimeout(dropped, 0); return; } // tests: the server is unreachable
     const url = (location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws";
     ws = new WebSocket(url);
+    st.sockets++; // sockets this page opened (tests: a live renderer switch opens none)
     ws.binaryType = "arraybuffer";
     delta.reset();
     ackSent = -1; ackAt = -1; gap = null; sackAt = -Infinity; asked = null;

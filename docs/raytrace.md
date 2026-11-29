@@ -8,7 +8,7 @@ renderers (engine/lightstate.js).
 
 | | |
 |---|---|
-| console | `r_renderer pathtrace`, then reload (latched, as `webgpu`) |
+| console | `r_renderer pathtrace`: applies live, as `webgpu` (docs/webgpu.md "Switching live") |
 | Options → Video | Renderer: "Ray traced (experimental, WebGPU)" |
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
 | Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |

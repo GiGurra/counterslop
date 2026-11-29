@@ -93,21 +93,22 @@ const tagLayer = document.createElement("div");
 tagLayer.className = "tags";
 document.body.appendChild(tagLayer);
 
-// Context flags (experimental options) apply when the context is created, i.e. on reload.
-// antialias: the browser's MSAA on the canvas, only for r_aa auto; every other mode renders
-// offscreen (engine/aa.js), so it changes live, but the canvas's own buffer stays until a reload.
-const ctxFlags = { desynchronized: !!settings.get().r_desynchronized, powerPreference: settings.get().r_power_preference, antialias: settings.get().r_aa === "auto" };
+// Context flags: asked for when a context is made. antialias: the browser's MSAA on the canvas,
+// only for r_aa auto (every other mode renders offscreen, engine/aa.js). Changing r_renderer or
+// one of these swaps the renderer live (swapRenderer below).
+const ctxFlagsOf = (s) => ({ desynchronized: !!s.r_desynchronized, powerPreference: s.r_power_preference, antialias: s.r_aa === "auto" });
+let ctxFlags = ctxFlagsOf(settings.get());
 const look = { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR };
 // syncLoad: a lockstep test page (the virtual clock) builds a map on the frame it
 // arrives, so when it is ready (and says so to the server) never depends on the wall clock.
-// r_renderer (latched: applies on reload): WebGL 2, or WebGPU when it starts (else
-// WebGL, and the console says why once it is up).
-const gfxWanted = settings.get().r_renderer;
-const gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock }, gfxWanted);
-const gfx = gfxStart.gfx;
+// r_renderer: WebGL 2, or WebGPU when it starts (else WebGL, and the console says why once it is up).
+let gfxWanted = settings.get().r_renderer;
+let gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock }, gfxWanted);
+let gfx = gfxStart.gfx;
 canvas = gfxStart.canvas;
-const gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
-// Previews and the garage: the ray tracer's backend rasterises them (WebGPU).
+let gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
+// Previews and the garage: the ray tracer's backend rasterises them (WebGPU). They keep the
+// backend the page started with (renderers of their own; a live switch leaves them be).
 const rasterBackend = gfxBackend === "pathtrace" ? "webgpu" : gfxBackend;
 // A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off (the player can turn them on).
 if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0 });
@@ -195,7 +196,6 @@ const hud = mountHud(document.getElementById("hud"), {
   leave() { if (replay) stopReplay(); else leaveMatch(); },
   // The connection-lost overlay's buttons.
   retryNow() { net.retryNow(); },
-  reloadPage() { skipLeaveConfirm = true; location.reload(); },
   teamMenu() { openTeamMenu(); },
   pickTeam(t) { joinTeam(t); hud.set({ teamMenu: false, screen: "playing" }); lockIn(); },
   closeTeamMenu() { hud.set({ teamMenu: false, overlayClosedAt: performance.now() }); },
@@ -249,8 +249,8 @@ const hud = mountHud(document.getElementById("hud"), {
   },
   loop: () => loop,
   latency: () => ({ lines: latencyReadout(), info: gfx.info(), requested: ctxFlags }),
-  gfxInfo: () => ({ info: gfx.info(), requested: ctxFlags, backend: gfxBackend, wanted: gfxWanted, fallback: gfxStart.fallback }),
-  // Context flags changed: reload into the match (the leave prompt is skipped).
+  gfxInfo: () => ({ info: gfx.info(), requested: ctxFlags, backend: gfxBackend, wanted: gfxWanted, fallback: gfxStart.fallback, swapping: !!gfxSwap.busy }),
+  // The connection-lost / stuck-loading overlay's reload: back into the match (the leave prompt is skipped).
   reloadPage() {
     try { sessionStorage.setItem("cs.rejoin", JSON.stringify({ name: hud.get().name, inGame: wantPlay })); } catch {}
     skipLeaveConfirm = true;
@@ -1204,9 +1204,13 @@ const con = createConsole({
   bot(cmd, arg) { net.send({ t: "bot", cmd, arg: String(arg ?? "") }); },
   send(m) { if (!net.open) return con.print("not connected", "warn"); net.send(m); },
 });
-if (gfxStart.fallback) con.print(`r_renderer ${gfxWanted}: ${gfxStart.fallback}; running WebGL`, "warn");
-else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu}), experimental`, "dim");
-else if (gfxBackend === "pathtrace") con.print(`renderer: ray traced on WebGPU (${gfx.info().gpu}), experimental`, "dim");
+function announceRenderer(swapped) {
+  if (gfxStart.fallback) con.print(`r_renderer ${gfxWanted}: ${gfxStart.fallback}; running WebGL`, "warn");
+  else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu}), experimental`, "dim");
+  else if (gfxBackend === "pathtrace") con.print(`renderer: ray traced on WebGPU (${gfx.info().gpu}), experimental`, "dim");
+  else if (swapped) con.print(`renderer: WebGL 2 (${gfx.info().gpu})`, "dim");
+}
+announceRenderer(false);
 
 // Feed lines (joins, leaves, round ends) also go to the console scrollback.
 const feed = hud.feed;
@@ -2197,6 +2201,60 @@ const applyGfx = (s) => gfx.setOptions({
 });
 applyGfx(settings.get());
 settings.subscribe(applyGfx);
+
+// ---- the renderer, switched live (docs/webgpu.md "Switching live") ----
+// r_renderer or a context flag changed: a new renderer on a fresh canvas (a canvas keeps the
+// first kind of context it gave) in the old one's place, then the old one destroyed. Only
+// drawing changes hands: the game loop, the socket, prediction and all game state carry on
+// (the old renderer draws until the new one is up). The new one gets the options, the map
+// (rebuilt as a new map would be: mesh, light grid, shaders) and the input's canvas; decals,
+// casings and lights are handed over every frame anyway.
+// gfxSwap.key: what the running renderer was asked for (a fallback or a failure still counts:
+// no retry loop); busy: a swap under way; count/last: tests.
+// The canvas's antialias and desynchronized flags mean something to WebGL only (where WebGPU runs, toggling
+// them swaps nothing); the GPU power preference picks the adapter on both.
+const gfxKeyOf = (s) => {
+  const f = ctxFlagsOf(s), gl = s.r_renderer === "webgl" || gfxBackend === "webgl";
+  return `${s.r_renderer}|${f.powerPreference}${gl ? `|${f.desynchronized}|${f.antialias}` : ""}`;
+};
+// retired: the last few renderers swapped out (tests: each one's context or device really ended).
+const gfxSwap = { key: gfxKeyOf(settings.get()), busy: null, count: 0, last: null, retired: [] };
+async function swapRenderer() {
+  while (gfxKeyOf(settings.get()) !== gfxSwap.key) {
+    const s = settings.get(), want = s.r_renderer, flags = ctxFlagsOf(s), t0 = performance.now();
+    const fresh = canvas.cloneNode(false);
+    canvas.after(fresh);
+    let r;
+    try {
+      r = await createRendererFor(fresh, look, { ...flags, syncLoad: !!globalThis.__vclock }, want);
+    } catch (e) { // even WebGL wouldn't start on a fresh canvas: keep the one that runs
+      fresh.remove();
+      gfxSwap.key = gfxKeyOf(s);
+      con.print(`r_renderer ${want}: ${e?.message || e}; kept the ${gfxBackend} renderer`, "warn");
+      gfxSwap.last = { want, backend: gfxBackend, failed: String(e?.message || e) };
+      continue;
+    }
+    const old = gfx, oldCanvas = canvas, relock = input.locked;
+    gfx = r.gfx; canvas = r.canvas; gfxStart = r; gfxBackend = r.backend; gfxWanted = want; ctxFlags = flags;
+    lockingUntil = performance.now() + 500; // the old canvas leaving drops the pointer lock: not a reason to open the menu
+    input.setCanvas(canvas);
+    oldCanvas.remove();
+    old.destroy?.();
+    if (TEST) gfxSwap.retired = [...gfxSwap.retired.slice(-3), old];
+    applyGfx(settings.get());
+    if (map) { gfxMapDue = map; gfxMapWait = 0; loadGfxMap(); }
+    if (relock) input.lock();
+    gfxSwap.key = gfxKeyOf(s); // with the backend that runs now
+    gfxSwap.count++;
+    gfxSwap.last = { want, backend: r.backend, fallback: r.fallback, ms: Math.round(performance.now() - t0) };
+    announceRenderer(true);
+    hud.set({ gfxSwaps: gfxSwap.count }); // the Options readouts (gfxInfo) again
+  }
+}
+settings.subscribe((s) => {
+  if (gfxSwap.busy || gfxKeyOf(s) === gfxSwap.key) return;
+  gfxSwap.busy = swapRenderer().finally(() => { gfxSwap.busy = null; });
+});
 const netDebug = createNetDebug(() => remotes.timing(performance.now()).viewDelayMs);
 settings.subscribe((s) => netDebug.show(!!s.cl_netdebug));
 netDebug.show(!!settings.get().cl_netdebug);
@@ -2225,7 +2283,7 @@ window.cs = { get me() { return me; }, remotes, net };
 if (TEST) {
   installTestApi({
     frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
-    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, gfx, announcer, music, musicDir,
+    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },

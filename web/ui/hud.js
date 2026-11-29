@@ -527,18 +527,15 @@ export function mountHud(el, actions) {
     settings.set({ [k]: v });
   }
 
-  // Live latency numbers and what the browser granted (the canvas flags apply on reload).
+  // Live latency numbers and what the browser granted.
   function LatencyReadout() {
     const [r, setR] = useState(() => actions.latency?.());
     useEffect(() => { const t = setInterval(() => setR(actions.latency?.()), 500); return () => clearInterval(t); }, []);
     const v = useSettings();
     if (!r) return null;
-    const stale = !!v.r_desynchronized !== r.requested.desynchronized || v.r_power_preference !== r.requested.powerPreference;
     return html`<div class="readout">
       ${r.lines.map((l) => html`<div>${l}</div>`)}
       <div>GPU: ${r.info.gpu}${r.info.timerQuery ? "" : " (no GPU timer queries)"}</div>
-      ${stale ? html`<div class="row"><span>GPU power / desynchronized canvas changed (Renderer tab): applies after a reload</span>
-        <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
     </div>`;
   }
 
@@ -642,13 +639,8 @@ export function mountHud(el, actions) {
     // the ray tracer has its own AA setting (no MSAA: one ray per pixel); r_aa stays the raster renderers'
     const ptRun = gi?.backend === "pathtrace";
     const aaKey = ptRun ? "r_pt_antialias" : "r_aa";
-    // the context's antialias flag (auto = the browser's MSAA) only means something on WebGL
-    const aaStale = !!gi && gi.backend === "webgl" && gi.requested.antialias !== (v.r_aa === "auto");
-    // r_renderer applies on reload: stale while the setting differs from what was asked for at load
-    const rendererStale = !!gi && (gi.wanted ?? "webgl") !== v.r_renderer;
-    // the canvas flags too (asked for when the context was made)
-    const req = actions.latency?.()?.requested;
-    const canvasStale = !!req && (!!v.r_desynchronized !== req.desynchronized || v.r_power_preference !== req.powerPreference);
+    // r_renderer and the canvas flags apply live: a new renderer is being made (game/main.js swapRenderer)
+    const swapping = !!gi?.swapping;
     const check = (k, label, cls = "") => html`<label class="row check" data-k=${k}><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
     const sec = (title, children, extra = "") => {
       const t = SECTION_TAB[title];
@@ -657,8 +649,6 @@ export function mountHud(el, actions) {
         ${children}
       </section>`;
     };
-    const reload = (cls, text) => html`<div class="row ${cls}"><span class="hint">${text}</span>
-      <button type="button" class="reload-now" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>`;
     return html`<div class="panel options tabbed ${searching ? "searching" : ""}" onClick=${(e) => e.stopPropagation()}>
       <div class="opt-head">
         <h2>OPTIONS</h2>
@@ -741,7 +731,6 @@ export function mountHud(el, actions) {
           <select class="aa-mode" value=${v[aaKey]} onChange=${(e) => set(aaKey, e.target.value)}>
             ${(ptRun ? ["off", "fxaa"] : aaChoices(gi?.info.msaaSamples, v.r_aa)).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
           </select></div>
-        ${aaStale ? reload("aa-reload", "Anti-aliasing auto ↔ other: fully applies after a reload") : ""}
         <div class="row" data-k="r_render_scale"><span>Render scale</span>
           <input type="range" class="render-scale" min="50" max="200" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
           <span class="num">${v.r_render_scale}%</span></div>
@@ -756,7 +745,7 @@ export function mountHud(el, actions) {
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>
             <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option><option value="pathtrace">Ray traced (experimental, WebGPU)</option>
           </select></div>
-        ${rendererStale ? reload("renderer-reload", "Renderer: applies after a reload") : ""}
+        ${swapping ? html`<div class="hint renderer-swapping">Switching the renderer…</div>` : ""}
         ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
         ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_aa ray tracer" title="How the ray tracer's materials smooth their lines: from ray differentials (exact, ~3x shading where a material draws lines) or the ray cone's width (cheaper, blurrier or sharper per pattern)"><span>Ray tracer: line antialiasing</span>
           <select class="pt-aa" value=${String(v.r_pt_aa)} onChange=${(e) => set("r_pt_aa", e.target.value)}>
@@ -778,9 +767,9 @@ export function mountHud(el, actions) {
             <option value="default">Default</option>
             <option value="high-performance">High performance</option>
             <option value="low-power">Low power</option>
-          </select> <span class="hint">applies on reload</span></div>
-        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported; applies on reload)", "desync")}
-        ${canvasStale ? reload("canvas-reload", "GPU power / desynchronized canvas: applies after a reload") : ""}`, html` <span class="exp">experimental</span>`)}
+          </select></div>
+        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported; WebGL)", "desync")}
+`, html` <span class="exp">experimental</span>`)}
       ${sec("Performance", html`
         ${check("cl_showfps", "Show FPS / frame time / ping")}
         <div class="row" data-k="cl_showprof profiler"><span>Frame profiler</span>

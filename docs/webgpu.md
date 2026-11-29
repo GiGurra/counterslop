@@ -4,13 +4,12 @@ WebGL 2 (`web/engine/gl.js`) is the renderer. A player can switch to WebGPU:
 
 | | |
 |---|---|
-| console | `r_renderer webgpu` (back: `r_renderer webgl`), then reload |
-| Options → Video | "Renderer (experimental: WebGPU)", with a RELOAD NOW button |
+| console | `r_renderer webgpu` (back: `r_renderer webgl`) |
+| Options → Renderer | "Renderer (experimental: WebGPU)" |
 
-The cvar is latched: a page keeps the renderer it started with (a canvas can only ever
-have one kind of context). Where WebGPU can't start (no `navigator.gpu`, no adapter or
-device, a throw while building the renderer) the page runs WebGL and says why, in the
-game console and under the Options entry.
+The switch is live: the match, the connection and the player carry on (below). Where WebGPU
+can't start (no `navigator.gpu`, no adapter or device, a throw while building the renderer)
+the page runs WebGL and says why, in the game console and under the Options entry.
 
 ## How it fits
 
@@ -78,6 +77,39 @@ texture limits (array layers, size): a tall map's light grid has more than the d
 (`createRenderPipelineAsync`, as `KHR_parallel_shader_compile` on GL); a lockstep test
 page (`ctx.syncLoad`) creates it at once.
 
+## Switching live
+
+`r_renderer`, and the context-creation flags (`r_aa` auto ↔ any other mode: the canvas's own
+MSAA; `r_desynchronized`; `r_power_preference`), apply without a reload: `swapRenderer` in
+`game/main.js` (it used to reload the page and rejoin, which made a new player).
+
+1. A canvas keeps the first kind of context it gave out, so the new renderer gets a fresh one
+   (`cloneNode`: the same id and class), put next to the old one. `createRendererFor` makes the
+   renderer on it with the new flags (a WebGPU that can't start falls back to WebGL as at load,
+   with its message). Meanwhile the old renderer keeps drawing: the game loop never waits.
+2. Then the handover, in one go: `gfx`, `canvas` and what was asked for change; the input's
+   click-to-aim and pointer lock move to the new canvas (`input.setCanvas`; the old canvas
+   leaving drops the lock, which does not open the menu; the lock is asked of the new canvas at once, and a browser that wants a gesture for it gets the next click or key);
+   the old canvas leaves the page and the old renderer is destroyed (`destroy()`, in
+   `RENDERER_API`: the light grid's worker ends (`lightstate.js dispose`); WebGL loses its
+   context on purpose (`WEBGL_lose_context`), WebGPU unconfigures the canvas and destroys the
+   device, which frees every buffer and texture at once (its `lost` is then not an error)).
+3. The new renderer gets the options (`applyGfx`) and the map, rebuilt as a new map would be
+   (mesh, light grid, shaders: compiled in the background, the map shows once it is ready).
+   Decals, casings, solids and dynamic lights are handed to `frame()` every frame anyway.
+
+Nothing else is touched: the socket, prediction, the HUD and all game state run on. Flags that
+only mean something to WebGL (`antialias`, `desynchronized`) swap nothing while WebGPU runs.
+A change during a swap is picked up when it ends; a renderer that can't be made at all
+(not even WebGL) keeps the old one (the console says so). The map previews and the garage
+have renderers of their own and keep the backend the page loaded with.
+
+Scenario `renderer-hotswap`: alice buys, walks and sprays, then switches webgl → webgpu →
+pathtrace → webgl (Options and console) and back the other way, then the canvas flags on WebGL;
+after each switch the same socket and player id, team, weapons, ammo, money, HP and position
+(`markState` / `expectMarked`), the backend asked for, one game canvas, no GPU or shader
+errors and a drawn frame (`renderer.swaps`, `renderer.swap`, `renderer.canvases` in `__cs.state()`).
+
 ## Parity
 
 | | WebGPU |
@@ -110,7 +142,8 @@ WebGPU has 1 or 4 samples, so the options menu offers MSAA 4x and not 2x or 8x (
 - `renderer-webgpu-previews` and `renderer-webgpu-garage`: maps-previews' and race-garage's
   first views on WebGPU (`thumbs.backend`, `garageGfx.backend` in `__cs.state()`).
 - `perf-profile-webgpu`: perf-profile on WebGPU, for the frame-time table below.
-- Case `video-renderer-console`: the cvar from the console.
+- Case `video-renderer-console`: the cvar from the console (each change switches live).
+- Scenario `renderer-hotswap`: live switches keep the player (above).
 
 ## Frame time: WebGPU vs WebGL (SwiftShader, for comparison on real hardware)
 

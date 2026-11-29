@@ -1,0 +1,869 @@
+{
+ "description": "Switching the renderer live (game/main.js swapRenderer, docs/webgpu.md 'Switching live'): alice joins, buys a Copy-Paste, walks and sprays (money, ammo, position changed), then switches webgl -> webgpu (Options) -> pathtrace (console) -> webgl (Options) and back webgl -> pathtrace -> webgpu -> webgl (console); after each: the same page and connection (one socket, the same player id), the same team, weapons, ammo, money, HP and position (markState/expectMarked), the backend asked for, one game canvas, no GPU or shader errors, a frame drawn, every renderer swapped out really ended (its WebGL context lost, its WebGPU device destroyed: renderer.retiredLive). Then the canvas flags apply live too on WebGL: r_aa auto <-> fxaa (the context's antialias flag; msaa4 <-> fxaa needs no new renderer), r_desynchronized, r_power_preference; and the player shoots on",
+ "renderer": "webgpu",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_renderer",
+    "webgl"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.canBuy": true,
+     "sockets": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "KeyB"
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "Digit4"
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "Digit1"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "wait": 100
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "hud.buyLine": "bought Copy-Paste"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "Escape"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.buyMenu": false,
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 12
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.weapon": "Copy-Paste",
+     "hud.ammo": [
+      "<",
+      30
+     ],
+     "hud.money": [
+      "<",
+      16000
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "markState",
+   "args": [
+    [
+     "id",
+     "team",
+     "sockets",
+     "arsenal",
+     "me.pos",
+     "me.yaw",
+     "me.pitch",
+     "hud.money",
+     "hud.ammo",
+     "hud.reserve",
+     "hud.weapon",
+     "hud.hp",
+     "hud.armor",
+     "hud.helmet"
+    ]
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "snapshot": "webgl-before"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".options select.renderer",
+    "webgpu"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.swaps": 2,
+     "renderer.swap.want": "webgpu",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "snapshot": "webgpu"
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer pathtrace"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.swaps": 3,
+     "renderer.swap.want": "pathtrace",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "snapshot": "pathtrace"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".options select.renderer",
+    "webgl"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 4,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "snapshot": "webgl-after"
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer pathtrace"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.swaps": 5,
+     "renderer.swap.want": "pathtrace",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer webgpu"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.swaps": 6,
+     "renderer.swap.want": "webgpu",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer webgl"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 7,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.antialias": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_aa",
+    "fxaa"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 8,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.antialias": false,
+     "gfx.aa": "fxaa"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_aa",
+    "msaa4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.swaps": 8
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_aa",
+    "auto"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 9,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.antialias": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_desynchronized",
+    1
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 10,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_desynchronized",
+    0
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 11,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_power_preference",
+    "low-power"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 12,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_power_preference",
+    "default"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgl",
+     "renderer.swaps": 13,
+     "renderer.swap.want": "webgl",
+     "renderer.swap.fallback": null,
+     "renderer.canvases": 1,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.retiredLive": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 6
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 20
+  },
+  {
+   "wait": 100
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "sockets": 1,
+     "renderer.swaps": 13
+    }
+   ]
+  }
+ ]
+}
