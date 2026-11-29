@@ -1564,8 +1564,10 @@ function simTick(now) {
     vmCur = vm;
     testCtl.onCmd?.({ cmd, vt, before, me, drawn: vt === undefined ? null : remotes.sampleAt(vt) });
     Object.assign(myGaitPrev, myGait);
-    const gt = predictor.cmdTime(cmd.seq), gm = gaitMove(map, me, prevView.pos, gt, gt + simDt); // our steps in our frame (a ship's travel off), as the server's
+    // our steps in our frame (a ship's travel off), as the server's; in a car's seat none: the car's motion isn't walking (simtick.go runCmd)
+    const gt = predictor.cmdTime(cmd.seq), gm = me.car && me.carState ? [0, 0, 0] : gaitMove(map, me, prevView.pos, gt, gt + simDt);
     gaitStep(myGait, gm[0], gm[1], gm[2], { onGround: me.onGround, crouch: me.crouched, id: myId }); // drawn only in free cam
+    if (TEST) testCtl.myGaitAmp = Math.max(testCtl.myGaitAmp || 0, myGait.amp || 0); // the most it swung (testapi myGaitAmp; reset there)
     cmd.pos = [...me.pos]; // predicted result, compared with the server's when acked (cl_netdebug)
     recordWeapons(cmd.seq);
     prevButtons = b;

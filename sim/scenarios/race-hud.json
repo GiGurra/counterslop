@@ -157,7 +157,23 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "resetGaitAmp"
+  },
+  {
    "step": 90
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "myGaitAmp": [
+      "<",
+      0.02
+     ]
+    }
+   ]
   },
   {
    "client": "alice",
