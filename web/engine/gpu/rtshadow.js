@@ -235,6 +235,18 @@ export function solidDepth(o, d, rows) {
 // it; hit (at t), -silhouetteDepth / (t k). A box the ray starts inside is skipped (as a
 // hard ray).
 export const CONE_TMIN = 1e-3;
+// The cone's debug view (r_pt_shadow_debug, pipeline mode "cone-debug"): the branch that set
+// each light's term, as bits, and the tint each gets (the pixel shows their sum, its
+// brightness the shaded colour's): lit = the SDF's penumbra (green), blocked = the polar
+// march (red), umbra = the blocked box alone is deeper than the disc (teal), over = the
+// list overflowed: hard (blue), steps = a direction ran out of CONE_ESCAPE steps (magenta),
+// rays = the march ran out of CONE_RAYS tests (yellow). Lit and unblocked: grey.
+export const CONE_DEBUG = "cone-debug";
+// r_pt_shadow_debug's values (0 off, 1 every light, 2 lamps and muzzle lights, 3 the sun) as
+// the light kinds (a bit per LIGHT_*) the view shows: the others' branches aren't recorded.
+export const CONE_DBG_KINDS = [0, 7, 6, 1];
+export const CONE_DBG = { lit: 1, blocked: 2, umbra: 4, over: 8, steps: 16, rays: 32 };
+export const CONE_DBG_TINT = [[1, [0.1, 0.9, 0.1]], [2, [0.9, 0.1, 0.1]], [4, [0.0, 0.45, 0.45]], [8, [0.1, 0.2, 1]], [16, [0.8, 0, 0.8]], [32, [0.9, 0.8, 0]]];
 export function coneShadow(o, d, tmax, k, boxes, rot = 0) {
   const tc = Math.min(tmax, CONE_FAR), R = k * tc;
   const live = boxes.filter((b) => sdWedge(o, b, b.plane) >= 0);
@@ -400,13 +412,15 @@ function coneWalk(suffix, N, kind) {
   }
 }`;
 }
-const CONE = `const CONE_FAR = ${f(CONE_FAR)};
+// debug (r_pt_shadow_debug): each branch that set a light's term ORs its bit into coneDbg,
+// the entry tints the pixel by them (raytrace.js outWgsl; CONE_DBG above).
+const coneWgsl = (debug) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
 var<private> coneStack: array<u32, ${CONE_STACK}>;
 var<private> coneList: array<u32, ${CONE_LIST}>; // record | kind << 31 (1: dynamic)
 var<private> coneN: u32;
 var<private> coneOver: bool; // more than CONE_LIST near the cone
 var<private> coneHard: bool; // the centre ray hits one of them (listed or not)
-// t range of the ray inside [lo, hi] within [CONE_TMIN, tmax] (x > tmax: none)
+${debug ? "var<private> coneDbg: u32;\n" : ""}// t range of the ray inside [lo, hi] within [CONE_TMIN, tmax] (x > tmax: none)
 fn coneSlab(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> vec2f {
   let t0 = (lo - o) * inv; let t1 = (hi - o) * inv;
   let tn = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), ${f(CONE_TMIN)}));
@@ -550,10 +564,10 @@ fn coneAny(o: vec3f, d: vec3f, tmax: f32) -> vec2f {
 // free angle, box to box; at most CONE_RAYS tests of the list.
 fn coneBlocked(o: vec3f, d: vec3f, tmax: f32, k: f32, h0: vec2f) -> f32 {
   let q0 = coneCand(coneList[u32(h0.x)]);
-  if (coneSides(q0, o, d, vec3f(0.0)).x / max(h0.y, ${f(CONE_TMIN)}) >= k) { return 0.0; }
+  if (coneSides(q0, o, d, vec3f(0.0)).x / max(h0.y, ${f(CONE_TMIN)}) >= k) { ${D(CONE_DBG.umbra)}return 0.0; }
   let b = rtAcross(d);
   var free = 0.0;
-  var rays = 1;
+  var rays = 1;${debug ? " var dbg = 0u;" : ""}
   for (var i = 0; i < ${CONE_DIRS}; i++) {
     let an = rtRot + 6.2831853 * f32(i) / ${f(CONE_DIRS)};
     let m = cos(an) * b[0] + sin(an) * b[1];
@@ -564,15 +578,23 @@ fn coneBlocked(o: vec3f, d: vec3f, tmax: f32, k: f32, h0: vec2f) -> f32 {
       dir = normalize(d + m * lam);
       h = coneAny(o, dir, tmax); rays++;
       if (h.x < 0.0) { free += 1.0 - (lam / k) * (lam / k); break; }
-    }
+${debug ? `      dbg = max(dbg, select(0u, ${CONE_DBG.steps}u, s == ${CONE_ESCAPE - 1}) + select(0u, ${CONE_DBG.rays}u, rays >= ${CONE_RAYS}));
+` : ""}    }
   }
-  return free / ${f(CONE_DIRS)};
+  ${debug ? `coneDbg |= dbg | ${CONE_DBG.blocked}u; ` : ""}return free / ${f(CONE_DIRS)};
 }
 fn coneVis(h: f32) -> f32 {
   let x = clamp(h, -1.0, 1.0);
   return 1.0 - (acos(x) - x * sqrt(1.0 - x * x)) / 3.14159265;
 }
+${debug ? `// the debug view: a light kind it doesn't show (rt.dbgKinds) leaves no bits
 fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+  let keep = coneDbg;
+  let v = coneShadowL(o, d, tmax, kind);
+  if ((rt.dbgKinds & (1u << u32(kind))) == 0u) { coneDbg = keep; }
+  return v;
+}
+` : ""}fn ${debug ? "coneShadowL" : "rtShadowL"}(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
   let k = rtLightTan(kind, tmax);
   let R = k * min(tmax, CONE_FAR);
@@ -581,7 +603,7 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   coneCollectStat(o, d, inv, tmax, R);
   if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R); }
   let h0 = coneAny(o, d, tmax);
-  if (coneOver) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
+  if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
   if (h0.x >= 0.0) { return coneBlocked(o, d, tmax, k, h0); }
   var h = 1.0;
   for (var i = 0u; i < coneN; i++) {
@@ -589,13 +611,14 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
     let r = coneNear(q, o, d, tmax, R);
     if (r.x <= tmax) { h = min(h, coneMin(q, o, d, r.x, r.y, k)); }
   }
-  return coneVis(h);
-}`;
+  ${debug ? `if (h < 1.0) { coneDbg |= ${CONE_DBG.lit}u; }
+  ` : ""}return coneVis(h);
+}`; };
 
 // The variant's shadow function (and what it needs), after the tracer's RT_WGSL (rtShadow,
 // traversal, safeDir, INF are defined there).
 export function shadowWgsl(mode) {
-  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" ? CONE
+  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG)
     : `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
   return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n`;
 }

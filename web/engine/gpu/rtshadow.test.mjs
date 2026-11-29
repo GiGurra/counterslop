@@ -6,6 +6,7 @@ import {
   PT_SHADOWS, SUN_TAN, LAMP_RADIUS, LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE, CONE_FAR, CONTACT_MAX_PX,
   lightTan, discSample, pixelRotation, penumbraWidth, penumbraPixels, sdBox, sdWedge, coneVisibility,
   minRatio, coneShadow, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
+  CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT,
 } from "./rtshadow.js";
 import { rayBox, rayWedge, slopePlane } from "../bvh.js";
 import { rtSource, rtWgsl } from "./raytrace.js";
@@ -238,6 +239,22 @@ test("the WGSL per variant: its rtShadowL, its defines; the library and the trac
     assert.equal(/var<private> gSun/.test(t.code), m === "contact", `${m}: the sun's term recorded`);
     assert.equal((t.code.match(/rtShadowL\(/g) || []).length >= (m === "hybrid" ? 2 : 3), true, `${m}: the lights call it`);
   }
+});
+
+test("the cone's debug view (r_pt_shadow_debug): its own pipeline records each branch, the entry tints by it", () => {
+  const plain = rtWgsl("cone"), dbg = rtWgsl(CONE_DEBUG);
+  assert.ok(!/coneDbg/.test(plain), "the plain cone records nothing");
+  assert.equal((dbg.match(/fn rtShadowL\(/g) || []).length, 1, "one rtShadowL: the wrapper");
+  assert.match(dbg, /fn coneShadowL\(/);
+  assert.match(dbg, /rt\.dbgKinds & \(1u << u32\(kind\)\)/, "only the kinds asked for");
+  for (const bit of Object.values(CONE_DBG)) assert.match(dbg, new RegExp(`coneDbg (\\|= |& )${bit}u|${bit}u`), `bit ${bit}`);
+  assert.match(dbg, /fn rtPixelBegin\(p: vec2u\) \{ rtRot = .*coneDbg = 0u; \}/);
+  assert.equal((dbg.match(/tint \+= vec3f/g) || []).length, CONE_DBG_TINT.length);
+  assert.deepEqual(CONE_DBG_KINDS.map((m) => [LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE].filter((k) => m & (1 << k))), [[], [0, 1, 2], [1, 2], [0]]);
+  // it compiles with the library as the variants do
+  const src = rtSource({ palette: PALETTE, materials: MATERIALS, sky: SKY }, new Set([0, 1, 2]), true, CONE_DEBUG);
+  const t = translateProgram({ fs: src.src, name: CONE_DEBUG, compute: { roots: src.roots, wgsl: src.wgsl, slots: src.slots } });
+  assert.match(t.code, /var<private> coneDbg: u32/);
 });
 
 test("silhouette depth (a ray through a box): its distance to the box's outline seen along it; a solid's the same", () => {

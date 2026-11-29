@@ -15,6 +15,7 @@ renderers (engine/lightstate.js).
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
 | `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
+| `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: lit side's penumbra, red: blocked side's march, teal: umbra at once, blue: too many boxes near the cone, hard; magenta / yellow: the march ran out of steps / tests; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader it doesn't compile on the bigger lit maps (de_rackmount; gs_megabyte's lit `cone` doesn't either) |
 | render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).
@@ -236,7 +237,7 @@ housing's shadow (lab_lights).
   pathtrace; the ray count only with `rays`). `renderer-pathtrace` (in the smoke set) checks the
   rows too; `pattern-sharpness` checks they're absent on WebGL. `perf-profile-pathtrace-shadows`:
   the per-variant frame-time table below.
-- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`.
+- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_shadow_debug`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)
 

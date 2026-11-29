@@ -1,5 +1,5 @@
 {
- "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays)",
+ "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays, the cone's debug view only for cone)",
  "renderer": "pathtrace",
  "callTimeout": 240,
  "callTimeoutReason": "drawUntil waits for a variant's tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
@@ -658,6 +658,31 @@
   },
   {
    "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-debug",
+    "2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadow_debug": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-debug",
+    "0"
+   ]
+  },
+  {
+   "client": "alice",
    "call": "expectState",
    "args": [
     {
@@ -694,6 +719,13 @@
    "call": "uiAbsent",
    "args": [
     ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-debug"
    ]
   },
   {

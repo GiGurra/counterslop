@@ -31,7 +31,7 @@ import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
 import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG } from "./raytrace.js";
-import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG } from "./rtshadow.js";
+import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS } from "./rtshadow.js";
 
 const FOG_DEFAULT = 0.014;
 const WATER_FOG = [0.08, 0.3, 0.34];
@@ -415,7 +415,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, ptShadows: "hard", ptShadowRays: 16 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0 };
   const sh = { tex: null, view: null, size: 0, vp: null, texel: 0 };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -747,7 +747,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // contact (r_pt_shadows): the sun's term + visibility, normal + distance + penumbra width
   const G2_CONTACT = [...G2, { storageTexture: { access: "write-only", format: "rgba16float" } }, { storageTexture: { access: "write-only", format: "rgba16float" } }];
   const ZERO16 = new Uint32Array(4);
-  const shadowMode = () => (PT_SHADOWS.includes(opts.ptShadows) ? opts.ptShadows : "hard");
+  // r_pt_shadow_debug: cone's own pipeline, tinted by the branch that set each shadow
+  const shadowMode = () => (!PT_SHADOWS.includes(opts.ptShadows) ? "hard" : opts.ptShadows === "cone" && opts.ptShadowDebug ? CONE_DEBUG : opts.ptShadows);
   // The tracer's program for the map's materials, lit by the light grid or not, and the
   // shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
   function rtProgram(lit) {
@@ -850,7 +851,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rtUniforms(rt.ubuf, {
       cam: { eye: f.eye, fwd: b.fwd, right: b.right.map((v) => v * tx), up: b.up.map((v) => v * ty) }, W: w, H: h, spread: (2 * ty) / h, aa: opts.ptAa ?? 1, vp,
       cut: !!(mapCutCount && f.eye[1] > mapCut), ovN: rt.ov, ovBase: dyn.ovBase, underwater, ovRect: rect, fog: fc, nDyn: dyn.n,
-      shadowRays: Math.max(1, Math.min(64, opts.ptShadowRays | 0)),
+      shadowRays: Math.max(1, Math.min(64, opts.ptShadowRays | 0)), dbgKinds: CONE_DBG_KINDS[opts.ptShadowDebug | 0] ?? 0,
     });
     device.queue.writeBuffer(rt.uni, 0, rt.ubuf);
     device.queue.writeBuffer(rt.stats, 0, ZERO16);

@@ -24,7 +24,7 @@ import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
 import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut } from "../boxmesh.js";
-import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX } from "./rtshadow.js";
+import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX, CONE_DEBUG, CONE_DBG_TINT } from "./rtshadow.js";
 
 export const RT_WG = 8; // workgroup side
 const STACK = 48;
@@ -33,7 +33,8 @@ const FAR = 400; // the raster's far plane
 // The RT uniform block (group 2 binding 0): its layout, packed by rtUniforms.
 //   eye, W | fwd, H | right (x tanX), spread | up (x tanY), aa | vp (mat4) |
 //   cut (1: skip lid boxes), ovN, ovBase, underwater | ovRect (px: x0 y0 x1 y1) | fog colour, nDyn |
-//   shadowRays (r_pt_shadow_rays: the rays variant's per light), 3 spare
+//   shadowRays (r_pt_shadow_rays: the rays variant's per light), dbgKinds (r_pt_shadow_debug: the
+//   light kinds the cone's debug view shows, a bit per kind), 2 spare
 const RT_STRUCT = `struct RT {
   eye: vec3f, W: f32,
   fwd: vec3f, H: f32,
@@ -43,7 +44,7 @@ const RT_STRUCT = `struct RT {
   cut: u32, ovN: u32, ovBase: u32, underwater: u32,
   ovRect: vec4f,
   fogCol: vec3f, nDyn: u32,
-  shadowRays: u32, _s0: u32, _s1: u32, _s2: u32,
+  shadowRays: u32, dbgKinds: u32, _s1: u32, _s2: u32,
 }`;
 export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16 + 16;
 
@@ -310,6 +311,20 @@ fn shadeBox(a: vec4f, b: vec4f, org: vec4f, n: vec3f, p: vec3f, tD: f32, D: vec3
 // the distance and the penumbra width in pixels for the filter pass (rtshadow.js
 // CONTACT_WGSL). dist 0: no hit, or the viewmodel (the filter keeps those).
 function outWgsl(mode) {
+  if (mode === CONE_DEBUG) { // r_pt_shadow_debug: the cone's branches as tints (rtshadow.js CONE_DBG)
+    const v = (c) => `vec3f(${c.map((x) => x.toFixed(2)).join(", ")})`;
+    return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); coneDbg = 0u; }
+fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
+  var tint = vec3f(0.5);
+  if (coneDbg != 0u) {
+    tint = vec3f(0.0);
+${CONE_DBG_TINT.map(([bit, c]) => `    if ((coneDbg & ${bit}u) != 0u) { tint += ${v(c)}; }`).join("\n")}
+  }
+  let y = dot(col, vec3f(0.3, 0.59, 0.11));
+  textureStore(outCol, px, vec4f(min(tint, vec3f(1.0)) * (0.25 + 0.75 * min(y, 1.0)), 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+}`;
+  }
   if (mode !== "contact") {
     return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); }
 fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
@@ -415,7 +430,7 @@ export function overlayRect(overlay, vp, W, H) {
 
 // The RT uniform block's bytes (RT_STRUCT). cam: {eye, fwd, right, up} with right/up
 // scaled by tanX/tanY.
-export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn, shadowRays = 1 }) {
+export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn, shadowRays = 1, dbgKinds = 0 }) {
   const f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
   f.set(cam.eye, 0); f[3] = W;
   f.set(cam.fwd, 4); f[7] = H;
@@ -425,7 +440,7 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
   u[32] = cut ? 1 : 0; u[33] = ovN; u[34] = ovBase; u[35] = underwater ? 1 : 0;
   f.set(ovRect || [0, 0, -1, -1], 36);
   f.set(fog, 40); u[43] = nDyn;
-  u[44] = shadowRays;
+  u[44] = shadowRays; u[45] = dbgKinds;
 }
 
 // The shading library for a map's materials (lit: the light-grid variant) and a shadow
