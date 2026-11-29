@@ -32,6 +32,19 @@ export const CONE_FAR = 48;
 // contact: the widest blur (target pixels), the blocker search's and the blur's taps.
 export const CONTACT_MAX_PX = 24, CONTACT_SEARCH = 12, CONTACT_TAPS = 16;
 export const MAX_SHADOW_RAYS = 64;
+// r_pt_shadow_lights: at most this many lights per pixel trace the variant's shadow (0: all).
+export const MAX_SHADOW_LIGHTS = 8;
+// The budget's twin (the WGSL's BUDGET): weights in the order the lighting meets the lights
+// (the sun, the lamps, the muzzle lights), n the budget; per light whether it traces the
+// variant's shadow: the n largest (ties: the first met), every one at n 0.
+export function shadowBudget(weights, n) {
+  n = Math.min(n, MAX_SHADOW_LIGHTS);
+  if (n <= 0) return weights.map(() => true);
+  const top = Array(MAX_SHADOW_LIGHTS).fill(-1);
+  for (const w0 of weights) { let w = w0; for (let i = 0; i < n; i++) if (w > top[i]) [top[i], w] = [w, top[i]]; }
+  let taken = 0;
+  return weights.map((w) => { if (w < top[n - 1] || taken >= n) return false; taken++; return true; });
+}
 
 // The light's cone: tan of its half angle seen from the receiver (dist: to the light).
 export function lightTan(kind, dist) {
@@ -419,10 +432,43 @@ fn rtAcross(d: vec3f) -> mat2x3f {
   return mat2x3f(u, cross(d, u));
 }`;
 
-const RAYS = `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+// The budget (r_pt_shadow_lights, shadowBudget above): the lighting (gen/glsl lighting.js)
+// hands every shadowed light's weight to rtShadowWeight first, which keeps the N largest;
+// rtShadowL then traces the variant's shadow (rtShadowV) for a light among them, up to N,
+// and for the rest none (r_pt_shadow_rest off) or a hard ray (hard): rtShadowV with kind -1,
+// which every variant answers with its own hard ray (one copy of the traversal per call site
+// of rtShadowL, as before: SwiftShader's compile grows with every inlined one).
+const BUDGET = `var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS}>; // the N largest weights here, descending
+var<private> rtTaken: u32;
+fn rtShadowBegin() -> bool {
+  rtTaken = 0u;
+  for (var i = 0; i < ${MAX_SHADOW_LIGHTS}; i++) { rtTop[i] = -1.0; }
+  return rt.shadowLights > 0u;
+}
+fn rtShadowWeight(w: f32) {
+  var v = w;
+  for (var i = 0u; i < min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u); i++) { if (v > rtTop[i]) { let t = rtTop[i]; rtTop[i] = v; v = t; } }
+}
+fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 {
+  let n = min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u);
+  var k = kind;
+  if (n > 0u) {
+    if (w < rtTop[n - 1u] || rtTaken >= n) {
+      if (rt.shadowRest == 0u) { return 1.0; }
+      k = -1; // a hard ray, by the variant's own path
+    } else { rtTaken++; }
+  }
+  return rtShadowV(o, d, tmax, k); // its one call site (no second traversal: the shader's size)
+}`;
+
+// Without a budget (r_pt_shadow_lights 0: the pipelines without RT_BUDGET): every light the variant's.
+const NO_BUDGET = `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 { return rtShadowV(o, d, tmax, kind); }`;
+
+const RAYS = (budget) => `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
-  let k = rtLightTan(kind, tmax);
-  let n = clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u);
+${budget ? `  let k = select(rtLightTan(kind, tmax), 0.0, kind < 0); // kind -1 (the budget's rest): one hard ray
+  let n = select(clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u), 1u, kind < 0);` : `  let k = rtLightTan(kind, tmax);
+  let n = clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u);`}
   let b = rtAcross(d);
   var lit = 0.0;
   for (var i = 0u; i < n; i++) {
@@ -437,7 +483,7 @@ const RAYS = `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 // rtSunT keeps its distance for the entry's aux targets. The others: hard.
 const CONTACT = `var<private> rtSunT: f32;
 var<private> rtSunD: vec3f;
-fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (kind != ${LIGHT_SUN}) { return rtShadow(o, d, tmax); }
   rtSunD = d;
   let inv = 1.0 / safeDir(d);
@@ -478,7 +524,7 @@ function coneWalk(suffix, N, kind) {
 }
 // debug (r_pt_shadow_debug): each branch that set a light's term ORs its bit into coneDbg,
 // the entry tints the pixel by them (raytrace.js outWgsl; CONE_DBG above).
-const coneWgsl = (debug) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
+const coneWgsl = (debug, budget) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
 var<private> coneStack: array<u32, ${CONE_STACK}>;
 var<private> coneList: array<u32, ${CONE_LIST}>; // record | kind << 31 (1: dynamic)
 var<private> coneN: u32;
@@ -752,24 +798,25 @@ fn coneVis(h: f32) -> f32 {
   return 1.0 - (acos(x) - x * sqrt(1.0 - x * x)) / 3.14159265;
 }
 ${debug ? `// the debug view: a light kind it doesn't show (rt.dbgKinds) leaves no bits
-fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   let keep = coneDbg;
   let v = coneShadowL(o, d, tmax, kind);
-  if ((rt.dbgKinds & (1u << u32(kind))) == 0u) { coneDbg = keep; }
+  if (kind < 0 || (rt.dbgKinds & (1u << u32(kind))) == 0u) { coneDbg = keep; }
   return v;
 }
-` : ""}fn ${debug ? "coneShadowL" : "rtShadowL"}(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+` : ""}fn ${debug ? "coneShadowL" : "rtShadowV"}(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
-  let k = rtLightTan(kind, tmax);
+${budget ? `  let hardOnly = kind < 0; // the budget's rest: a hard ray, from a list of what the ray itself passes
+  let k = select(rtLightTan(kind, tmax), 0.0, hardOnly);` : "  let k = rtLightTan(kind, tmax);"}
   let R = k * min(tmax, CONE_FAR);
   let inv = 1.0 / safeDir(d);
   coneN = 0u; coneOver = false; coneHard = false;
   coneCollectStat(o, d, inv, tmax, R);
   if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R); }
   let h0 = coneAny(o, d, tmax);
-  if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
+${budget ? "  if (hardOnly) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); }\n" : ""}  if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
   // either half: the polar sum over the directions (their λ in coneLam), corrected; one call
-  // of each (every call site of rtShadowL is a copy of all this: the shader's size)
+  // of each (every call site of rtShadowV is a copy of all this: the shader's size)
   let blocked = h0.x >= 0.0;
   if (blocked) {
     // the box hit alone deeper than the disc (its outline at its far end): umbra
@@ -790,15 +837,16 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 
 // The variant's shadow function (and what it needs), after the tracer's RT_WGSL (rtShadow,
 // traversal, safeDir, INF are defined there).
-export function shadowWgsl(mode) {
-  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG)
-    : `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
-  return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n`;
+export function shadowWgsl(mode, budget = false) {
+  const body = mode === "rays" ? RAYS(budget) : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG, budget)
+    : `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
+  return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n${budget ? BUDGET : NO_BUDGET}\n`;
 }
 // The GLSL defines a variant compiles the shading library with: hybrid keeps the sun's
-// shadow map (RT_SUN_MAP), contact records the sun's term (RT_CONTACT).
-export function shadowDefines(mode) {
-  return mode === "hybrid" ? ["RT_SUN_MAP"] : mode === "contact" ? ["RT_CONTACT"] : [];
+// shadow map (RT_SUN_MAP), contact records the sun's term (RT_CONTACT); the budget
+// (r_pt_shadow_lights > 0: its own pipelines) RT_BUDGET.
+export function shadowDefines(mode, budget = false) {
+  return [...(mode === "hybrid" ? ["RT_SUN_MAP"] : mode === "contact" ? ["RT_CONTACT"] : []), ...(budget ? ["RT_BUDGET"] : [])];
 }
 
 // ---- contact: the filter pass ----

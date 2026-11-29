@@ -16,19 +16,28 @@
 // square's outer band (no seam where the resolution changes).
 // RT_SHADOWS (the ray tracer, r_renderer pathtrace: engine/gpu/raytrace.js): the lights'
 // shadows are its rtShadowL(origin, direction, max distance, light kind: 0 sun, 1 lamp,
-// 2 muzzle) 1 lit .. 0 blocked, per variant (r_pt_shadows: engine/gpu/rtshadow.js); RT_EPS
+// 2 muzzle, weight) 1 lit .. 0 blocked, per variant (r_pt_shadows: engine/gpu/rtshadow.js); RT_EPS
 // lifts the origin off the surface along its normal. The sun's too, but with RT_SUN_MAP
 // (the hybrid variant), which keeps this shadow map (its cascades too) for the sun.
 export const SHADOW = `
 #ifdef RT_SHADOWS
 #define RT_EPS 0.003
-float rtShadowL(vec3 o, vec3 d, float tmax, int kind);
+// w: the light's weight (its unshadowed contribution) for the tracer's budget, r_pt_shadow_lights
+// (RT_BUDGET, its own pipelines):
+// rtShadowBegin, then rtShadowWeight(w) per shadowed light (gen/glsl lights.js), lets the
+// tracer pick the N largest at this point; the rest are unshadowed or hard
+float rtShadowL(vec3 o, vec3 d, float tmax, int kind, float w);
+#ifdef RT_BUDGET
+bool rtShadowBegin();
+void rtShadowWeight(float w);
+#endif
 #ifndef RT_SUN_MAP
 #define RT_SUN_RAY
 #endif
 #endif
 #ifdef RT_SUN_RAY
-float shadow(vec3 world, vec3 n){ return rtShadowL(world + n*RT_EPS, uSun, 1.0e4, 0); }
+float rtSunWeight(vec3 n){ return max(dot(n, uSun), 0.0) * 0.95 * dot(PAL_SUN_LIGHT, vec3(0.2126, 0.7152, 0.0722)); }
+float shadow(vec3 world, vec3 n){ return rtShadowL(world + n*RT_EPS, uSun, 1.0e4, 0, rtSunWeight(n)); }
 #else
 uniform highp sampler2DArrayShadow uShadowMap; uniform mat4 uShadowVP;
 uniform int uShadowQ; uniform int uShadowFilter; uniform int uShadowN;

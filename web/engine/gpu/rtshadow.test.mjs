@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   PT_SHADOWS, SUN_TAN, LAMP_RADIUS, LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE, CONE_FAR, CONTACT_MAX_PX,
   lightTan, discSample, pixelRotation, penumbraWidth, penumbraPixels, sdBox, sdWedge, coneVisibility,
-  minRatio, coneShadow, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
+  minRatio, coneShadow, shadowBudget, MAX_SHADOW_LIGHTS, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
   CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT,
 } from "./rtshadow.js";
 import { rayBox, rayWedge, slopePlane } from "../bvh.js";
@@ -249,8 +249,11 @@ test("octahedral normals round-trip", () => {
 test("the WGSL per variant: its rtShadowL, its defines; the library and the tracer fit together", () => {
   for (const m of PT_SHADOWS) {
     const w = shadowWgsl(m);
-    assert.match(w, /fn rtShadowL\(o: vec3f, d: vec3f, tmax: f32, kind: i32\) -> f32/);
+    assert.match(w, /fn rtShadowL\(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32\) -> f32/);
     assert.equal((rtWgsl(m).match(/fn rtShadowL\(/g) || []).length, 1, m);
+    // the budget's wrapper: the variant's own (heavy) shadow has one call site
+    assert.equal((w.match(/fn rtShadowV\(/g) || []).length, 1, m);
+    assert.equal((w.match(/rtShadowV\(/g) || []).length, 2, `${m}: one call of rtShadowV`);
   }
   assert.match(shadowWgsl("rays"), /rt\.shadowRays/);
   assert.match(shadowWgsl("cone"), /coneCollectStat\(.*\n.*coneCollectDyn\(/);
@@ -264,20 +267,27 @@ test("the WGSL per variant: its rtShadowL, its defines; the library and the trac
   assert.match(CONTACT_WGSL, /fn main\(/);
   const look = { palette: PALETTE, materials: MATERIALS, sky: SKY };
   for (const m of PT_SHADOWS) {
-    const src = rtSource(look, new Set([0, 1, 2]), true, m);
+    const plain = rtSource(look, new Set([0, 1, 2]), true, m);
+    assert.ok(!/rtShadowWeight|rtShadowBegin/.test(translateProgram({ fs: plain.src, name: m, compute: { roots: plain.roots, wgsl: plain.wgsl, slots: plain.slots } }).code), `${m}: no budget, no weights pass`);
+    const src = rtSource(look, new Set([0, 1, 2]), true, m, true);
     const t = translateProgram({ fs: src.src, name: m, compute: { roots: src.roots, wgsl: src.wgsl, slots: src.slots } });
     // hybrid: the sun from the shadow map (and so its texture); the rest: no shadow maps at all
     assert.equal(/_t_uShadowMap/.test(t.code), m === "hybrid", `${m}: the sun's shadow map`);
     assert.ok(!/_t_uLShadow|_t_uDynShadow/.test(t.code), `${m}: no lamp / dynamic shadow maps`);
     assert.equal(/var<private> gSun/.test(t.code), m === "contact", `${m}: the sun's term recorded`);
     assert.equal((t.code.match(/rtShadowL\(/g) || []).length >= (m === "hybrid" ? 2 : 3), true, `${m}: the lights call it`);
+    // the budget: every shadowed light's weight first (the sun's only where it is traced)
+    assert.match(t.code, /if \(rtShadowBegin\(\)\)/, m);
+    assert.equal((t.code.match(/rtShadowWeight\(/g) || []).length - 1 >= (m === "hybrid" ? 2 : 3), true, `${m}: the weights`);
+    assert.equal(/rtShadowWeight\(rtSunWeight/.test(t.code), m !== "hybrid", `${m}: the sun's weight`);
   }
 });
 
 test("the cone's debug view (r_pt_shadow_debug): its own pipeline records each branch, the entry tints by it", () => {
   const plain = rtWgsl("cone"), dbg = rtWgsl(CONE_DEBUG);
   assert.ok(!/coneDbg/.test(plain), "the plain cone records nothing");
-  assert.equal((dbg.match(/fn rtShadowL\(/g) || []).length, 1, "one rtShadowL: the wrapper");
+  assert.equal((dbg.match(/fn rtShadowL\(/g) || []).length, 1, "one rtShadowL: the budget's");
+  assert.equal((dbg.match(/fn rtShadowV\(/g) || []).length, 1, "one rtShadowV: the debug wrapper");
   assert.match(dbg, /fn coneShadowL\(/);
   assert.match(dbg, /rt\.dbgKinds & \(1u << u32\(kind\)\)/, "only the kinds asked for");
   for (const bit of Object.values(CONE_DBG)) assert.match(dbg, new RegExp(`coneDbg (\\|= |& )${bit}u|${bit}u`), `bit ${bit}`);
@@ -376,4 +386,32 @@ test("cone shadow of an opening: a wall beside it and a lintel over it, across t
     worst = Math.max(worst, Math.abs(cone - ref));
   }
   assert.ok(worst < 0.06, `worst ${worst}`);
+});
+
+test("the shadow budget (r_pt_shadow_lights): the N largest weights trace, the first met on a tie, every light at 0", () => {
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 0), [true, true, true, true]);
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 1), [false, false, true, false]);
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 2), [true, false, true, false]);
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 4), [true, true, true, true]);
+  assert.deepEqual(shadowBudget([0.5, 0.1], 3), [true, true], "fewer lights than the budget: all");
+  assert.deepEqual(shadowBudget([0.2, 0.2, 0.2], 2), [true, true, false], "a tie: the first met, never more than N");
+  assert.deepEqual(shadowBudget([], 2), []);
+  const many = Array.from({ length: 20 }, (_, i) => (i * 7) % 20);
+  assert.equal(shadowBudget(many, 99).filter(Boolean).length, MAX_SHADOW_LIGHTS, "capped at MAX_SHADOW_LIGHTS");
+  assert.deepEqual(shadowBudget(many, 3).map((t, i) => (t ? many[i] : -1)).filter((w) => w >= 0).sort((a, b) => b - a), [19, 18, 17]);
+});
+
+test("the shadow budget's WGSL: the N largest kept in rtTop, the rest unshadowed or hard (r_pt_shadow_rest)", () => {
+  const w = shadowWgsl("cone", true);
+  assert.ok(!/rtTop/.test(shadowWgsl("cone")), "no budget: none of it");
+  assert.match(shadowWgsl("cone"), /fn rtShadowL\(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32\) -> f32 \{ return rtShadowV\(o, d, tmax, kind\); \}/);
+  assert.deepEqual(shadowDefines("contact", true), ["RT_CONTACT", "RT_BUDGET"]);
+  assert.match(w, new RegExp(`var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS}>`));
+  assert.match(w, /if \(w < rtTop\[n - 1u\] \|\| rtTaken >= n\) \{\n\s*if \(rt\.shadowRest == 0u\) \{ return 1\.0; \}\n\s*k = -1;/);
+  // the rest's hard ray: the variant's own path (kind -1), no traversal of the wrapper's own
+  for (const m of PT_SHADOWS) assert.ok(!/fn rtShadowL[^]*rtShadow\(o/.test(shadowWgsl(m, true)), m);
+  assert.match(shadowWgsl("rays", true), /let n = select\(clamp\(rt\.shadowRays, 1u, \d+u\), 1u, kind < 0\);/);
+  assert.match(shadowWgsl("cone", true), /if \(hardOnly\) \{ return select\(1\.0, 0\.0, h0\.x >= 0\.0 \|\| coneHard\); \}/);
+  assert.match(w, /return rt\.shadowLights > 0u;/);
+  assert.match(rtWgsl("hard"), /shadowLights: u32, shadowRest: u32/);
 });

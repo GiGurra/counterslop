@@ -16,11 +16,13 @@ export const MASK = 40;
 // in). A spot uses one tile, a point light six (cube faces).
 export const MAX_SHADOW_SLOTS = 8;
 
-// The local lights' sum as a GLSL function, name, with the lamps' shadows or without.
-const localLightFn = (name, shadowed) => `vec3 ${name}(vec3 world, vec3 n){
-  if (uLightsOn == 0) return vec3(0.0);
+// The local lights' sum as a GLSL function, name, with the lamps' shadows or without;
+// weights: instead each traced lamp's weight (rtShadowWeight: the tracer's shadow budget,
+// r_pt_shadow_lights: its unshadowed contribution, the flicker aside) and no sum.
+const localLightFn = (name, shadowed, weights = false) => `${weights ? "void" : "vec3"} ${name}(vec3 world, vec3 n){
+  if (uLightsOn == 0) return${weights ? "" : " vec3(0.0)"};
   ivec3 c = ivec3(floor((world + n*uLGCell*0.5 - uLGOrigin)/uLGCell)) - uLCOff;
-  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uLCDims))) return vec3(0.0);
+  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uLCDims))) return${weights ? "" : " vec3(0.0)"};
   uint e = texelFetch(uLightCells, ivec3(c.x, c.z, c.y), 0).r;
   int cnt = int(e & 255u), off = int(e >> 8u);
   vec3 sum = vec3(0.0);
@@ -41,12 +43,72 @@ const localLightFn = (name, shadowed) => `vec3 ${name}(vec3 world, vec3 n){
     float w = 1.0 - d2/r2;
     float att = w*w / (1.0 + d2);
     if (s.w > -1.5) att *= smoothstep(s.w, x.x, dot(-L, s.xyz));
-    if (b.w > 0.0) att *= flicker(b.w);
+${weights ? `    if (x.y >= 0.0 && att > 0.0) rtShadowWeight(rtWeight(b.rgb, ndl * att));
+  }
+}
+` : `${shadowed ? "#ifdef RT_SHADOWS\n    float shw = rtWeight(b.rgb, ndl * att);\n#endif\n" : ""}    if (b.w > 0.0) att *= flicker(b.w);
     if (att <= 0.0) continue;
-${shadowed ? "    if (x.y >= 0.0) att *= lightShadow(x, s.w > -1.5, world, n, L, d);\n" : ""}    sum += b.rgb * (ndl * att);
+${shadowed ? `#ifdef RT_SHADOWS
+    if (x.y >= 0.0) att *= rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); // a shadow ray to the lamp (the tracer marks the lamps it traces: x.y >= 0)
+#else
+    if (x.y >= 0.0) att *= lightShadow(x, s.w > -1.5, world, n, L, d);
+#endif
+` : ""}    sum += b.rgb * (ndl * att);
   }
   return sum;
 }
+`}`;
+
+// The dynamic lights' sum; weights: each one's shadow weight instead (rtShadowWeight).
+const dynLightFn = (weights) => `${weights ? "void dynLightW" : "vec3 dynLight"}(vec3 world, vec3 n){
+  vec3 sum = vec3(0.0);
+  if (uDynN == 0) return${weights ? "" : " sum"};
+  ivec3 c = ivec3(floor((world + n*uLGCell*0.5 - uLGOrigin)/uLGCell));
+  for (int i = 0; i < ${MAX_DYN_LIGHTS}; i++) {
+    if (i >= uDynN) break;
+    vec4 a = uDynPos[i];
+    vec3 fdir = uDynSh[i].yzw, lp = a.xyz;
+    if (a.w < 0.0) { // a line light (a beam): lit from the segment's closest point; no spread
+      lp += fdir * clamp(dot(world - lp, fdir) / max(dot(fdir, fdir), 1e-6), 0.0, 1.0);
+      fdir = vec3(0.0);
+    }
+    vec3 L = lp - world;
+    float d2 = dot(L, L), r2 = a.w*a.w;
+    if (d2 >= r2) continue;
+    float d = sqrt(d2);
+    float ndl = dot(n, L / max(d, 1e-4));
+    if (ndl <= 0.0) continue;
+    vec4 col = uDynCol[i];
+    if (col.w >= 0.0) { // a flood mask (r_dynflood): only the cells it reached
+      ivec3 m = c - uDynOff[i];
+      if (any(lessThan(m, ivec3(0))) || any(greaterThanEqual(m, ivec3(${MASK})))) continue;
+      if (texelFetch(uDynMask, ivec3(int(col.w)*${MASK} + m.x, m.z, m.y), 0).r < 0.5) continue;
+    }
+    float w = 1.0 - d2/r2, att = w*w / (1.0 + d2);
+    // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
+    if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
+${weights ? `    rtShadowWeight(rtWeight(col.rgb, ndl * att));
+  }
+}
+` : `#ifdef RT_SHADOWS
+    att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); // every one: a shadow ray (the shooter's own body aside)
+#else
+    int sh = int(uDynSh[i].x);
+    if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d);
+#endif
+    sum += col.rgb * (ndl * att);
+  }
+  return sum;
+}
+`}`;
+// The ray tracer's shadow budget (r_pt_shadow_lights, engine/gpu/rtshadow.js shadowBudget):
+// a light's weight is its unshadowed contribution's luminance; rtShadowBudget hands every
+// shadowed light's to the tracer before the lighting runs, which then traces the N largest.
+const RT_WEIGHTS = `#ifdef RT_SHADOWS
+float rtWeight(vec3 c, float k){ return dot(c, vec3(0.2126, 0.7152, 0.0722)) * k; }
+#endif
+#ifdef RT_BUDGET
+${dynLightFn(true)}#endif
 `;
 
 export const LIGHTS = `
@@ -111,58 +173,25 @@ float dynShadow(int slot, vec3 world, vec3 n, vec3 toLight, float dist){
     sum += texture(uDynShadow, vec3(clamp(uv + (vec2(x, y) - 0.5)*tx, lo, hi), s.z - 0.0001));
   return sum * 0.25;
 }
-vec3 dynLight(vec3 world, vec3 n){
-  vec3 sum = vec3(0.0);
-  if (uDynN == 0) return sum;
-  ivec3 c = ivec3(floor((world + n*uLGCell*0.5 - uLGOrigin)/uLGCell));
-  for (int i = 0; i < ${MAX_DYN_LIGHTS}; i++) {
-    if (i >= uDynN) break;
-    vec4 a = uDynPos[i];
-    vec3 fdir = uDynSh[i].yzw, lp = a.xyz;
-    if (a.w < 0.0) { // a line light (a beam): lit from the segment's closest point; no spread
-      lp += fdir * clamp(dot(world - lp, fdir) / max(dot(fdir, fdir), 1e-6), 0.0, 1.0);
-      fdir = vec3(0.0);
-    }
-    vec3 L = lp - world;
-    float d2 = dot(L, L), r2 = a.w*a.w;
-    if (d2 >= r2) continue;
-    float d = sqrt(d2);
-    float ndl = dot(n, L / max(d, 1e-4));
-    if (ndl <= 0.0) continue;
-    vec4 col = uDynCol[i];
-    if (col.w >= 0.0) { // a flood mask (r_dynflood): only the cells it reached
-      ivec3 m = c - uDynOff[i];
-      if (any(lessThan(m, ivec3(0))) || any(greaterThanEqual(m, ivec3(${MASK})))) continue;
-      if (texelFetch(uDynMask, ivec3(int(col.w)*${MASK} + m.x, m.z, m.y), 0).r < 0.5) continue;
-    }
-    float w = 1.0 - d2/r2, att = w*w / (1.0 + d2);
-    // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
-    if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
-#ifdef RT_SHADOWS
-    att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2); // every one: a shadow ray (the shooter's own body aside)
-#else
-    int sh = int(uDynSh[i].x);
-    if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d);
-#endif
-    sum += col.rgb * (ndl * att);
-  }
-  return sum;
-}
-
+${RT_WEIGHTS}${dynLightFn(false)}
 // Sum of the local lights reaching this point (colour x intensity x N.L x falloff x cone).
 // localLightLit: the same without the lamps' shadows (a lamp's glow takes its light's hue:
 // in the ray tracer each call of a shadow is a copy of all its code, materials/lamp.js).
 // Compiled in only with HAS_LIGHTS (the renderer picks the variant per map): a map
 // without lights runs none of this, which matters on CPU rasterisers (SwiftShader).
+// localLightW (the tracer): the lamps' weights for its shadow budget (rtShadowBudget).
 #ifndef HAS_LIGHTS
 vec3 localLight(vec3 world, vec3 n){ return vec3(0.0); }
 vec3 localLightLit(vec3 world, vec3 n){ return vec3(0.0); }
+#ifdef RT_BUDGET
+void localLightW(vec3 world, vec3 n){}
+#endif
 #else
-${localLightFn("localLight", true)}${localLightFn("localLightLit", false)}#endif
-#ifdef RT_SHADOWS
-// A shadow ray to the lamp (the ray tracer marks the lamps it traces: sh.y >= 0).
-float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return rtShadowL(world + n*RT_EPS, toLight, dist - 0.05, 1); }
-#else
+${localLightFn("localLight", true)}${localLightFn("localLightLit", false)}#ifdef RT_BUDGET
+${localLightFn("localLightW", false, true)}#endif
+#endif
+// the tracer's localLight casts its own shadow rays (rtShadowL): no lightShadow
+#ifndef RT_SHADOWS
 #ifndef HAS_LIGHT_SHADOWS
 float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return 1.0; }
 #else

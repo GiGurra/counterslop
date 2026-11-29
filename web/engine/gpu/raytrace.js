@@ -37,7 +37,8 @@ const FAR = 400; // the raster's far plane
 //   eye, W | fwd, H | right (x tanX), spread | up (x tanY), aa | vp (mat4) |
 //   cut (1: skip lid boxes), ovN, ovBase, underwater | ovRect (px: x0 y0 x1 y1) | fog colour, nDyn |
 //   shadowRays (r_pt_shadow_rays: the rays variant's per light), dbgKinds (r_pt_shadow_debug: the
-//   light kinds the cone's debug view shows, a bit per kind), 2 spare
+//   light kinds the cone's debug view shows, a bit per kind), shadowLights (r_pt_shadow_lights: the
+//   budget, 0 all), shadowRest (r_pt_shadow_rest: the lights past it, 0 unshadowed, 1 hard)
 const RT_STRUCT = `struct RT {
   eye: vec3f, W: f32,
   fwd: vec3f, H: f32,
@@ -47,7 +48,7 @@ const RT_STRUCT = `struct RT {
   cut: u32, ovN: u32, ovBase: u32, underwater: u32,
   ovRect: vec4f,
   fogCol: vec3f, nDyn: u32,
-  shadowRays: u32, dbgKinds: u32, _s1: u32, _s2: u32,
+  shadowRays: u32, dbgKinds: u32, shadowLights: u32, shadowRest: u32,
 }`;
 export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16 + 16;
 
@@ -101,7 +102,7 @@ function traversal(suffix, N, P, test) {
 }
 
 // The tracer's WGSL for a shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
-export const rtWgsl = (mode = "hard") => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+export const rtWgsl = (mode = "hard", budget = false) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
 ${RT_STRUCT}
 @group(2) @binding(0) var<uniform> rt: RT;
 @group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
@@ -190,7 +191,7 @@ fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
   return 1.0;
 }
 
-${shadowWgsl(mode)}
+${shadowWgsl(mode, budget)}
 ${outWgsl(mode)}
 
 // The face of a box a hit is on, as engine/boxmesh.js lays its uv out: x faces u=z v=y,
@@ -456,7 +457,7 @@ export function overlayRect(overlay, vp, W, H) {
 
 // The RT uniform block's bytes (RT_STRUCT). cam: {eye, fwd, right, up} with right/up
 // scaled by tanX/tanY.
-export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn, shadowRays = 1, dbgKinds = 0 }) {
+export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, underwater, ovRect, fog, nDyn, shadowRays = 1, dbgKinds = 0, shadowLights = 0, shadowRest = 1 }) {
   const f = new Float32Array(buf), u = new Uint32Array(buf), i = new Int32Array(buf);
   f.set(cam.eye, 0); f[3] = W;
   f.set(cam.fwd, 4); f[7] = H;
@@ -466,13 +467,13 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
   u[32] = cut ? 1 : 0; u[33] = ovN; u[34] = ovBase; u[35] = underwater ? 1 : 0;
   f.set(ovRect || [0, 0, -1, -1], 36);
   f.set(fog, 40); u[43] = nDyn;
-  u[44] = shadowRays; u[45] = dbgKinds;
+  u[44] = shadowRays; u[45] = dbgKinds; u[46] = shadowLights; u[47] = shadowRest;
 }
 
 // The shading library for a map's materials (lit: the light-grid variant) and a shadow
 // variant (r_pt_shadows), its fwidth record slots and the materials that need them.
-export function rtSource(look, used, lit, mode = "hard") {
-  const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode)];
+export function rtSource(look, used, lit, mode = "hard", budget = false) {
+  const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode, budget)];
   const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
   const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
   const kinds = new Set(), max = [0];
@@ -482,5 +483,5 @@ export function rtSource(look, used, lit, mode = "hard") {
     if (c > 0) { kinds.add(i); max.push(c); }
   });
   const slots = Math.min(DERIV_SLOTS, Math.max(...max));
-  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode) };
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget) };
 }

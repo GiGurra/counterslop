@@ -758,6 +758,13 @@ export function mountHud(el, actions) {
         ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "rays" ? html`<div class="row" data-k="r_pt_shadow_rays ray tracer" title="Rays per light per pixel for the reference soft shadows: more is smoother and slower"><span>Ray tracer: shadow rays</span>
           <input type="range" class="pt-shadow-rays" min="1" max="64" step="1" value=${v.r_pt_shadow_rays} onInput=${(e) => set("r_pt_shadow_rays", e.target.value)} />
           <span class="num">${v.r_pt_shadow_rays}</span></div>` : ""}
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_shadow_lights ray tracer shadow budget" title="Per pixel only the lights that light it most cast soft (or the chosen) shadows; the sun counts as one. Fewer is faster on maps with many lamps"><span>Ray tracer: shadow lights per pixel</span>
+          <input type="range" class="pt-shadow-lights" min="0" max="8" step="1" value=${v.r_pt_shadow_lights} onInput=${(e) => set("r_pt_shadow_lights", e.target.value)} />
+          <span class="num">${v.r_pt_shadow_lights > 0 ? v.r_pt_shadow_lights : "All"}</span></div>` : ""}
+        ${v.r_renderer === "pathtrace" && v.r_pt_shadow_lights > 0 ? html`<div class="row" data-k="r_pt_shadow_rest ray tracer" title="The lights past the budget: a hard shadow each (cheap, no light through walls) or none (cheapest)"><span>Ray tracer: other lights' shadows</span>
+          <select class="pt-shadow-rest" value=${v.r_pt_shadow_rest} onChange=${(e) => set("r_pt_shadow_rest", e.target.value)}>
+            <option value="hard">Hard</option><option value="off">None</option>
+          </select></div>` : ""}
         ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "cone" ? html`<div class="row" data-k="r_pt_shadow_debug ray tracer" title="Debug: tint each pixel by the branch of the cone shadow that set it (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone: hard; grey: lit)"><span>Ray tracer: cone shadow branches (debug)</span>
           <select class="pt-shadow-debug" value=${String(v.r_pt_shadow_debug)} onChange=${(e) => set("r_pt_shadow_debug", e.target.value)}>
             <option value="0">Off</option><option value="1">Every light</option><option value="2">Lamps and muzzle lights</option><option value="3">Sun</option>

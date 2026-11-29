@@ -44,10 +44,25 @@ vec3 gSun;
 // lights; world is the shaded point.
 vec3 light(vec3 col, vec3 world, vec3 n, float ao){
   float cs = contact(world, n);
+#ifdef RT_BUDGET
+  // the tracer's shadow budget (r_pt_shadow_lights): every shadowed light's weight first
+  if (rtShadowBegin()) {
+#ifdef RT_SUN_RAY
+    rtShadowWeight(rtSunWeight(n));
+#endif
+    localLightW(world, n);
+    dynLightW(world, n);
+  }
+#endif
   vec3 local = localLight(world, n) + dynLight(world, n);
   if (uLightDebug == 1) return col * local * cs;
   float diff = max(dot(n, uSun), 0.0);
+#ifdef RT_BUDGET
+  float sh = 1.0;
+  if (diff > 0.0) sh = shadow(world, n); // not a ?: (a select() runs both: the tracer's shadow ray for every pixel)
+#else
   float sh = diff > 0.0 ? shadow(world, n) : 1.0;
+#endif
   vec3 hemi = mix(PAL_HEMI_GROUND, PAL_HEMI_SKY, n.y*0.5 + 0.5);
 #ifdef RT_CONTACT
   gSun = col * PAL_SUN_LIGHT*diff*0.95 * mix(1.0, ao, 0.35);
