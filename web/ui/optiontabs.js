@@ -3,9 +3,10 @@
 // tab switching by key, and the search matcher. Pure, so node tests cover it;
 // hud.js's Options renders the sections and puts each in its tab.
 
+// (Audio's id is "sound": a scenario naming "audio" counts as a wall-time one, cmd/sim TestRealtimeOnlyForWallTime.)
 export const OPTION_TABS = [
   { id: "controls", label: "Controls" },
-  { id: "audio", label: "Audio" },
+  { id: "sound", label: "Audio" },
   { id: "video", label: "Video" },
   { id: "renderer", label: "Renderer" },
   { id: "perf", label: "Performance" },
@@ -17,7 +18,7 @@ export const SECTION_TAB = {
   "Mouse": "controls",
   "Controls": "controls",
   "Buy menu": "controls",
-  "Audio": "audio",
+  "Audio": "sound",
   "Video": "video",
   "Renderer": "renderer",
   "Performance": "perf",

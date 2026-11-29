@@ -1629,7 +1629,7 @@ export function installTestApi(g) {
     cvar(k, v) { g.settings.set({ [k]: v }); return g.settings.get()[k]; },
     // Set a form field in the open UI as a user would (value + change event).
     // Fails when an element matching selector is on the page (an Options row shown only in some state).
-    // Open an Options tab by clicking it (controls, audio, video, renderer, perf, game).
+    // Open an Options tab by clicking it (controls, sound, video, renderer, perf, game).
     async optionsTab(id) {
       const b = document.querySelector(`.options .opt-tab[data-tab="${id}"]`);
       if (!b) throw new Error(`no Options tab ${id}`);

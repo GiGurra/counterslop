@@ -24,15 +24,15 @@ test("remembered tab: saved and loaded; unknown, missing or broken storage falls
   assert.equal(loadTab(s), "video");
   assert.equal(loadTab(mem({ [TAB_STORE]: "gone" })), "controls");
   assert.equal(loadTab(broken), "controls");
-  assert.doesNotThrow(() => saveTab("audio", broken));
+  assert.doesNotThrow(() => saveTab("sound", broken));
   assert.equal(loadTab(null), "controls");
 });
 
 test("stepTab wraps both ways; an unknown id steps from the first", () => {
-  assert.equal(stepTab("controls", 1), "audio");
+  assert.equal(stepTab("controls", 1), "sound");
   assert.equal(stepTab("controls", -1), "game");
   assert.equal(stepTab("game", 1), "controls");
-  assert.equal(stepTab("bogus", 1), "audio");
+  assert.equal(stepTab("bogus", 1), "sound");
 });
 
 test("tab keys: Q/E unless typing, arrows only off form fields", () => {
