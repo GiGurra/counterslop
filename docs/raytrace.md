@@ -11,6 +11,7 @@ renderers (engine/lightstate.js).
 | console | `r_renderer pathtrace`, then reload (latched, as `webgpu`) |
 | Options → Video | Renderer: "Ray traced (experimental, WebGPU)" |
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
+| Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |
 | render scale | defaults to 50% on this renderer (`r_render_scale`, the player can change it) |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).

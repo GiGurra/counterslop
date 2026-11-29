@@ -29,6 +29,7 @@
     {"snapshot": "scale-200"},
     {"client": "alice", "call": "expectState", "args": [{"gfx.probe.fog": false}]},
     {"client": "alice", "call": "ui", "args": ["options"]},
+    {"client": "alice", "call": "uiAbsent", "args": [".pt-aa"]},
     {"client": "alice", "call": "uiField", "args": [".pattern-sharpness", 40]},
     {"client": "alice", "call": "uiField", "args": [".render-scale", 150]},
     {"client": "alice", "call": "expectState", "args": [{"settings.r_pattern_sharpness": 40, "settings.r_render_scale": 150}]},

@@ -245,6 +245,7 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
   needs a sim/case that exercises it (the CI action-registry check enforces this).
   A player-facing option (every renderer/video cvar included) also gets its control in the Options
   menu (web/ui/hud.js), checked by a `uiField` step in a scenario: never a console-only setting.
+  The ray tracer's own settings (`r_pt_*`) show there only while `r_renderer pathtrace` is selected.
 - **Tests never depend on real-time clocks; every clock is scriptable.** The server runs on game
   time stepped by the harness (lockstep), every page on the virtual clock (`cmd/sim/vclock.js`).
   Real time only for hang guards, reports and the nightly `"realtime"` scenarios about wall time

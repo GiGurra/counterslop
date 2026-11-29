@@ -1562,6 +1562,8 @@ export function installTestApi(g) {
     },
     cvar(k, v) { g.settings.set({ [k]: v }); return g.settings.get()[k]; },
     // Set a form field in the open UI as a user would (value + change event).
+    // Fails when an element matching selector is on the page (an Options row shown only in some state).
+    uiAbsent(selector) { if (document.querySelector(selector)) throw new Error(`${selector} is shown`); return true; },
     async uiField(selector, value) {
       const el = document.querySelector(selector);
       if (!el) throw new Error(`no field ${selector}`);
