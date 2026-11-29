@@ -7,7 +7,7 @@
 //     planning, the packed uniform arrays
 //   createLampShadows: which shadowed lamps bake, and which get live tiles with
 //     the players drawn in (the GPU work through dev hooks)
-import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward } from "./lights.js";
+import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward, LAMP_MODES, insideBox, lampPool, allocLamp, lampPick, importance } from "./lights.js";
 import { MAX_DYN_LIGHTS, MASK, MAX_SHADOW_SLOTS, LIST_W } from "../gen/glsl/lights.js";
 import { indoorAmbient } from "../gen/glsl/lighting.js";
 import { createLightPool, createMaskCache, planShadows } from "./dynlights.js";
@@ -21,7 +21,7 @@ const CULL_STEPS = 6;
 // r.grid null: none), updateRow(li, data) (row li of the light data changed: its
 // texel 3), free() (back to the placeholders). enabled(): opts.lights.
 export function createLightGridState(hooks, enabled) {
-  let grid = null, zones = null, lights = [], data = null, indoor = 0, hasCells = false;
+  let grid = null, zones = null, lights = [], boxes = [], data = null, indoor = 0, hasCells = false;
   let cOff = [0, 0, 0], cDims = [1, 1, 1], buildMs = 0, entries = 0, gpuBytes = 0, active = [];
 
   // set: build and upload now. setAsync: build in a worker (lightgrid.worker.js),
@@ -32,6 +32,7 @@ export function createLightGridState(hooks, enabled) {
     hooks.free();
     gen++; pending = null;
     lights = map.lights || [];
+    boxes = map.boxes || [];
     indoor = map.indoor || 0;
     grid = null; zones = null; data = null; entries = 0; active = []; gpuBytes = 0; cOff = [0, 0, 0]; cDims = [1, 1, 1]; hasCells = false;
   }
@@ -74,6 +75,8 @@ export function createLightGridState(hooks, enabled) {
     gpuBytes = hooks.upload(r, lights);
   }
   function cull(eye, vp) { active = zones ? activeLights(grid, zones, lights, eye, vp, CULL_STEPS) : []; return active; }
+  // The lights whose flood reaches a zone near the camera, in view or not (null: no grid yet, any).
+  const reach = (eye) => (zones ? activeLights(grid, zones, lights, eye, null, CULL_STEPS) : null);
   const stats = () => ({ lights: lights.length, lightsActive: active.length, lightEntries: entries, lightBuildMs: buildMs, lightGpuKB: Math.round(gpuBytes / 1024) });
 
   // A light's shadow tiles: texel 3 = (cos inner, static base tile, live base tile, live weight); -1 none.
@@ -98,7 +101,7 @@ export function createLightGridState(hooks, enabled) {
   }
   // The renderer is going away (a live renderer switch): the worker ends, a build under way is dropped.
   function dispose() { gen++; pending = null; if (worker) worker.terminate(); worker = false; hooks.free(); }
-  return { set, setAsync, dispose, pending: () => !!pending, cull, stats, setShadow, uniformValues, active: () => active, lights: () => lights, grid: () => grid };
+  return { set, setAsync, dispose, pending: () => !!pending, cull, stats, setShadow, uniformValues, active: () => active, lights: () => lights, boxes: () => boxes, grid: () => grid, reach };
 }
 
 // ---- dynamic lights (engine/dynlights.js) ----
@@ -225,9 +228,15 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
 }
 
 // ---- shadowed lamps ----
-// Static: every Shadow light gets its tiles in one atlas (lights.js atlasLayout),
-// the map's depth rendered once after load, BAKE_TILES a frame, so walls and shelves
-// always cast. Live: the lights with players near (dynamicScore, the top
+// Which lamps get shadow maps (r_lamp_shadows, lights.js LAMP_MODES): "flagged" the
+// map's Shadow lamps; "near" those plus the r_lamp_shadow_count most important others
+// near the view; "all" every lamp (not in a box). Static: each fixed lamp gets its tiles
+// in one atlas (lights.js atlasLayout), the map's depth rendered once after load,
+// BAKE_TILES a frame, so walls and shelves always cast. "near" with more other lamps
+// than its pool holds: the pool's tiles at the atlas's end (lampPool: 6 per lamp),
+// the lamps picked each frame (lampPick) baked as they come in; it holds at most n
+// lamps, the least important not picked pushed out to make room (a pushed-out lamp
+// draws unshadowed until it is picked again). Live: the lights with players near (dynamicScore, the top
 // r_light_shadows) copy their tiles into a small pool and draw the players on top,
 // fading in and out over FADE_S. Only visibility is cached: the lights themselves
 // stay live (on/off, flicker, colour).
@@ -245,25 +254,45 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
 //   casters(vp, x, y, size, solids): solids drawn into a live tile (on what was copied in)
 //   mats(mats, base, count): rows base.. of the matrices changed (20 floats a row)
 export const BAKE_TILES = 6, FADE_S = 0.3;
+const selKey = (sel) => `${LAMP_MODES.includes(sel?.mode) ? sel.mode : "flagged"}:${sel?.mode === "near" ? sel.n | 0 : 0}`;
 export function createLampShadows(dev, lg) {
   const ls = {
     lay: null, mats: null, queue: [], baked: 0, bakeAll: false,
+    slot: null, base: null, // per light: its tiles in the atlas / baked there (-1: none)
+    pool: null, pq: [], framed: false, // "near": {start, used, want, n, count}; its lamps to bake; a frame has picked
+    sel: "flagged:0", setupSel: null, lamps: 0, bakes: 0, evictions: 0,
     dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had}
     t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, bytes: 0,
     sig: null, casingVer: -1, casingOn: false, casingRebakes: 0, // per light: the casings baked into it (casingSig)
   };
   function free() {
     dev.free();
-    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null, sig: null, casingVer: -1, casingOn: false });
+    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, slot: null, base: null, pool: null, pq: [], framed: false, lamps: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null, sig: null, casingVer: -1, casingOn: false });
   }
-  // A new map: lay out the static atlas and queue every shadowed light for baking.
+  // A new map (or a new r_lamp_shadows): lay out the static atlas and queue its lamps for baking.
   function setup(lights) {
     free();
-    const lay = atlasLayout(lights);
+    ls.setupSel = ls.sel;
+    const [mode, nStr] = ls.sel.split(":"), boxes = lg.boxes?.() ?? [];
+    const open = lights.map((l) => !insideBox(boxes, l.pos));
+    let fixed = (l) => !!l.shadow, poolWant = null, extra = 0;
+    if (mode === "all") fixed = (l, i) => !!l.shadow || open[i];
+    if (mode === "near") {
+      const rest = lights.map((l, i) => !l.shadow && open[i]);
+      const restTiles = lights.reduce((t, l, i) => t + (rest[i] ? tilesOf(l) : 0), 0);
+      extra = Math.min(lampPool(+nStr), Math.ceil(restTiles / 6) * 6);
+      if (restTiles <= extra) { fixed = (l, i) => !!l.shadow || rest[i]; extra = 0; } // they all fit: baked once, never pushed out
+      else poolWant = Uint8Array.from(rest, Number);
+    }
+    const lay = atlasLayout(lights, 4096, [512, 256, 128], fixed, extra);
+    ls.lamps = lights.filter((l, i) => lay.base[i] >= 0).length + (poolWant ? poolWant.reduce((a, b) => a + b, 0) : 0);
     if (!lay.tiles) return;
     ls.lay = lay;
     ls.mats = new Float32Array(lay.tiles * 20);
     ls.sig = new Float64Array(lights.length);
+    ls.slot = Int32Array.from(lay.base);
+    ls.base = new Int32Array(lights.length).fill(-1);
+    if (poolWant) ls.pool = { start: lay.fixed, used: new Uint8Array(extra), want: poolWant, n: extra / 6 };
     dev.alloc(lay);
     ls.queue = lights.map((l, i) => i).filter((i) => lay.base[i] >= 0);
     ls.bytes = lay.width * lay.height * 2 + lay.tiles * 80;
@@ -272,7 +301,7 @@ export function createLampShadows(dev, lg) {
   function ensurePool(n) {
     const cap = n ? (n + 1) * 6 : 0;
     if (ls.dynCap === cap) return;
-    for (const [li] of ls.live) lg.setShadow(li, ls.lay.base[li], -1, 0);
+    for (const [li] of ls.live) lg.setShadow(li, ls.base[li], -1, 0);
     ls.live = new Map();
     ls.dynCap = cap;
     ls.dynUsed = new Uint8Array(cap);
@@ -292,9 +321,9 @@ export function createLampShadows(dev, lg) {
     }
     return out;
   }
-  // A light's static tiles: its views baked (map + casings), its matrices uploaded.
+  // A light's static tiles: its views baked (map + casings) at its slot, its matrices uploaded.
   function bakeLight(li, casings) {
-    const lights = lg.lights(), lay = ls.lay, T = lay.tile, base = lay.base[li], l = lights[li];
+    const lights = lg.lights(), lay = ls.lay, T = lay.tile, base = ls.slot[li], l = lights[li];
     const views = shadowViews(l, T), cull = casings ? [l.pos[0], l.pos[1], l.pos[2], l.range] : null;
     views.forEach((v, f) => {
       const [tx, ty] = tileXY(base + f, lay.cols);
@@ -304,10 +333,58 @@ export function createLampShadows(dev, lg) {
     });
     dev.mats(ls.mats, base, views.length);
     ls.sig[li] = casings ? casingSig(l, casings.bits) : 0;
+    if (ls.base[li] < 0) ls.baked++;
+    ls.base[li] = base;
+    ls.bakes++;
     const e = ls.live.get(li);
     if (e) e.had = -1; // its live copy is stale: copy again
     ls.mapRenders += views.length;
     return views.length;
+  }
+  // A "near" pool lamp pushed out: its tiles free, it draws unshadowed (its live tiles go too).
+  function evict(li) {
+    const p = ls.pool, s = ls.slot[li] - p.start;
+    p.used.fill(0, s, s + tilesOf(lg.lights()[li]));
+    ls.slot[li] = -1;
+    if (ls.base[li] >= 0) ls.baked--;
+    ls.base[li] = -1;
+    const e = ls.live.get(li);
+    if (e) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); }
+    lg.setShadow(li, -1, -1, 0);
+    ls.evictions++;
+  }
+  // "near": pick this frame's pool lamps; those not in yet queue (ls.pq, most important first).
+  function pickPool(eye) {
+    const p = ls.pool, lights = lg.lights();
+    const picks = lampPick(lights, p.want, lg.reach?.(eye) ?? null, eye, p.n, (i) => ls.slot[i] >= 0);
+    p.picked = new Set(picks);
+    ls.pq = picks.filter((i) => ls.slot[i] < 0);
+    ls.framed = true;
+  }
+  // Room in the pool for light li: its tiles. The pool holds at most n lamps (the budget
+  // is lamps with a shadow, not tiles): the least important not picked go first.
+  function poolSlot(li, eye) {
+    const p = ls.pool, lights = lg.lights(), k = tilesOf(lights[li]);
+    const out = [];
+    for (let i = 0; i < lights.length; i++) if (p.want[i] && ls.slot[i] >= 0 && !p.picked.has(i)) out.push([i, importance(lights[i], eye)]);
+    out.sort((a, b) => a[1] - b[1] || b[0] - a[0]);
+    let held = lights.reduce((c, l, i) => c + (p.want[i] && ls.slot[i] >= 0 ? 1 : 0), 0), s = -1;
+    for (const [i] of out) { if (held < p.n) break; evict(i); held--; }
+    s = allocLamp(p.used, k);
+    for (let j = 0; s < 0 && j < out.length; j++) if (ls.slot[out[j][0]] >= 0) { evict(out[j][0]); s = allocLamp(p.used, k); }
+    return s < 0 ? -1 : p.start + s;
+  }
+  // r_lamp_shadows {mode, n} (lights.js LAMP_MODES), from the renderer's setOptions: a
+  // change lays the atlas out again now (the old lamps unshadowed first), so what is
+  // queued reflects it before the next frame.
+  function select(sel) {
+    const k = selKey(sel);
+    if (k === ls.sel) return;
+    ls.sel = k;
+    if (ls.setupSel == null) return; // no map yet: its setup takes it
+    if (ls.base) ls.base.forEach((b, li) => { if (b >= 0) lg.setShadow(li, -1, -1, 0); });
+    for (const [li] of ls.live) lg.setShadow(li, -1, -1, 0);
+    setup(lg.lights());
   }
   // count: r_light_shadows; vp: the camera's (null: none yet), for which players are on screen.
   // casings: the marks ({bits, kinds}) with r_casing_shadows on, else null.
@@ -319,7 +396,7 @@ export function createLampShadows(dev, lg) {
     const t0 = now, T = lay.tile;
     dev.begin();
     // Bake: the map's depth into the next queued lights' static tiles (all of
-    // them this frame after bakeAll()).
+    // them this frame after bakeAll()), then the "near" pool's newly picked.
     let budget = ls.bakeAll ? Infinity : BAKE_TILES;
     ls.bakeAll = false;
     const bakedNow = [];
@@ -327,16 +404,24 @@ export function createLampShadows(dev, lg) {
       const li = ls.queue.shift();
       budget -= bakeLight(li, casings);
       bakedNow.push(li);
-      ls.baked++;
     }
-    for (const li of bakedNow) lg.setShadow(li, lay.base[li], -1, 0);
+    if (ls.pool) {
+      pickPool(eye);
+      while (ls.pq.length && budget > 0) {
+        const li = ls.pq.shift();
+        if ((ls.slot[li] = poolSlot(li, eye)) < 0) continue;
+        budget -= bakeLight(li, casings);
+        bakedNow.push(li);
+      }
+    }
+    for (const li of bakedNow) lg.setShadow(li, ls.base[li], -1, 0);
     // Casings: the baked lights whose casings in reach changed bake again (none while
     // the ring and the option stay as they were).
     const ver = casings?.bits ? casings.bits.version : -1;
     if (ver !== ls.casingVer || !!casings !== ls.casingOn) {
       ls.casingVer = ver; ls.casingOn = !!casings;
       lights.forEach((l, li) => {
-        if (lay.base[li] < 0 || ls.queue.includes(li) || bakedNow.includes(li)) return;
+        if (ls.base[li] < 0 || bakedNow.includes(li)) return;
         if ((casings ? casingSig(l, casings.bits) : 0) === ls.sig[li]) return;
         bakeLight(li, casings);
         ls.casingRebakes++;
@@ -348,7 +433,7 @@ export function createLampShadows(dev, lg) {
     ensurePool(n);
     if (n) {
       const onScreen = (p) => !vp || sphereInFrustum(vp, [p[0], p[1] + 0.9, p[2]], 1);
-      const scores = lights.map((l, i) => (lay.base[i] >= 0 && !ls.queue.includes(i) ? dynamicScore(l, players, eye, onScreen) : 0));
+      const scores = lights.map((l, i) => (ls.base[i] >= 0 ? dynamicScore(l, players, eye, onScreen) : 0));
       const picks = new Set(pickDynamic(scores, n, new Set([...ls.live].filter(([, e]) => e.target).map(([i]) => i))));
       for (const [li, e] of ls.live) e.target = picks.has(li) ? 1 : 0;
       for (const li of picks) {
@@ -359,23 +444,23 @@ export function createLampShadows(dev, lg) {
       }
       for (const [li, e] of ls.live) {
         e.w = fadeToward(e.w, e.target, dt, FADE_S);
-        if (!e.w && !e.target) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); lg.setShadow(li, lay.base[li], -1, 0); continue; }
+        if (!e.w && !e.target) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); lg.setShadow(li, ls.base[li], -1, 0); continue; }
         const casters = castersFor(lights[li], solids);
-        if (e.had === 0 && !casters.length) { lg.setShadow(li, lay.base[li], e.base, e.w); continue; } // still clean
+        if (e.had === 0 && !casters.length) { lg.setShadow(li, ls.base[li], e.base, e.w); continue; } // still clean
         // Copy the static tiles in, draw the players on top.
         for (let f = 0; f < e.n; f++) {
-          const [sx, sy] = tileXY(lay.base[li] + f, lay.cols), [dx, dy] = tileXY(e.base + f, ls.dynCols);
+          const [sx, sy] = tileXY(ls.base[li] + f, lay.cols), [dx, dy] = tileXY(e.base + f, ls.dynCols);
           dev.copy(sx * T, sy * T, dx * T, dy * T, T);
         }
         if (casters.length) {
           for (let f = 0; f < e.n; f++) {
             const [dx, dy] = tileXY(e.base + f, ls.dynCols);
-            dev.casters(ls.mats.subarray((lay.base[li] + f) * 20, (lay.base[li] + f) * 20 + 16), dx * T, dy * T, T, casters);
+            dev.casters(ls.mats.subarray((ls.base[li] + f) * 20, (ls.base[li] + f) * 20 + 16), dx * T, dy * T, T, casters);
           }
           ls.solidRenders++;
         }
         e.had = casters.length;
-        lg.setShadow(li, lay.base[li], e.base, e.w);
+        lg.setShadow(li, ls.base[li], e.base, e.w);
       }
     }
     dev.end();
@@ -389,18 +474,32 @@ export function createLampShadows(dev, lg) {
       uLDAtlas: [ls.dynCols * lay.tile, Math.max(1, Math.ceil(ls.dynCap / ls.dynCols)) * lay.tile], uLDCols: ls.dynCols,
     };
   }
+  // Queued: the fixed lamps still to bake, and the pool's picked ones not in yet (before
+  // the first frame has picked: at least 1, so a caller baking "until none queued" frames on).
+  const queued = () => ls.queue.length + (ls.pool ? (ls.framed ? ls.pq.length : Math.max(1, ls.pq.length)) : 0);
   const stats = (cpuMs, gpuMs) => ({
-    lightShadowTiles: ls.lay?.tiles ?? 0, lightShadowBaked: ls.baked, lightShadowQueued: ls.queue.length, lightShadowSize: ls.lay?.tile ?? 0,
+    lightShadowTiles: ls.lay?.tiles ?? 0, lightShadowBaked: ls.baked, lightShadowQueued: queued(), lightShadowSize: ls.lay?.tile ?? 0,
+    lightShadowMode: ls.sel.split(":")[0], lightShadowLamps: ls.lamps, lightShadowPool: ls.pool?.n ?? 0, lightShadowBakes: ls.bakes, lightShadowEvictions: ls.evictions,
     lightShadowBakeMs: ls.bakeMs, lightShadowKB: Math.round((ls.bytes + (ls.dynCap ? ls.dynCols * ls.lay.tile * Math.ceil(ls.dynCap / ls.dynCols) * ls.lay.tile * 2 : 0)) / 1024),
     lightShadows: [...ls.live.values()].filter((e) => e.target).length, lightShadowBudget: ls.dynCap ? ls.dynCap / 6 - 1 : 0,
     lightShadowCpuMs: ls.lay ? cpuMs : 0, lightShadowGpuMs: ls.lay ? gpuMs : null,
     lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders, lightShadowCasingRebakes: ls.casingRebakes,
   });
   return {
-    setup, free, frame, uniformValues, stats,
-    bakeAll: () => { ls.bakeAll = true; return ls.queue.length; },
+    setup, free, frame, select, uniformValues, stats,
+    bakeAll: () => { ls.bakeAll = true; return queued(); },
     baked: () => ls.baked, has: () => !!ls.lay,
   };
+}
+
+// What the lamps' shadows really are on this renderer: the tracer's shadow rays, or the
+// raster's shadow maps (r_lamp_shadows: which lamps, baked so far, the "near" pool).
+export function lampShadowText(r, ms) {
+  const rt = r.rt;
+  if (rt) return rt.lampsTraced ? `lamp shadows: traced, ${rt.lampsTraced} lamps (${rt.shadows ?? "hard"}${rt.shadowLights ? `, the ${rt.shadowLights} strongest per pixel, the rest ${rt.shadowRest}` : ""})` : "no lamp shadows (every lamp in a fixture)";
+  const mode = r.lightShadowMode === "near" ? `near: flagged + ${r.lightShadowPool ? `the ${r.lightShadowPool} nearest of the others` : "every other"}` : r.lightShadowMode;
+  if (!r.lightShadowTiles) return `no lamp shadows (${mode}: ${r.lightShadowMode === "flagged" ? "this map flags none" : "no lamp out of a fixture"})`;
+  return `lamp shadows (${mode}): ${r.lightShadowBaked}/${r.lightShadowLamps} lamps baked${r.lightShadowQueued ? ` (${r.lightShadowQueued} to go)` : ""}${r.lightShadowPool ? `, ${r.lightShadowEvictions} pushed out` : ""}, ${r.lightShadowTiles} tiles ${r.lightShadowSize}², ${r.lightShadowKB} KB, bake ${r.lightShadowBakeMs.toFixed(0)} ms · live ${r.lightShadows}/${r.lightShadowBudget} cpu ${ms(r.lightShadowCpuMs)} gpu ${ms(r.lightShadowGpuMs)} · player redraws ${r.lightShadowSolidRenders}`;
 }
 
 // The casings a lamp's static tiles hold: a sum over the records within its reach (its

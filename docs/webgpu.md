@@ -115,7 +115,7 @@ errors and a drawn frame (`renderer.swaps`, `renderer.swap`, `renderer.canvases`
 | | WebGPU |
 |---|---|
 | map + materials, sky, sun shadow, solids (blended ones too), viewmodel, moving treads, water fog, contact blobs, MSAA / FXAA / render scale | phase 1: done |
-| map lights (light grid, sky visibility indoors), lamp shadows (baked + live), dynamic (muzzle) lights with cube shadows and flood masks, decals and casings | phase 2: done |
+| map lights (light grid, sky visibility indoors), lamp shadows (baked + live; which lamps: `r_lamp_shadows`, one copy in engine/lightstate.js, parity: `lamp-shadows-rackmount` / `-webgpu`), dynamic (muzzle) lights with cube shadows and flood masks, decals and casings | phase 2: done |
 | map previews (in the preview worker, on an OffscreenCanvas), GPU timings (`timestamp-query`, `cl_showprof`), the garage scene, `/dev/assets` (`?renderer=webgpu`, else the saved `r_renderer`), the AA menu offering only the sample counts the GPU has | phase 3: done |
 
 Everything that draws follows `r_renderer`: the previews (a WebGPU that can't start in the

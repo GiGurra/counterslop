@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDynLightState, createLampShadows, casingSig, createLightGridState } from "./lightstate.js";
+import { createDynLightState, createLampShadows, casingSig, createLightGridState, lampShadowText } from "./lightstate.js";
 import { createRing } from "../game/marks.js";
 
 // No flood (the default): a light is drawn through its cube shadow, or open, or not at all.
@@ -100,4 +100,83 @@ test("light grid state: dispose ends the worker and drops a build under way", ()
     assert.deepEqual([uploads, done], [0, 0], "nothing lands after dispose");
     assert.ok(frees >= 2, "the GPU side freed");
   } finally { delete globalThis.Worker; }
+});
+
+// ---- which lamps get shadow maps (r_lamp_shadows) ----
+
+const lampDev = (bakes) => ({ alloc(lay) { bakes.lay = lay; }, allocPool() {}, free() {}, begin() {}, end() {}, copy() {}, casters() {}, mats() {}, bake: (vp, x, y) => bakes.push([x, y]) });
+const lampLg = (lights, boxes = [], reach = null) => {
+  const rows = new Map();
+  return { lights: () => lights, boxes: () => boxes, reach: () => reach, setShadow(li, base) { rows.set(li, base); }, rows };
+};
+
+test("lamp shadows: flagged bakes the Shadow lamps; all every lamp out of a box; a mode change lays out again and unshadows what went", () => {
+  const lights = [
+    { kind: "point", pos: [0, 3, 0], range: 5, shadow: true },
+    { kind: "spot", pos: [10, 3, 0], dir: [0, -1, 0], cone: 40, range: 5 },
+    { kind: "point", pos: [20, 3, 0], range: 5 }, // in its fixture
+  ];
+  const bakes = [], lg = lampLg(lights, [{ min: [19, 2, -1], max: [21, 4, 1] }]), ls = createLampShadows(lampDev(bakes), lg);
+  ls.setup(lights);
+  ls.bakeAll();
+  ls.select({ mode: "flagged", n: 16 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(bakes.length, 6);
+  assert.deepEqual([ls.stats(0, 0).lightShadowMode, ls.stats(0, 0).lightShadowLamps, ls.stats(0, 0).lightShadowBaked], ["flagged", 1, 1]);
+  bakes.length = 0;
+  ls.select({ mode: "all", n: 16 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  ls.bakeAll();
+  ls.select({ mode: "all", n: 16 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(bakes.length, 7, "the point light and the spot; not the lamp in its box");
+  const s = ls.stats(0, 0);
+  assert.deepEqual([s.lightShadowMode, s.lightShadowLamps, s.lightShadowBaked, s.lightShadowQueued, s.lightShadowPool], ["all", 2, 2, 0, 0]);
+  assert.ok(lg.rows.get(1) >= 0);
+  assert.equal(lg.rows.get(2), undefined, "never given tiles");
+  assert.match(lampShadowText(s, (v) => `${v}`), /lamp shadows \(all\): 2\/2 lamps baked/);
+  ls.select({ mode: "flagged", n: 16 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(lg.rows.get(1), -1, "back to flagged: the spot's row unshadowed");
+});
+
+test("lamp shadows near: every other lamp fits the pool: baked once like all; more than fit: the n most important near the view, pushed out as the view moves", () => {
+  const row = (n, x0) => Array.from({ length: n }, (_, i) => ({ kind: "point", pos: [x0 + i * 10, 3, 0], range: 6, intensity: 1 }));
+  // Fits: 3 point lights in a pool of 4.
+  let lights = row(3, 0), bakes = [], lg = lampLg(lights), ls = createLampShadows(lampDev(bakes), lg);
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  ls.setup(lights);
+  ls.bakeAll();
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(bakes.length, 18);
+  assert.equal(ls.stats(0, 0).lightShadowPool, 0, "no pool: all fixed");
+  // More than fit: 10 lamps, a pool of 4, plus a flagged one that always stays.
+  lights = [{ kind: "spot", pos: [-50, 3, 0], dir: [0, -1, 0], cone: 30, range: 6, shadow: true }, ...row(10, 0)];
+  bakes = []; lg = lampLg(lights); ls = createLampShadows(lampDev(bakes), lg);
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  ls.setup(lights);
+  assert.equal(ls.stats(0, 0).lightShadowQueued, 2, "the flagged one, and the pool's (not picked yet: at least 1)");
+  assert.equal(bakes.lay.tiles, 1 + 24, "the flagged spot's tile + 4 blocks");
+  ls.bakeAll();
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  let s = ls.stats(0, 0);
+  assert.deepEqual([s.lightShadowLamps, s.lightShadowBaked, s.lightShadowPool, s.lightShadowQueued], [11, 5, 4, 0]);
+  assert.deepEqual([1, 2, 3, 4].map((i) => lg.rows.get(i) >= 0), [true, true, true, true], "the 4 nearest");
+  assert.equal(lg.rows.get(5), undefined);
+  // Walk to the far end: the far ones come in (BAKE_TILES a frame: one point light each), the near ones go.
+  for (let i = 0; i < 6; i++) ls.frame([90, 1.6, 0], [], [], null, 0);
+  s = ls.stats(0, 0);
+  assert.deepEqual([7, 8, 9, 10].map((i) => lg.rows.get(i) >= 0), [true, true, true, true]);
+  assert.deepEqual([1, 2, 3, 4].map((i) => lg.rows.get(i)), [-1, -1, -1, -1], "pushed out, unshadowed");
+  assert.equal(lg.rows.get(0) >= 0, true, "the flagged lamp stays");
+  assert.deepEqual([s.lightShadowBaked, s.lightShadowEvictions, s.lightShadowQueued], [5, 4, 0]);
+  assert.match(lampShadowText(s, (v) => `${v}`), /near: flagged \+ the 4 nearest of the others\): 5\/11 lamps baked, 4 pushed out/);
+  // Reach: lamps the camera's zones don't reach aren't picked.
+  bakes = []; lg = lampLg(lights, [], [0, 9, 10]); ls = createLampShadows(lampDev(bakes), lg);
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  ls.setup(lights); ls.bakeAll();
+  ls.select({ mode: "near", n: 4 }); ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(ls.stats(0, 0).lightShadowBaked, 3, "the flagged one + the two reached");
+});
+
+test("lampShadowText: the tracer traces; no tiles says why", () => {
+  assert.equal(lampShadowText({ rt: { lampsTraced: 21, shadows: "cone", shadowLights: 0 } }, String), "lamp shadows: traced, 21 lamps (cone)");
+  assert.match(lampShadowText({ rt: { lampsTraced: 5, shadows: "hard", shadowLights: 4, shadowRest: "off" } }, String), /the 4 strongest per pixel, the rest off/);
+  assert.equal(lampShadowText({ lightShadowMode: "flagged", lightShadowTiles: 0 }, String), "no lamp shadows (flagged: this map flags none)");
 });

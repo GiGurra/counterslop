@@ -124,11 +124,13 @@ export function createRenderer(canvas, look, ctx = {}) {
   // lights: false renders as before map lights (no local lights, sky everywhere): for A/B benchmarks.
   // lightShadows: how many shadowed local lights get a shadow map (r_light_shadows, 0-4);
   // lightShadowSize: texels per tile (a spot uses one tile, a point light six).
+  // lampShadows / lampShadowCount (r_lamp_shadows, r_lamp_shadow_count): which lamps get
+  // shadow maps (engine/lightstate.js createLampShadows).
   // dynFlood: dynamic lights flood the light grid (a cell mask each, r_dynflood); then
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
@@ -204,7 +206,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     return infoCache;
   }
 
-  function setOptions(o) { Object.assign(opts, o); }
+  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount }); }
 
   // Sample counts the GPU can do for an RGBA8 renderbuffer (descending), read once.
   let samplesCache = null;
@@ -536,6 +538,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
       casingShadows: !!opts.casingShadows, // r_casing_shadows
+      lampShadowProgram: litDefs.includes("HAS_LIGHT_SHADOWS"), // the lamps' shadows are in the program drawing now (it compiles in the background)
       beltSteps: belts.steps, // moving escalator steps drawn last frame
       mapLoadMs: { ...loadMs }, // the last map load: mesh, light grid, shadow setup, shader compiles
       mapLoading: loading || !!gridStep, // the map's program is still compiling: the map isn't drawn yet
@@ -741,7 +744,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // ready (the map program only for the same material set: none right after a
   // map change, while the loading screen is up).
   function pickPrograms() {
-    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.baked() > 0);
+    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.has()); // lamps with shadow maps: their program from the load on
     if (ready(want.solid) && (!want.map || ready(want.map))) {
       ({ map: mapProg, solid: solidProg, defs: litDefs } = want);
       mapProgKey = want.key;

@@ -1,0 +1,667 @@
+{
+ "description": "Cost of lamp shadow maps per map and r_lamp_shadows mode (flagged / near / all): per map a bench with lights off, then per mode the bake (lampBake: wall ms incl. GPU sync, CPU ms, lamps, tiles, tile size, KB) and a bench of the frame; results in the client state's bench list. Maps with lamps: de_rackmount, cq_moonshot, de_stack, he_merge_hell, gs_megabyte. Headless is SwiftShader: compare within a run, never across machines.",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "renderer benches on gs_megabyte under software GL (SwiftShader): ~0.6-1.7 s a 1280x720 frame on 16 cores, ~5x that on a 4-vCPU CI runner, and the all-lamps bake renders 200+ shadow tiles; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8,
+    {
+     "lights": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "snapshot": "rackmount",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel cq_moonshot"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8,
+    {
+     "lights": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "snapshot": "moonshot",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_stack"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8,
+    {
+     "lights": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "snapshot": "stack",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel he_merge_hell"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8,
+    {
+     "lights": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "snapshot": "merge_hell",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel gs_megabyte"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8,
+    {
+     "lights": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    8
+   ]
+  },
+  {
+   "snapshot": "megabyte",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "bench.length": 35
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ]
+}

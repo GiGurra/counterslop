@@ -1,0 +1,108 @@
+{
+  "name": "Lamp shadow maps from the console: r_lamp_shadows takes flagged / near / all (default near, flagged on a software renderer like the headless one); r_lamp_shadow_count takes 4-32 lamps (default 16) and clamps; back to the defaults at the end (Options → Video has both)",
+  "levels": [
+    "e2e"
+  ],
+  "players": {
+    "alice": {
+      "pos": [
+        -26,
+        0,
+        0
+      ],
+      "yaw": 1.57
+    }
+  },
+  "script": [
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadows; r_lamp_shadow_count"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadows\" = \"flagged\""
+          }
+        }
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadow_count\" = \"16\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadows all; r_lamp_shadows"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadows\" = \"all\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadows near; r_lamp_shadows"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadows\" = \"near\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadow_count 99; r_lamp_shadow_count"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadow_count\" = \"32\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadow_count 1; r_lamp_shadow_count"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadow_count\" = \"4\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadows flagged; r_lamp_shadow_count 16"
+      }
+    }
+  ]
+}

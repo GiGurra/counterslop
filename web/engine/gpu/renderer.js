@@ -22,7 +22,7 @@ import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS, kindUniforms, prism, sunPull, pointPull } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
-import { contactBlobs, sphereInFrustum } from "../lights.js";
+import { contactBlobs, sphereInFrustum, insideBox } from "../lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, shadowViews, listRows } from "../lightstate.js";
 import { MAX_DYN_LIGHTS, MASK, LIST_W } from "../../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "../meshchunks.js";
@@ -398,7 +398,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const skyProgs = [skyProg];
   let loading = false, loadStart = 0;
   function pickPrograms(samples) {
-    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.baked() > 0);
+    const want = variant(opts.lights && lg.lights().length > 0, opts.lights && lamps.has()); // lamps with shadow maps: their program from the load on
     const st = mainState(samples);
     pipeline(want.solid, st); // start their compiles
     if (want.map) pipeline(want.map, st);
@@ -417,7 +417,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard" };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard" };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -578,7 +578,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     device.queue.writeTexture({ texture: ds.mat.tex }, ds.mats, { bytesPerRow: 80 }, [5, ds.cap * 6, 1]);
   }
 
-  function setOptions(o) { Object.assign(opts, o); }
+  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount }); }
   function canRender() {
     if (!opts.maxInFlight) return true;
     const ok = inFlight < opts.maxInFlight;
@@ -802,9 +802,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // The lamps the tracer shadows: every one whose light isn't inside a box (a fixture it
   // sits in would shadow it whole); their row's texel 3 .y >= 0 says so (gen/glsl/lights.js).
   function rtMarkLamps() {
-    const inside = (p) => rt.boxes.some((b) => p[0] > b.min[0] && p[0] < b.max[0] && p[1] > b.min[1] && p[1] < b.max[1] && p[2] > b.min[2] && p[2] < b.max[2]);
     rt.lampsTraced = 0;
-    lg.lights().forEach((l, i) => { if (!inside(l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; } });
+    lg.lights().forEach((l, i) => { if (!insideBox(rt.boxes, l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; } });
   }
   function rtTargets(w, h, contact) {
     if (!(rt.dw === w && rt.dh === h && rt.depth)) {
@@ -1174,7 +1173,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
-      marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings }, casingShadows: !!opts.casingShadows, beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
+      marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       ...(PT ? rtStatsOf() : {}),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,

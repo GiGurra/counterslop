@@ -190,6 +190,20 @@ export function installTestApi(g) {
       if (left) throw new Error(`settleLights: ${left} lights still to bake after ${i} frames`);
       return i;
     },
+    // Benches (realtime scenarios: performance.now is the real clock there): bake every queued
+    // lamp shadow now (settleLights) and log what the lamp shadows cost: the bake's wall time
+    // (frames + GPU sync), lamps baked, tiles, tile size, memory (perf-lamp-shadows).
+    async lampBake(maxFrames = 300) {
+      await api.mapReady();
+      const t0 = performance.now();
+      const frames = withGL(() => api.settleLights(maxFrames));
+      await g.gfx.sync?.();
+      const r = g.gfx.stats(), s = g.settings.get();
+      const out = { lampBake: true, map: g.map?.name, mode: r.lightShadowMode, count: s.r_lamp_shadow_count, ms: round(performance.now() - t0), frames, bakeCpuMs: round(r.lightShadowBakeMs ?? 0),
+        lamps: r.lightShadowLamps, baked: r.lightShadowBaked, tiles: r.lightShadowTiles, size: r.lightShadowSize, kb: r.lightShadowKB, lights: r.lights, gpu: g.gfx.info().gpu };
+      (g.benchLog ||= []).push(out);
+      return out;
+    },
     // Benchmarks: fill the debris rings (holes, casings) around the local player's feet.
     debrisFill(holes = 1024, casings = 512) { g.debris.clear(); g.debris.testFill(g.me.pos, holes, casings); return g.debris.stats(); },
     // n muzzle lights of weapon id from points spread around the view (free camera or eye) (benches: frames
@@ -1785,12 +1799,13 @@ export function installTestApi(g) {
         codec: api.netCodec(), // snapshot codec errors / mismatches / fulls asked (engine/net.js)
         net: g.netDebug && (({ sent, acked, queue, dropped, serverTick, lastShot }) => ({ sent, acked, backlog: sent - acked, queue, dropped, serverTick, lastShot, viewDelayMs: Math.round(g.remotes.timing(performance.now()).viewDelayMs) }))(g.netDebug.state),
         audio: g.audioState?.(),
-        gfx: (({ drawn, aa, renderScale, target, lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynLightsUnshadowed, dynFlood, dynShadowSize, dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, beltSteps, mapLoadMs, mapLoading, casingShadows, marks, lightShadowCasingRebakes }) => ({
+        gfx: (({ drawn, aa, renderScale, target, lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, lightShadowMode, lightShadowLamps, lightShadowPool, lightShadowBakes, lightShadowEvictions, lightShadowSize, rt, dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynLightsUnshadowed, dynFlood, dynShadowSize, dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, beltSteps, mapLoadMs, mapLoading, casingShadows, marks, lightShadowCasingRebakes }) => ({
           drawn, // frames rendered on the GPU (a lockstep page: only when a step asks, __cs.draw)
           probe: g.testCtl.probe, // WebGL: the pixel a quarter up the canvas's middle after the last drawn step, and whether it is bare fog
           aa, renderScale, target, antialias: g.gfx.info().antialias, msaa: g.gfx.info().msaaSamples, // the AA path taken (engine/aa.js)
           lights, lightsActive, lightShadows, lightShadowBudget, lightShadowMapRenders, lightShadowSolidRenders, // map lights (engine/lights.js)
           lightShadowTiles, lightShadowBaked, lightShadowQueued, lightShadowKB, lightShadowBakeMs, // lamp shadows: static tiles, lights baked / queued, memory, bake time
+          lightShadowMode, lightShadowLamps, lightShadowPool, lightShadowBakes, lightShadowEvictions, lightShadowSize, lampsTraced: rt?.lampsTraced ?? null, // r_lamp_shadows: the mode, lamps with a map, the near pool, bakes / pushed out, tile size; the tracer's traced lamps
           dynLights, dynLightsAdded, dynLightsDropped, dynLightAddMs, dynLightAddPeakMs, dynLightFloods, // dynamic lights (muzzle flashes)
           dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynShadowSize, // their cube shadows: in use, budget, renders, map draws (all faces), texels per face
           dynFlood, dynLightsUnshadowed, // r_dynflood; without it, lights not drawn for want of a shadow slot
@@ -1800,7 +1815,7 @@ export function installTestApi(g) {
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
         // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
-        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0 }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, ...(rt ? { rt } : {}),
+        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0, lampShadowProgram = false }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, lampShadowProgram, ...(rt ? { rt } : {}),
           // live switches (game/main.js swapRenderer): how many, the last one, the game canvases in the page (always 1)
           swaps: g.gfxSwap?.count ?? 0, swap: g.gfxSwap?.last ?? null, canvases: document.querySelectorAll("canvas#gl").length,
           retiredLive: (g.gfxSwap?.retired ?? []).filter((r) => !r.destroyed?.()).length }))(g.gfx.stats()), // swapped-out renderers whose context/device hasn't ended (a leak)

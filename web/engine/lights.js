@@ -577,21 +577,70 @@ export const tilesOf = (l) => (l.kind === "spot" ? 1 : 6);
 // unshadowed lights). The tile size is the largest of sizes whose atlas fits in
 // maxSize x maxSize; with too many tiles even at the smallest size, the lights that
 // don't fit get none (base -1). Returns {tile, cols, rows, tiles, base, width, height}.
-export function atlasLayout(lights, maxSize = 4096, sizes = [512, 256, 128]) {
-  const need = lights.reduce((n, l) => n + (l.shadow ? tilesOf(l) : 0), 0);
+// want(l, i): which lights get tiles (default: the flagged ones, l.shadow); extra: tiles
+// to reserve after theirs (the r_lamp_shadows "near" pool: lampPool), counted in the size
+// choice and in tiles/rows, never given to a light here.
+export function atlasLayout(lights, maxSize = 4096, sizes = [512, 256, 128], want = (l) => l.shadow, extra = 0) {
+  const need = lights.reduce((n, l, i) => n + (want(l, i) ? tilesOf(l) : 0), 0) + extra;
   let tile = sizes[sizes.length - 1];
   for (const t of sizes) if (Math.floor(maxSize / t) ** 2 >= need) { tile = t; break; }
-  const maxCols = Math.floor(maxSize / tile), cap = maxCols * maxCols;
+  const maxCols = Math.floor(maxSize / tile), cap = maxCols * maxCols - extra;
   const base = new Int32Array(lights.length).fill(-1);
   let used = 0;
   lights.forEach((l, i) => {
-    if (!l.shadow) return;
+    if (!want(l, i)) return;
     const n = tilesOf(l);
     if (used + n > cap) return;
     base[i] = used; used += n;
   });
+  const fixed = used;
+  used += extra;
   const cols = Math.max(1, Math.min(maxCols, used)), rows = Math.max(1, Math.ceil(used / cols));
-  return { tile, cols, rows, tiles: used, base, width: cols * tile, height: rows * tile };
+  return { tile, cols, rows, tiles: used, fixed, base, width: cols * tile, height: rows * tile };
+}
+
+// ---- which lamps get shadow maps (r_lamp_shadows) ----
+
+// Lamp shadow modes: "flagged" only the map's Shadow lamps (content.Light.Shadow);
+// "near": those plus the r_lamp_shadow_count most important other lamps near the view,
+// in a pool of tiles baked as they come into reach (a lamp pushed out frees its tiles);
+// "all": every lamp, baked once after load. A lamp inside a box (its fixture) gets none
+// in any mode (it would shadow itself whole; the ray tracer skips those the same way).
+export const LAMP_MODES = ["flagged", "near", "all"];
+export const LAMP_COUNT_MAX = 32;
+
+// Whether point p is strictly inside one of the boxes ({min, max}).
+export const insideBox = (boxes, p) => boxes.some((b) => p[0] > b.min[0] && p[0] < b.max[0] && p[1] > b.min[1] && p[1] < b.max[1] && p[2] > b.min[2] && p[2] < b.max[2]);
+
+// The pool for "near": n lamps, a block of 6 tiles each (a point light fills one, spot
+// lights share one), so any n lamps fit whatever came and went before them.
+export const lampPool = (n) => 6 * Math.max(0, Math.min(LAMP_COUNT_MAX, n | 0));
+
+// k tiles (6: a point light, 1: a spot) in a pool of 6-tile blocks (used: Uint8Array,
+// 1 = taken): a point light an empty block, a spot the first free tile of a block that
+// already holds spots, else an empty block's first. Marks and returns its start, or -1.
+export function allocLamp(used, k) {
+  const blocks = Math.floor(used.length / 6);
+  const taken = (b) => { let c = 0; for (let j = 0; j < 6; j++) c += used[b * 6 + j]; return c; };
+  if (k === 1) {
+    for (let b = 0; b < blocks; b++) {
+      const c = taken(b);
+      if (c > 0 && c < 6) for (let j = 0; j < 6; j++) if (!used[b * 6 + j]) { used[b * 6 + j] = 1; return b * 6 + j; }
+    }
+  }
+  for (let b = 0; b < blocks; b++) if (!taken(b)) { used.fill(1, b * 6, b * 6 + k); return b * 6; }
+  return -1;
+}
+
+// The n lamps the "near" pool holds this frame: by importance (intensity x apparent
+// size) among those that may have one (want[i]) and the light can reach from the camera
+// (reach: indices, null: all), held ones 30% more (no flip-flop at the edge), stable on
+// ties by index.
+export function lampPick(lights, want, reach, eye, n, held) {
+  if (n <= 0) return [];
+  const out = [];
+  for (const i of reach ?? lights.keys()) if (want[i]) out.push([i, importance(lights[i], eye) * (held(i) ? 1.3 : 1)]);
+  return out.sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, n).map((e) => e[0]);
 }
 
 // Where tile t sits in an atlas of cols columns: [x, y] in tiles.

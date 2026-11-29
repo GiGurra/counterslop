@@ -1,0 +1,246 @@
+{
+ "description": "lamp-shadows-rackmount's views drawn by the ray tracer (every lamp's shadow a shadow ray: 21 lamps traced), for comparison with the raster's flagged / near / all shots",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_render_scale 100"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_rackmount",
+     "team": "vibe",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -10,
+      0,
+      11
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lights": 21,
+     "gfx.lampsTraced": 21
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "aisle-traced",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -4,
+      3.5,
+      17
+     ],
+     "yaw": 1.3,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "racks-spot-traced",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      8,
+      2.5,
+      3
+     ],
+     "yaw": 3.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "ram-corner-traced",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "*",
+   "call": "draw"
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "*",
+   "call": "draw"
+  },
+  {
+   "client": "*",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ],
+ "callTimeout": 240,
+ "callTimeoutReason": "the tracer's pipeline compiles on SwiftShader and each traced shot takes tens of seconds on a CI runner; slow, not stuck",
+ "renderer": "pathtrace"
+}

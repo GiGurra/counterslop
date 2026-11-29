@@ -1,6 +1,7 @@
 import { maxInFlightFor } from "../engine/inflight.js";
 import { createRendererFor } from "../engine/renderer.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
+import { lampShadowText } from "../engine/lightstate.js";
 import { chain, translate, scale, rotY } from "../engine/math.js";
 import { hexRgb } from "../gen/color.js";
 import { PALETTE } from "../assets/palette.js";
@@ -110,8 +111,11 @@ let gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked 
 // Previews and the garage: the ray tracer's backend rasterises them (WebGPU). They keep the
 // backend the page started with (renderers of their own; a live switch leaves them be).
 const rasterBackend = gfxBackend === "pathtrace" ? "webgpu" : gfxBackend;
-// A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off (the player can turn them on).
-if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0 });
+// A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off, and only the lamps a
+// map flags get shadow maps (each shadowed lamp is 4 shadow taps a lit pixel: +22-150% of a
+// SwiftShader frame on de_stack, he_merge_hell, de_rackmount in perf-lamp-shadows); the
+// player can turn them on.
+if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0, r_lamp_shadows: "flagged" });
 // Map previews: each one onto its card the moment it is ready (ui/hud.js
 // Preview asks for the ones in view). previewStarts (tests): at each start,
 // finished previews whose card is on screen without its picture (none, ever),
@@ -2175,7 +2179,7 @@ function latencyReadout() {
   const est = r.latchToGpuMs != null ? r.latchToGpuMs + (l.presented.avg || l.avg) : null;
   const shadows = r.shadowQuality ? `shadows q${r.shadowQuality} ${["grid", "tent", "disc"][r.shadowFilter] ?? "grid"} ${r.shadowCascades ?? 1}×${r.shadowSize}² (${(r.shadowTexelsCm || []).join("/")} cm) gpu ${ms(r.shadowGpuMs)}` : "shadows off";
   const lamps = r.lights ? `lights ${r.lightsActive}/${r.lights} in play · ${r.lightEntries} cell entries, ${r.lightGpuKB} KB, built ${r.lightBuildMs.toFixed(0)} ms · `
-    + (r.lightShadowTiles ? `lamp shadows: ${r.lightShadowBaked} lights baked${r.lightShadowQueued ? ` (${r.lightShadowQueued} to go)` : ""}, ${r.lightShadowTiles} tiles ${r.lightShadowSize}², ${r.lightShadowKB} KB, bake ${r.lightShadowBakeMs.toFixed(0)} ms · live ${r.lightShadows}/${r.lightShadowBudget} cpu ${ms(r.lightShadowCpuMs)} gpu ${ms(r.lightShadowGpuMs)} · player redraws ${r.lightShadowSolidRenders}` : "no lamp shadows")
+    + lampShadowText(r, ms)
     : "no map lights";
   const dyn = `dynamic lights (${r.dynFlood ? "flood + mask" : "shadow maps only"}) ${r.dynLights ?? 0} lit · ${r.dynLightsAdded ?? 0} added (${r.dynLightsDropped ?? 0} dropped, ${r.dynLightsUnshadowed ?? 0} without a shadow slot) · add ${ms(r.dynLightAddMs)} (peak ${ms(r.dynLightAddPeakMs)}, worst frame ${ms(r.dynLightFrameMsMax)}) · floods ${r.dynLightFloods ?? 0}, mask hits ${r.dynLightMaskHits ?? 0}, skipped ${r.dynLightMaskSkips ?? 0} · shadows ${r.dynShadows ?? 0}/${r.dynShadowBudget ?? 0} ${r.dynShadowSize ?? 0}², ${r.dynShadowRenders ?? 0} rendered (${r.dynShadowMapDraws ?? 0} map draws), cpu ${ms(r.dynShadowCpuMs)} gpu ${ms(r.dynShadowGpuMs)}`;
   const flag = (req, got) => (req ? (got ? "on" : "REFUSED") : "off");
@@ -2196,7 +2200,7 @@ const applyGfx = (s) => gfx.setOptions({
   // Unlocked mode always limits the GPU queue (2 unless set lower): submitting
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, s.cl_loop, !!globalThis.__vclock), finish: !!s.r_finish,
-  aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, dynShadows: s.r_dynlight_shadows,
+  aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest,
 });
 applyGfx(settings.get());

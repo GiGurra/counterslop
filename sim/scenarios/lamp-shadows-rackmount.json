@@ -1,0 +1,641 @@
+{
+ "description": "Lamp shadows on de_rackmount (tk_8199cff4), WebGL: the map flags no lamp, so r_lamp_shadows flagged (before) draws its 21 lamps unshadowed; near (the default on a hardware GPU: flagged + the 16 nearest others, here all fit) and all give every lamp a shadow map (76 tiles); near with r_lamp_shadow_count 4 keeps 4, pushing the far ones out as the view moves; compare with lamp-shadows-rackmount-webgpu (the same shots) and -pathtrace (the tracer's)",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_rackmount",
+     "team": "vibe",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -10,
+      0,
+      11
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lights": 21,
+     "gfx.lightShadowMode": "flagged",
+     "gfx.lightShadowTiles": 0,
+     "gfx.lightShadowBaked": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "aisle-flagged",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -4,
+      3.5,
+      17
+     ],
+     "yaw": 1.3,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "racks-spot-flagged",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      8,
+      2.5,
+      3
+     ],
+     "yaw": 3.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "ram-corner-flagged",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.lampShadowProgram": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lights": 21,
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowLamps": 21,
+     "gfx.lightShadowBaked": 21,
+     "gfx.lightShadowTiles": 76,
+     "gfx.lightShadowQueued": 0,
+     "gfx.lightShadowPool": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "aisle-near",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -4,
+      3.5,
+      17
+     ],
+     "yaw": 1.3,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "racks-spot-near",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      8,
+      2.5,
+      3
+     ],
+     "yaw": 3.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "ram-corner-near",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows all"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.lampShadowProgram": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lights": 21,
+     "gfx.lightShadowMode": "all",
+     "gfx.lightShadowLamps": 21,
+     "gfx.lightShadowBaked": 21,
+     "gfx.lightShadowTiles": 76,
+     "gfx.lightShadowQueued": 0,
+     "gfx.lightShadowPool": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "aisle-all",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -4,
+      3.5,
+      17
+     ],
+     "yaw": 1.3,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "racks-spot-all",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      8,
+      2.5,
+      3
+     ],
+     "yaw": 3.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "ram-corner-all",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".lamp-shadows",
+    "near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".lamp-shadow-count",
+    "4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowPool": 4
+    }
+   ]
+  },
+  {
+   "snapshot": "options-video",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowPool": 4,
+     "gfx.lightShadowLamps": 21,
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowTiles": 24,
+     "gfx.lightShadowQueued": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "aisle-near4",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      28,
+      2.2,
+      -3
+     ],
+     "yaw": 1.2,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowEvictions": [
+      ">",
+      0
+     ],
+     "gfx.lightShadowQueued": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "far-end-near4",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near; r_lamp_shadow_count 16"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "*",
+   "call": "draw"
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "*",
+   "call": "draw"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ]
+}

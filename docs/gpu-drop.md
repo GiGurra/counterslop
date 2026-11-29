@@ -118,6 +118,8 @@ lights.
   - A few shadowed lights (spots with their own shadow maps, or a cube or dual-paraboloid
     map for a point light), budgeted: the nearest/most important N shadowed lights per
     frame (cvar `r_light_shadows`, 0-4, in Options → Video).
+    Which lamps have a shadow map at all: `r_lamp_shadows` (flagged / near / all) and
+    `r_lamp_shadow_count` (engine/lightstate.js createLampShadows; Options → Video).
   - Static light shadows can be cached; only dynamic solids (players) need re-rendering.
   - Dynamic solids (players, weapons, corpses) are lit by and cast shadows from the
     shadowed lights.

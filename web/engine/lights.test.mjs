@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildGrid, gridCell, SKY_MAX_CELLS, LIT_MAX_CELLS, skyVisibility, floodLight, buildLightLists, lightsAt, packLights, falloff, cellOf, cellIndex,
-  buildZones, reachZones, activeLights, sphereInFrustum, shadowPick, importance, MAX_PER_CELL, CELL,
+  buildZones, reachZones, activeLights, sphereInFrustum, shadowPick, importance, MAX_PER_CELL, CELL, allocLamp, lampPool, lampPick, insideBox, LAMP_COUNT_MAX,
   cubeFace, shadowViews, atlasLayout, tileXY, dynamicScore, pickDynamic, allocTiles, fadeToward, contactBlobs,
   computeLightGrid, lightGridBuffers,
 } from "./lights.js";
@@ -372,4 +372,33 @@ test("computeLightGrid: the pieces, cut to the lit sub-box, with progress", () =
   const sky = computeLightGrid({ boxes: map.boxes });
   assert.ok(sky.grid && sky.sky && !sky.cells && !sky.data);
   assert.equal(computeLightGrid({ boxes: [] }).grid, null);
+});
+
+test("allocLamp: a point light takes an empty block, spots share one; any n lamps fit n blocks whatever came and went", () => {
+  const used = new Uint8Array(18);
+  assert.equal(allocLamp(used, 1), 0);
+  assert.equal(allocLamp(used, 6), 6, "the next empty block");
+  assert.equal(allocLamp(used, 1), 1, "spots fill the spots' block");
+  assert.equal(allocLamp(used, 6), 12);
+  assert.equal(allocLamp(used, 6), -1);
+  for (let k = 2; k < 6; k++) assert.equal(allocLamp(used, 1), k);
+  assert.equal(allocLamp(used, 1), -1, "full");
+  used.fill(0, 6, 12);
+  assert.equal(allocLamp(used, 1), 6);
+  assert.equal(lampPool(4), 24);
+  assert.equal(lampPool(99), 6 * LAMP_COUNT_MAX);
+});
+
+test("lampPick: by importance among the wanted and reached, held ones kept at the edge; atlasLayout reserves the pool after the fixed tiles", () => {
+  const lights = [0, 10, 20, 30].map((x) => ({ kind: "point", pos: [x, 3, 0], range: 6 }));
+  const want = Uint8Array.from([1, 1, 1, 1]);
+  assert.deepEqual(lampPick(lights, want, null, [0, 1.6, 0], 2, () => false), [0, 1]);
+  assert.deepEqual(lampPick(lights, want, [2, 3], [0, 1.6, 0], 2, () => false), [2, 3], "only the reached");
+  assert.deepEqual(lampPick(lights, Uint8Array.from([0, 1, 1, 1]), null, [0, 1.6, 0], 1, () => false), [1]);
+  assert.deepEqual(lampPick(lights, want, null, [14.8, 1.6, 0], 1, (i) => i === 2), [2], "held: 30% more than the slightly nearer one");
+  assert.deepEqual(lampPick(lights, want, null, [0, 1.6, 0], 0, () => false), []);
+  const lay = atlasLayout([{ kind: "spot", shadow: true }, { kind: "point" }], 4096, [512, 256], (l) => l.shadow, 24);
+  assert.deepEqual([lay.fixed, lay.tiles, lay.tile, lay.base[0], lay.base[1]], [1, 25, 512, 0, -1]);
+  assert.equal(insideBox([{ min: [0, 0, 0], max: [1, 1, 1] }], [0.5, 0.5, 0.5]), true);
+  assert.equal(insideBox([{ min: [0, 0, 0], max: [1, 1, 1] }], [0.5, 1, 0.5]), false, "on the face: out");
 });
