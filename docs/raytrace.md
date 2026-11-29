@@ -15,7 +15,7 @@ renderers (engine/lightstate.js).
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
 | `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
-| `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: lit side's penumbra, red: blocked side's march, teal: umbra at once, blue: too many boxes near the cone, hard; magenta / yellow: the march ran out of steps / tests; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader it doesn't compile on the bigger lit maps (de_rackmount; gs_megabyte's lit `cone` doesn't either) |
+| `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
 | render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).
@@ -147,40 +147,50 @@ code. The lights have a size, the same for every variant so they compare:
   solids are oriented boxes. One walk of each BVH, every node grown by the cone's radius at
   `min(max, 48 m)`, collects the primitives whose grown box the ray passes (up to 48, in a list
   every light shares; more: that light's shadow is hard there). Everything after runs on the
-  list, analytically: the centre ray's test, then one of two halves of the penumbra:
-  - **lit centre** (the distance-field soft shadow): per listed primitive, the least
-    `sd(o + t·d) / (t · k)` over the ray's span near it. `sd` is the box's signed distance (a
-    wedge: `max(box, slope plane)`, a lower bound outside: a touch darker off the slope's
-    edges), convex, so the ratio is quasiconvex in t and a 10-step golden-section search finds
-    it. The least h over them is the distance to the union of the boxes (exact: the distance
-    to a union is the least distance), and the disc's share past a straight edge h radii from
-    its centre, `1 − (acos h − h√(1−h²))/π`, is the visibility.
-  - **blocked centre**: no distance field says how deep in a union of boxes the ray is (a box's
-    is bounded by half its thickness, and a box's own outline ends at the seam where the next
-    box carries on: a wall of several boxes, a lintel on its jamb; measured per box, light
-    leaks along every seam's shadow: the "knife cuts" the first version had). So the free
-    share of the disc is integrated, polar: in 16 directions across d (rotated per pixel), the
-    first free angle λ, marching out of the box hit across its outline (`exitAlong`: the
-    outline of a convex box seen along d is a convex polygon with sides ⊥ `d × e` for its edge
-    directions e, so the exit along m is the least `(support(n) − n·o) / n·m`; a solid's from
-    its rows) and testing the list again, box to box; free share = mean(1 − min(λ/k, 1)²)
-    (`½∫(1 − λ²)dθ`: exact for a straight edge, right at corners). If the box hit alone is
-    deeper than the disc (its outline at its far end), it is umbra at once. At most 24 tests
-    of the list per light and pixel; a direction still marching then counts as blocked
-    (darker, never a leak).
+  list, analytically: the centre ray's test, then:
+  - **gate**: a blocked centre whose box alone is deeper than the disc (its outline at its far
+    end) is umbra at once; a lit centre is lit if the least `sd(o + t·d) / (t · k)` over the
+    listed primitives is ≥ 1 (nothing inside the cone). `sd` is the box's exact signed distance
+    (a wedge: its right triangle's 2D distance extruded; `max(box, slope plane)` was only a
+    lower bound off the slope's edges), convex, so the ratio is quasiconvex in t and a
+    10-step golden-section search finds it.
+  - **penumbra, both halves alike, polar**: in 16 directions m across d (rotated per pixel),
+    each primitive's exact span of λ over which the rays `d + λm` meet it: the fan of those
+    rays is a plane through o, which cuts the convex primitive in a convex polygon whose
+    corners (where its 12 edges cross the plane: a wedge is its box with the low top corners
+    dropped, a solid its oriented corners; and where it crosses t = tmin, tmax) give the least
+    and greatest `s/t`. The blocked run that matters (lit centre: the first; blocked: the one
+    from λ = 0) is merged through the spans touching it (a wall of several boxes, a lintel on
+    its jamb: no light through seams, the old "knife cuts"); free share per direction
+    `1 − (min(λ1, k)² − λ0²)/k²` (`½∫(1 − λ²)dθ`): exact for a straight edge, at corners, past a
+    thin blocker the disc sees beyond.
+  - **edge correction** (a control variate): 16 directions alone leave a grain (±0.05 by the
+    rotation). A straight edge seen across d is a line, `1/λ(θ) = A cos θ + B sin θ`, which the
+    nearest direction and its nearer neighbour give exactly; the result is that edge's exact
+    share (the disc's segment, `1 − (acos h − h√(1−h²))/π`) plus the directions' share less
+    theirs of that edge: a straight edge is exact and grain-free, both halves meeting at 0.5;
+    corners and unions get the directions' correction.
 
-  Both halves meet at 0.5 on the hard edge. No BVH traversal but the two collecting walks:
-  every call site of a traversal is a copy in the compiled shader (sun, lamps and muzzle
-  lights each call it), and a version marching with any-hit rays (two traversals more per
-  light) crashed SwiftShader's compiler on a lit map. Limits: on the lit side two blockers each
-  covering part of the disc count as the nearer one (a convex corner of a blocker is darker
-  than the rays, up to ~0.2 at a stacked crate's corner); on the blocked side a direction is
-  taken to stay free once out (a second blocker beyond a gap is missed); 16 directions leave
-  a fine grain (±0.02) where the free part is a narrow wedge. Blockers further than 48 m along
-  the ray shadow with the penumbra they would have at 48 m. `rtshadow.test.mjs` pins it
-  against the reference rays across a box's edge (sun and lamp, near and far: within 0.04), a
-  wedge's slope, a wall of two boxes (equal to one box), an opening's corner (jamb + lintel)
-  and at a crease, a seam and a vertex.
+  The first lit half took the segment past the union's nearest point (the SDF alone): too dark
+  by up to 0.2 at a convex corner of the outline or a thin part of a blocker, while the
+  blocked half (a polar march then) was right: a hard step where they met, the operator's
+  "lines inside the penumbra" (a long ramp's top corner; `r_pt_shadow_debug` showed lit green
+  against blocked red there). Now the worst over the scans in rtshadow.test.mjs' geometry is
+  0.046 against the rays (was 0.22).
+
+  No BVH traversal but the two collecting walks: every call site of a traversal (of
+  `rtShadowL`: sun, lamps, muzzle lights) is a copy in the compiled shader, and SwiftShader's
+  compiler segfaults past a size. So `rtShadowL` calls the polar half and its correction once
+  each, the golden-section search evaluates `sd` at one place, and the lamp material's glow
+  tint uses `localLightLit` (the lights' sum without shadows) under the tracer: it was a
+  fourth copy of the lamp shadow on every map with lamps. gs_megabyte's lit `cone` still
+  doesn't compile on SwiftShader (two materials call `light()`), as before. Limits: a
+  direction takes the disc as free past its run (a second blocker beyond a gap is missed).
+  Blockers further than 48 m along the ray shadow with the penumbra they would have at 48 m.
+  `rtshadow.test.mjs` pins it against the reference rays across a box's edge (sun and lamp,
+  near and far: within 0.04), a wedge's slope (0.04), a long ramp under a low sun across its
+  silhouette (0.05), a wall of two boxes (equal to one box), an opening's corner (jamb +
+  lintel) and at a crease, a seam and a vertex; the wedge SDF against a brute-force distance.
 - **hybrid**: the sun's term is the raster's `shadow()` (shadow map + PCF, `r_shadow_quality`;
   0: unshadowed, as on the raster), so the tracer renders the sun's shadow map again in this
   variant only; lamps and muzzle lights keep their hard rays. It is as soft as the raster
@@ -284,9 +294,12 @@ the order, not the ratios (on an RTX 5080 the tracer holds a vsync-capped 120 fp
 
 - `rays` grows with N × lights (16 rays: about 2–3× `hard`): the reference, not a setting.
 - `contact` costs what `hard` does (the filter is a few ms).
-- `cone` is 1.5–2× `hard`, 0.7–0.8× `rays 16`. Its first version (no seam handling: the
+- `cone` was 1.5–2× `hard`, 0.7–0.8× `rays 16` (the table). With the polar lit half and the
+  exact spans (the hard lines in the penumbra fixed) a trimmed run gave 1.75× `hard` in the sun
+  (de_slop 685 / 1197 ms) and 2.8× under lamps (lab_lights 1094 / 3099 ms: lamp penumbras are
+  wide, every pixel in them runs the 16 directions over the list), still under `rays 16`'s 3×. Its first version (no seam handling: the
   knife cuts) was `hard` + 3–15% in the sun; the blocked half's march and the shared list
   of the boxes near each cone (private memory, slow on SwiftShader) cost the rest. Knobs, if
-  it matters on real GPUs: `CONE_DIRS`, `CONE_RAYS`, `CONE_LIST` in rtshadow.js.
+  it matters on real GPUs: `CONE_DIRS`, `CONE_MERGE`, `CONE_LIST` in rtshadow.js.
 - `hybrid` is the cheapest in the sun: no sun rays at all, the shadow map is a raster pass.
 

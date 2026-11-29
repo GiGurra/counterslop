@@ -93,7 +93,7 @@ test("penumbra width: the light's diameter through the blocker, growing with the
   assert.equal(penumbraPixels(10, 1, 0.002), 2 * CONTACT_MAX_PX, "capped: the blur's radius is half");
 });
 
-test("box SDF: exact distance outside and inside; a wedge's is a lower bound that agrees inside", () => {
+test("box SDF: exact distance outside and inside; a wedge's too", () => {
   const min = [0, 0, 0], max = [2, 1, 4];
   close(sdBox([3, 0.5, 2], min, max), 1, 1e-12, "a face");
   close(sdBox([3, 2, 5], min, max), Math.sqrt(3), 1e-12, "a corner");
@@ -114,14 +114,30 @@ test("box SDF: exact distance outside and inside; a wedge's is a lower bound tha
     if (d > 0) close(d, bf, 0.08, "outside");
     else close(-d, bf, 0.08, "inside");
   }
-  const w = { min: [0, 0, 0], max: [4, 2, 2], ramp: 1 };
-  const pl = slopePlane(w);
-  for (let i = 0; i < 200; i++) {
-    const p = [rnd() * 8 - 2, rnd() * 6 - 2, rnd() * 6 - 2];
-    const d = sdWedge(p, w, pl);
-    assert.ok(d >= sdBox(p, w.min, w.max) - 1e-12, "never below its box's");
-    const inside = sdBox(p, w.min, w.max) < 0 && dot(pl.n, p) < pl.c;
-    assert.equal(d < 0, inside, `the sign says inside: ${p}`);
+  // a wedge (every ramp direction): exact as well, not a lower bound (max(box, slope plane)
+  // is one: off the slope's edges it is short, and a long ramp's lit penumbra came out too
+  // dark next to the blocked side's, a hard step along the silhouette)
+  for (const ramp of [1, 2, 3, 4]) {
+    const w = { min: [0, 0, 0], max: [4, 2, 3], ramp };
+    const pl = slopePlane(w);
+    const wsurf = [];
+    for (let i = 0; i < 40000; i++) { // points on its five faces: the box's, kept inside the slope, and the slope's
+      const p = [rnd() * 4, rnd() * 2, rnd() * 3], a = i % 4;
+      if (a < 3) p[a] = rnd() < 0.5 ? w.min[a] : w.max[a];
+      else { // onto the slope along y
+        const t = ramp <= 2 ? (ramp === 1 ? p[0] / 4 : 1 - p[0] / 4) : (ramp === 3 ? p[2] / 3 : 1 - p[2] / 3);
+        p[1] = 2 * t;
+      }
+      if (dot(pl.n, p) <= pl.c + 1e-9) wsurf.push(p);
+    }
+    for (let i = 0; i < 60; i++) {
+      const p = [rnd() * 8 - 2, rnd() * 6 - 2, rnd() * 7 - 2];
+      const d = sdWedge(p, w, pl);
+      const inside = sdBox(p, w.min, w.max) < 0 && dot(pl.n, p) < pl.c;
+      assert.equal(d < 0, inside, `ramp ${ramp}: the sign says inside: ${p}`);
+      const bf = Math.min(...wsurf.map((q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])));
+      close(Math.abs(d), bf, 0.06, `ramp ${ramp} at ${p.map((v) => v.toFixed(2))}`);
+    }
   }
 });
 
@@ -200,7 +216,24 @@ test("cone shadow on a wedge: its slope's edge penumbra as the rays see it", () 
   const d = norm([0.2, 1, 0]);
   for (const x of [-1, 0.5, 1.5, 2.5, 3.5, 4.5]) {
     const o = [x, 2.4, 0].map((v, a) => v - d[a] * 3);
-    close(coneShadow(o, d, 1e4, 0.08, [w]), raysShadow(o, d, 1e4, 0.08, 1024, [w]), 0.15, `x ${x}`);
+    close(coneShadow(o, d, 1e4, 0.08, [w]), raysShadow(o, d, 1e4, 0.08, 1024, [w]), 0.04, `x ${x}`);
+  }
+});
+
+// The operator's "hard lines inside the soft penumbra": a long ramp under a low sun grazing
+// along it. Just outside its silhouette the lit side (the SDF) came out up to 0.2 darker than
+// the rays (max(box, slope plane) is short off the slope's edges), the blocked side right: a
+// step where they meet.
+test("cone shadow of a long ramp under a low sun: lit and blocked sides meet the rays across the silhouette", () => {
+  const floor = { min: [-60, -1, -60], max: [60, 0, 60] };
+  const ramp = { min: [-20, 0, -2], max: [0, 2, 2], ramp: 1 };
+  ramp.plane = slopePlane(ramp);
+  const d = norm([1, 0.15, 0.4]);
+  for (const x of [-15, -13.26, -11]) {
+    for (let z = -8.2; z <= -6.0; z += 0.1) {
+      const o = [x, 0.003, z];
+      close(coneShadow(o, d, 1e4, SUN_TAN, [floor, ramp], 0.3), raysShadow(o, d, 1e4, SUN_TAN, 2048, [floor, ramp]), 0.05, `x ${x} z ${z.toFixed(2)}`);
+    }
   }
 });
 
@@ -221,7 +254,7 @@ test("the WGSL per variant: its rtShadowL, its defines; the library and the trac
   }
   assert.match(shadowWgsl("rays"), /rt\.shadowRays/);
   assert.match(shadowWgsl("cone"), /coneCollectStat\(.*\n.*coneCollectDyn\(/);
-  assert.match(shadowWgsl("cone"), /return coneBlocked\(o, d, tmax, k, h0\);/);
+  assert.match(shadowWgsl("cone"), /return coneCorrect\(conePolar\(o, d, tmax, k, blocked\), k, select\(1\.0, -1\.0, blocked\)\);/);
   assert.ok(!/traceStat|traceDyn/.test(shadowWgsl("cone")), "no BVH traversal of its own but the walks");
   assert.match(shadowWgsl("contact"), /rtSunT = t/);
   assert.deepEqual(shadowDefines("hard"), []);

@@ -82,13 +82,33 @@ export function sdBox(p, min, max) {
   }
   return Math.sqrt(out) + Math.min(inMax, 0);
 }
-// A wedge: its box intersected with the slope's half space (bvh.js slopePlane: inside
-// where n.p <= c). max() of the two is exact inside and a lower bound outside (a slightly
-// darker penumbra off the slope's edges); it stays convex.
+// A wedge (bvh.js slopePlane; b.ramp: 1 rises towards +x, 2 -x, 3 +z, 4 -z): a right
+// triangle across its rise (u along the rise, v up; the slope from the low edge to the high
+// one) extruded along the other horizontal axis, w. Exact: the triangle's own 2D signed
+// distance (the nearest of its three sides), then the extrusion's (inside both: the larger;
+// outside: the length of the parts outside). max(box, slope plane) would only bound it from
+// below off the slope's edges: a long ramp's lit penumbra came out too dark (a hard step where
+// it meets the blocked side's). plane: unused, kept for the callers (b without ramp: a box).
 export function sdWedge(p, b, plane) {
-  const s = sdBox(p, b.min, b.max);
-  if (!plane) return s;
-  return Math.max(s, plane.n[0] * p[0] + plane.n[1] * p[1] + plane.n[2] * p[2] - plane.c);
+  if (!(b.ramp > 0)) return sdBox(p, b.min, b.max);
+  const ax = b.ramp <= 2 ? 0 : 2, wx = 2 - ax, up = b.ramp % 2 === 1;
+  // u from the low end (0) to the high one (L), v from the floor (0) to the top (H)
+  const L = b.max[ax] - b.min[ax], H = b.max[1] - b.min[1];
+  const u = up ? p[ax] - b.min[ax] : b.max[ax] - p[ax], v = p[1] - b.min[1];
+  const a = sdRightTri(u, v, L, H);
+  const c = (b.min[wx] + b.max[wx]) / 2, h = (b.max[wx] - b.min[wx]) / 2, e = Math.abs(p[wx] - c) - h;
+  return Math.hypot(Math.max(a, 0), Math.max(e, 0)) + Math.min(Math.max(a, e), 0);
+}
+// The signed distance to the triangle (0, 0), (L, 0), (L, H) in 2D: inside, -(the nearest
+// side); outside, the distance to the nearest point of its sides.
+export function sdRightTri(u, v, L, H) {
+  const seg = (ax, ay, bx, by) => {
+    const dx = bx - ax, dy = by - ay, t = Math.min(1, Math.max(0, ((u - ax) * dx + (v - ay) * dy) / (dx * dx + dy * dy)));
+    return Math.hypot(u - ax - dx * t, v - ay - dy * t);
+  };
+  const d = Math.min(seg(0, 0, L, 0), seg(L, 0, L, H), seg(0, 0, L, H));
+  const inside = v > 0 && u < L && v * L < u * H;
+  return inside ? -d : d;
 }
 // The share of a disc light seen past a straight edge whose signed distance from the
 // disc's centre is h radii (h > 0: the centre is lit): 1 - the circular segment beyond it.
@@ -101,13 +121,15 @@ export function coneVisibility(h) {
 // ratio is quasiconvex in t > 0 and a golden-section search finds its minimum.
 export const CONE_ITERS = 10;
 export function minRatio(sd, o, d, t0, t1, k) {
-  const f = (t) => sd([o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]) / (t * k);
+  let best = Infinity;
+  const f = (t) => { const v = sd([o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]) / (t * k); best = Math.min(best, v); return v; };
   const g = 0.618034;
   let a = t0, b = t1, c = b - g * (b - a), e = a + g * (b - a), fc = f(c), fe = f(e);
   for (let i = 0; i < CONE_ITERS; i++) {
     if (fc < fe) { b = e; e = c; fe = fc; c = b - g * (b - a); fc = f(c); } else { a = c; c = e; fc = fe; e = a + g * (b - a); fe = f(e); }
   }
-  return Math.min(fc, fe, f(t0), f(t1));
+  f(t0); f(t1);
+  return best; // the least of every point it tried (the WGSL's coneMin: the same points)
 }
 // Where the ray goes through a box the SDF can't say how deep in its shadow it is (inside,
 // it is bounded by half the box's thickness: a thin wall would leak light). There the
@@ -139,78 +161,11 @@ export function silhouetteExit(o, d, b) {
   }
   return { depth: best, m: out };
 }
-// How far out along m (unit, ⊥ dir) the ray o + s dir leaves box b, which it hits at t:
-// its outline seen along dir is ∩ {x: n.x <= support(n)} over the sides n (⊥ cross(dir, e)
-// for its edge directions e), so the exit is the least (support(n) - n.o) / (n.m) over the
-// sides facing m; over t, an angle.
-export function exitAlong(o, dir, b, m, t) {
-  const edges = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-  const pl = b.plane;
-  if (pl) edges.push(cross(pl.n, b.ramp <= 2 ? [0, 0, 1] : [1, 0, 0]));
-  const verts = [];
-  for (let c = 0; c < 8; c++) {
-    const v = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
-    if (!pl || pl.n[0] * v[0] + pl.n[1] * v[1] + pl.n[2] * v[2] <= pl.c + 1e-4) verts.push(v);
-  }
-  let best = Infinity;
-  for (const e of edges) {
-    const n0 = cross(dir, e), l = Math.hypot(n0[0], n0[1], n0[2]);
-    if (l < 1e-6) continue;
-    const n = n0.map((x) => x / l), nm = n[0] * m[0] + n[1] * m[1] + n[2] * m[2];
-    if (Math.abs(nm) < 1e-9) continue;
-    const p = n[0] * o[0] + n[1] * o[1] + n[2] * o[2];
-    let hi = -Infinity, lo = Infinity;
-    for (const v of verts) { const q = n[0] * v[0] + n[1] * v[1] + n[2] * v[2]; hi = Math.max(hi, q); lo = Math.min(lo, q); }
-    best = Math.min(best, nm > 0 ? (hi - p) / nm : (p - lo) / -nm);
-  }
-  return best / Math.max(t, CONE_TMIN);
-}
-// The escape directions for a blocked ray: in the plane across d, the outline sides of an
-// axis-aligned box are ⊥ cross(d, x), cross(d, y), cross(d, z), the same for every map box,
-// so a march along each of those (and the bisectors between them) crosses seams and joins
-// the way the union's outline does; both signs: up to 18 directions.
-export function escapeDirs(d) {
-  const base = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map((e) => cross(d, e)).filter((v) => Math.hypot(v[0], v[1], v[2]) > 1e-6).map(norm);
-  const out = [...base];
-  for (let i = 0; i < base.length; i++) for (let j = i + 1; j < base.length; j++) {
-    const a = base[i], b = base[j];
-    out.push(norm([a[0] + b[0], a[1] + b[1], a[2] + b[2]]), norm([a[0] - b[0], a[1] - b[1], a[2] - b[2]]));
-  }
-  return [...out, ...out.map((v) => v.map((x) => -x))];
-}
-// A blocked ray: the share of the light's disc no box blocks. One box's outline is not the
-// answer where boxes meet (a wall of several, a lintel on its jamb: the hit box's nearest
-// side can be the seam, and light would leak along the seam's shadow, a "knife cut"), nor is
-// the nearest way out (at the corner of an opening the free part is a wedge, not a half
-// plane). So: polar, over CONE_DIRS directions across d (rotated by rot, per pixel), the
-// first free angle λ along each, marching from box to box (exitAlong, then an any-hit ray);
-// the free share of the disc is mean(1 - min(λ/k, 1)^2) (area = ½∫(1 - λ²)dθ, exact for a
-// straight edge; it assumes free from λ out to the disc's edge). If the box hit is deeper
-// than k on its own: 0 (the union is at least as deep) after one ray.
-// Its cost is bounded: CONE_RAYS any-hit rays per light and pixel in all (rays16's 16); a
-// direction still marching when they run out counts as blocked (darker, never a leak).
-export const CONE_DIRS = 16, CONE_ESCAPE = 4, CONE_RAYS = 24;
-// The WGSL's list of the primitives near a cone (more: that light's shadow is hard there)
-// and its walks' stack.
+// The polar integration's directions, the passes merging a direction's blocked run over the
+// boxes touching it (a wall of several), the WGSL's list of the primitives near a cone
+// (more: that light's shadow is hard there) and its walks' stack.
+export const CONE_DIRS = 16, CONE_MERGE = 4;
 export const CONE_LIST = 48, CONE_STACK = 48;
-export function blockedVisibility(o, d, tmax, k, hitOf, rot = 0) {
-  const h0 = hitOf(o, d);
-  if (!h0) return 1;
-  if (h0.depth(o, d) / Math.max(h0.t, CONE_TMIN) >= k) return 0;
-  const [u, v] = across(d);
-  let free = 0, rays = 1;
-  for (let i = 0; i < CONE_DIRS; i++) {
-    const a = rot + (2 * Math.PI * i) / CONE_DIRS, m = [0, 1, 2].map((j) => Math.cos(a) * u[j] + Math.sin(a) * v[j]);
-    let lam = 0, h = h0, dir = d;
-    for (let s = 0; s < CONE_ESCAPE && h && lam < k && rays < CONE_RAYS; s++) {
-      lam += h.exitAlong(o, dir, m) + 1e-6;
-      dir = norm([0, 1, 2].map((j) => d[j] + m[j] * lam));
-      if (lam < k) { h = hitOf(o, dir); rays++; }
-    }
-    if (!h && lam < k) free += 1 - (lam / k) ** 2;
-  }
-  return free / CONE_DIRS;
-}
 // A solid (an oriented box: rows r0..r2 of its world -> unit cube matrix, as bvh.js
 // packSolid): its half axes are the inverse's columns, its centre where the rows give 0.
 export function solidDepth(o, d, rows) {
@@ -231,44 +186,153 @@ export function solidDepth(o, d, rows) {
 
 // The cone shadow of o towards d (unit) up to tmax, cone tan k, over boxes ({min, max,
 // ramp?, plane?}): the brute-force twin of the WGSL (which walks the BVH with each node
-// grown by the cone's radius). Per box: missed by the ray, the least sd / (t k) along
-// it; hit (at t), -silhouetteDepth / (t k). A box the ray starts inside is skipped (as a
-// hard ray).
+// grown by the cone's radius and lists the boxes near the cone). A box the ray starts inside
+// is skipped (as a hard ray). Lit centre: the SDF's least sd / (t k) over the boxes gates it
+// (>= 1: lit); else, and for a blocked centre, polarVisibility (below).
 export const CONE_TMIN = 1e-3;
 // The cone's debug view (r_pt_shadow_debug, pipeline mode "cone-debug"): the branch that set
 // each light's term, as bits, and the tint each gets (the pixel shows their sum, its
-// brightness the shaded colour's): lit = the SDF's penumbra (green), blocked = the polar
-// march (red), umbra = the blocked box alone is deeper than the disc (teal), over = the
-// list overflowed: hard (blue), steps = a direction ran out of CONE_ESCAPE steps (magenta),
-// rays = the march ran out of CONE_RAYS tests (yellow). Lit and unblocked: grey.
+// brightness the shaded colour's): lit = a lit centre's penumbra (green), blocked = a
+// blocked centre's (red), umbra = the box hit alone is deeper than the disc (teal), over = the
+// list overflowed: hard (blue). Lit and unblocked: grey.
 export const CONE_DEBUG = "cone-debug";
 // r_pt_shadow_debug's values (0 off, 1 every light, 2 lamps and muzzle lights, 3 the sun) as
 // the light kinds (a bit per LIGHT_*) the view shows: the others' branches aren't recorded.
 export const CONE_DBG_KINDS = [0, 7, 6, 1];
-export const CONE_DBG = { lit: 1, blocked: 2, umbra: 4, over: 8, steps: 16, rays: 32 };
-export const CONE_DBG_TINT = [[1, [0.1, 0.9, 0.1]], [2, [0.9, 0.1, 0.1]], [4, [0.0, 0.45, 0.45]], [8, [0.1, 0.2, 1]], [16, [0.8, 0, 0.8]], [32, [0.9, 0.8, 0]]];
+export const CONE_DBG = { lit: 1, blocked: 2, umbra: 4, over: 8 };
+export const CONE_DBG_TINT = [[1, [0.1, 0.9, 0.1]], [2, [0.9, 0.1, 0.1]], [4, [0.0, 0.45, 0.45]], [8, [0.1, 0.2, 1]]];
 export function coneShadow(o, d, tmax, k, boxes, rot = 0) {
   const tc = Math.min(tmax, CONE_FAR), R = k * tc;
   const live = boxes.filter((b) => sdWedge(o, b, b.plane) >= 0);
-  const hitOf = (o, dir) => { // any box the ray hits (the WGSL: an any-hit ray)
-    for (const b of live) {
-      const t = hardHit(o, dir, b, tmax);
-      // its outline as an angle at its far end: never more than the box covers (a box
-      // close to the receiver subtends less at its far end than at its near one)
-      if (t !== null) { const tf = hardExit(o, dir, b); return { t: tf, depth: (o, dir) => silhouetteDepth(o, dir, b), exitAlong: (o, dir, m) => exitAlong(o, dir, b, m, tf) }; }
-    }
-    return null;
-  };
-  if (hitOf(o, d)) return blockedVisibility(o, d, tmax, k, hitOf, rot);
-  let h = 1;
-  for (const b of live) {
-    const sd = (p) => sdWedge(p, b, b.plane);
-    const r = slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax);
-    if (!r) continue;
-    h = Math.min(h, minRatio(sd, o, d, r[0], r[1], k));
-    if (h <= -1) break;
+  const near = live.filter((b) => slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax));
+  const hit = live.find((b) => hardHit(o, d, b, tmax) !== null);
+  if (hit) {
+    // the box hit alone deeper than the disc (its outline at its far end): umbra
+    if (silhouetteDepth(o, d, hit) / Math.max(hardExit(o, d, hit), CONE_TMIN) >= k) return 0;
+    return polarVisibility(o, d, tmax, k, near, true, rot);
   }
-  return coneVisibility(h);
+  let h = 1;
+  for (const b of near) {
+    const r = slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax);
+    h = Math.min(h, minRatio((p) => sdWedge(p, b, b.plane), o, d, r[0], r[1], k));
+  }
+  return h >= 1 ? 1 : polarVisibility(o, d, tmax, k, near, false, rot);
+}
+// The penumbra (the centre blocked, or lit with something inside the cone: the SDF's least
+// ratio h < 1): the free share of the light's disc, polar: over CONE_DIRS directions m across
+// d (rotated by rot, per pixel), the blocked run [λ0, λ1] along each that matters, from the
+// boxes' spans (spanAlong: where each cuts the fan of rays d + λ m, exactly), merged through
+// the boxes touching it (a wall of several boxes, a lintel on its jamb: no light through the
+// seams). Lit centre: the first run, free share 1 - (min(λ1, k)² - λ0²) / k²; blocked: the
+// run from 0, free share 1 - min(λ1, k)² / k² (area = ½∫(1 - λ²)dθ). Exact for a straight
+// edge, at a corner (an opening's, a box's), past a thin blocker the disc sees beyond; it
+// takes the disc as free past the run (a second blocker beyond a gap is missed).
+// (The lit side was the SDF alone once: the disc's segment past the union's nearest point,
+// too dark by up to 0.2 at a convex corner of the outline (a long ramp's top corner under a
+// low sun), while the blocked side was right: a hard step where they met, the operator's
+// "lines in the penumbra".)
+// 16 directions alone leave a grain (±0.05 by the rotation); so they only correct an exact
+// edge (a control variate): a straight edge seen across d is a line λ(θ) = λe / cos(θ - φ),
+// i.e. 1/λ = A cos θ + B sin θ, which the nearest direction and its nearer neighbour give
+// exactly (edgeFit); the result is that edge's exact share (coneVisibility(±λe / k)) plus
+// (the directions' share - theirs of that edge). A straight edge: exact, no grain, both sides
+// meeting at 0.5; a corner, a union: the directions' correction.
+export function polarVisibility(o, d, tmax, k, prims, blocked, rot = 0) {
+  const [u, v] = across(d);
+  const lams = [], ths = [];
+  let free = 0;
+  for (let i = 0; i < CONE_DIRS; i++) {
+    const a = rot + (2 * Math.PI * i) / CONE_DIRS, m = [0, 1, 2].map((j) => Math.cos(a) * u[j] + Math.sin(a) * v[j]);
+    const spans = prims.map((b) => spanAlong(o, d, m, b, tmax)).filter((r) => r[0] < k);
+    let lo = blocked ? 0 : k, hi = blocked ? 0 : k;
+    for (const r of spans) if (r[0] < lo) [lo, hi] = r;
+    for (let pass = 0; pass < CONE_MERGE; pass++) for (const r of spans) if (r[0] <= hi + 1e-6 * k && r[1] > hi) hi = r[1];
+    free += 1 - (Math.min(hi, k) ** 2 - lo ** 2) / (k * k);
+    lams.push(blocked ? Math.min(hi, k) : lo); ths.push(a);
+  }
+  return edgeCorrected(free, lams, ths, k, blocked ? -1 : 1);
+}
+// The control variate for either side (sign 1: lit, the directions' λ the first blocked
+// angle; -1: blocked, the first free one): the straight edge edgeFit finds, its exact share,
+// plus the directions' share less theirs of that edge.
+export function edgeCorrected(free, lams, ths, k, sign) {
+  const e = edgeFit(lams, ths, k);
+  if (!e) return free / CONE_DIRS;
+  let ideal = 0;
+  for (const a of ths) {
+    const c = Math.cos(a - e.phi), r = c * k > e.lam ? (e.lam / (c * k)) ** 2 : 1;
+    ideal += sign > 0 ? r : 1 - r;
+  }
+  return Math.min(1, Math.max(0, coneVisibility((sign * e.lam) / k) + (free - ideal) / CONE_DIRS));
+}
+// The straight edge through the nearest direction (λ < k) and its nearer neighbour (λ < k):
+// {lam: its distance λe, phi: its way}, null if they don't make one.
+export function edgeFit(lams, ths, k) {
+  const n = lams.length;
+  let i = 0;
+  for (let j = 1; j < n; j++) if (lams[j] < lams[i]) i = j;
+  const a = (i + n - 1) % n, b = (i + 1) % n, j = lams[a] < lams[b] ? a : b;
+  if (!(lams[j] < k)) return null;
+  // 1/λ = A cos θ + B sin θ at i and j
+  const c1 = Math.cos(ths[i]), s1 = Math.sin(ths[i]), c2 = Math.cos(ths[j]), s2 = Math.sin(ths[j]);
+  const r1 = 1 / Math.max(lams[i], 1e-9), r2 = 1 / Math.max(lams[j], 1e-9), det = c1 * s2 - s1 * c2;
+  if (Math.abs(det) < 1e-9) return null;
+  const A = (r1 * s2 - r2 * s1) / det, B = (c1 * r2 - c2 * r1) / det, l = Math.hypot(A, B);
+  return { lam: 1 / l, phi: Math.atan2(B, A) };
+}
+// The box's (or wedge's) 8 corners, corner c at bit 1: max x, 2: max y, 4: max z; a wedge
+// is its box with the top corners at the slope's low end dropped onto the bottom ones (its
+// 12 edges then are the prism's 9 and three of no length).
+export function primCorners(b) {
+  const out = [];
+  const ax = b.ramp <= 2 ? 0 : 2, low = b.ramp % 2 === 1 ? 0 : 1;
+  for (let c = 0; c < 8; c++) {
+    const p = [c & 1 ? b.max[0] : b.min[0], c & 2 ? b.max[1] : b.min[1], c & 4 ? b.max[2] : b.min[2]];
+    if (b.ramp > 0 && c & 2 && ((c >> ax) & 1) === low) p[1] = b.min[1];
+    out.push(p);
+  }
+  return out;
+}
+// The least λ >= 0 at which the ray o + t (d + λ m) (m unit, ⊥ d; t in [CONE_TMIN, tmax])
+// meets the box b, Infinity if none: the fan of those rays is the plane through o spanned by
+// d and m; it cuts the convex box in a convex polygon over which λ = s / t (t along d, s
+// along m) takes its extremes at the polygon's corners: where the box's edges cross the
+// plane, and where the polygon crosses t = CONE_TMIN and t = tmax (the box along a line).
+export function entryAlong(o, d, m, b, tmax) { return spanAlong(o, d, m, b, tmax)[0]; }
+// ... and the whole span [λ0, λ1] of λ >= 0 where it does ([Infinity, Infinity]: none)
+export function spanAlong(o, d, m, b, tmax) {
+  const n = cross(d, m), V = primCorners(b), sub = (a, c) => [a[0] - c[0], a[1] - c[1], a[2] - c[2]];
+  const dt = (a, c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+  let lo = Infinity, hi = -Infinity;
+  const add = (x) => {
+    const r = sub(x, o), t = dt(d, r);
+    if (t < CONE_TMIN || t > tmax) return;
+    const l = dt(m, r) / t;
+    lo = Math.min(lo, l); hi = Math.max(hi, l);
+  };
+  for (let c = 0; c < 8; c++) for (const bit of [1, 2, 4]) {
+    if (c & bit) continue;
+    const a = V[c], e = V[c | bit], fa = dt(n, sub(a, o)), fe = dt(n, sub(e, o));
+    if ((fa > 0 && fe > 0) || (fa < 0 && fe < 0)) continue;
+    if (fa === fe) { add(a); add(e); continue; }
+    const s = fa / (fa - fe);
+    add([0, 1, 2].map((j) => a[j] + (e[j] - a[j]) * s));
+  }
+  for (const tc of [CONE_TMIN, tmax]) {
+    const p = o.map((x, j) => x + d[j] * tc), r = lineRange(b, p, m);
+    if (r) { lo = Math.min(lo, r[0] / tc); hi = Math.max(hi, r[1] / tc); }
+  }
+  if (!(hi >= 0)) return [Infinity, Infinity];
+  return [Math.max(lo, 0), hi];
+}
+// the s range where p + s m is in the box or wedge (null: never)
+function lineRange(b, p, m) {
+  const r = slab(p, m, b.min, b.max, -Infinity, Infinity);
+  if (!r || !b.plane) return r;
+  const pn = b.plane.n, nm = pn[0] * m[0] + pn[1] * m[1] + pn[2] * m[2], np = pn[0] * p[0] + pn[1] * p[1] + pn[2] * p[2];
+  if (Math.abs(nm) < 1e-12) return np > b.plane.c ? null : r;
+  if (nm > 0) r[1] = Math.min(r[1], (b.plane.c - np) / nm); else r[0] = Math.max(r[0], (b.plane.c - np) / nm);
+  return r[0] <= r[1] ? r : null;
 }
 // the entry t of the ray in the box or wedge in (CONE_TMIN, tmax), or null (bvh.js boxHit's)
 function hardHit(o, d, b, tmax) {
@@ -420,6 +484,8 @@ var<private> coneList: array<u32, ${CONE_LIST}>; // record | kind << 31 (1: dyna
 var<private> coneN: u32;
 var<private> coneOver: bool; // more than CONE_LIST near the cone
 var<private> coneHard: bool; // the centre ray hits one of them (listed or not)
+var<private> coneLam: array<f32, ${CONE_DIRS}>; // per direction its λ (coneCorrect's edge fit)
+var<private> coneSpans: array<vec2f, ${CONE_LIST}>; // a direction's spans (conePolar)
 ${debug ? "var<private> coneDbg: u32;\n" : ""}// t range of the ray inside [lo, hi] within [CONE_TMIN, tmax] (x > tmax: none)
 fn coneSlab(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> vec2f {
   let t0 = (lo - o) * inv; let t1 = (hi - o) * inv;
@@ -439,11 +505,28 @@ fn coneCand(c: u32) -> Cand {
   let base = j * ${DYN_VEC4}u;
   return Cand(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], dPrims[base + 4u].y != 0.0);
 }
-// its signed distance (a wedge: max(box, slope plane); a solid: its cube, each axis in metres)
+// sdWedge, sdRightTri (rtshadow.js): exact, the triangle across the rise extruded
+fn coneSdWedge(p: vec3f, lo: vec3f, hi: vec3f, ramp: i32) -> f32 {
+  let xr = ramp <= 2;
+  let pu = select(p.z, p.x, xr); let pw = select(p.x, p.z, xr);
+  let lu = select(lo.z, lo.x, xr); let hu = select(hi.z, hi.x, xr);
+  let lw = select(lo.x, lo.z, xr); let hw = select(hi.x, hi.z, xr);
+  let L = hu - lu; let H = hi.y - lo.y;
+  let u = select(hu - pu, pu - lu, (ramp & 1) == 1); let v = p.y - lo.y;
+  let e0 = vec2f(u - clamp(u, 0.0, L), v);                        // the floor side
+  let e1 = vec2f(u - L, v - clamp(v, 0.0, H));                     // the high end
+  let t = clamp((u * L + v * H) / (L * L + H * H), 0.0, 1.0);
+  let e2 = vec2f(u - L * t, v - H * t);                            // the slope
+  let dt = sqrt(min(min(dot(e0, e0), dot(e1, e1)), dot(e2, e2)));
+  let a = select(dt, -dt, v > 0.0 && u < L && v * L < u * H);
+  let e = abs(pw - (lw + hw) * 0.5) - (hw - lw) * 0.5;
+  return length(max(vec2f(a, e), vec2f(0.0))) + min(max(a, e), 0.0);
+}
+// its signed distance (a wedge: exact; a solid: its cube, each axis in metres)
 fn coneSd(q: Cand, p: vec3f) -> f32 {
   if (!q.solid) {
-    let s = sdAabb(p, q.a.xyz, q.b.xyz);
-    return select(s, max(s, dot(q.c.xyz, p) - q.c.w), q.b.w > 0.0);
+    if (q.b.w <= 0.0) { return sdAabb(p, q.a.xyz, q.b.xyz); }
+    return coneSdWedge(p, q.a.xyz, q.b.xyz, i32(q.b.w + 0.5));
   }
   let sc = 1.0 / sqrt(vec3f(dot(q.a.xyz, q.a.xyz), dot(q.b.xyz, q.b.xyz), dot(q.c.xyz, q.c.xyz)));
   let l = vec3f(dot(q.a.xyz, p) + q.a.w, dot(q.b.xyz, p) + q.b.w, dot(q.c.xyz, p) + q.c.w);
@@ -503,54 +586,65 @@ ${coneWalk("Stat", "sNodes", 0)}
 ${coneWalk("Dyn", "dNodes", 1)}
 // minRatio (rtshadow.js): the golden-section search of sd / (t k) over [t0, t1]
 fn coneMin(q: Cand, o: vec3f, d: vec3f, t0: f32, t1: f32, k: f32) -> f32 {
+  // one evaluation per pass (one copy of coneSd: the shader's size): c, e, the search's new
+  // points, then the ends
   let g = 0.618034;
   var lo = t0; var hi = t1;
   var c = hi - g * (hi - lo); var e = lo + g * (hi - lo);
-  var fc = coneSd(q, o + d * c) / (c * k);
-  var fe = coneSd(q, o + d * e) / (e * k);
-  for (var i = 0; i < ${CONE_ITERS}; i++) {
-    if (fc < fe) { hi = e; e = c; fe = fc; c = hi - g * (hi - lo); fc = coneSd(q, o + d * c) / (c * k); }
-    else { lo = c; c = e; fc = fe; e = lo + g * (hi - lo); fe = coneSd(q, o + d * e) / (e * k); }
+  var fc = 0.0; var fe = 0.0; var best = INF; var atC = true;
+  for (var i = 0; i < ${CONE_ITERS + 4}; i++) {
+    var t = select(e, c, atC);
+    if (i == 0) { t = c; } else if (i == 1) { t = e; } else if (i >= ${CONE_ITERS + 2}) { t = select(t1, t0, i == ${CONE_ITERS + 2}); }
+    let v = coneSd(q, o + d * t) / (t * k);
+    best = min(best, v);
+    if (i == 0 || (i >= 2 && i < ${CONE_ITERS + 2} && atC)) { fc = v; } else if (i < ${CONE_ITERS + 2}) { fe = v; }
+    if (i >= 1 && i <= ${CONE_ITERS}) {
+      if (fc < fe) { hi = e; e = c; fe = fc; c = hi - g * (hi - lo); atC = true; }
+      else { lo = c; c = e; fc = fe; e = lo + g * (hi - lo); atC = false; }
+    }
   }
-  return min(min(fc, fe), min(coneSd(q, o + d * t0) / (t0 * k), coneSd(q, o + d * t1) / (t1 * k)));
+  return best;
 }
-// silhouetteDepth, exitAlong (rtshadow.js): x the ray's distance to its outline seen along d
-// (inside: > 0), y how far along m (⊥ d) the ray leaves it (INF: never).
-fn coneSides(q: Cand, o: vec3f, d: vec3f, m: vec3f) -> vec2f {
-  var e = array<vec3f, 4>(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0), vec3f(0.0));
-  var ne = 3;
-  var ctr = vec3f(0.0); // a solid: its centre and half axes (the inverse's columns)
-  if (q.solid) {
-    let det = dot(q.a.xyz, cross(q.b.xyz, q.c.xyz));
-    e[0] = cross(q.b.xyz, q.c.xyz) / det; e[1] = cross(q.c.xyz, q.a.xyz) / det; e[2] = cross(q.a.xyz, q.b.xyz) / det;
-    ctr = -(e[0] * q.a.w + e[1] * q.b.w + e[2] * q.c.w);
-  } else if (q.b.w > 0.0) {
-    e[3] = cross(q.c.xyz, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), q.b.w < 2.5)); ne = 4;
-  }
-  var depth = INF; var ex = INF;
-  for (var i = 0; i < ne; i++) {
-    let n0 = cross(d, e[i]);
+// A candidate's frame: a solid's half axes (its world -> cube matrix's inverse's columns) and
+// centre; a box's: the axes (its corners, coneCorner, need none).
+struct ConeFrame { ax: mat3x3f, ctr: vec3f }
+fn coneFrame(q: Cand) -> ConeFrame {
+  if (!q.solid) { return ConeFrame(mat3x3f(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 1.0, 0.0), vec3f(0.0, 0.0, 1.0)), vec3f(0.0)); }
+  let det = dot(q.a.xyz, cross(q.b.xyz, q.c.xyz));
+  let ax = mat3x3f(cross(q.b.xyz, q.c.xyz) / det, cross(q.c.xyz, q.a.xyz) / det, cross(q.a.xyz, q.b.xyz) / det);
+  return ConeFrame(ax, -(ax * vec3f(q.a.w, q.b.w, q.c.w)));
+}
+// its corner c (bit 1: max x, 2: max y, 4: max z): a wedge's low top corners dropped onto the
+// bottom ones (its box's 12 edges are then the prism's 9 and three of no length); a solid's
+// from its frame
+fn coneCorner(q: Cand, c: u32, fr: ConeFrame) -> vec3f {
+  let bits = vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u);
+  if (q.solid) { return fr.ctr + fr.ax * select(vec3f(-0.5), vec3f(0.5), bits); }
+  var p = select(q.a.xyz, q.b.xyz, bits);
+  let ramp = u32(max(q.b.w, 0.0) + 0.5);
+  let low = select(1u, 0u, (ramp & 1u) == 1u);
+  if (ramp > 0u && bits.y && ((c >> select(2u, 0u, ramp <= 2u)) & 1u) == low) { p.y = q.a.y; }
+  return p;
+}
+// silhouetteDepth (rtshadow.js): the ray's distance to its outline seen along d (inside: > 0):
+// the outline's sides are ⊥ cross(d, e) for its edge directions e (the frame's axes; a
+// wedge's slope too), at the corners' extremes
+fn coneDepth(q: Cand, o: vec3f, d: vec3f) -> f32 {
+  let fr = coneFrame(q);
+  let slope = cross(q.c.xyz, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), q.b.w < 2.5));
+  var depth = INF;
+  for (var i = 0; i < 4; i++) {
+    if (i == 3 && (q.solid || q.b.w <= 0.0)) { break; }
+    let n0 = cross(d, select(slope, fr.ax[min(i, 2)], i < 3));
     let l = length(n0);
     if (l < 1.0e-9) { continue; }
     let n = n0 / l;
-    var hi = 0.0; var lo = 0.0; var p = 0.0;
-    if (q.solid) {
-      let sup = 0.5 * (abs(dot(n, e[0])) + abs(dot(n, e[1])) + abs(dot(n, e[2])));
-      hi = sup; lo = -sup; p = dot(n, o - ctr);
-    } else {
-      hi = -INF; lo = INF; p = dot(n, o);
-      for (var c = 0u; c < 8u; c++) {
-        let v = select(q.a.xyz, q.b.xyz, vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u));
-        if (q.b.w > 0.0 && dot(q.c.xyz, v) > q.c.w + 1.0e-4) { continue; }
-        let s = dot(n, v);
-        hi = max(hi, s); lo = min(lo, s);
-      }
-    }
+    var hi = -INF; var lo = INF;
+    for (var c = 0u; c < 8u; c++) { let s = dot(n, coneCorner(q, c, fr)); hi = max(hi, s); lo = min(lo, s); }
+    let p = dot(n, o);
     depth = min(depth, min(hi - p, p - lo));
-    let nm = dot(n, m);
-    if (abs(nm) > 1.0e-9) { ex = min(ex, select((p - lo) / -nm, (hi - p) / nm, nm > 0.0)); }
   }
-  return vec2f(depth, ex);
+  return depth;
 }
 // any candidate the ray hits: x its list index (-1: none), y where the ray leaves it
 fn coneAny(o: vec3f, d: vec3f, tmax: f32) -> vec2f {
@@ -560,28 +654,98 @@ fn coneAny(o: vec3f, d: vec3f, tmax: f32) -> vec2f {
   }
   return vec2f(-1.0, 0.0);
 }
-// blockedVisibility (rtshadow.js) on the list: per direction (rotated per pixel) the first
-// free angle, box to box; at most CONE_RAYS tests of the list.
-fn coneBlocked(o: vec3f, d: vec3f, tmax: f32, k: f32, h0: vec2f) -> f32 {
-  let q0 = coneCand(coneList[u32(h0.x)]);
-  if (coneSides(q0, o, d, vec3f(0.0)).x / max(h0.y, ${f(CONE_TMIN)}) >= k) { ${D(CONE_DBG.umbra)}return 0.0; }
+// spanAlong (rtshadow.js): the λ >= 0 span over which the rays o + t (d + λ m), t in
+// [CONE_TMIN, tmax], meet the candidate ((INF, INF): never): the least and greatest s / t
+// over the corners of the polygon the fan's plane cuts from it (its box's 12 edges; a wedge:
+// its low top corners dropped; a solid: its oriented corners) and its ends at t = CONE_TMIN, tmax.
+fn coneLine(q: Cand, p: vec3f, m: vec3f) -> vec2f {
+  var lo = q.a.xyz; var hi = q.b.xyz; var pp = p; var mm = m;
+  if (q.solid) {
+    pp = vec3f(dot(q.a.xyz, p) + q.a.w, dot(q.b.xyz, p) + q.b.w, dot(q.c.xyz, p) + q.c.w);
+    mm = vec3f(dot(q.a.xyz, m), dot(q.b.xyz, m), dot(q.c.xyz, m));
+    lo = vec3f(-0.5); hi = vec3f(0.5);
+  }
+  let inv = 1.0 / safeDir(mm);
+  let t0 = (lo - pp) * inv; let t1 = (hi - pp) * inv;
+  var s0 = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z));
+  var s1 = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
+  if (!q.solid && q.b.w > 0.0) {
+    let nm = dot(q.c.xyz, m); let np = dot(q.c.xyz, p);
+    if (abs(nm) < 1.0e-12) { if (np > q.c.w) { s1 = -INF; } }
+    else if (nm > 0.0) { s1 = min(s1, (q.c.w - np) / nm); } else { s0 = max(s0, (q.c.w - np) / nm); }
+  }
+  return select(vec2f(INF, -INF), vec2f(s0, s1), s0 <= s1);
+}
+fn coneSpan(q: Cand, o: vec3f, d: vec3f, m: vec3f, tmax: f32) -> vec2f {
+  let fr = coneFrame(q);
+  let n = cross(d, m);
+  var lo = INF; var hi = -INF;
+  for (var e = 0u; e < 12u; e++) { // edge e: from corner c along bit
+    let bit = 1u << (e >> 2u);
+    let lowBits = e & 3u; // the other two bits of c
+    // its other two bits from lowBits: along x: y z; along y: x z; along z: x y
+    let c = select(select(lowBits, (lowBits & 1u) | ((lowBits & 2u) << 1u), bit == 2u), ((lowBits & 1u) << 1u) | ((lowBits & 2u) << 1u), bit == 1u);
+    let a = coneCorner(q, c, fr); let b = coneCorner(q, c | bit, fr);
+    let fa = dot(n, a - o); let fe = dot(n, b - o);
+    if ((fa > 0.0 && fe > 0.0) || (fa < 0.0 && fe < 0.0)) { continue; }
+    let x = select(mix(a, b, fa / (fa - fe)), a, fa == fe);
+    let r = x - o; let t = dot(d, r);
+    if (t >= ${f(CONE_TMIN)} && t <= tmax) { let l = dot(m, r) / t; lo = min(lo, l); hi = max(hi, l); }
+  }
+  for (var j = 0; j < 2; j++) {
+    let tc = select(tmax, ${f(CONE_TMIN)}, j == 0);
+    let r = coneLine(q, o + d * tc, m);
+    if (r.x <= r.y) { lo = min(lo, r.x / tc); hi = max(hi, r.y / tc); }
+  }
+  if (!(hi >= 0.0)) { return vec2f(INF); }
+  return vec2f(max(lo, 0.0), hi);
+}
+// polarVisibility (rtshadow.js) on the list: per direction (rotated per pixel) the blocked
+// run that matters (lit centre: the first; blocked: the one from 0) from the candidates'
+// spans, merged through the ones touching it; the sum of the free shares (coneCorrect makes
+// it the share), each direction's λ in coneLam.
+fn conePolar(o: vec3f, d: vec3f, tmax: f32, k: f32, blocked: bool) -> f32 {
   let b = rtAcross(d);
   var free = 0.0;
-  var rays = 1;${debug ? " var dbg = 0u;" : ""}
   for (var i = 0; i < ${CONE_DIRS}; i++) {
     let an = rtRot + 6.2831853 * f32(i) / ${f(CONE_DIRS)};
     let m = cos(an) * b[0] + sin(an) * b[1];
-    var lam = 0.0; var h = h0; var dir = d;
-    for (var s = 0; s < ${CONE_ESCAPE} && rays < ${CONE_RAYS}; s++) {
-      lam += coneSides(coneCand(coneList[u32(h.x)]), o, dir, m).y / max(h.y, ${f(CONE_TMIN)}) + 1.0e-6;
-      if (lam >= k) { break; }
-      dir = normalize(d + m * lam);
-      h = coneAny(o, dir, tmax); rays++;
-      if (h.x < 0.0) { free += 1.0 - (lam / k) * (lam / k); break; }
-${debug ? `      dbg = max(dbg, select(0u, ${CONE_DBG.steps}u, s == ${CONE_ESCAPE - 1}) + select(0u, ${CONE_DBG.rays}u, rays >= ${CONE_RAYS}));
-` : ""}    }
+    var ns = 0u; var lo = select(k, 0.0, blocked); var hi = lo;
+    for (var j = 0u; j < coneN; j++) {
+      let r = coneSpan(coneCand(coneList[j]), o, d, m, tmax);
+      if (r.x < k) { coneSpans[ns] = r; ns++; if (r.x < lo) { lo = r.x; hi = r.y; } }
+    }
+    for (var it = 0; it < ${CONE_MERGE}; it++) {
+      for (var j = 0u; j < ns; j++) { let r = coneSpans[j]; if (r.x <= hi + 1.0e-6 * k && r.y > hi) { hi = r.y; } }
+    }
+    let e = min(hi, k);
+    free += 1.0 - (e * e - lo * lo) / (k * k);
+    coneLam[i] = select(lo, e, blocked);
   }
-  ${debug ? `coneDbg |= dbg | ${CONE_DBG.blocked}u; ` : ""}return free / ${f(CONE_DIRS)};
+  return free;
+}
+// edgeCorrected, edgeFit (rtshadow.js): the straight edge through the nearest direction and
+// its nearer neighbour (1/λ = A cos θ + B sin θ), its exact share plus the directions' share
+// less theirs of it (sgn 1: the lit side's λ, the first blocked angle; -1: the first free one).
+fn coneCorrect(free: f32, k: f32, sgn: f32) -> f32 {
+  let N = ${CONE_DIRS};
+  var i0 = 0;
+  for (var j = 1; j < N; j++) { if (coneLam[j] < coneLam[i0]) { i0 = j; } }
+  let ia = (i0 + N - 1) % N; let ib = (i0 + 1) % N;
+  let j = select(ib, ia, coneLam[ia] < coneLam[ib]);
+  if (!(coneLam[j] < k)) { return free / f32(N); }
+  let t1 = rtRot + 6.2831853 * f32(i0) / f32(N); let t2 = rtRot + 6.2831853 * f32(j) / f32(N);
+  let r1 = 1.0 / max(coneLam[i0], 1.0e-9); let r2 = 1.0 / max(coneLam[j], 1.0e-9);
+  let det = cos(t1) * sin(t2) - sin(t1) * cos(t2);
+  let A = (r1 * sin(t2) - r2 * sin(t1)) / det; let B = (cos(t1) * r2 - cos(t2) * r1) / det;
+  let le = 1.0 / length(vec2f(A, B)); let phi = atan2(B, A);
+  var ideal = 0.0;
+  for (var i = 0; i < N; i++) {
+    let c = cos(rtRot + 6.2831853 * f32(i) / f32(N) - phi);
+    let r = select(1.0, (le / (c * k)) * (le / (c * k)), c * k > le);
+    ideal += select(1.0 - r, r, sgn > 0.0);
+  }
+  return clamp(coneVis(sgn * le / k) + (free - ideal) / f32(N), 0.0, 1.0);
 }
 fn coneVis(h: f32) -> f32 {
   let x = clamp(h, -1.0, 1.0);
@@ -604,15 +768,24 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R); }
   let h0 = coneAny(o, d, tmax);
   if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
-  if (h0.x >= 0.0) { return coneBlocked(o, d, tmax, k, h0); }
-  var h = 1.0;
-  for (var i = 0u; i < coneN; i++) {
-    let q = coneCand(coneList[i]);
-    let r = coneNear(q, o, d, tmax, R);
-    if (r.x <= tmax) { h = min(h, coneMin(q, o, d, r.x, r.y, k)); }
+  // either half: the polar sum over the directions (their λ in coneLam), corrected; one call
+  // of each (every call site of rtShadowL is a copy of all this: the shader's size)
+  let blocked = h0.x >= 0.0;
+  if (blocked) {
+    // the box hit alone deeper than the disc (its outline at its far end): umbra
+    if (coneDepth(coneCand(coneList[u32(h0.x)]), o, d) / max(h0.y, ${f(CONE_TMIN)}) >= k) { ${D(CONE_DBG.umbra)}return 0.0; }
+    ${D(CONE_DBG.blocked)}
+  } else {
+    var h = 1.0;
+    for (var i = 0u; i < coneN; i++) {
+      let q = coneCand(coneList[i]);
+      let r = coneNear(q, o, d, tmax, R);
+      if (r.x <= tmax) { h = min(h, coneMin(q, o, d, r.x, r.y, k)); }
+    }
+    if (h >= 1.0) { return 1.0; }
+    ${D(CONE_DBG.lit)}
   }
-  ${debug ? `if (h < 1.0) { coneDbg |= ${CONE_DBG.lit}u; }
-  ` : ""}return coneVis(h);
+  return coneCorrect(conePolar(o, d, tmax, k, blocked), k, select(1.0, -1.0, blocked));
 }`; };
 
 // The variant's shadow function (and what it needs), after the tracer's RT_WGSL (rtShadow,

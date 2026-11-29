@@ -712,7 +712,7 @@ export function mountHud(el, actions) {
         ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "rays" ? html`<div class="row" title="Rays per light per pixel for the reference soft shadows: more is smoother and slower"><span>Ray tracer: shadow rays</span>
           <input type="range" class="pt-shadow-rays" min="1" max="64" step="1" value=${v.r_pt_shadow_rays} onInput=${(e) => set("r_pt_shadow_rays", e.target.value)} />
           <span class="num">${v.r_pt_shadow_rays}</span></div>` : ""}
-        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "cone" ? html`<div class="row" title="Debug: tint each pixel by the branch of the cone shadow that set it (green: lit-side penumbra, red: blocked-side march, teal: umbra at once, blue: too many boxes near the cone: hard, magenta/yellow: the march ran out of steps/tests; grey: lit)"><span>Ray tracer: cone shadow branches (debug)</span>
+        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "cone" ? html`<div class="row" title="Debug: tint each pixel by the branch of the cone shadow that set it (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone: hard; grey: lit)"><span>Ray tracer: cone shadow branches (debug)</span>
           <select class="pt-shadow-debug" value=${String(v.r_pt_shadow_debug)} onChange=${(e) => set("r_pt_shadow_debug", e.target.value)}>
             <option value="0">Off</option><option value="1">Every light</option><option value="2">Lamps and muzzle lights</option><option value="3">Sun</option>
           </select></div>` : ""}
