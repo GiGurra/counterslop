@@ -117,6 +117,23 @@ test("moveCmd on the deck: a boat nobody drives drifts on under us (as the serve
   }
 });
 
+test("moveCmd's gait move (our walk cycle, = server rideCmd): none in a seat or standing still on a moving deck, only our steps on the deck when walking on it; unset on foot", () => {
+  const phys = createPhysics();
+  phys.setMap(harbor);
+  const seated = newBody([-12, -0.5, 9.15]);
+  Object.assign(seated, { ride: 1, seat: 0, boat: { pos: [-12, -0.6, 8], vel: [0, 0, -6], yaw: 0, yawVel: 0 } });
+  assert.deepEqual(moveCmd(phys, seated, { seq: 1, f: 1, r: 0, b: 0, yaw: 0, pitch: 0 }, { f: 1, r: 0, speed: 1 }, 0, 0.01).gait, [0, 0, 0]);
+  const me = newBody([0, 0, 0]);
+  Object.assign(me, { ride: 1, seat: SeatDeck, onGround: true, boat: { pos: [0, -0.6, -15], vel: [0, 0, -5], yaw: 0.7, yawVel: 0 }, deck: { pos: [0, DeckTop, 0], vel: [0, 0, 0] } });
+  const still = moveCmd(phys, me, { seq: 1, f: 0, r: 0, b: 0, yaw: 0, pitch: 0 }, { f: 0, r: 0, speed: 1 }, 0, 0.01).gait;
+  assert.ok(Math.hypot(...still) < 1e-9, `standing still on a drifting boat: no steps (${still})`);
+  let walked = 0;
+  for (let n = 2; n <= 12; n++) { const d0 = [...me.deck.pos], g = moveCmd(phys, me, { seq: n, f: 1, r: 0, b: 0, yaw: 0, pitch: 0 }, { f: 1, r: 0, walk: false, speed: 1 }, 0, 0.01).gait; walked += Math.hypot(g[0], g[2]); assert.ok(Math.abs(Math.hypot(g[0], g[2]) - Math.hypot(me.deck.pos[0] - d0[0], me.deck.pos[2] - d0[2])) < 1e-9, "our steps on the deck, not the boat's travel"); }
+  assert.ok(walked > 0.1 && me.deck, `walked on the deck: ${walked}`);
+  const foot = newBody([-12, 0, 20]);
+  assert.equal(moveCmd(phys, foot, { seq: 1, f: 1, r: 0, b: 0, yaw: 0, pitch: 0 }, { f: 1, r: 0, speed: 1 }, 0, 0.01).gait, undefined);
+});
+
 test("a moving boat's outboard plays near the listener (revs from its speed), stops when it stops or we are far", () => {
   const started = [];
   const b = createBoats({ start: (sp) => { const h = { sp, stopped: false, update(s) { h.sp = s; }, stop() { h.stopped = true; } }; started.push(h); return h; }, spatial: () => ({ pan: 0.5, gain: 1 }) });

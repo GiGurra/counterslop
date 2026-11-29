@@ -1,5 +1,5 @@
 {
-  "description": "lab_harbor's dinghy (internal/sim boat.go, internal/game ride_shared.go): alice on the quay presses E and takes the tiller, bob boards as a passenger; full ahead out over the basin (the driver's view, the passenger's, and from the quay), the tiller to starboard, bob's jump stands him up on the deck and he walks off the side into the water, alice drives on to the ship's hull and comes to rest against it; the driver's prediction in sync throughout",
+  "description": "lab_harbor's dinghy (internal/sim boat.go, internal/game ride_shared.go): alice on the quay presses E and takes the tiller, bob boards as a passenger; full ahead out over the basin (the driver's view, the passenger's, and from the quay), the tiller to starboard, bob's jump stands him up on the deck and he walks off the side into the water, alice drives on to the ship's hull and comes to rest against it; the driver's prediction in sync throughout; no walk cycle of our own while seated or standing still on the moving deck (the boat's motion is no walk: simtick.go)",
   "clients": ["alice", "bob"],
   "steps": [
     {"client": "*", "call": "time", "args": [40]},
@@ -26,17 +26,19 @@
     {"client": "alice", "call": "expectState", "args": [{"me.ride": 1, "me.seat": 0}]},
     {"client": "bob", "call": "expectState", "args": [{"me.ride": 1, "me.seat": 1}]},
     {"snapshot": "boarded", "clients": ["alice", "bob"]},
-
+    {"client": "alice", "call": "resetGaitAmp"},
+    {"client": "bob", "call": "resetGaitAmp"},
     {"client": "alice", "call": "hold", "args": [["KeyW"]]},
     {"step": 90},
     {"client": "alice", "call": "expectState", "args": [{"me.ride": 1, "me.pos.2": ["<", 3]}]},
+    {"client": "alice", "call": "expectState", "args": [{"myGaitAmp": ["<", 0.02]}]},
+    {"client": "bob", "call": "expectState", "args": [{"myGaitAmp": ["<", 0.02]}]},
     {"client": "alice", "call": "expectInSync"},
     {"snapshot": "underway", "clients": ["alice", "bob"]},
     {"client": "bob", "call": "camera", "args": [{"eye": [-4, 3, 8], "yaw": 0.8, "pitch": -0.25}]},
     {"step": 2},
     {"snapshot": "from-the-quay", "clients": ["bob"]},
     {"client": "bob", "call": "camera", "args": [null]},
-
     {"client": "alice", "call": "hold", "args": [["KeyW", "KeyD"]]},
     {"step": 40},
     {"client": "alice", "call": "expectInSync"},
@@ -45,8 +47,10 @@
     {"client": "bob", "call": "hold", "args": [["Space"]]},
     {"step": 3},
     {"client": "bob", "call": "hold", "args": [[]]},
+    {"client": "bob", "call": "resetGaitAmp"},
     {"step": 80},
     {"client": "bob", "call": "expectState", "args": [{"me.ride": 1, "me.seat": -1, "me.onGround": true}]},
+    {"client": "bob", "call": "expectState", "args": [{"myGaitAmp": ["<", 0.02]}]},
     {"snapshot": "bob-on-deck", "clients": ["bob"]},
     {"client": "bob", "call": "hold", "args": [["KeyD"]]},
     {"step": 40},
@@ -55,7 +59,6 @@
     {"client": "bob", "call": "expectState", "args": [{"me.ride": 0}]},
     {"client": "bob", "call": "expectInSync"},
     {"snapshot": "bob-overboard", "clients": ["bob"]},
-
     {"client": "alice", "call": "hold", "args": [["KeyW", "KeyA"]]},
     {"step": 30},
     {"client": "alice", "call": "hold", "args": [["KeyW"]]},

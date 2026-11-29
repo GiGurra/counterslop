@@ -4,7 +4,7 @@
 // so sim/cases replays it in Node (web/game/cases.js).
 import { BTN, moveInput } from "../engine/cmd.js";
 import { AimedItemG, CarLeaves, RideLeaves, RideGetUp, DeckLeaves, DeckCarry, SeatDeck } from "./shared.gen.js";
-import { LandOnBoat, OnHull } from "../engine/sim.gen.js";
+import { LandOnBoat, OnHull, DeckWorld } from "../engine/sim.gen.js";
 import { above } from "../engine/gravity.js";
 import { carSpec } from "./cars.js";
 
@@ -30,22 +30,24 @@ const simBoat = (b) => ({ pos: [...b.p], vel: [...(b.v || [0, 0, 0])], yaw: b.y,
 // rideCmd and landOnBoats): seated (the driver steers), standing on a deck
 // (StepDeck in the boat's frame; a boat nobody drives drifts on under us, as
 // the server's tickBoats), or on foot, landing on a boat's floor (boats: the
-// newest snapshot's, in id order). Returns the physics events.
+// newest snapshot's, in id order). Returns the physics events; gait: the move our walk cycle takes in a
+// car or boat (none seated, our steps on a deck; unset on foot: the world move).
 export function moveCmd(phys, me, c, inp, prevB, dt, t = 0, peers = null, boats = null, cars = null) {
   // Driving a car (internal/game car_shared.go; = server cars.go carCmd): E gets
   // out (on foot from here, this same command), else the move keys drive it.
   // cars: the other cars' discs (cars.js discs).
   if (me.car && CarLeaves(c.b, prevB, !!me.cl)) leaveCar(phys, me);
-  if (me.car) { phys.drive(carSpec(me.carType), me.carState, me, c.f || 0, c.r || 0, c.b | 0, cars, dt); return { jumped: false, landed: 0, steps: 0, splash: 0 }; }
+  if (me.car) { phys.drive(carSpec(me.carType), me.carState, me, c.f || 0, c.r || 0, c.b | 0, cars, dt); return { jumped: false, landed: 0, steps: 0, splash: 0, gait: [0, 0, 0] }; }
   if (me.ride && me.seat !== SeatDeck && RideLeaves(c.b, prevB, !!me.boots)) leave(phys, me, c.b, prevB);
   if (me.ride && me.seat === SeatDeck && DeckLeaves(c.b, prevB, !!me.boots)) offBoat(me);
   if (me.ride && me.seat === SeatDeck) {
-    const ev = phys.deck(me.boat, me, me.deck, inp, dt);
+    const from = DeckWorld(me.boat, me.deck.pos), ev = phys.deck(me.boat, me, me.deck, inp, dt), to = DeckWorld(me.boat, me.deck.pos);
+    ev.gait = [to[0] - from[0], to[1] - from[1], to[2] - from[2]]; // only our steps on the deck (= server rideCmd's moved)
     if (!OnHull(me.deck.pos[0], me.deck.pos[2])) offBoat(me); // walked off the hull: on foot from here
     else if (!me.boat.driven) { phys.stepBoat(me.boat, { f: 0, r: 0 }, dt); DeckCarry(me.boat, me, me.deck); }
     return ev;
   }
-  if (me.ride) { phys.ride(me.boat, me, c.f || 0, c.r || 0, me.seat, dt); return { jumped: false, landed: 0, steps: 0, splash: 0 }; }
+  if (me.ride) { phys.ride(me.boat, me, c.f || 0, c.r || 0, me.seat, dt); return { jumped: false, landed: 0, steps: 0, splash: 0, gait: [0, 0, 0] }; }
   const y0 = me.pos[1];
   const ev = phys.step(me, inp, dt, t, peers, cars); // the cars are solid to a body on foot
   for (const sb of boats || []) {
