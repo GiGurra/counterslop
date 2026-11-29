@@ -7,7 +7,8 @@ import (
 )
 
 // DeServerless is a defusal arena in space with no server under anything:
-// floating platforms over the void (a fall is the end of you), jump pads
+// floating platforms over the void (a fall is the end of you, 50 m down:
+// time to hook back up under a platform), jump pads
 // that throw you across the map and up to the high tier, an accelerator pad
 // over a gap, two moving platforms, and everyone wears the Gravity Override
 // (the hook on: mp_gravityboots 2). Seen from above (x right, z down):
@@ -145,9 +146,11 @@ func DeServerless() c.Map {
 	rack(-63.5, 0, 46, -62.5, 50, 2.6) // the west pier's end: by its pad to B
 	label("PAD\nTO B", -62.47, 1.7, 48, c.SignPX)
 
-	// The void: below every platform (the pit: bots keep out of it; a fall
-	// goes on past the world's bottom).
-	b.Pit("the void", -120, -40, -100, 120, -4, 100)
+	// The void: 50 m below every platform (the pit: bots keep out of it), so
+	// a fall leaves time to swing under the platforms on the hook and climb
+	// back; the world's bottom under it.
+	b.Pit("the void", -120, -90, -100, 120, -50, 100)
+	b.Bottom(-100)
 
 	b.TeamSpawns(c.Vibe, [3]float64{-72, 0, -4.5}, [3]float64{-72, 0, -1.5}, [3]float64{-72, 0, 1.5}, [3]float64{-72, 0, 4.5},
 		[3]float64{-68, 0, -3}, [3]float64{-68, 0, 0}, [3]float64{-68, 0, 3})

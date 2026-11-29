@@ -316,6 +316,13 @@ func (b *Builder) Cut(y float64) *Builder {
 	return b
 }
 
+// Bottom sets the map's out-of-world line (content.Map.Bottom; default
+// content.OutOfWorldY): a deep void's pit goes above it.
+func (b *Builder) Bottom(y float64) *Builder {
+	b.m.Bottom = &y
+	return b
+}
+
 // Rule pins a server setting (a content.RuleCvars name) for this map.
 func (b *Builder) Rule(cvar, value string) *Builder {
 	if b.m.Rules == nil {

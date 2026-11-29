@@ -89,8 +89,8 @@ func Problems(m c.Map, weapon func(string) bool) []string {
 		}
 	}
 	for i, pt := range m.Pits {
-		if pt.Max[1] <= c.OutOfWorldY {
-			bad("pit %d (%s) is all below y %v: a body there is out of the world (put back at a spawn) before it can fall in", i, pt.Name, c.OutOfWorldY)
+		if pt.Max[1] <= m.WorldBottom() {
+			bad("pit %d (%s) is all below y %v: a body there is out of the world (put back at a spawn) before it can fall in", i, pt.Name, m.WorldBottom())
 		}
 	}
 	for i, z := range m.GravZones {

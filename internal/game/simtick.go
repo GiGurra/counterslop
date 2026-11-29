@@ -891,14 +891,16 @@ func sameSlice[T any](a, b []T) bool {
 }
 
 // outOfWorldMargin: how far past the map's boxes a body may get before it is
-// out of the world (and below y -20 always is, as ever).
+// out of the world (and below the map's bottom always is: Map.WorldBottom, y
+// -20 unless the map sets its own; one set deeper than that is the line down).
 const outOfWorldMargin = 30
 
 // outOfWorld: pos has left the map: fallen below it, or (a body in a gravity
 // of its own: the Gravity Override) up past its top or off its sides.
 // Callers hold s.mu.
 func (s *Server) outOfWorld(pos sim.Vec3) bool {
-	if pos[1] < content.OutOfWorldY {
+	bottom := s.Map.WorldBottom()
+	if pos[1] < bottom {
 		return true
 	}
 	if len(s.Map.Boxes) == 0 {
@@ -915,7 +917,11 @@ func (s *Server) outOfWorld(pos sim.Vec3) bool {
 		s.bounds.of, s.bounds.n, s.bounds.mv = key, len(s.Map.Boxes), len(s.Map.Movers)
 	}
 	for i := range 3 {
-		if pos[i] < s.bounds.lo[i]-outOfWorldMargin || pos[i] > s.bounds.hi[i]+outOfWorldMargin {
+		lo := s.bounds.lo[i] - outOfWorldMargin
+		if i == 1 && s.Map.Bottom != nil {
+			lo = math.Min(lo, bottom) // a map's own bottom: the line down, deeper than its boxes
+		}
+		if pos[i] < lo || pos[i] > s.bounds.hi[i]+outOfWorldMargin {
 			return true
 		}
 	}

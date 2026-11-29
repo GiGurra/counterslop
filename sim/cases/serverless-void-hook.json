@@ -1,0 +1,17 @@
+{
+  "name": "de_serverless's void kills ~50 m down, not just under the platforms (Map.OutOfWorldY, the pit's top at y -50): alice has dropped off the cold start island and is 15 m under it (y -15: once the pit's top was at -4 and the world's bottom at -20, so she was dead or put back at a spawn); she fires +hook straight up, latches onto the island's underside, is pulled up to it and stands on it, alive. bob has fallen to y -45 (alive: over the pit) and falls on into it: dead below y -50",
+  "levels": ["go", "e2e"],
+  "map": "de_serverless",
+  "players": {
+    "alice": {"team": "vibe", "pos": [-66, -15, 0], "yaw": 0, "pitch": 1.55, "boots": true},
+    "bob": {"team": "artisan", "pos": [66, -45, 0], "yaw": 0, "pitch": 0, "boots": true}
+  },
+  "script": [
+    {"n": 5},
+    {"expect": {"alice": {"dead": false, "pos": [-66, {"min": -16, "max": -15}, 0]}, "bob": {"dead": false, "pos": [66, {"min": -46, "max": -45}, 0]}}},
+    {"n": 20, "alice": {"b": ["hook"]}},
+    {"expect": {"alice": {"dead": false, "hooked": true}}},
+    {"n": 200, "alice": {"b": ["hook"]}},
+    {"expect": {"alice": {"dead": false, "pos": [{"min": -67, "max": -65}, {"min": -3, "max": -1.9}, {"min": -1, "max": 1}]}, "bob": {"dead": true}}}
+  ]
+}

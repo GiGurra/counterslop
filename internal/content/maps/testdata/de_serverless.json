@@ -1065,16 +1065,17 @@
    "name": "the void",
    "min": [
     -120,
-    -40,
+    -90,
     -100
    ],
    "max": [
     120,
-    -4,
+    -50,
     100
    ]
   }
  ],
+ "bottom": -100,
  "launchers": [
   {
    "name": "hub to A",

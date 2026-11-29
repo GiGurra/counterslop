@@ -344,9 +344,11 @@ A Quake-style grappling hook, worn with the boots (`Body.Boots`), bound to
   first command, out-of-world reset). Dead: gone; a survivor keeps it into
   the next round (`carried.boots`) with a fresh meter, back in the world's
   gravity. Bots don't buy it (v1).
-- **Out of the world**: below y -20 as ever, and now also 30 m past the map's
-  boxes in any direction (`outOfWorld`): a body that walks off a ceiling in
-  `GravUp` falls up forever otherwise. The reset body keeps the gear.
+- **Out of the world**: below the map's bottom (`Map.WorldBottom`: y -20 as
+  ever, or the map's own `Map.Bottom`, `b.Bottom(y)`), and now also 30 m past
+  the map's boxes in any direction (`outOfWorld`; a map's own bottom is the
+  line down even when it is deeper than that): a body that walks off a ceiling
+  in `GravUp` falls up forever otherwise. The reset body keeps the gear.
 - **HUD**: an energy meter next to HP/armor while worn (the predicted
   `me.energy`, so it moves without waiting for a snapshot), orange under 20%.
 - **For everyone**: `mp_gravityboots 2` puts it on every body, free (not sold):
@@ -926,7 +928,10 @@ mapcheck's walk coasts the same. Tests: navgen `TestPadIslandsWalk`,
 Defusal in space with no server under anything (`internal/content/maps/de_serverless.go`):
 floating `lambda` platforms over the void under the space sky, everyone in the
 Gravity Override (`mp_gravityboots 2`: the hook), a pit under everything (bots keep
-out of it; a fall goes on past the world's bottom).
+out of it) 50 m down: its top at y -50, the map's bottom (`Map.Bottom`) at -100
+under it. A fall off a platform leaves time to swing under the platforms on the
+hook and climb back (case `serverless-void-hook`: hooked up from 15 m under the
+cold start island, alive; dead past y -50).
 
 - The spawns west ("cold start") and east ("warm start"), bridges and ramps
   up to the hub (4 m) in the middle, a ramp and bridge down south to site B

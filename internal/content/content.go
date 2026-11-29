@@ -122,6 +122,11 @@ type Map struct {
 	// killer, the pit's name its weapon in the kill feed (he_merge_hell's
 	// "main"). Bodies only: grenades fall through.
 	Pits []Zone `json:"pits,omitempty"`
+	// Bottom, when set, is the map's own out-of-world line (Map.WorldBottom;
+	// default OutOfWorldY): a body below it is out of the world. A map over a
+	// deep void sets it under its pit (de_serverless: a fall off a platform
+	// leaves 50 m to hook back up before the void takes you).
+	Bottom *float64 `json:"bottom,omitempty"`
 
 	// GravZones are boxes with their own gravity (the Moon, space; internal/sim
 	// zones.go, docs/starslop.md): the last one holding a body's centre wins.
@@ -372,7 +377,16 @@ const (
 
 // OutOfWorldY: a body below it has fallen out of the world (the server puts
 // it back at a spawn; internal/game outOfWorld). A pit must reach above it.
+// A map may set its own (Map.Bottom).
 const OutOfWorldY = -20.0
+
+// WorldBottom is the map's out-of-world line: Bottom, or OutOfWorldY.
+func (m *Map) WorldBottom() float64 {
+	if m.Bottom != nil {
+		return *m.Bottom
+	}
+	return OutOfWorldY
+}
 
 // Skies a map may ask for (Map.Sky).
 const (
