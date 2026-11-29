@@ -69,7 +69,10 @@ on a map change.
 A server picks one snapshot codec at startup: `--net-codec` (env `COUNTERSLOP_NET_CODEC`),
 default `delta` since 2026-11-27 (4-8x less egress than json; `--net-codec json` stays as the
 fallback, per server, no client change: the client follows the welcome). The welcome names it (`"codec"`; absent means `json`, so the json welcome is
-the same as before codecs existed) and the client decodes with the matching decoder. Every
+the same as before codecs existed) and the client decodes with the matching decoder. The
+welcome is the first message on a connection: the join and the welcome happen under one lock
+(`HandleWS`), so no tick can queue a snapshot ahead of it (the client drops one it can't yet
+read: the delta codec's join full was lost so, `TestWelcomeBeforeFirstSnapshot`). Every
 codec carries the same state and the client turns each snapshot into the same object shape,
 so nothing above `web/engine/net.js` knows which codec is running.
 

@@ -609,6 +609,11 @@ type correctMsg struct {
 	Pos Vec3   `json:"p"`
 }
 
+// testJoinHook, when set (tests only), runs in HandleWS right after the
+// player joined and was welcomed: a server tick there
+// (TestWelcomeBeforeFirstSnapshot).
+var testJoinHook func(s *Server)
+
 // HandleWS upgrades the request and runs the player until it disconnects.
 func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
@@ -632,20 +637,24 @@ func (s *Server) HandleWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	p := s.join(ip)
-	defer s.leave(p)
+	// Joined and welcomed under one lock: a tick in between would queue the
+	// join's snapshot ahead of the welcome, and the client reads snapshots only
+	// once the welcome named the codec (the delta codec's full was lost so, its
+	// deltas undecodable until the client asked again).
 	s.mu.Lock()
+	p := s.joinLocked(ip)
 	p.conn = conn
-	s.mu.Unlock()
-	slog.Info("player joined", "id", p.ID, "remote", r.RemoteAddr)
-
-	s.mu.Lock()
 	welcome, _ := json.Marshal(welcomeMsg{T: "welcome", ID: p.ID, Color: p.Color, Spawn: p.Pos, Map: s.Map, Tick: float64(SimHz) / snapEvery, SimHz: SimHz, Version: s.Version, Build: s.Build, Team: p.Team, Codec: s.welcomeCodec(), Schema: s.welcomeSchema()})
 	p.send <- welcome
 	s.sendInv(p)
 	s.motd(p)
 	kick := p.kick
 	s.mu.Unlock()
+	defer s.leave(p)
+	slog.Info("player joined", "id", p.ID, "remote", r.RemoteAddr)
+	if testJoinHook != nil {
+		testJoinHook(s)
+	}
 
 	done := make(chan struct{})
 	go s.writeLoop(conn, p, done)
@@ -718,6 +727,11 @@ func (s *Server) writeLoop(conn *websocket.Conn, p *Player, done <-chan struct{}
 func (s *Server) join(ip string) *Player {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.joinLocked(ip)
+}
+
+// joinLocked: join with s.mu held.
+func (s *Server) joinLocked(ip string) *Player {
 	s.nextID++
 	id := s.nextID
 	// Everyone starts spectating; the client's team-select screen picks a side.
