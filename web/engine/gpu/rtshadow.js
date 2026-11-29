@@ -41,13 +41,18 @@ export const MAX_SHADOW_LIGHTS = 8;
 // two lights trade places at the cut both fade to the rest's shadow, so the switch is a
 // cross-fade, not a seam. Every light 1 at n 0, or with at most n lights.
 export const BUDGET_BAND = 0.5;
+// A light whose weight at a point is below this (its unshadowed contribution's luminance, an
+// albedo-1 surface: ~1/4 of an 8-bit step) gets a hard ray, never the variant's soft shadow:
+// its penumbra can't show. Any pipeline.
+export const SHADOW_CULL = 1 / 1024;
 export function budgetShare(w, top, n) {
+  if (w < SHADOW_CULL) return 0;
   const x = (w - top[n]) / Math.max(BUDGET_BAND * top[n - 1], 1e-20), t = Math.min(1, Math.max(0, x));
   return t * t * (3 - 2 * t);
 }
 export function shadowBudget(weights, n) {
   n = Math.min(n, MAX_SHADOW_LIGHTS);
-  if (n <= 0) return weights.map(() => 1);
+  if (n <= 0) return weights.map((w) => (w < SHADOW_CULL ? 0 : 1));
   const top = Array(MAX_SHADOW_LIGHTS + 1).fill(0);
   for (const w0 of weights) { let w = w0; for (let i = 0; i <= n; i++) if (w > top[i]) [top[i], w] = [w, top[i]]; }
   return weights.map((w) => budgetShare(w, top, n));
@@ -458,6 +463,7 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 {
   let n = min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u);
   var f = 1.0; // the soft share (budgetShare)
   if (n > 0u) { f = smoothstep(0.0, 1.0, (w - rtTop[n]) / max(${f(BUDGET_BAND)} * rtTop[n - 1u], 1.0e-20)); }
+  if (w < ${f(SHADOW_CULL)}) { f = 0.0; } // too faint for its penumbra to show: the rest's
   // pass 0 the variant's shadow (f > 0), pass 1 the hard ray (kind -1, the variant's own path:
   // f < 1 and r_pt_shadow_rest hard); runtime bounds, so the one call site stays one (not unrolled)
   let j0 = select(1, 0, f > 0.0);
@@ -471,13 +477,12 @@ fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 {
 }`;
 
 // Without a budget (r_pt_shadow_lights 0: the pipelines without RT_BUDGET): every light the variant's.
-const NO_BUDGET = `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 { return rtShadowV(o, d, tmax, kind); }`;
+const NO_BUDGET = `fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 { return rtShadowV(o, d, tmax, select(kind, -1, w < ${f(SHADOW_CULL)})); }`;
 
-const RAYS = (budget) => `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+const RAYS = `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
-${budget ? `  let k = select(rtLightTan(kind, tmax), 0.0, kind < 0); // kind -1 (the budget's rest): one hard ray
-  let n = select(clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u), 1u, kind < 0);` : `  let k = rtLightTan(kind, tmax);
-  let n = clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u);`}
+  let k = select(rtLightTan(kind, tmax), 0.0, kind < 0); // kind -1 (rtShadowL: a hard ray): one ray
+  let n = select(clamp(rt.shadowRays, 1u, ${MAX_SHADOW_RAYS}u), 1u, kind < 0);
   let b = rtAcross(d);
   var lit = 0.0;
   for (var i = 0u; i < n; i++) {
@@ -537,7 +542,7 @@ function coneWalk(suffix, N, kind) {
 }
 // debug (r_pt_shadow_debug): each branch that set a light's term ORs its bit into coneDbg,
 // the entry tints the pixel by them (raytrace.js outWgsl; CONE_DBG above).
-const coneWgsl = (debug, budget) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
+const coneWgsl = (debug) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
 var<private> coneStack: array<u32, ${CONE_STACK}>;
 var<private> coneList: array<u32, ${CONE_LIST}>; // record | kind << 31 (1: dynamic)
 var<private> coneN: u32;
@@ -819,15 +824,16 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 }
 ` : ""}fn ${debug ? "coneShadowL" : "rtShadowV"}(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   if (tmax <= 0.0) { return 1.0; }
-${budget ? `  let hardOnly = kind < 0; // the budget's rest: a hard ray, from a list of what the ray itself passes
-  let k = select(rtLightTan(kind, tmax), 0.0, hardOnly);` : "  let k = rtLightTan(kind, tmax);"}
+  let hardOnly = kind < 0; // kind -1 (rtShadowL): a hard ray, from a list of what the ray itself passes
+  let k = select(rtLightTan(kind, tmax), 0.0, hardOnly);
   let R = k * min(tmax, CONE_FAR);
   let inv = 1.0 / safeDir(d);
   coneN = 0u; coneOver = false; coneHard = false;
   coneCollectStat(o, d, inv, tmax, R);
   if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R); }
   let h0 = coneAny(o, d, tmax);
-${budget ? "  if (hardOnly) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); }\n" : ""}  if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
+  if (hardOnly) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); }
+  if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)
   // either half: the polar sum over the directions (their λ in coneLam), corrected; one call
   // of each (every call site of rtShadowV is a copy of all this: the shader's size)
   let blocked = h0.x >= 0.0;
@@ -851,7 +857,7 @@ ${budget ? "  if (hardOnly) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); 
 // The variant's shadow function (and what it needs), after the tracer's RT_WGSL (rtShadow,
 // traversal, safeDir, INF are defined there).
 export function shadowWgsl(mode, budget = false) {
-  const body = mode === "rays" ? RAYS(budget) : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG, budget)
+  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG)
     : `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
   return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n${budget ? BUDGET : NO_BUDGET}\n`;
 }
