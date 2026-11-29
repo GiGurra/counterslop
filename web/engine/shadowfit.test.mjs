@@ -158,3 +158,30 @@ test("tent filter: weights sum to one, the taps reproduce a tent over the texels
     "5.0*s - 6.0", "11.0*s - 28.0", "-(11.0*s + 17.0)", "-(5.0*s + 1.0)", "(4.0*s - 5.0)/uw.x - 3.0", "(4.0*s - 16.0)/uw.y - 1.0", "-(7.0*s + 5.0)/uw.z + 1.0", "-s/uw.w + 3.0", "/ 2704.0"])
     assert.ok(SHADOW.includes(e), e);
 });
+
+// gen/glsl/shadow.js shTentWide, mirrored in 1D: texel pairs merged into bilinear taps.
+function tentWideAt(row, x, R) {
+  const w = (c) => Math.max(0, R - Math.abs(c - x)), i0 = Math.floor(x - R - 0.5) + 1, m = Math.ceil(R);
+  let sum = 0, ws = 0;
+  for (let p = 0; p < m; p++) {
+    const c = i0 + 2 * p + 0.5, a = w(c), b = w(c + 1);
+    if (a + b > 0) { sum += (a + b) * bilin(row, c + b / (a + b)); ws += a + b; }
+  }
+  return sum / ws;
+}
+
+test("wide tent: the merged taps give the tent's exact texel weights at any width, smoothly", () => {
+  const rand = Array.from({ length: 40 }, (_, i) => ((i * 7919) % 13) / 12);
+  for (const R of [2.5, 3.1, 4.2, 5, 6]) {
+    for (let x = 12; x < 26; x += 1 / 16) {
+      // direct: every texel weighted by the tent at its centre
+      let s = 0, ws = 0;
+      for (let i = 0; i < rand.length; i++) { const wi = Math.max(0, R - Math.abs(i + 0.5 - x)); s += wi * rand[i]; ws += wi; }
+      assert.ok(near(tentWideAt(rand, x, R), s / ws, 1e-9), `R ${R} x ${x}`);
+    }
+    // ceil(R) taps cover every texel inside the tent
+    const x = 17.3, i0 = Math.floor(x - R - 0.5) + 1;
+    assert.ok(i0 + 0.5 > x - R && i0 - 0.5 <= x - R && i0 + 2 * Math.ceil(R) - 0.5 >= x + R - 1); // first centre inside, the one before outside, the last covered centre at or past the last inside
+  }
+  for (const e of ["float shTentWide(", "vec2 i0 = floor(x - R - 0.5) + 1.0;", "int m = int(ceil(R));", "shTap(vec2(cx + d / wx, ty) * inv, L, z)"]) assert.ok(SHADOW.includes(e), e);
+});

@@ -10,6 +10,8 @@
 //                 grid), 1 tent (Castaño's optimized PCF: a 5x5 / 7x7 tent from 9 / 16 bilinear
 //                 taps, smooth, no copies of a stepped edge), 2 disc (8 / 16 taps on a Vogel disc
 //                 turned per pixel: steps become fine noise)
+// Near cascades widen the tent and the disc to the whole map's penumbra in metres, as far as
+// their taps allow (shadowIn).
 // A point takes the first cascade whose square holds it, and fades into the next one over the
 // square's outer band (no seam where the resolution changes).
 // RT_SHADOWS (the ray tracer, r_renderer pathtrace: engine/gpu/raytrace.js): the lights'
@@ -59,6 +61,34 @@ float shTent(vec2 uv, float L, float z, int r, vec2 sz){
   return (vw.x*shRow4(b, uw, u, v.x, inv, L, z) + vw.y*shRow4(b, uw, u, v.y, inv, L, z)
         + vw.z*shRow4(b, uw, u, v.z, inv, L, z) + vw.w*shRow4(b, uw, u, v.w, inv, L, z)) / 2704.0;
 }
+// A tent of any half-width R (texels; R <= 6) from bilinear taps: each merges two neighbouring
+// texels' weights (the tent at their centres) into one tap between them, so the weights are
+// exact and move smoothly with uv (no steps, at any R). ceil(R)² taps.
+float shTentW(float c, float x, float R){ return max(0.0, R - abs(c - x)); }
+float shTentWide(vec2 uv, float L, float z, float R, vec2 sz){
+  vec2 x = uv * sz, inv = 1.0 / sz;
+  vec2 i0 = floor(x - R - 0.5) + 1.0; // the first texel whose centre is inside the tent
+  int m = int(ceil(R));
+  float sum = 0.0, wsum = 0.0;
+  for (int py = 0; py < 6; py++) {
+    if (py >= m) break;
+    float cy = i0.y + float(2*py) + 0.5;
+    float a = shTentW(cy, x.y, R), b = shTentW(cy + 1.0, x.y, R), wy = a + b;
+    if (wy > 0.0) {
+      float ty = cy + b / wy;
+      for (int px = 0; px < 6; px++) {
+        if (px >= m) break;
+        float cx = i0.x + float(2*px) + 0.5;
+        float c = shTentW(cx, x.x, R), d = shTentW(cx + 1.0, x.x, R), wx = c + d;
+        if (wx > 0.0) {
+          sum += wx * wy * shTap(vec2(cx + d / wx, ty) * inv, L, z);
+          wsum += wx * wy;
+        }
+      }
+    }
+  }
+  return wsum > 0.0 ? sum / wsum : 1.0;
+}
 // Interleaved gradient noise (Jimenez): the disc's turn per pixel (the tracer, a compute
 // pass without one: per third of a shadow texel).
 float shNoise(vec2 uv, vec2 sz){
@@ -95,18 +125,29 @@ float shGrid(vec2 uv, float L, float z, int r, vec2 sz){
 }
 float shadowIn(int i, vec3 world, vec3 n, float ndl, int r){
   float tex = shTexel(i);
+  // A near cascade's texels are smaller: the tent and the disc span more of them, so the
+  // penumbra is as wide in metres as the whole-map map's (a wall's stays soft) while a small
+  // thing's outline comes from the fine map, up to what the taps allow: the tent up to 5x5
+  // (soft) / 6x6 (softest) taps, 2x / 1.7x its width; the disc 4x (its noise fills in). The
+  // grid (the old look) keeps its texel kernel.
+  float ks = 1.0;
+  if (r > 0 && uShadowFilter != 0) ks = clamp(shTexel(uShadowN - 1) / tex, 1.0, uShadowFilter == 2 ? 4.0 : (r == 1 ? 2.0 : 6.0 / 3.5));
+  float te = tex * ks;
   // Normal offset grows with the kernel and at grazing angles: no acne, no peter-panning.
-  vec3 p = world + n * tex * (1.0 + float(r)) * (1.0 + 1.5*(1.0 - ndl));
+  vec3 p = world + n * te * (1.0 + float(r)) * (1.0 + 1.5*(1.0 - ndl));
   vec4 c = uShadowVP * vec4(p, 1.0);
   vec4 xf = uShadowXf[i];
   vec3 s = vec3(c.xy * xf.xy + xf.zw, c.z) * 0.5 + 0.5;
   if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
-  s.z -= 0.0004 * (tex / shTexel(uShadowN - 1)); // the base's bias, scaled by the texel (exactly 1 for the base)
+  s.z -= 0.0004 * (te / shTexel(uShadowN - 1)); // the base's bias, scaled by the kernel's texel (exactly 1 for the base)
   vec2 sz = vec2(textureSize(uShadowMap, 0).xy);
   float L = float(i);
   if (r == 0) return shTap(s.xy, L, s.z);
-  if (uShadowFilter == 1) return shTent(s.xy, L, s.z, r, sz);
-  if (uShadowFilter == 2) return shDisc(s.xy, L, s.z, r, sz);
+  if (uShadowFilter == 1) {
+    if (ks > 1.001) return shTentWide(s.xy, L, s.z, (r == 1 ? 2.5 : 3.5) * ks, sz);
+    return shTent(s.xy, L, s.z, r, sz);
+  }
+  if (uShadowFilter == 2) return shDisc(s.xy, L, s.z, r, sz / ks);
   return shGrid(s.xy, L, s.z, r, sz);
 }
 float shadow(vec3 world, vec3 n){
