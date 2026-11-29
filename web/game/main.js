@@ -70,7 +70,7 @@ import { createCarGear } from "./cargear.js";
 import { chaseEye, convergeAim } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
-import { createCars, carHud, carSpec, carFxOf } from "./cars.js";
+import { createCars, carHud, carSpec, carFxOf, seatGapProbe } from "./cars.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -398,14 +398,14 @@ const ROUND_HUD = { feed: [], roundEnd: null, dmgReport: null, halftime: null, m
 // A seek: the world is rebuilt from the snapshots before the target.
 function replayReset() {
   lastSnapTick = testCtl.snapTick = -1; lastRound = null;
-  remotes.clear(); known.clear();
+  remotes.clear(); cars.clear(); known.clear();
   bursts.length = 0; damageNumbers.length = 0; impacts.length = 0; items = [];
   hud.set(ROUND_HUD);
 }
 function stopReplay(toMenu = true) {
   if (!replay) return;
   replay = null;
-  remotes.setPlayhead(null); remotes.clear(); known.clear();
+  remotes.setPlayhead(null); remotes.clear(); cars.clear(); known.clear();
   me = null; myId = 0; myTeam = ""; lastSnapTick = testCtl.snapTick = -1;
   if (input.locked) document.exitPointerLock?.();
   hud.set({ ...ROUND_HUD, replay: null, replayMarks: null, replayNotes: null, players: [], observe: null, ...(toMenu ? { screen: "menu" } : {}) });
@@ -492,7 +492,7 @@ function onServerMsg(m) {
       hud.set({ connected: false, admin: false }); // admin_login lasts one connection; the next cvars message says again
       if (replay) break; // the socket a replay closed: the replay's world stays
       con.print("connection lost", "warn");
-      remotes.clear(); known.clear();
+      remotes.clear(); cars.clear(); known.clear();
       break;
     case "welcome":
       lastSnapTick = testCtl.snapTick = -1; lastAck = -1; // a new connection (maybe a restarted server): ticks start over
@@ -534,7 +534,7 @@ function onServerMsg(m) {
         if (m.me.ack !== undefined) lastAck = m.me.ack;
         prof.begin("reconcile");
         if (!m.pose) predictor.setBoats(m.boats || []); // to land on (localsim moveCmd)
-        if (!m.pose) { cars.ingest(m.cars, now); predictor.setCars(cars.discs(m.me.car || 0)); } // the other cars, to bump into (localsim moveCmd)
+        if (!m.pose) { cars.ingest(m.cars, now, m.tick); predictor.setCars(cars.discs(m.me.car || 0)); } // the other cars, to bump into (localsim moveCmd)
         predictor.reconcile(me, m.me, simDt, { watch: !observing() && !(m.me.ride && m.me.seat) }); // a passenger (seated or on the deck) is on the drawn boat (render): nothing to watch
         // A weapon correction can change the replayed commands' speed (the drink): replay the body again.
         if (m.me.w && reconcileWeapons(m.me.ack, m.me.w)) predictor.reconcile(me, m.me, simDt, { watch: !observing() && !(m.me.ride && m.me.seat) });
@@ -562,7 +562,7 @@ function onServerMsg(m) {
       items = m.items || [];
       nades.ingest(m.nades, now);
       boats.ingest(m.boats, now);
-      cars.ingest(m.cars, now);
+      cars.ingest(m.cars, now, m.tick);
       carGear.ingest(m.gear, now);
       spot = new Set(m.spot || []);
       if (m.round) rounds.ingest(m.round, now);
@@ -746,6 +746,7 @@ function onServerMsg(m) {
       nades.event(m, performance.now());
       break;
     case "carhit": // our shot, item or ram hurt a car (its HP is in the snapshot)
+      if (TEST) testCtl.lastCarHit = m; // testapi shootPassingCar: our hit, not another's
       if (!replay) { sfx.hitArmor(); con.print(`hit car ${m.car}: ${m.dmg} (${m.hp} left)`, "dim"); }
       break;
     case "car": // car events: beam, fire, boom, wreck, ram, slip, pickup (the shots and drops ride in snapshots: "gear")
@@ -793,7 +794,7 @@ function onServerMsg(m) {
       prof.begin("light"); remoteMuzzleLight(m.id, m.w); prof.end();
       if (fx.last) (FIRE_SOUND[m.w] || sfx.pew)(spatial(fx.last));
       prof.begin("debris");
-      debris.remoteShot(m, WEAPONS[m.w], remotes.sample(performance.now()).find((r) => r.id === m.id));
+      { const t = performance.now(); debris.remoteShot(m, WEAPONS[m.w], cars.seat(remotes.sample(t), t).find((r) => r.id === m.id)); }
       prof.end();
       break;
     }
@@ -844,7 +845,7 @@ const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mo
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT) });
 const nades = createNades({ sfx, spatial, myId: () => myId });
 const carGear = createCarGear({ sfx, spatial });
-const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx }); // the map's cars (cars.js; ours drawn where we predict it; their engines)
+const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now) }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
 const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
 const radar = createRadar();
 // Bullet holes and casings for the round, with their sounds (anyone's, near us).
@@ -1263,7 +1264,7 @@ function shoot(w, now, wire) {
   muzzleLight(w.id, eyePos(), vy, vp, true, frameOf(me.grav));
   const spread = shotSpread();
   const eye = eyePos();
-  const seen = alive(remotes.sample(now));
+  const seen = alive(cars.seat(remotes.sample(now), now)); // as drawn: drivers in their seats
   const [yaw0, pitch0] = recoilAngles(vy, vp, recoilOffset(w.recoil?.pattern, arsenal.shotIdx), recoilScale());
   const angles = shotAngles(yaw0, pitch0, spread, (Math.imul(myId, 2654435761) ^ cmdSeq) >>> 0, w.pellets);
   let shotRay = null;
@@ -1632,7 +1633,7 @@ function muzzleLight(id, eye, yaw, pitch, own = false, frame = null) {
 }
 function remoteMuzzleLight(id, w) {
   prof.begin("sample");
-  const r = remotes.sample(performance.now()).find((x) => x.id === id);
+  const now = performance.now(), r = cars.seat(remotes.sample(now), now).find((x) => x.id === id);
   prof.end();
   if (r) muzzleLight(w, above(r.p, r.gv | 0, r.c ? EYE_CROUCH : EYE), r.yaw, r.pitch, false, frameOf(r.gv));
 }
@@ -1889,7 +1890,7 @@ function render(now, alpha, latch, dt = 0) {
     const zoom = arsenal.scoped && arsenal.weapon()?.scope;
     drawCrosshair(shotCone({ camYaw: yaw, camPitch: pitch, yaw: aimYaw, pitch: aimPitch, spread: shotSpread(), fov: zoom ? zoom.fov : BASE_FOV, h: canvas.clientHeight || innerHeight }), dt);
   } else if (map && observing()) {
-    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst } = observer.view(bodies(remotes.sample(now)), map));
+    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map));
     drawCrosshair({ x: 0, y: 0, r: 0, reach: 0 }, dt); // first-person follow: their spread isn't ours to know; a resting crosshair
   } else {
     // attract mode: slow orbit over the map
@@ -1912,7 +1913,7 @@ function render(now, alpha, latch, dt = 0) {
   prof.end();
 
   prof.begin("remotes"); // remote players: positions interpolated by the network clock, animation from the sim
-  const sampled = remotes.sample(now, moverTime(now, alpha)); // riders of a mover (a ship's cabin): in its frame, where the mover is drawn (net.js frames)
+  const sampled = cars.seat(remotes.sample(now, moverTime(now, alpha)), now); // riders of a mover (a ship's cabin): in its frame, where the mover is drawn (net.js frames); drivers in their cars' seats as drawn (cars.js)
   if (TEST) testCtl.drawn = { t: moverTime(now, alpha), remotes: sampled }; // what was drawn, on which movers' clock (rideStart's watch)
   const players = alive(sampled).map((r) => {
     const fx = fxFor(r.id);
@@ -1950,6 +1951,7 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...carGear.solids(time, now));
   solids.push(...boats.solids(time, now, ownBoat));
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
+  if (TEST && testCtl.seatGap) seatGapProbe(testCtl.seatGap, cars.drawn, shown); // seated remotes vs their cars' seats as drawn (testapi seatGapStart)
   if (chaseSelf && me && !testCtl.camera) solids.push(...playerParts({ id: myId, team: myTeam, p: chaseSelf.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: 1, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: 0 })); // the chase camera sees us in the seat
   if (map?.signs?.length) { const st = moverTime(now, alpha); solids.push(...signSolids(map, { t: st, now: time, values: signValues(map, st, rounds.state, roster) })); } // signs on the rocket, live counters and clocks
   solids.push(...editor.parts(time));
@@ -2206,7 +2208,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, gfx, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

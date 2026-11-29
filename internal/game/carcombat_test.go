@@ -204,14 +204,57 @@ func TestBulletsOnACar(t *testing.T) {
 		dx, dy, dz := 0-o[0], y-o[1], 12-o[2]
 		return [2]float64{math.Atan2(-dx, -dz), math.Atan2(dy, math.Hypot(dx, dz))}
 	}
-	s.ray(v, ak, Cmd{}, o, toward(0.5), nil, false, nil) // the body's side
+	s.ray(v, ak, Cmd{}, o, toward(0.5), nil, nil, false, nil) // the body's side
 	if c.sim.HP != c.MaxHP-max(1, int(math.Round(ak.Damage*carBulletK))) || a.HP != 100 {
 		t.Fatalf("a shot into the car's side: car %d/%d, bob %d", c.sim.HP, c.MaxHP, a.HP)
 	}
 	head := a.body.Pos[1] + a.body.EyeH
-	s.ray(v, ak, Cmd{}, o, toward(head), nil, false, nil)
+	s.ray(v, ak, Cmd{}, o, toward(head), nil, nil, false, nil)
 	if a.HP >= 100 {
 		t.Fatalf("a shot at bob's head over the car: bob %d HP", a.HP)
+	}
+}
+
+// Lag compensation rewinds the cars with their drivers: a shot traced at the
+// shooter's view tick hits a car where the shooter saw it (web/game/cars.js
+// draws the cars on the remotes' clock, the driver in the seat), not where it
+// has driven to since; the driver's head over it is rewound with it.
+func TestBulletsOnACarRewound(t *testing.T) {
+	s, v, a, now := raceServer(t, "2")
+	goRace(t, s, now)
+	c := carAt(s, a, sim.Vec3{0, 0, 12}, west)
+	v.car = 0 // alice on foot, 10 m south of where bob's car was
+	v.body = sim.NewBody(sim.Vec3{0, 0, 22})
+	v.Pos = Vec3(v.body.Pos)
+	s.history = History{}
+	s.recordHistory()
+	seen := float64(s.tick)
+	head := a.body.Pos[1] + a.body.EyeH
+	for range 20 { // bob drives on west at 20 m/s, 4 m after the moment the shot was seen
+		s.tick++
+		carAt(s, a, sim.Vec3{c.sim.Pos[0] - 0.2, 0, 12}, west)
+		s.recordHistory()
+	}
+	ak := s.Weapons.Get("prompt")
+	o := Vec3(sim.EyePos(v.body))
+	toward := func(y float64) [2]float64 { // yaw, pitch at (0, y, 12)
+		dx, dy, dz := 0-o[0], y-o[1], 12-o[2]
+		return [2]float64{math.Atan2(-dx, -dz), math.Atan2(dy, math.Hypot(dx, dz))}
+	}
+	s.ray(v, ak, Cmd{}, o, toward(0.5), nil, nil, false, nil) // now: the car has gone
+	if c.sim.HP != c.MaxHP {
+		t.Fatalf("a shot where the car was, not rewound: car %d/%d", c.sim.HP, c.MaxHP)
+	}
+	s.ray(v, ak, Cmd{}, o, toward(0.5), s.posesAt(seen, 0), s.carsAt(seen), false, nil)
+	if c.sim.HP != c.MaxHP-max(1, int(math.Round(ak.Damage*carBulletK))) || a.HP != 100 {
+		t.Fatalf("a shot into the car's side as seen: car %d/%d, bob %d", c.sim.HP, c.MaxHP, a.HP)
+	}
+	s.ray(v, ak, Cmd{}, o, toward(head), s.posesAt(seen, 0), s.carsAt(seen), false, nil)
+	if a.HP >= 100 {
+		t.Fatalf("a shot at bob's head over the car as seen: bob %d HP", a.HP)
+	}
+	if got := s.carsAt(seen + 2.5)[c.ID]; math.Abs(got.Pos[0]+0.5) > 1e-9 || got.Yaw != west {
+		t.Fatalf("the car between snapshots: %+v, want x -0.5 (as cars.js carAt draws it)", got)
 	}
 }
 

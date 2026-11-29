@@ -508,6 +508,7 @@ func (s *Server) recoilScale() float64 {
 // It returns the result for the shooter's debug readout: "miss" or "<part> <dmg>".
 func (s *Server) serverShot(p *Player, w *Weapon, c Cmd) string {
 	rewound := s.posesAt(c.VT, p.cmdTime(c.Seq)) // other players where the shooter saw them (riders: where it drew their movers)
+	rewCars := s.carsAt(c.VT)                    // and the cars (their drivers in the seats: rewound with the players)
 	o := Vec3(sim.EyePos(p.body))
 	var hits []string
 	var walls shotMarks // where rays went into the map and out of a wall (not in a player): bullet holes, impact sounds
@@ -515,7 +516,7 @@ func (s *Server) serverShot(p *Player, w *Weapon, c Cmd) string {
 	vy, vp := ShotView(c) // where the view was at the click (subtick)
 	yaw, pitch := recoilAngles(vy, vp, RecoilOffset(w.Recoil.Pattern, p.inv.shotIdx), s.recoilScale())
 	for i, a := range ShotAngles(yaw, pitch, s.spread(p, w, c), SpreadSeed(p.ID, c.Seq), w.Pellets) {
-		if res := s.ray(p, w, c, o, a, rewound, i == 0, &walls); res != "miss" {
+		if res := s.ray(p, w, c, o, a, rewound, rewCars, i == 0, &walls); res != "miss" {
 			hits = append(hits, res)
 		}
 	}
@@ -565,7 +566,7 @@ func (s *Server) wallPower(w *Weapon) float64 {
 // that stops it (penetration.go: each takes what is left of the damage, the
 // rest goes on x the weapon's penetration). Returns "miss" or "<name> <part>
 // <dmg>" per body damaged, comma separated.
-func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound map[int]PoseState, impacts bool, walls *shotMarks) string {
+func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound map[int]PoseState, rewCars map[int]carPose, impacts bool, walls *shotMarks) string {
 	cp := math.Cos(a[1])
 	d := Vec3{-math.Sin(a[0]) * cp, math.Sin(a[1]), -math.Cos(a[0]) * cp}
 	if g := p.body.Grav; g != sim.GravDown { // the angles are in the shooter's frame
@@ -576,7 +577,7 @@ func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound 
 	wall := WallStop(passes, w.Range)
 	// A car's body stops the bullet (its driver's head and shoulders stick
 	// out of it: hit on the model as anyone's): the car takes a share of it.
-	hitCar, carT := s.bulletCar(p, o, d, wall)
+	hitCar, carT := s.bulletCar(p, o, d, wall, rewCars)
 	if hitCar != nil {
 		wall = carT
 		defer s.damageCar(hitCar, w.Damage*carBulletK, p, w.ID)

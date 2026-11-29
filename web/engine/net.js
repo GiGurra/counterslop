@@ -414,6 +414,7 @@ export function createRemotes({ tickHz = 100 } = {}) {
 
   // The server tick drawn now: the estimated current tick minus the
   // interpolation delay, slewed (see above).
+  // drawTick: the same, for things drawn alongside the remotes (cars.js: a car and its driver at one moment).
   const renderTick = (now) => { if (playhead !== null) return playhead; if (offset === null) return 0; slew(now); return now * perMs + est - delay; };
 
   // What is drawn now: sampleAt(renderTick(now)), and where a snapshot is
@@ -565,7 +566,7 @@ export function createRemotes({ tickHz = 100 } = {}) {
   // setPlayhead(tick) (a replay): draw exactly this tick, whatever arrived
   // when; null: the network's clock again.
   const setPlayhead = (t) => { playhead = t; };
-  return { ingest, sample, sampleAt, velocity, viewTick, pinDelay, setPlayhead, timing, setInterp, setFrames: (f) => { frames = f; }, place: (fr, l, ft) => place(fr, l, ft), forget: () => hist.clear(), clear: () => { hist.clear(); offset = null; est = null; newest = -Infinity; prevTick = null; late.length = 0; } };
+  return { ingest, sample, sampleAt, velocity, viewTick, drawTick: renderTick, pinDelay, setPlayhead, timing, setInterp, setFrames: (f) => { frames = f; }, place: (fr, l, ft) => place(fr, l, ft), forget: () => hist.clear(), clear: () => { hist.clear(); offset = null; est = null; newest = -Infinity; prevTick = null; late.length = 0; } };
 }
 
 // Two snapshots of a player farther apart than this many metres per tick

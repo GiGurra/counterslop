@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createCars, carHud, carFields, carSpec, simCar, CAR_TYPES, carFxOf } from "./cars.js";
+import { createCars, carHud, carFields, carSpec, simCar, CAR_TYPES, carFxOf, carAt, seatGaps, seatGapProbe, CAR_TELEPORT_SPEED } from "./cars.js";
+import { createRemotes, EXTRAP_MS } from "../engine/net.js";
 import { carParts, unpackComp, CAR_LOOK, newCarAnim, stepCarAnim, damageParts, damageStage, charred, FX_BOOST, FX_THROTTLE, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
 import { createPredictor, adoptCar } from "./predict.js";
 import { stepLocal, leaveCar } from "./localsim.js";
@@ -63,11 +64,20 @@ test("carFxOf: our car's looks bits (= server carFx)", () => {
   assert.equal(carFxOf({ boost: 0, slip: 0 }, 0, BTN.JUMP), FX_BRAKE);
 });
 
-test("createCars: drawn ahead by their velocity, the other cars' discs, ours drawn where we predict it", () => {
-  const cars = createCars();
-  cars.ingest([snapCar(1, "buggy", [0, 0, 0], { v: [10, 0, 0] }), snapCar(2, "tank", [10, 0, 0]), snapCar(3, "bus", [0, 0, 0])], 1000);
-  assert.deepEqual(cars.drawnPos(cars.list[0], 1100), [1, 0, 0]);
-  assert.deepEqual(cars.drawnPos(cars.list[0], 5000), [1.5, 0, 0], "at most 0.15 s ahead");
+test("createCars: on the remotes' clock, the other cars' discs, ours drawn where we predict it", () => {
+  let tick = 0;
+  const cars = createCars({ clock: () => tick });
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0], { v: [10, 0, 0] }), snapCar(2, "tank", [10, 0, 0]), snapCar(3, "bus", [0, 0, 0])], 1000, 100);
+  cars.ingest([snapCar(1, "buggy", [0.3, 0, 0], { v: [10, 0, 0] }), snapCar(2, "tank", [10, 0, 0]), snapCar(3, "bus", [0, 0, 0])], 1030, 103);
+  tick = 101.5;
+  assert.deepEqual(cars.drawnPos(cars.list[0], 1), [0.15, 0, 0], "between the snapshots around the tick drawn");
+  tick = 50;
+  assert.deepEqual(cars.drawnPos(cars.list[0], 2), [0, 0, 0], "before the oldest: the oldest");
+  tick = 104;
+  assert.ok(Math.abs(cars.drawnPos(cars.list[0], 3)[0] - 0.4) < 1e-12, "past the newest: run on by its velocity");
+  tick = 1000;
+  assert.ok(Math.abs(cars.drawnPos(cars.list[0], 4)[0] - (0.3 + 10 * EXTRAP_MS / 1000)) < 1e-12, "for at most EXTRAP_MS, then held");
+  assert.deepEqual(createCars().drawnAt(0), [], "no snapshot: no cars");
   assert.equal(cars.discs(1).length, 3, "the tank's three discs (not ours, not an unknown type)");
   assert.equal(cars.discs(2).length, 3);
   const own = { id: 1, fwd: 3, car: { ...NewCar(carSpec("buggy"), [50, 0, 0], 0) } };
@@ -76,6 +86,85 @@ test("createCars: drawn ahead by their velocity, the other cars' discs, ours dra
   assert.ok(solids.some((s) => Math.abs(s.m[12] - 50) < 3), "ours at its predicted place");
   cars.ingest(null, 0);
   assert.equal(cars.discs(), null);
+});
+
+test("carAt: the pose between two snapshots (yaw the short way, the suspension per wheel), the newer's fields; a teleport snaps; a driver getting in or out is boarding", () => {
+  const a = snapCar(1, "buggy", [0, 0, 0], { y: Math.PI - 0.1, st: -1, wz: 0x00000000, hp: 50 });
+  const b = snapCar(1, "buggy", [0.6, 0.3, 0], { y: -Math.PI + 0.1, st: 1, wz: 0xffffffff, hp: 40 });
+  const c = carAt([{ tick: 10, c: a }, { tick: 13, c: b }], 11.5);
+  assert.deepEqual(c.p, [0.3, 0.15, 0]);
+  assert.ok(Math.abs(Math.abs(c.y) - Math.PI) < 1e-12, `yaw the short way round: ${c.y}`);
+  assert.equal(c.st, 0);
+  assert.deepEqual(c.wz, [0.5, 0.5, 0.5, 0.5]);
+  assert.equal(c.hp, 40, "the rest: the newer snapshot's");
+  assert.equal(c.boarding, undefined);
+  const far = snapCar(1, "buggy", [3 * CAR_TELEPORT_SPEED + 0.1, 0, 0]);
+  assert.equal(carAt([{ tick: 10, c: a }, { tick: 13, c: far }], 11), far, "put home / car_set: no sliding across the map");
+  assert.equal(carAt([{ tick: 10, c: a }, { tick: 13, c: { ...b, d: 4 } }], 11).boarding, true);
+  assert.equal(carAt([{ tick: 10, c: a }], 5), a);
+  assert.equal(carAt([{ tick: 10, c: a }, { tick: 13, c: b }, { tick: 16, c: a }], 14).p[0], 0.4, "the pair around t");
+});
+
+// The operator's bug: watching others race, seated drivers sat behind their
+// seats and wobbled with the speed. The car was run ahead of the newest
+// snapshot by its velocity while its driver (an ordinary remote) was drawn
+// interpolated a little in the past: the car led its driver by the speed x
+// (the interpolation delay + the time since the snapshot), a saw-tooth.
+test("a seated remote is drawn exactly in its car's seat as drawn, at any moment between snapshots, at speed and turning", () => {
+  const spec = carSpec("racecar"), id = 7;
+  const remotes = createRemotes();
+  remotes.pinDelay(30);
+  const cars = createCars({ clock: (now) => remotes.drawTick(now) });
+  // the car round a 40 m circle at 28 m/s, banked; a full snapshot (cars) every 3 ticks, the players every tick
+  const pose = (tick) => { const a = tick * 0.007; return { pos: [40 * Math.sin(a), 0.2 + 0.1 * Math.sin(a * 3), 40 * Math.cos(a)], yaw: a - Math.PI / 2, pitch: 0.05 * Math.sin(a * 2), roll: 0.08 }; };
+  const wire = (tick) => { const q = pose(tick); return snapCar(1, "racecar", q.pos, { y: q.yaw, pt: q.pitch, rl: q.roll, v: [28 * Math.cos(tick * 0.007), 0, -28 * Math.sin(tick * 0.007)], d: id }); };
+  let worst = 0, worstOld = 0, n = 0;
+  for (let tick = 0; tick <= 120; tick++) {
+    const now = 1000 + tick * 10, seat = CarSeatWorld(spec, pose(tick));
+    remotes.ingest({ tick, players: [{ id, name: "bot", team: "vibe", p: seat, yaw: 0, pitch: 0, c: true }] }, 1, now);
+    if (tick % 3 === 0) cars.ingest([wire(tick)], now, tick);
+    if (tick < 20) continue;
+    for (const dt of [0, 2.5, 4.1, 6.6, 9.9]) { // frames between the snapshots
+      const drawnCars = cars.drawnAt(now + dt), car = drawnCars[0];
+      const before = remotes.sample(now + dt).find((r) => r.id === id);
+      const players = cars.seat(remotes.sample(now + dt), now + dt);
+      const drawn = [{ k: "racecar", d: id, pos: car.p, yaw: car.y, pitch: car.pt, roll: car.rl, speed: 28 }];
+      worst = Math.max(worst, seatGaps(drawn, players)[0].gap);
+      worstOld = Math.max(worstOld, seatGaps(drawn, [before])[0].gap);
+      n++;
+    }
+  }
+  assert.ok(n > 400);
+  assert.equal(worst, 0, "in the seat");
+  // On one clock the driver's own interpolation is near (the snapshots agree), not exact: a
+  // straight line between seats on a curve (the car turns and banks between them).
+  assert.ok(worstOld > 0 && worstOld < 0.01, `the driver's own interpolation: ${worstOld} m off the seat`);
+  const acc = { n: 0, max: 0, sum: 0, maxSpeed: 0 };
+  seatGapProbe(acc, [{ k: "racecar", d: id, pos: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, speed: 28 }, { k: "racecar", d: id, pos: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, speed: 1 }], [{ id, p: [1, 0, 0] }]);
+  assert.equal(acc.n, 1, "the slow one not counted");
+  assert.ok(acc.max > 0.5);
+});
+
+test("seat: not a remote getting in or out between the snapshots, nor a dead one, nor without a car", () => {
+  let tick = 0;
+  const cars = createCars({ clock: () => tick });
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0])], 0, 0);
+  cars.ingest([snapCar(1, "buggy", [0.1, 0, 0], { d: 5 }), snapCar(2, "buggy", [9, 0, 0], { d: 6 })], 30, 3);
+  tick = 1.5;
+  const ps = cars.seat([{ id: 5, p: [7, 7, 7] }, { id: 6, p: [8, 8, 8], dead: true }, { id: 9, p: [1, 1, 1] }], 1);
+  assert.deepEqual(ps.map((r) => r.p), [[7, 7, 7], [8, 8, 8], [1, 1, 1]]);
+  tick = 3;
+  assert.notDeepEqual(cars.seat([{ id: 5, p: [7, 7, 7] }], 2)[0].p, [7, 7, 7], "seated from the snapshot it is in");
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0])], 40, 2); // reordered: history only
+  assert.equal(cars.list[0].d, 5);
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0])], 50, 99999); // a new server
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0])], 60, 5);
+  assert.equal(cars.list[0].d, undefined);
+  cars.clear();
+  assert.deepEqual(cars.list, []);
+  const plain = createCars();
+  plain.ingest([snapCar(1, "buggy", [0, 0, 0], { d: 5 })], 0);
+  assert.equal(plain.drawnAt(0), plain.list, "no clock: the snapshot's cars as they are");
 });
 
 test("the HUD: driving shows the speed in km/h and the car's HP; near a free car on foot, E", () => {

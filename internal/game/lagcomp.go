@@ -12,7 +12,9 @@ import (
 // which server tick the shooter was looking at (vt, fractional). The server
 // keeps the poses it sent in each snapshot and ray-traces the shot against
 // the poses at vt, interpolated the same way the client did, then applies the
-// damage now. World geometry is not rewound. Rewinds are capped by
+// damage now. The cars are rewound too (CarsAt: their drivers sit in them,
+// web/game/cars.js draws both on the remotes' clock). World geometry is not
+// rewound. Rewinds are capped by
 // sv_maxunlag so very laggy shooters can't hit far into the past.
 
 // histLen covers about 1.4 s of snapshots (one every snapEvery ticks: every
@@ -23,6 +25,14 @@ type histFrame struct {
 	tick   int64
 	poses  map[int]PoseState
 	frames map[int]framePos // the riders of a mover: their frame and place in it (Player.Frame, Local)
+	cars   map[int]carPose  // the cars as sent (cars.go Car: what clients draw, interpolated: web/game/cars.js carAt)
+}
+
+// carPose is a car's place and heading as a snapshot sent it (what its box
+// is traced at: carcombat.go carBox).
+type carPose struct {
+	Pos Vec3
+	Yaw float64
 }
 
 // framePos is a rider's frame (1-based mover) and its place in it, as sent.
@@ -43,7 +53,7 @@ func (h *History) Record(tick int64, poses map[int]PoseState) {
 
 // RecordFrames is Record with the riders' frames (nil: none).
 func (h *History) RecordFrames(tick int64, poses map[int]PoseState, frames map[int]framePos) {
-	h.frames = append(h.frames, histFrame{tick, poses, frames})
+	h.frames = append(h.frames, histFrame{tick: tick, poses: poses, frames: frames})
 	if len(h.frames) > histLen {
 		h.frames = h.frames[len(h.frames)-histLen:]
 	}
@@ -135,6 +145,56 @@ func (h *History) AtIn(t float64, place func(fr int, l Vec3) (Vec3, bool)) map[i
 	return out
 }
 
+// CarsAt is every car's pose at fractional tick t, between the two
+// snapshots around it as web/game/cars.js carAt draws them (position
+// linearly, yaw the short way; a car farther apart than carTeleportSpeed per
+// tick between them: the later one; clamped to the oldest and newest). A
+// shot traces the cars where the shooter saw them, as it does the players
+// (their drivers are rewound with them, sitting in the seats). nil: none.
+func (h *History) CarsAt(t float64) map[int]carPose {
+	n := len(h.frames)
+	if n == 0 {
+		return nil
+	}
+	i := sort.Search(n, func(i int) bool { return float64(h.frames[i].tick) >= t })
+	a, b := h.frames[n-1], h.frames[n-1]
+	switch {
+	case i == 0:
+		a, b = h.frames[0], h.frames[0]
+	case i < n:
+		a, b = h.frames[i-1], h.frames[i]
+	}
+	k := 1.0
+	if b.tick > a.tick {
+		k = math.Max(0, math.Min(1, (t-float64(a.tick))/float64(b.tick-a.tick)))
+	}
+	out := make(map[int]carPose, len(b.cars))
+	for id, cb := range b.cars {
+		ca, ok := a.cars[id]
+		g := float64(carTeleportSpeed * float64(max(b.tick-a.tick, 1)))
+		if !ok || dist2(ca.Pos, cb.Pos) > float64(g*g) {
+			out[id] = cb
+			continue
+		}
+		p := carPose{Yaw: lerpAngle(ca.Yaw, cb.Yaw, k)}
+		for j := range 3 {
+			p.Pos[j] = ca.Pos[j] + float64((cb.Pos[j]-ca.Pos[j])*k)
+		}
+		out[id] = p
+	}
+	return out
+}
+
+// carTeleportSpeed: two snapshots of a car farther apart than this many
+// metres per tick (100 m/s) are a teleport (put home, car_set): = cars.js
+// CAR_TELEPORT_SPEED.
+const carTeleportSpeed = 1.0
+
+func dist2(a, b Vec3) float64 {
+	dx, dy, dz := b[0]-a[0], b[1]-a[1], b[2]-a[2]
+	return float64(dx*dx) + float64(dy*dy) + float64(dz*dz)
+}
+
 // gaitAt is id's gait at tick t: between the full snapshots around t (the
 // recorded frames with a gait for id), as web/engine/net.js sample does.
 // i is the first frame at or after t (At's search): the nearest full frames
@@ -204,6 +264,21 @@ func (s *Server) recordHistory() {
 		}
 	}
 	s.history.RecordFrames(s.tick, poses, frames)
+	if len(s.cars) > 0 { // the cars as this snapshot sends them (mm: Vec3.MarshalJSON)
+		cars := make(map[int]carPose, len(s.cars))
+		for _, c := range s.cars {
+			if c.parked {
+				continue
+			}
+			var p carPose
+			for i := range 3 {
+				p.Pos[i] = math.Round(c.sim.Pos[i]*1000) / 1000
+			}
+			p.Yaw = c.sim.Yaw
+			cars[c.ID] = p
+		}
+		s.history.frames[len(s.history.frames)-1].cars = cars
+	}
 }
 
 // rewindTick is the tick a shot is traced at: the shooter's view tick, no
@@ -227,6 +302,16 @@ func (s *Server) posesAt(vt, ft float64) map[int]PoseState {
 		return nil
 	}
 	return s.history.AtIn(t, s.placeAt(ft))
+}
+
+// carsAt is the cars to trace a shot against: the history at vt (where the
+// shooter drew them, cars.js), or nil (where they are now).
+func (s *Server) carsAt(vt float64) map[int]carPose {
+	t := s.rewindTick(vt)
+	if t == 0 {
+		return nil
+	}
+	return s.history.CarsAt(t)
 }
 
 // sendImpacts (sv_showimpacts 1) tells the shooter which poses a shot was

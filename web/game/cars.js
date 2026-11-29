@@ -1,16 +1,21 @@
 // Cars on the client (internal/sim car.go, internal/game cars.go; the
-// server's snapshot "cars"): each drawn where its last snapshot put it, run
-// ahead by its velocity for the time since (at most 0.15 s); the one we drive
+// server's snapshot "cars"): each drawn on the remote players' clock (net.js
+// createRemotes drawTick: between the snapshots around the tick drawn, a
+// little in the past; past the newest run on by its velocity for at most
+// EXTRAP_MS), so a car and the remote seated in it are drawn at one moment:
+// seat() puts each seated remote at its car's seat as drawn (the car is its
+// driver's frame of reference, docs/physics.md). The one we drive is drawn
 // where we predict it. The types are web/assets/cars.json (the same objects
 // the generated sim steps).
-//   createCars()  .ingest(list, now) .list .drawnPos(c, now) .discs(now, skipId) .solids(time, now, own, aimOf)
+//   createCars({clock})  .ingest(list, now, tick) .clear() .list .drawnAt(now) .seat(players, now) .discs(skipId) .solids(time, now, own, aimOf)
 // Each car's animation (wheel spin, track scroll, caster swivel, lean, fans,
 // flames: models/car.js stepCarAnim) is advanced once a frame in solids().
 import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
-import { carParts, newCarAnim, stepCarAnim, damageParts, charred, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
+import { carParts, newCarAnim, stepCarAnim, damageParts, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
-import { CarDiscs } from "../engine/sim.gen.js";
+import { CarDiscs, CarSeatWorld } from "../engine/sim.gen.js";
+import { EXTRAP_MS } from "../engine/net.js";
 
 export const CAR_TYPES = carsData.cars;
 export const carSpec = (id) => CAR_TYPES.find((c) => c.id === id) || null;
@@ -40,16 +45,21 @@ export function carFxOf(car, f, b) {
 }
 
 // deps (sounds; all optional): engine(sp, kind) -> {update(sp), stop()} | null,
-// spatial(pos) -> {pan, gain}, sfx {carBoostOn(sp), carPit(sp)}.
+// spatial(pos) -> {pan, gain}, sfx {carBoostOn(sp), carPit(sp)};
+// clock(now) -> the server tick drawn at now (net.js remotes.drawTick: the
+// remotes' interpolation clock; null: the newest snapshot's cars as they are).
 export const ENGINE_RANGE = 45; // m: engines further away aren't heard (nor started)
-export function createCars({ engine = null, spatial = null, sfx = {} } = {}) {
-  let live = [], at = 0, animAt = null, pitAt = -Infinity;
+export function createCars({ engine = null, spatial = null, sfx = {}, clock = null, tickHz = 100 } = {}) {
+  let live = [], animAt = null, pitAt = -Infinity, drawnCars = [], cache = { now: NaN, out: [] };
+  const hist = new Map(); // car id -> [{tick, c}] oldest first (carAt)
   const engines = new Map(); // car id -> its engine's sound handle
   const boosting = new Map(); // car id -> boosting last frame (the boost's whump on the edge)
   const anims = new Map(); // car id -> its animation phases
   const animOf = (id) => { let a = anims.get(id); if (!a) anims.set(id, (a = newCarAnim())); return a; };
-  return {
+  const cars = {
     get list() { return live; },
+    // The cars as solids() last drew them: [{id, k, d, pos, yaw, pitch, roll, speed}] (tests: seats).
+    get drawn() { return drawnCars; },
     anim: (id) => anims.get(id) || null,
     get engines() { return engines.size; },
     // Every frame: start, rev and stop the engines (listener: where we hear from;
@@ -57,7 +67,7 @@ export function createCars({ engine = null, spatial = null, sfx = {} } = {}) {
     // pit: our car is being repaired in a pit lane (the impact wrench, now and then).
     sound(listener, now, own = null, pit = false) {
       const seen = new Set();
-      for (const c of live) {
+      for (const c of cars.drawnAt(now)) {
         const spec = carSpec(c.k);
         if (!spec || !listener) continue;
         const mine = own && own.id === c.id, p = mine ? own.car.pos : c.p;
@@ -78,11 +88,45 @@ export function createCars({ engine = null, spatial = null, sfx = {} } = {}) {
       for (const id of boosting.keys()) if (!live.some((c) => c.id === id)) boosting.delete(id);
       if (pit && now - pitAt > 700) { pitAt = now; sfx.carPit?.(); }
     },
-    ingest(list, now) { live = list || []; at = now; },
-    // Where car c is drawn at now (ms).
-    drawnPos(c, now) {
-      const dt = Math.min(0.15, Math.max(0, (now - at) / 1000));
-      return [c.p[0] + c.v[0] * dt, c.p[1] + c.v[1] * dt, c.p[2] + c.v[2] * dt];
+    // A full snapshot's cars, at its server tick (undefined: no timeline, drawn
+    // as they are). One older than the newest (reordered) only fills in history.
+    ingest(list, now, tick) {
+      cache.now = NaN;
+      const newest = newestTick(hist);
+      if (tick !== undefined && tick < newest - 10 * tickHz) hist.clear(); // a new server (= net.js restarted)
+      else if (tick !== undefined && tick < newest) { for (const c of list || []) if (hist.has(c.id)) addSample(hist.get(c.id), c, tick); return; }
+      live = list || [];
+      const ids = new Set(live.map((c) => c.id));
+      for (const id of hist.keys()) if (!ids.has(id)) hist.delete(id);
+      for (const c of live) {
+        if (tick === undefined) { hist.set(c.id, [{ tick: 0, c }]); continue; }
+        if (!hist.has(c.id)) hist.set(c.id, []);
+        addSample(hist.get(c.id), c, tick);
+      }
+    },
+    // A fresh timeline (a replay's seek, its end, a lost connection: as net.js remotes.clear).
+    clear() { hist.clear(); live = []; cache.now = NaN; },
+    // Every car of the newest snapshot as drawn at now (ms) on the clock
+    // (carAt; the same objects for the same now: one pose a frame).
+    drawnAt(now) {
+      if (cache.now === now) return cache.out;
+      const t = clock ? clock(now) : null;
+      const out = t === null || t === undefined ? live : live.map((c) => carAt(hist.get(c.id) || [{ tick: t, c }], t, tickHz));
+      cache = { now, out };
+      return out;
+    },
+    // Where car c (of the list) is drawn at now (ms).
+    drawnPos(c, now) { return cars.drawnAt(now).find((x) => x.id === c.id)?.p ?? c.p; },
+    // Seated remotes (players as drawn: {id, p, dead}; p replaced) at the seats
+    // of their cars as drawn at now: a driver rides in its car's frame, not on
+    // its own interpolation (the server puts it at CarSeatWorld every tick, so
+    // the two agree at the snapshots; between and past them only this is exact).
+    seat(players, now) {
+      for (const c of cars.drawnAt(now)) {
+        const spec = carSpec(c.k), r = c.d && !c.boarding && players.find((x) => x.id === c.d);
+        if (spec && r && !r.dead) r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0 });
+      }
+      return players;
     },
     // The other cars' discs (all but skipId) as the newest snapshot has them:
     // what our predicted car bumps into (= server carDiscs; null: none).
@@ -97,24 +141,74 @@ export function createCars({ engine = null, spatial = null, sfx = {} } = {}) {
       const dt = animAt == null ? 0 : (now - animAt) / 1000;
       animAt = now;
       for (const id of anims.keys()) if (!live.some((c) => c.id === id)) anims.delete(id);
-      return live.flatMap((c) => {
+      drawnCars = [];
+      return cars.drawnAt(now).flatMap((c) => {
         const spec = carSpec(c.k);
         if (!spec) return [];
         const a = animOf(c.id), aim = c.d ? aimOf(c.d) : null;
         if (own && own.id === c.id) {
           const o = own.car;
+          drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, speed: Math.hypot(o.vel[0], o.vel[2]) });
           stepCarAnim(a, { spec, fwd: own.fwd, yawVel: o.yawVel, steer: o.steer, vel: o.vel, yaw: o.yaw, fx: own.fx | 0 }, dt);
           return withShield(c, o.pos, spec, time, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
             { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id }));
         }
+        drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, speed: Math.hypot(c.v[0], c.v[2]) });
         stepCarAnim(a, { spec, fwd: c.f, yawVel: c.yv || 0, steer: c.st, vel: c.v, yaw: c.y, fx: c.fx | 0 }, dt);
-        const pos = this.drawnPos(c, now);
-        return withShield(c, pos, spec, time, withDamage(carParts({ spec, pos, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
-          { spec, pos, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id }));
+        return withShield(c, c.p, spec, time, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
+          { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id }));
       });
     },
   };
+  return cars;
 }
+
+// A car's history: as far back as the remotes' (net.js HIST_TICKS); a
+// reordered snapshot slots in by its tick.
+const HIST_TICKS = 150;
+const newestTick = (hist) => { let n = -Infinity; for (const s of hist.values()) if (s.length) n = Math.max(n, s[s.length - 1].tick); return n; };
+function addSample(s, c, tick) {
+  let at = s.length;
+  while (at > 0 && s[at - 1].tick > tick) at--;
+  if (at > 0 && s[at - 1].tick === tick) s[at - 1] = { tick, c };
+  else s.splice(at, 0, { tick, c });
+  while (s.length > 1 && s[s.length - 1].tick - s[0].tick > HIST_TICKS) s.shift();
+}
+
+// Two snapshots of a car farther apart than this many metres per tick (100
+// m/s: no car gets near, boost and pads included) are a teleport (put home,
+// car_set, a respawn): the later pose, no sliding across the map.
+export const CAR_TELEPORT_SPEED = 1;
+const lerpA = (a = 0, b = 0, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+const lerpN = (a = 0, b = 0, k) => a + (b - a) * k;
+
+// A car's samples s ([{tick, c}] oldest first, c a snapshot car) at server
+// tick t (fractional): the newer snapshot's fields with the pose (p, v, y,
+// pt, rl, st, f, yv, wz) between the two around t, clamped to the oldest;
+// past the newest, run on by its velocity for at most EXTRAP_MS (as net.js
+// does a late remote), then held. boarding: its driver changed between the
+// two (getting in or out: not in the seat all the way between). Pure.
+export function carAt(s, t, tickHz = 100) {
+  const last = s[s.length - 1];
+  if (t >= last.tick) {
+    const c = last.c, dt = Math.min(t - last.tick, EXTRAP_MS * tickHz / 1000) / tickHz;
+    return dt > 0 && c.v ? { ...c, p: [c.p[0] + c.v[0] * dt, c.p[1] + c.v[1] * dt, c.p[2] + c.v[2] * dt] } : c;
+  }
+  let i = 0;
+  while (i < s.length - 2 && s[i + 1].tick <= t) i++;
+  const a = s[i], b = s[i + 1];
+  if (!b || t <= a.tick) return a.c;
+  const n = b.tick - a.tick, k = (t - a.tick) / n, ca = a.c, cb = b.c;
+  const d = [cb.p[0] - ca.p[0], cb.p[1] - ca.p[1], cb.p[2] - ca.p[2]], g = CAR_TELEPORT_SPEED * n;
+  if (d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > g * g) return cb;
+  const ka = unpackComp(ca.wz), kb = unpackComp(cb.wz);
+  return { ...cb,
+    p: ca.p.map((v, j) => v + d[j] * k), v: (cb.v || [0, 0, 0]).map((v, j) => lerpN(ca.v?.[j], v, k)),
+    y: lerpA(ca.y, cb.y, k), pt: lerpA(ca.pt, cb.pt, k), rl: lerpA(ca.rl, cb.rl, k),
+    st: lerpN(ca.st, cb.st, k), f: lerpN(ca.f, cb.f, k), yv: lerpN(ca.yv, cb.yv, k), wz: kb.map((v, j) => lerpN(ka[j], v, k)),
+    ...((ca.d || 0) !== (cb.d || 0) ? { boarding: true } : {}) };
+}
+
 
 // withShield: a car's parts, and its Code Freeze's rings when it has one (pickups.js).
 function withShield(c, pos, spec, time, parts) {
@@ -147,4 +241,28 @@ export function carFields(me) {
   const c = me.car && me.carState;
   if (!c) return {};
   return { car: me.car, carPos: c.pos.map(r4), carVel: c.vel.map(r4), carYaw: r4(c.yaw), carGround: c.onGround, carWet: c.wet, carHP: c.hp, carBoost: r4(c.boost || 0) };
+}
+
+// How far each seated driver among players (as drawn: {id, p}) is from its
+// car's seat as drawn (cars.drawn): [{id, car, gap (m), speed (m/s)}]. 0 when
+// the two are drawn on one clock in one frame (the car is its driver's frame).
+export function seatGaps(drawn, players) {
+  const out = [];
+  for (const c of drawn || []) {
+    const spec = carSpec(c.k), r = c.d && players.find((x) => x.id === c.d);
+    if (!spec || !r) continue;
+    const s = CarSeatWorld(spec, c);
+    out.push({ id: r.id, car: c.id, gap: Math.hypot(r.p[0] - s[0], r.p[1] - s[1], r.p[2] - s[2]), speed: c.speed });
+  }
+  return out;
+}
+
+// Tests (testapi seatGapStart): acc {n, max, sum, maxSpeed} over the seated
+// drivers drawn this frame in cars going at least minSpeed (m/s; our own
+// car's driver is us: not in players).
+export function seatGapProbe(acc, drawn, players, minSpeed = 5) {
+  for (const g of seatGaps(drawn, players)) {
+    if (g.speed < minSpeed) continue;
+    acc.n++; acc.sum += g.gap; acc.max = Math.max(acc.max, g.gap); acc.maxSpeed = Math.max(acc.maxSpeed, g.speed);
+  }
 }

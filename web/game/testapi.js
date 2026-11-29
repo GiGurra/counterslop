@@ -6,11 +6,11 @@ import { mulberry32 } from "../gen/rng.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { overview } from "./observer.js";
 import { BTN } from "../engine/cmd.js";
-import { carFields } from "./cars.js";
+import { carFields, carSpec } from "./cars.js";
 import { segmentBlocked } from "./tags.js";
 import { CVARS } from "../ui/settings.js";
 import { INTERP_DELAY } from "../engine/net.js";
-import { MoverOffset } from "../engine/sim.gen.js";
+import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 
 // The harness's own waits run on real timers: in a lockstep run the page's
@@ -749,6 +749,58 @@ export function installTestApi(g) {
       if (!r || !fm) throw new Error(`cabinRel: no ${name} drawn or no departure`);
       const o = MoverOffset(fm, dr.t);
       return { rel: [r.p[0] - o[0], r.p[1] - o[1], r.p[2] - o[2]], fr: r.fr, t: dr.t };
+    },
+    // Seated drivers vs their cars' seats as drawn, frame by frame (cars.js
+    // seatGapProbe): seatGapStart() starts counting; expectSeatGap throws unless
+    // at least minN driver frames at speed were seen, each within eps (m).
+    seatGapStart(minSpeed = 5) { g.testCtl.seatGap = { n: 0, max: 0, sum: 0, maxSpeed: 0, minSpeed }; return true; },
+    expectSeatGap(eps = 0.01, minN = 60) {
+      const a = g.testCtl.seatGap;
+      if (!a) throw new Error("expectSeatGap: seatGapStart first");
+      const out = { n: a.n, max: +a.max.toFixed(4), mean: a.n ? +(a.sum / a.n).toFixed(4) : 0, maxSpeed: +a.maxSpeed.toFixed(1) };
+      console.log("seatGap", JSON.stringify(out));
+      if (a.n < minN) throw new Error(`expectSeatGap: only ${a.n} driver frames at speed seen (want ${minN}): ` + JSON.stringify(out));
+      if (a.max > eps) throw new Error(`expectSeatGap: a seated driver drawn up to ${out.max} m off its car's seat (mean ${out.mean}, at up to ${out.maxSpeed} m/s): want under ${eps}`);
+      return out;
+    },
+    // A shot at a passing car as drawn (lag compensation: History.CarsAt).
+    // Game time on (a tick at a time, up to ms) until another car driven at
+    // minSpeed or more is abreast of us (within abreast m along its heading,
+    // in range, in sight), then aim the view at it (no teleport) as drawn
+    // this frame, back (m) in from its rear, under half way up, and fire once (no spread
+    // of ours; the server's: weapon_spread 0). Throws unless the server says
+    // our shot hurt it (carhit). Near the back: a car traced where it is now rather
+    // than where we saw it has driven on from under the aim.
+    async shootPassingCar({ minSpeed = 10, back = 0.25, abreast = 1.5, range = 40, ms = 8000 } = {}) {
+      const me = g.me, pick = () => {
+        const now = performance.now(), eye = [me.pos[0], me.pos[1] + me.eyeH, me.pos[2]];
+        let best = null;
+        for (const c of g.cars.drawnAt(now)) {
+          const spec = carSpec(c.k), d = Math.hypot(c.p[0] - eye[0], c.p[2] - eye[2]), [hx, hz] = BoatHeading(c.y);
+          if (c.id === me.car || !c.d || !spec || Math.hypot(c.v[0], c.v[2]) < minSpeed || d > range || (best && d >= best.d)) continue;
+          if (Math.abs((eye[0] - c.p[0]) * hx + (eye[2] - c.p[2]) * hz) > abreast) continue;
+          const aft = spec.size[2] / 2 - back, at = [c.p[0] - hx * aft, c.p[1] + spec.size[1] * 0.45, c.p[2] - hz * aft];
+          const v = at.map((x, i) => x - eye[i]), n = Math.hypot(...v), hit = g.phys.raycast(eye, v.map((x) => x / n), n, g.moverClock().t ?? 0);
+          if (hit && hit.t < n - 0.5) continue; // a wall (a barrier) in the way
+          best = { d, c, at, eye, v };
+        }
+        return best;
+      };
+      let best = null;
+      await until(() => { api.step(1, TICK_MS / 1000); return (best = pick()); }, ms);
+      if (!best) throw new Error("shootPassingCar: no car came past at speed, in sight");
+      me.yaw = Math.atan2(-best.v[0], -best.v[2]); me.pitch = Math.atan2(best.v[1], Math.hypot(best.v[0], best.v[2]));
+      g.snapView();
+      const id = best.c.id, ammo = g.hud.get().ammo;
+      g.testCtl.lastCarHit = null;
+      g.arsenal.noSpread = true;
+      setAction("+attack", true); api.step(1, TICK_MS / 1000); setAction("+attack", false);
+      g.arsenal.noSpread = false;
+      const hit = await until(() => g.testCtl.lastCarHit?.car === id && g.testCtl.lastCarHit.w === g.arsenal.weapon()?.id, 500); // "carhit": the server's word to the shooter
+      const out = { id, hit: g.testCtl.lastCarHit, body: g.testCtl.lastHit, at: best.at.map(round), eye: best.eye.map(round), d: +best.d.toFixed(1), delayMs: +g.remotes.timing(performance.now()).viewDelayMs.toFixed(1), speed: +Math.hypot(best.c.v[0], best.c.v[2]).toFixed(1), ammo: [ammo, g.hud.get().ammo] };
+      console.log("shootPassingCar", JSON.stringify(out));
+      if (!hit) throw new Error("shootPassingCar: the car drawn in the crosshair was not hit: " + JSON.stringify(out));
+      return out;
     },
     markCabinRel(name) { (g.testCtl.cabinMarks ||= {})[name] = api.cabinRel(name); return g.testCtl.cabinMarks[name]; },
     expectCabinRel(name, eps = 0.005) {

@@ -841,8 +841,19 @@ Frames are also how riders are replicated, drawn and rewound:
   escalator treads keep the world's pattern.
 
 Boats already worked this way for their passengers (`me.dk`: a place on the
-deck in the boat's frame, below); cars' passengers would be the next frame
-(a frame with a rotation: `FrameOffset` becomes a transform). Effects in a
+deck in the boat's frame, below). **A car is its driver's frame** for drawing
+(`web/game/cars.js`): the remote cars are drawn on the remotes' clock
+(`remotes.drawTick`: interpolated between the snapshots around the tick
+drawn, as the players are; before, a car was run ahead of its newest snapshot
+by its velocity while its driver was interpolated in the past, so the driver
+sat up to 0.77 m behind the seat at 24 m/s, saw-toothing each snapshot:
+scenario `race-carseat`), and a seated remote is drawn at `CarSeatWorld` of
+its car as drawn (`cars.seat`), not at its own interpolated place. The server
+needs no frame for it: it puts the driver at the seat every tick, and lag
+compensation rewinds the cars with the players (`History.CarsAt`), so a shot
+meets the car and its driver where the shooter saw both. Remote boat
+passengers aren't seated that way yet (who sits where isn't replicated; the
+boats are still run ahead of their snapshot, at up to 11 m/s). Effects in a
 frame (tracers, decals, sounds started aboard) are still placed in the world
 where they happened: at the speeds of a ship they are left behind (v1).
 

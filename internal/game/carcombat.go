@@ -290,15 +290,24 @@ func (s *Server) addGear(g *carGear) {
 
 // carHalf is car c's oriented box: centre, half sizes (right, up, ahead), axes.
 func carBox(c *Car) (ctr Vec3, half Vec3, right, fwd Vec3) {
-	sc := &c.sim
-	hx, hz := sim.BoatHeading(sc.Yaw)
-	return Vec3{sc.Pos[0], sc.Pos[1] + c.spec.Size[1]/2, sc.Pos[2]}, Vec3{c.spec.Size[0] / 2, c.spec.Size[1] / 2, c.spec.Size[2] / 2}, Vec3{-hz, 0, hx}, Vec3{hx, 0, hz}
+	return carBoxAt(c, carPose{Vec3(c.sim.Pos), c.sim.Yaw})
+}
+
+// carBoxAt is carBox with car c at pose at (a rewound one: History.CarsAt).
+func carBoxAt(c *Car, at carPose) (ctr Vec3, half Vec3, right, fwd Vec3) {
+	hx, hz := sim.BoatHeading(at.Yaw)
+	return Vec3{at.Pos[0], at.Pos[1] + c.spec.Size[1]/2, at.Pos[2]}, Vec3{c.spec.Size[0] / 2, c.spec.Size[1] / 2, c.spec.Size[2] / 2}, Vec3{-hz, 0, hx}, Vec3{hx, 0, hz}
 }
 
 // carRayT is where the ray o + t*d (d a unit vector) enters car c's box, or
 // +Inf (yaw only: the box doesn't pitch or roll).
 func carRayT(c *Car, o, d Vec3) float64 {
-	ctr, half, right, fwd := carBox(c)
+	return carRayTAt(c, carPose{Vec3(c.sim.Pos), c.sim.Yaw}, o, d)
+}
+
+// carRayTAt is carRayT with car c at pose at.
+func carRayTAt(c *Car, at carPose, o, d Vec3) float64 {
+	ctr, half, right, fwd := carBoxAt(c, at)
 	rel := Vec3{o[0] - ctr[0], o[1] - ctr[1], o[2] - ctr[2]}
 	lo := [3]float64{rel[0]*right[0] + rel[2]*right[2], rel[1], rel[0]*fwd[0] + rel[2]*fwd[2]}
 	ld := [3]float64{d[0]*right[0] + d[2]*right[2], d[1], d[0]*fwd[0] + d[2]*fwd[2]}
@@ -359,14 +368,20 @@ func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64,
 
 // bulletCar: a bullet from o along d that gets to wall (or a body at t) may
 // hit a car's body first (not the shooter's own). Returns the car and where.
-func (s *Server) bulletCar(p *Player, o, d Vec3, wall float64) (*Car, float64) {
+// rewound: the cars where the shooter saw them (Server.carsAt; nil, or a car
+// not in it: where it is now).
+func (s *Server) bulletCar(p *Player, o, d Vec3, wall float64, rewound map[int]carPose) (*Car, float64) {
 	var hc *Car
 	best := wall
 	for _, c := range s.cars {
 		if c.ID == p.car {
 			continue
 		}
-		if t := carRayT(c, o, d); t < best {
+		at, ok := rewound[c.ID]
+		if !ok {
+			at = carPose{Vec3(c.sim.Pos), c.sim.Yaw}
+		}
+		if t := carRayTAt(c, at, o, d); t < best {
 			best, hc = t, c
 		}
 	}

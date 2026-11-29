@@ -132,8 +132,12 @@ teleport and the round's reset put the driver out. The mouse aims the gun as on
 foot, 360 degrees; the view turns with the car (`carView` in main.js) so W stays
 "ahead".
 
-**The client**: `web/game/cars.js` (the snapshot's cars drawn ahead by their
-velocity, ours at its predicted pose; the HUD's state), placeholder box models
+**The client**: `web/game/cars.js` (the snapshot's cars drawn on the remote
+players' clock, between the snapshots around the tick drawn, each seated
+remote at its car's seat as drawn: the car is its driver's frame, physics.md
+"Frames of reference"; ours at its predicted pose; the HUD's state). Shots are
+traced against the cars where the shooter saw them (lag compensation rewinds
+the cars as it does the players: `History.CarsAt`). The placeholder box models are
 `web/assets/models/car.js` (body, cockpit, wheels that steer, spin and ride their
 suspension; the tank's tracks scroll; the hovercraft's skirt and fan). The chase
 camera (`cl_carcam 1`, the default) sits behind and over the car looking where
