@@ -16,7 +16,7 @@ renderers (engine/lightstate.js).
 | `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
 | `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
-| `r_pt_shadow_lights` | the shadow budget: per pixel only the N (1..8) lights that light it most (their unshadowed contribution's luminance; the sun counts as one) cast the variant's shadow; 0 (default) every light. Any variant. The rest per `r_pt_shadow_rest`. Options row (Video) with the tracer. Where two lights' ranks swap, the switch between the variant's soft shadow and the rest's can show as a seam: it trades looks for frame time |
+| `r_pt_shadow_lights` | the shadow budget: per pixel only the N (1..8) lights that light it most (their unshadowed contribution's luminance; the sun counts as one) cast the variant's shadow; 0 (default) every light. Any variant. The rest per `r_pt_shadow_rest`. Options row (Video) with the tracer. Where two lights' ranks swap, the variant's soft shadow cross-fades into the rest's (both pay there) |
 | `r_pt_shadow_rest` | the lights past the budget: `hard` (default) a hard ray each (no light through walls), `off` none (cheapest). Options row only with a budget |
 | render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
@@ -118,10 +118,13 @@ code.
 The budget (`r_pt_shadow_lights` > 0: its own pipelines, `...-<variant>+budget`, compiled with
 `RT_BUDGET`; at 0 the pipelines are the plain ones): `light()` (gen/glsl lighting.js) first hands every shadowed
 light's weight to `rtShadowWeight` (the sun's, the lamps' via `localLightW`, the muzzle lights'
-via `dynLightW`), which keeps the N largest; `rtShadowL(..., w)` then calls the variant's own
-`rtShadowV` for a light among them (up to N; a tie: the first met), and for the rest returns 1
-(`r_pt_shadow_rest off`) or calls `rtShadowV` with kind -1, which every variant answers with
-its hard ray by its own path: one call site of the variant per call site of `rtShadowL`, so
+via `dynLightW`), which keeps the N + 1 largest; `rtShadowL(..., w)` then gives the light a soft
+share f = smoothstep((w - the (N+1)-th) / (BUDGET_BAND 0.5 x the N-th)) and returns the variant's
+shadow x f + the rest's x (1 - f): the top N are soft where they lead the next light clearly, and
+where two lights trade places at the cut both fade to the rest's shadow (a cross-fade, not a
+seam). The rest's is 1 (`r_pt_shadow_rest off`) or `rtShadowV` with kind -1, which every variant
+answers with its hard ray by its own path; both passes run from one call site in a loop with
+runtime bounds (one or two passes, never unrolled): one copy of the variant per call site of `rtShadowL`, so
 the shader's size (SwiftShader's compile time) stays close to the plain one's. The twin: `shadowBudget`.
 With the budget the sun's shadow ray is cast only where the sun reaches the face (an if, not a
 `?:`: the translator's `select()` evaluates both sides, so back faces trace it too). On

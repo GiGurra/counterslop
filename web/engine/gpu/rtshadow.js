@@ -35,15 +35,22 @@ export const MAX_SHADOW_RAYS = 64;
 // r_pt_shadow_lights: at most this many lights per pixel trace the variant's shadow (0: all).
 export const MAX_SHADOW_LIGHTS = 8;
 // The budget's twin (the WGSL's BUDGET): weights in the order the lighting meets the lights
-// (the sun, the lamps, the muzzle lights), n the budget; per light whether it traces the
-// variant's shadow: the n largest (ties: the first met), every one at n 0.
+// (the sun, the lamps, the muzzle lights), n the budget; per light its soft share f (the
+// variant's shadow x f + the rest's x (1 - f)): smoothstep of (w - the (n+1)-th largest) over
+// BUDGET_BAND x the n-th largest. The top n are soft where they lead the next one clearly; where
+// two lights trade places at the cut both fade to the rest's shadow, so the switch is a
+// cross-fade, not a seam. Every light 1 at n 0, or with at most n lights.
+export const BUDGET_BAND = 0.5;
+export function budgetShare(w, top, n) {
+  const x = (w - top[n]) / Math.max(BUDGET_BAND * top[n - 1], 1e-20), t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
 export function shadowBudget(weights, n) {
   n = Math.min(n, MAX_SHADOW_LIGHTS);
-  if (n <= 0) return weights.map(() => true);
-  const top = Array(MAX_SHADOW_LIGHTS).fill(-1);
-  for (const w0 of weights) { let w = w0; for (let i = 0; i < n; i++) if (w > top[i]) [top[i], w] = [w, top[i]]; }
-  let taken = 0;
-  return weights.map((w) => { if (w < top[n - 1] || taken >= n) return false; taken++; return true; });
+  if (n <= 0) return weights.map(() => 1);
+  const top = Array(MAX_SHADOW_LIGHTS + 1).fill(0);
+  for (const w0 of weights) { let w = w0; for (let i = 0; i <= n; i++) if (w > top[i]) [top[i], w] = [w, top[i]]; }
+  return weights.map((w) => budgetShare(w, top, n));
 }
 
 // The light's cone: tan of its half angle seen from the receiver (dist: to the light).
@@ -438,27 +445,29 @@ fn rtAcross(d: vec3f) -> mat2x3f {
 // and for the rest none (r_pt_shadow_rest off) or a hard ray (hard): rtShadowV with kind -1,
 // which every variant answers with its own hard ray (one copy of the traversal per call site
 // of rtShadowL, as before: SwiftShader's compile grows with every inlined one).
-const BUDGET = `var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS}>; // the N largest weights here, descending
-var<private> rtTaken: u32;
+const BUDGET = `var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS + 1}>; // the N + 1 largest weights here, descending
 fn rtShadowBegin() -> bool {
-  rtTaken = 0u;
-  for (var i = 0; i < ${MAX_SHADOW_LIGHTS}; i++) { rtTop[i] = -1.0; }
+  for (var i = 0; i < ${MAX_SHADOW_LIGHTS + 1}; i++) { rtTop[i] = 0.0; }
   return rt.shadowLights > 0u;
 }
 fn rtShadowWeight(w: f32) {
   var v = w;
-  for (var i = 0u; i < min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u); i++) { if (v > rtTop[i]) { let t = rtTop[i]; rtTop[i] = v; v = t; } }
+  for (var i = 0u; i <= min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u); i++) { if (v > rtTop[i]) { let t = rtTop[i]; rtTop[i] = v; v = t; } }
 }
 fn rtShadowL(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32) -> f32 {
   let n = min(rt.shadowLights, ${MAX_SHADOW_LIGHTS}u);
-  var k = kind;
-  if (n > 0u) {
-    if (w < rtTop[n - 1u] || rtTaken >= n) {
-      if (rt.shadowRest == 0u) { return 1.0; }
-      k = -1; // a hard ray, by the variant's own path
-    } else { rtTaken++; }
+  var f = 1.0; // the soft share (budgetShare)
+  if (n > 0u) { f = smoothstep(0.0, 1.0, (w - rtTop[n]) / max(${f(BUDGET_BAND)} * rtTop[n - 1u], 1.0e-20)); }
+  // pass 0 the variant's shadow (f > 0), pass 1 the hard ray (kind -1, the variant's own path:
+  // f < 1 and r_pt_shadow_rest hard); runtime bounds, so the one call site stays one (not unrolled)
+  let j0 = select(1, 0, f > 0.0);
+  let j1 = select(1, 2, f < 1.0 && rt.shadowRest != 0u);
+  var soft = 1.0; var hard = 1.0;
+  for (var j = j0; j < j1; j++) {
+    let v = rtShadowV(o, d, tmax, select(kind, -1, j == 1));
+    if (j == 0) { soft = v; } else { hard = v; }
   }
-  return rtShadowV(o, d, tmax, k); // its one call site (no second traversal: the shader's size)
+  return mix(hard, soft, f);
 }`;
 
 // Without a budget (r_pt_shadow_lights 0: the pipelines without RT_BUDGET): every light the variant's.
@@ -484,12 +493,16 @@ ${budget ? `  let k = select(rtLightTan(kind, tmax), 0.0, kind < 0); // kind -1 
 const CONTACT = `var<private> rtSunT: f32;
 var<private> rtSunD: vec3f;
 fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
-  if (kind != ${LIGHT_SUN}) { return rtShadow(o, d, tmax); }
-  rtSunD = d;
+  // one traversal of each BVH for every kind (each call is a copy of them: SwiftShader's
+  // compile): the sun's the nearest static hit, the others' any hit (rtShadow's)
+  if (tmax <= 0.0) { return 1.0; }
+  let sun = kind == ${LIGHT_SUN};
+  if (sun) { rtSunD = d; }
   let inv = 1.0 / safeDir(d);
-  var t = traceStat(o, d, inv, 0.0, tmax, false).x;
+  var t = traceStat(o, d, inv, 0.0, tmax, !sun).x;
+  if (t < tmax && !sun) { return 0.0; }
   if (rt.nDyn > 0u) { let h = traceDyn(o, d, inv, 0.0, min(t, tmax), true); if (h.y >= 0.0) { t = min(t, h.x); } }
-  if (t < tmax) { rtSunT = t; return 0.0; }
+  if (t < tmax) { if (sun) { rtSunT = t; } return 0.0; }
   return 1.0;
 }`;
 

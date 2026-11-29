@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {
   PT_SHADOWS, SUN_TAN, LAMP_RADIUS, LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE, CONE_FAR, CONTACT_MAX_PX,
   lightTan, discSample, pixelRotation, penumbraWidth, penumbraPixels, sdBox, sdWedge, coneVisibility,
-  minRatio, coneShadow, shadowBudget, MAX_SHADOW_LIGHTS, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
+  minRatio, coneShadow, shadowBudget, MAX_SHADOW_LIGHTS, BUDGET_BAND, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
   CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT,
 } from "./rtshadow.js";
 import { rayBox, rayWedge, slopePlane } from "../bvh.js";
@@ -388,17 +388,26 @@ test("cone shadow of an opening: a wall beside it and a lintel over it, across t
   assert.ok(worst < 0.06, `worst ${worst}`);
 });
 
-test("the shadow budget (r_pt_shadow_lights): the N largest weights trace, the first met on a tie, every light at 0", () => {
-  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 0), [true, true, true, true]);
-  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 1), [false, false, true, false]);
-  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 2), [true, false, true, false]);
-  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 4), [true, true, true, true]);
-  assert.deepEqual(shadowBudget([0.5, 0.1], 3), [true, true], "fewer lights than the budget: all");
-  assert.deepEqual(shadowBudget([0.2, 0.2, 0.2], 2), [true, true, false], "a tie: the first met, never more than N");
+test("the shadow budget (r_pt_shadow_lights): the N largest soft, the rest not, a cross-fade where they trade places", () => {
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 0), [1, 1, 1, 1]);
+  assert.deepEqual(shadowBudget([0.3, 0.1, 0.9, 0.2], 1), [0, 0, 1, 0], "0.9 leads 0.3 by more than the band");
+  assert.ok(shadowBudget([0.5, 0.1, 0.9, 0.3], 1)[2] > 0.9 && shadowBudget([0.5, 0.1, 0.9, 0.3], 1)[2] < 1, "0.9 over 0.5: inside the band, mostly soft");
+  assert.deepEqual(shadowBudget([0.5, 0.1, 0.9, 0.3], 4), [1, 1, 1, 1]);
+  assert.deepEqual(shadowBudget([0.5, 0.1], 3), [1, 1], "fewer lights than the budget: all");
   assert.deepEqual(shadowBudget([], 2), []);
-  const many = Array.from({ length: 20 }, (_, i) => (i * 7) % 20);
-  assert.equal(shadowBudget(many, 99).filter(Boolean).length, MAX_SHADOW_LIGHTS, "capped at MAX_SHADOW_LIGHTS");
-  assert.deepEqual(shadowBudget(many, 3).map((t, i) => (t ? many[i] : -1)).filter((w) => w >= 0).sort((a, b) => b - a), [19, 18, 17]);
+  assert.deepEqual(shadowBudget([0.2, 0.2, 0.2], 2), [0, 0, 0], "a tie at the cut: all the rest's");
+  // N=1, the sun (1) against a lamp whose weight crosses it: both shares are continuous
+  const n = 1, f = (w) => shadowBudget([1, w], n);
+  let prev = f(0);
+  for (let w = 0; w <= 3; w += 0.01) {
+    const cur = f(w);
+    assert.ok(Math.abs(cur[0] - prev[0]) < 0.06 && Math.abs(cur[1] - prev[1]) < 0.06, `no step at ${w}: ${prev} -> ${cur}`);
+    assert.ok(cur[0] + cur[1] <= 1 + 1e-12, "never more than one light's worth soft at N=1");
+    prev = cur;
+  }
+  assert.deepEqual(f(0.4), [1, 0]); assert.deepEqual(f(2.5), [0, 1]); assert.deepEqual(f(1), [0, 0]);
+  const many = Array.from({ length: 20 }, (_, i) => 1 + ((i * 7) % 20));
+  assert.equal(shadowBudget(many, 99).filter((x) => x > 0).length <= MAX_SHADOW_LIGHTS, true, "capped at MAX_SHADOW_LIGHTS");
 });
 
 test("the shadow budget's WGSL: the N largest kept in rtTop, the rest unshadowed or hard (r_pt_shadow_rest)", () => {
@@ -406,8 +415,12 @@ test("the shadow budget's WGSL: the N largest kept in rtTop, the rest unshadowed
   assert.ok(!/rtTop/.test(shadowWgsl("cone")), "no budget: none of it");
   assert.match(shadowWgsl("cone"), /fn rtShadowL\(o: vec3f, d: vec3f, tmax: f32, kind: i32, w: f32\) -> f32 \{ return rtShadowV\(o, d, tmax, kind\); \}/);
   assert.deepEqual(shadowDefines("contact", true), ["RT_CONTACT", "RT_BUDGET"]);
-  assert.match(w, new RegExp(`var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS}>`));
-  assert.match(w, /if \(w < rtTop\[n - 1u\] \|\| rtTaken >= n\) \{\n\s*if \(rt\.shadowRest == 0u\) \{ return 1\.0; \}\n\s*k = -1;/);
+  assert.match(w, new RegExp(`var<private> rtTop: array<f32, ${MAX_SHADOW_LIGHTS + 1}>`));
+  assert.match(w, new RegExp(`f = smoothstep\\(0\\.0, 1\\.0, \\(w - rtTop\\[n\\]\\) / max\\(${BUDGET_BAND} \\* rtTop\\[n - 1u\\]`));
+  assert.match(w, /let j1 = select\(1, 2, f < 1\.0 && rt\.shadowRest != 0u\);/);
+  assert.match(w, /return mix\(hard, soft, f\);/);
+  assert.match(w, /return rt\.shadowLights > 0u;/);
+  assert.match(rtWgsl("hard"), /shadowLights: u32, shadowRest: u32/);
   // the rest's hard ray: the variant's own path (kind -1), no traversal of the wrapper's own
   for (const m of PT_SHADOWS) assert.ok(!/fn rtShadowL[^]*rtShadow\(o/.test(shadowWgsl(m, true)), m);
   assert.match(shadowWgsl("rays", true), /let n = select\(clamp\(rt\.shadowRays, 1u, \d+u\), 1u, kind < 0\);/);
