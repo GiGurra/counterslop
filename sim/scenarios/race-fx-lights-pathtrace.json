@@ -1,0 +1,566 @@
+{
+ "description": "race-fx-lights drawn by r_renderer pathtrace: Vehicle weapon lights (web/game/cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) on rc_hotfix_highway at dusk: alice (Intern Buggy), bob (Senior Racecar), carol (Legacy Tank) and dave (hovercraft) on the grid all fire their front weapons: the Linter Beam lights the road along its length (a line light), Hotfix Missiles and Rollback Rockets flash at launch and burn behind them in flight (a flickering light at the exhaust, seeded per shot), carol's rocket bursts on alice's car just ahead (a blast flash), dave's Synergy Orb glows blue as it flies; the same moment with r_fx_lights 0 for comparison; then bob's missile flying under the dark interchange deck",
+ "clients": [
+  "alice",
+  "bob",
+  "carol",
+  "dave"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "join",
+   "args": [
+    "carol",
+    "vibe"
+   ]
+  },
+  {
+   "client": "dave",
+   "call": "join",
+   "args": [
+    "dave",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_startmoney 16000; mp_warmup_time 0; mp_round_restart_delay 30; mp_race_laps 1; mp_race_races 1; mp_respawn 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_hotfix_highway"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "dave",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "bob",
+   "call": "keyTap",
+   "args": [
+    "KeyB"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "bob",
+   "call": "clickEl",
+   "args": [
+    ".g-bay[data-bay=racecar]"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "bob",
+   "call": "clickEl",
+   "args": [
+    ".g-buy[data-item='car:racecar']"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "bob",
+   "call": "keyTap",
+   "args": [
+    "Escape"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "carol",
+   "call": "keyTap",
+   "args": [
+    "KeyB"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "carol",
+   "call": "clickEl",
+   "args": [
+    ".g-bay[data-bay=tank]"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "carol",
+   "call": "clickEl",
+   "args": [
+    ".g-buy[data-item='car:tank']"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "carol",
+   "call": "keyTap",
+   "args": [
+    "Escape"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "dave",
+   "call": "keyTap",
+   "args": [
+    "KeyB"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "dave",
+   "call": "clickEl",
+   "args": [
+    ".g-bay[data-bay=hovercraft]"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "dave",
+   "call": "clickEl",
+   "args": [
+    ".g-buy[data-item='car:hovercraft']"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "dave",
+   "call": "keyTap",
+   "args": [
+    "Escape"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "step": 450
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.1.k": "buggy",
+     "cars.2.k": "racecar",
+     "cars.3.k": "tank",
+     "cars.4.k": "hovercraft"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_muzzle_light 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyQ"
+    ]
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyQ"
+    ]
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "hold",
+   "args": [
+    [
+     "KeyQ"
+    ]
+   ]
+  },
+  {
+   "client": "dave",
+   "call": "hold",
+   "args": [
+    [
+     "KeyQ"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "dave",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      93,
+      1.8,
+      -5
+     ],
+     "yaw": -1.8837,
+     "pitch": -0.0559
+    }
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "snapshot": "fired",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 8
+  },
+  {
+   "snapshot": "in-flight",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.dynLights": [
+      ">",
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".fx-lights",
+    0
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_fx_lights": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "snapshot": "in-flight-fx-off",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".fx-lights",
+    1
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_fx_lights": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      60,
+      3,
+      -9
+     ],
+     "yaw": -2.2035,
+     "pitch": -0.0965
+    }
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "snapshot": "rocket-orb-flight",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW",
+     "KeyQ"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -48,
+      2.2,
+      6
+     ],
+     "yaw": -1.2793,
+     "pitch": -0.0479
+    }
+   ]
+  },
+  {
+   "step": 55
+  },
+  {
+   "snapshot": "under-the-interchange",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.dynLights": [
+      ">",
+      0
+     ],
+     "gfx.dynShadows": [
+      ">",
+      0
+     ]
+    }
+   ]
+  }
+ ],
+ "renderer": "pathtrace"
+}

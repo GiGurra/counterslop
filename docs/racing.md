@@ -367,7 +367,13 @@ closest point like any other. They share the 8 dynamic light slots with the muzz
 flashes: when full, what matters least (strength x apparent size from the eye; the
 local player's own x4) is dropped, and comes back the frame it matters more. Same
 shader (gen/glsl/lights.js dynLight) on WebGL, WebGPU and the tracer. Scenario
-`race-fx-lights` (and `-webgpu`, `-pathtrace`), cost `perf-fx-lights`.
+`race-fx-lights` (and `-webgpu`, `-pathtrace`), cost `perf-fx-lights`: a synthetic
+storm (testapi gearStorm, profile()'s `storm`) of 16 cars on a ring each firing a
+rocket or an orb every 27 frames (~33 shots in the air, a blast every few frames, four
+beams): the pool stays at 8 lit, all with cube shadows (8 re-rendered a frame); on
+SwiftShader (WebGL, 960x540 class) render/gfx/dynshadow 1.65 ms CPU a frame (p95 6.2)
+against 0.31 with `r_fx_lights 0`, the frame ~25% more GPU (522 vs 419 ms there). The
+dropped count counts a keyed light's retries: one without a slot asks again every frame.
 
 **Sounds** (sounds/cars.js, in the gallery): an engine per type that revs
 with the speed and roars with the boost (one per driven car within 45 m), and

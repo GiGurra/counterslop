@@ -355,6 +355,10 @@
    "step": 1
   },
   {
+   "client": "alice",
+   "draw": true
+  },
+  {
    "snapshot": "fired",
    "clients": [
     "alice"

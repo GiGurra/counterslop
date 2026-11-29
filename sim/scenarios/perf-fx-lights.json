@@ -1,0 +1,197 @@
+{
+ "description": "Cost of the cars' weapon lights (cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) under load on rc_hotfix_highway at dusk: profile() frames with no shots, then a synthetic storm (testapi gearStorm) of 8 and 16 cars on a ring 30 m ahead, each firing a rocket or an orb every 27 frames (50 m/s round the ring, a blast after 1.2 s; every fourth car holds a beam across it): dozens of shots in the air, a launch flash and a blast every few frames, past the 8 light slots (the least important dropped, every lit one with a cube shadow re-rendered every frame while it flies); the same 16-car storm with r_fx_lights 0 for the baseline. The profile.md tables: render/dynshadow, net/fxlight sections",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "each profile() draws up to 40 frames under software GL (SwiftShader) with up to 8 cube shadows re-rendered a frame: seconds a frame on a 4-vCPU CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 600; changelevel rc_hotfix_highway"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_muzzle_light 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      70,
+      4,
+      -10
+     ],
+     "yaw": 1.8925,
+     "pitch": -0.1258
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "no shots"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    40,
+    {
+     "label": "storm 8 cars",
+     "storm": {
+      "cars": 8
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    40,
+    {
+     "label": "storm 16 cars",
+     "storm": {
+      "cars": 16
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    40,
+    {
+     "label": "storm 16 cars, r_fx_lights 0",
+     "storm": {
+      "cars": 16
+     }
+    }
+   ]
+  },
+  {
+   "snapshot": "storm",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "storm 16 cars (shot)",
+     "storm": {
+      "cars": 16
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.1.storm.dynLights": [
+      ">",
+      5
+     ],
+     "prof.log.3.storm.dynLights": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "storm-lit",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}
