@@ -125,7 +125,7 @@ where two lights trade places at the cut both fade to the rest's shadow (a cross
 seam). The rest's is 1 (`r_pt_shadow_rest off`) or `rtShadowV` with kind -1, which every variant
 answers with its hard ray by its own path; both passes run from one call site in a loop with
 runtime bounds (one or two passes, never unrolled): one copy of the variant per call site of `rtShadowL`, so
-the shader's size (SwiftShader's compile time) stays close to the plain one's. The twin: `shadowBudget`. In every pipeline (budget or not) a light whose weight at the point is under `SHADOW_CULL` (1/1024: its whole contribution is under a quarter of an 8-bit step, so its penumbra can't show) gets the hard ray (kind -1) instead of the variant's shadow: on de_rackmount most lamps reach most pixels faintly (cone, SwiftShader: trace 6663 -> 5777 ms).
+the shader's size (SwiftShader's compile time) stays close to the plain one's. The twin: `shadowBudget`. In every pipeline (budget or not) a light whose weight at the point is under `SHADOW_CULL` (1/1024: its whole contribution is under a quarter of an 8-bit step, so its penumbra can't show) gets the hard ray (kind -1) instead of the variant's shadow: on de_rackmount most lamps reach most pixels faintly (cone, SwiftShader: trace 6663 -> 5777 ms). Cone's lit side then hands the polar march only the candidates whose own least SDF ratio is < 1 (one at >= 1 stays clear of the cone: its spans start at λ >= k, never counted): 5777 -> 4649 ms.
 With the budget the sun's shadow ray is cast only where the sun reaches the face (an if, not a
 `?:`: the translator's `select()` evaluates both sides, so back faces trace it too). On
 SwiftShader lab_lights' lit `contact` with the budget lost the device while compiling (the

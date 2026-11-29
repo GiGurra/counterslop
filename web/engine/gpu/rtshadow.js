@@ -236,12 +236,12 @@ export function coneShadow(o, d, tmax, k, boxes, rot = 0) {
     if (silhouetteDepth(o, d, hit) / Math.max(hardExit(o, d, hit), CONE_TMIN) >= k) return 0;
     return polarVisibility(o, d, tmax, k, near, true, rot);
   }
-  let h = 1;
-  for (const b of near) {
+  // per box its least ratio; the polar march takes only the boxes inside the cone (< 1)
+  const inside = near.filter((b) => {
     const r = slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax);
-    h = Math.min(h, minRatio((p) => sdWedge(p, b, b.plane), o, d, r[0], r[1], k));
-  }
-  return h >= 1 ? 1 : polarVisibility(o, d, tmax, k, near, false, rot);
+    return minRatio((p) => sdWedge(p, b, b.plane), o, d, r[0], r[1], k) < 1;
+  });
+  return inside.length === 0 ? 1 : polarVisibility(o, d, tmax, k, inside, false, rot);
 }
 // The penumbra (the centre blocked, or lit with something inside the cone: the SDF's least
 // ratio h < 1): the free share of the light's disc, polar: over CONE_DIRS directions m across
@@ -842,12 +842,18 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
     if (coneDepth(coneCand(coneList[u32(h0.x)]), o, d) / max(h0.y, ${f(CONE_TMIN)}) >= k) { ${D(CONE_DBG.umbra)}return 0.0; }
     ${D(CONE_DBG.blocked)}
   } else {
+    // the SDF's least ratio per candidate; one whose own is >= 1 stays clear of the cone (its
+    // spans start at λ >= k), so the polar march drops it: the list keeps the ones inside
     var h = 1.0;
+    var kept = 0u;
     for (var i = 0u; i < coneN; i++) {
       let q = coneCand(coneList[i]);
       let r = coneNear(q, o, d, tmax, R);
-      if (r.x <= tmax) { h = min(h, coneMin(q, o, d, r.x, r.y, k)); }
+      var hi = 1.0;
+      if (r.x <= tmax) { hi = coneMin(q, o, d, r.x, r.y, k); }
+      if (hi < 1.0) { coneList[kept] = coneList[i]; kept++; h = min(h, hi); }
     }
+    coneN = kept;
     if (h >= 1.0) { return 1.0; }
     ${D(CONE_DBG.lit)}
   }
