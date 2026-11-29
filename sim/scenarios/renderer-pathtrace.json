@@ -271,6 +271,12 @@
       "client": "*",
       "call": "draw"
     },
+    {"client": "alice", "call": "ui", "args": ["options"]},
+    {"client": "alice", "call": "uiField", "args": [".pt-aa", "0"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_aa": 0}]},
+    {"client": "alice", "call": "uiField", "args": [".pt-aa", "1"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_aa": 1}]},
+    {"client": "alice", "call": "ui", "args": ["play"]},
     {
       "client": "*",
       "call": "expectState",
