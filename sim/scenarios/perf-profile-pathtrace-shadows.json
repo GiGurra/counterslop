@@ -1,5 +1,5 @@
 {
- "description": "perf-profile-pathtrace per shadow variant (r_pt_shadows hard, rays 4 and 16, contact, cone, hybrid; docs/raytrace.md 'Soft shadows: frame time'): de_slop's and de_legacy's spawns (sun), lab_lights' spots (lamps), 6 frames each at the tracer's default 50% render scale. SwiftShader's Vulkan: compare the variants within a run, never across machines (a real GPU is far faster and differently balanced)",
+ "description": "perf-profile-pathtrace per shadow variant (r_pt_shadows hard, rays 4 and 16, contact, cone, hybrid; docs/raytrace.md 'Soft shadows: frame time'): de_slop's and de_legacy's spawns (sun), lab_lights' spots (lamps), 6 frames each at 50% render scale (set here). SwiftShader's Vulkan: compare the variants within a run, never across machines (a real GPU is far faster and differently balanced)",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "each profile() draws 6 frames of the ray tracer on SwiftShader's compute (the rays variant several times slower), and drawUntil waits for a variant's pipeline to compile: slow, not stuck",
@@ -7,6 +7,7 @@
   "alice"
  ],
  "steps": [
+  {"client": "*", "call": "exec", "args": ["r_render_scale 50"]},
   {
    "viewport": [
     960,

@@ -1,5 +1,5 @@
 {
- "description": "perf-profile on the ray tracer (r_renderer pathtrace, its default 50% render scale): the same maps and views as perf-profile and perf-profile-webgpu, so the profile.md tables compare (6 frames a map here: the tracer is slow on SwiftShader) (docs/raytrace.md 'Frame time'). SwiftShader's Vulkan, timed per pass (timestamp-query): compare sections within a run, never across machines",
+ "description": "perf-profile on the ray tracer (r_renderer pathtrace, at 50% render scale (set here, so the tables compare; the tracer's default is the shared 100%)): the same maps and views as perf-profile and perf-profile-webgpu, so the profile.md tables compare (6 frames a map here: the tracer is slow on SwiftShader) (docs/raytrace.md 'Frame time'). SwiftShader's Vulkan, timed per pass (timestamp-query): compare sections within a run, never across machines",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "each profile() draws 6 frames of the ray tracer on SwiftShader's compute: ~0.6-2 s a frame here, several times that on a 4-vCPU CI runner; slow, not stuck",
@@ -7,6 +7,7 @@
   "alice"
  ],
  "steps": [
+  {"client": "*", "call": "exec", "args": ["r_render_scale 50"]},
   {
    "viewport": [
     960,

@@ -12,6 +12,7 @@
         40
       ]
     },
+    {"client": "*", "call": "expectState", "args": [{"settings.r_render_scale": 100}]},
     {
       "client": "*",
       "call": "exec",

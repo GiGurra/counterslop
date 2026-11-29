@@ -106,8 +106,6 @@ const gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: 
 const gfx = gfxStart.gfx;
 canvas = gfxStart.canvas;
 const gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
-// The ray tracer: half resolution by default (one ray per pixel and its shadow rays; the player can raise it).
-if (gfxBackend === "pathtrace") settings.setDefaults({ r_render_scale: 50 });
 // Previews and the garage: the ray tracer's backend rasterises them (WebGPU).
 const rasterBackend = gfxBackend === "pathtrace" ? "webgpu" : gfxBackend;
 // A CPU rasteriser (SwiftShader, llvmpipe): muzzle lights default off (the player can turn them on).

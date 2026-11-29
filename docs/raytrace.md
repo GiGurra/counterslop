@@ -15,7 +15,7 @@ renderers (engine/lightstate.js).
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
 | `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
-| render scale | defaults to 50% on this renderer (`r_render_scale`, the player can change it) |
+| render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).
 Map previews and the garage are rasterised by the WebGPU backend.
@@ -218,7 +218,7 @@ housing's shadow (lab_lights).
 ## Frame time (SwiftShader: for comparison on real hardware)
 
 `perf-profile-pathtrace` (perf-profile's maps and views, 6 frames each in the scenario (the table: a run with 12), waited for on the GPU),
-960×540 canvas at the default 50% render scale (480×270 rays), `r_pt_aa 1`. Headless means
+960×540 canvas at 50% render scale (the scenario sets it) (480×270 rays), `r_pt_aa 1`. Headless means
 SwiftShader's Vulkan on the CPU: this says nothing about a real GPU.
 
 | map | frame ms | trace (GPU) ms |
