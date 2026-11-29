@@ -22,7 +22,7 @@
     {"client": "alice", "call": "ui", "args": ["options"]},
     {"step": 2},
     {"client": "alice", "call": "expectState", "args": [{"hud.xhCode": ["has", "SLOP-"]}]},
-    {"client": "alice", "call": "scroll", "args": [".panel.options", 330]},
+    {"client": "alice", "call": "optionsTab", "args": ["game"]},
     {"step": 2},
     {"snapshot": "options"},
     {"client": "alice", "call": "typeInto", "args": [".xh-paste", "SLOP-BwoS-AgD/-/8ic"]},

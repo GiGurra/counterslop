@@ -36,7 +36,8 @@
     {"client": "alice", "call": "cvar", "args": ["r_desynchronized", 1]},
     {"client": "alice", "call": "ui", "args": ["options"]},
     {"client": "alice", "call": "live", "args": [800]},
-    {"client": "alice", "call": "scroll", "args": [".options", 700]},
+    {"client": "alice", "call": "optionsTab", "args": ["perf"]},
+    {"client": "alice", "call": "scroll", "args": [".options .opt-body", 400]},
     {"client": "alice", "call": "expectState", "args": [{"screen": "ingame", "latency.flags.cl_loop": "raf", "latency.flags.r_desynchronized": 1}]},
     {"snapshot": "options-panel"},
     {"client": "alice", "call": "cvar", "args": ["r_desynchronized", 0]}

@@ -1,12 +1,12 @@
 {
-  "description": "Options: Mouse, Audio and Controls above Video; the unlocked loop's FPS cap (preset or custom). Options → Controls: one key per action with ×; binding a taken key moves it and flashes the old row; mouse/wheel binds; reset",
+  "description": "Options: every section in DOM order (Controls tab first: Mouse, Key binds, Buy menu; options-tabs covers the tabs); the unlocked loop's FPS cap (preset or custom). Options → Controls: one key per action with ×; binding a taken key moves it and flashes the old row; mouse/wheel binds; reset",
   "clients": ["alice"],
   "steps": [
     {"client": "*", "call": "time", "args": [40]},
     {"join": true},
     {"client": "alice", "call": "cvar", "args": ["cl_fullscreen", 1]},
     {"client": "alice", "call": "ui", "args": ["options"]},
-    {"client": "alice", "call": "expectState", "args": [{"hud.optionSections": "Mouse | Crosshair | Audio | Buy menu | Replays | Controls | Video | Frame pacing & latency"}]},
+    {"client": "alice", "call": "expectState", "args": [{"hud.optionSections": "Mouse | Controls | Buy menu | Audio | Video | Renderer | Performance | Frame pacing & latency | Crosshair | Replays"}]},
     {"client": "alice", "call": "expectState", "args": [{"hud.rawHint": ""}]},
     {"client": "alice", "call": "rawInput", "args": [false]},
     {"client": "alice", "call": "expectState", "args": [{"hud.rawHint": ["has", "no raw mouse input"]}]},

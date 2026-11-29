@@ -13,6 +13,7 @@ import { wantsAim } from "./cursor.js";
 import { copyText } from "./clipboard.js";
 import { XHAIR_DEFAULTS, xhairVars, xhairCode, parseXhairCode } from "./xhair.js";
 import { AA_LABELS, aaChoices } from "../engine/aa.js";
+import { OPTION_TABS, SECTION_TAB, tabLabel, loadTab, saveTab, stepTab, tabKeyDir, searchTerms, rowMatches } from "./optiontabs.js";
 import { ACTIONS, keyFor, keyName, bindKey, clearAction } from "./binds.js";
 import { TEAMS, TEAM_IDS, SPECTATOR, DEFAULT_TEAM_LIMIT, teamOpen, teamOver, teamCapped, team as teamInfo } from "../assets/teams.js";
 import { BuyMenu } from "./buymenu.js";
@@ -466,10 +467,10 @@ export function mountHud(el, actions) {
 
   // Options -> Crosshair: the look, a live preview (at rest and spraying, for the
   // dynamic style) and the share code (copy yours, paste a friend's).
-  function CrosshairOptions({ v, check }) {
+  function CrosshairOptions({ v, check, hidden }) {
     const [paste, setPaste] = useState(""), [note, setNote] = useState("");
     const code = xhairCode(v);
-    const slider = (k, label) => html`<div class="row"><span>${label}</span>
+    const slider = (k, label) => html`<div class="row" data-k=${k}><span>${label}</span>
       <input type="range" class=${k} min=${CVARS[k].min} max=${CVARS[k].max} step=${CVARS[k].step || 1} value=${v[k]} onInput=${(e) => set(k, e.target.value)} />
       <span class="num">${v[k]}</span></div>`;
     const apply = () => {
@@ -480,14 +481,14 @@ export function mountHud(el, actions) {
     const copy = async () => {
       setNote((await copyText(code)) ? "copied" : "select the code and copy it"); // plain http too (ui/clipboard.js)
     };
-    return html`<section class="xh-options">
-      <h4>Crosshair</h4>
+    return html`<section class="xh-options" data-tab=${SECTION_TAB.Crosshair} hidden=${hidden}>
+      <h4>Crosshair<span class="tab-tag">${tabLabel(SECTION_TAB.Crosshair)}</span></h4>
       <div class="xh-preview">
         <div class="xh-cell" style=${{ "--gap": "3px" }}><${Crosshair} v=${v} /><span>at rest</span></div>
         <div class="xh-cell" style=${{ "--gap": "14px" }}><${Crosshair} v=${v} /><span>${v.cl_crosshairstyle === "static" ? "spraying (static)" : "spraying"}</span></div>
         <div class="xh-cell light" style=${{ "--gap": "3px" }}><${Crosshair} v=${v} /><span>on a bright wall</span></div>
       </div>
-      <div class="row"><span>Style</span>
+      <div class="row" data-k="cl_crosshairstyle"><span>Style</span>
         <select class="cl_crosshairstyle" value=${v.cl_crosshairstyle} onChange=${(e) => set("cl_crosshairstyle", e.target.value)}>
           <option value="dynamic">Dynamic (opens with your spread)</option>
           <option value="static">Static</option>
@@ -498,14 +499,14 @@ export function mountHud(el, actions) {
       ${check("cl_crosshairdot", "Centre dot", "cl_crosshairdot")}
       ${check("cl_crosshair_t", "T style (no top line)", "cl_crosshair_t")}
       ${check("cl_crosshair_drawoutline", "Outline", "cl_crosshair_drawoutline")}
-      <div class="row"><span>Colour</span>
+      <div class="row" data-k="cl_crosshaircolor cl_crosshairalpha color"><span>Colour</span>
         <input type="color" class="cl_crosshaircolor" value=${v.cl_crosshaircolor} onInput=${(e) => set("cl_crosshaircolor", e.target.value)} />
         <input type="range" class="cl_crosshairalpha" min="0" max="255" step="1" value=${v.cl_crosshairalpha} onInput=${(e) => set("cl_crosshairalpha", e.target.value)} />
         <span class="num">${Math.round((v.cl_crosshairalpha / 255) * 100)}%</span></div>
-      <div class="row"><span>Share code</span>
+      <div class="row" data-k="crosshair code"><span>Share code</span>
         <input type="text" class="xh-code" readonly value=${code} onFocus=${(e) => e.target.select()} />
         <button type="button" class="rebind xh-copy" onClick=${copy}>COPY</button></div>
-      <div class="row"><span></span>
+      <div class="row" data-k="crosshair code paste"><span></span>
         <input type="text" class="xh-paste" placeholder="paste a code: SLOP-…" value=${paste} onInput=${(e) => { setPaste(e.target.value); setNote(""); }}
           onKeyDown=${(e) => { if (e.key === "Enter") { e.stopPropagation(); apply(); } }} />
         <button type="button" class="rebind xh-apply" onClick=${apply}>APPLY</button>
@@ -526,7 +527,7 @@ export function mountHud(el, actions) {
     settings.set({ [k]: v });
   }
 
-  // Live latency numbers and what the browser granted; * flags apply on reload.
+  // Live latency numbers and what the browser granted (the canvas flags apply on reload).
   function LatencyReadout() {
     const [r, setR] = useState(() => actions.latency?.());
     useEffect(() => { const t = setInterval(() => setR(actions.latency?.()), 500); return () => clearInterval(t); }, []);
@@ -536,7 +537,7 @@ export function mountHud(el, actions) {
     return html`<div class="readout">
       ${r.lines.map((l) => html`<div>${l}</div>`)}
       <div>GPU: ${r.info.gpu}${r.info.timerQuery ? "" : " (no GPU timer queries)"}</div>
-      ${stale ? html`<div class="row"><span>* changed: applies after a reload</span>
+      ${stale ? html`<div class="row"><span>GPU power / desynchronized canvas changed (Renderer tab): applies after a reload</span>
         <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
     </div>`;
   }
@@ -599,6 +600,40 @@ export function mountHud(el, actions) {
 
   function Options({ s, back, controls }) {
     const v = useSettings();
+    const [tab, setTabState] = useState(loadTab);
+    const [q, setQ] = useState("");
+    const body = useRef(null), none = useRef(null);
+    const setTab = (id) => { setTabState(id); saveTab(id); if (body.current) body.current.scrollTop = 0; };
+    const terms = searchTerms(q), searching = terms.length > 0;
+    // Q/E (←/→ off form fields) step between tabs; a search shows every tab's matches, so they don't apply then.
+    useEffect(() => {
+      const onKey = (e) => {
+        if (e.repeat || e.ctrlKey || e.altKey || e.metaKey || searchTerms(q).length) return;
+        const d = tabKeyDir(e.code, document.activeElement);
+        if (d) { e.preventDefault(); setTab(stepTab(tab, d)); }
+      };
+      addEventListener("keydown", onKey);
+      return () => removeEventListener("keydown", onKey);
+    }, [tab, q]);
+    // The search, after every render (rows come and go with the settings): a row
+    // shows when every word is in its label, cvar name or tooltip; a section shows
+    // when one of its rows does.
+    useLayoutEffect(() => {
+      const root = body.current;
+      if (!root) return;
+      let hits = 0;
+      for (const sec of root.querySelectorAll("section[data-tab]")) {
+        let n = 0;
+        for (const row of sec.querySelectorAll(".row")) {
+          const hit = rowMatches(terms, rowText(row));
+          row.classList.toggle("sr-miss", !hit);
+          if (hit) n++;
+        }
+        sec.classList.toggle("sr-empty", searching && n === 0);
+        hits += n;
+      }
+      if (none.current) none.current.hidden = !searching || hits > 0;
+    });
     const st = actions.loop?.()?.stats();
     const hz = st ? Math.round(st.hz) : 60;
     const div = v.fps_limiter !== "latency" && v.fps_limit === "custom" && v.fps_max > 0 ? Math.min(4, Math.max(1, Math.round(hz / v.fps_max))) : 1;
@@ -611,63 +646,71 @@ export function mountHud(el, actions) {
     const aaStale = !!gi && gi.backend === "webgl" && gi.requested.antialias !== (v.r_aa === "auto");
     // r_renderer applies on reload: stale while the setting differs from what was asked for at load
     const rendererStale = !!gi && (gi.wanted ?? "webgl") !== v.r_renderer;
-    const check = (k, label, cls = "") => html`<label class="row check"><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
-    return html`<div class="panel options" onClick=${(e) => e.stopPropagation()}>
-      <h2>OPTIONS</h2>
-      <section>
-        <h4>Mouse</h4>
-        <div class="row"><span>Sensitivity</span>
+    // the canvas flags too (asked for when the context was made)
+    const req = actions.latency?.()?.requested;
+    const canvasStale = !!req && (!!v.r_desynchronized !== req.desynchronized || v.r_power_preference !== req.powerPreference);
+    const check = (k, label, cls = "") => html`<label class="row check" data-k=${k}><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
+    const sec = (title, children, extra = "") => {
+      const t = SECTION_TAB[title];
+      return html`<section data-tab=${t} hidden=${!searching && t !== tab}>
+        <h4>${title}${extra}${tabLabel(t) !== title ? html`<span class="tab-tag">${tabLabel(t)}</span>` : ""}</h4>
+        ${children}
+      </section>`;
+    };
+    const reload = (cls, text) => html`<div class="row ${cls}"><span class="hint">${text}</span>
+      <button type="button" class="reload-now" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>`;
+    return html`<div class="panel options tabbed ${searching ? "searching" : ""}" onClick=${(e) => e.stopPropagation()}>
+      <div class="opt-head">
+        <h2>OPTIONS</h2>
+        <input type="search" class="opt-search" placeholder="search options…" value=${q}
+          onInput=${(e) => setQ(e.target.value)}
+          onKeyDown=${(e) => { if (e.code === "Escape" && q) { e.stopPropagation(); setQ(""); } }} />
+      </div>
+      <nav class="opt-tabs">
+        ${OPTION_TABS.map((t) => html`<button type="button" class="opt-tab ${!searching && t.id === tab ? "on" : ""}" data-tab=${t.id}
+          onClick=${() => { setQ(""); setTab(t.id); }}>${t.label}</button>`)}
+      </nav>
+      <div class="opt-body" ref=${body}>
+      <div class="hint opt-none" ref=${none} hidden>No option matches “${q}”.</div>
+      ${sec("Mouse", html`
+        <div class="row" data-k="sensitivity"><span>Sensitivity</span>
           <input type="range" min="0.1" max="10" step="0.01" value=${v.sensitivity} onInput=${(e) => set("sensitivity", e.target.value)} />
           <${Num} k="sensitivity" v=${v.sensitivity} /></div>
         <div class="hint">CS scale: ${M_YAW}°/count × sensitivity → ${counts360.toLocaleString()} counts per 360°. Same number as your CS sens if raw input is on.</div>
-        <div class="row"><span>Scope zoom</span>
+        <div class="row" data-k="zoom_mode"><span>Scope zoom</span>
           <select value=${v.zoom_mode} onChange=${(e) => set("zoom_mode", e.target.value)}>
             <option value="toggle">Toggle with right click</option>
             <option value="hold">Hold right button</option>
           </select></div>
-        <div class="row"><span>Zoom sensitivity</span>
+        <div class="row" data-k="zoom_sensitivity_ratio"><span>Zoom sensitivity</span>
           <input type="range" min="0.2" max="3" step="0.05" value=${v.zoom_sensitivity_ratio} onInput=${(e) => set("zoom_sensitivity_ratio", e.target.value)} />
           <${Num} k="zoom_sensitivity_ratio" v=${v.zoom_sensitivity_ratio} /></div>
         <div class="hint">1 = scoped aim feels like unscoped (the crosshair moves the same distance on screen per count).</div>
         ${check("m_rawinput", "Raw input (no OS acceleration; applies next time the mouse is captured)")}
         ${v.m_rawinput && s.rawInput === false && html`<div class="hint warn raw-hint">${rawInputHint()}</div>`}
-        ${check("m_invert_y", "Invert Y")}
-      </section>
-      <${CrosshairOptions} v=${v} check=${check} />
-      <section>
-        <h4>Audio</h4>
-        <div class="row"><span>Volume</span>
+        ${check("m_invert_y", "Invert Y")}`)}
+      ${sec("Controls", html`
+        <div class="row" data-k="bind binds keys keyboard"><span>Key binds</span>
+          <button type="button" class="rebind" onClick=${controls}>CONTROLS ›</button></div>`)}
+      ${sec("Buy menu", check("cl_buy_close", "Close the buy menu after a purchase (CS 1.6); off: it goes back to the categories so buys chain (B 4 2 6 1)", "buy-close"))}
+      ${sec("Audio", html`
+        <div class="row" data-k="volume"><span>Volume</span>
           <input type="range" min="0" max="1" step="0.01" value=${v.volume} onInput=${(e) => set("volume", e.target.value)} />
           <span class="num">${Math.round(v.volume * 100)}%</span></div>
-        <div class="row"><span>Announcer</span>
+        <div class="row" data-k="announcer_volume"><span>Announcer</span>
           <input type="range" min="0" max="1" step="0.01" value=${v.announcer_volume} disabled=${!v.cl_announcer}
             onInput=${(e) => set("announcer_volume", e.target.value)} />
           <span class="num">${Math.round(v.announcer_volume * 100)}%</span></div>
-        <div class="row"><span>Music</span>
+        <div class="row" data-k="music_volume"><span>Music</span>
           <input type="range" class="music-volume" min="0" max="1" step="0.01" value=${v.music_volume} disabled=${!v.cl_music}
             onInput=${(e) => set("music_volume", e.target.value)} />
           <span class="num">${Math.round(v.music_volume * 100)}%</span></div>
         ${check("snd_hrtf", "3D sound (HRTF): front / behind / above / below, best with headphones; off = plain stereo", "snd-hrtf")}
         ${check("cl_announcer", "Announcer voice (SlopVox kill streaks)")}
         ${check("cl_music", "Music (buy time, warmup, match end, MVP; never during live rounds)", "music-toggle")}
-        ${check("cl_captions", "Captions: announcer lines as big text, taunts as subtitles")}
-      </section>
-      <section>
-        <h4>Buy menu</h4>
-        ${check("cl_buy_close", "Close the buy menu after a purchase (CS 1.6); off: it goes back to the categories so buys chain (B 4 2 6 1)", "buy-close")}
-      </section>
-      <section>
-        <h4>Replays</h4>
-        ${check("cl_autorecord", "Record the rounds you play (what your client received; Replays in the menu: watch or save the last 30)", "autorecord")}
-      </section>
-      <section>
-        <h4>Controls</h4>
-        <div class="row"><span>Key binds</span>
-          <button type="button" class="rebind" onClick=${controls}>CONTROLS ›</button></div>
-      </section>
-      <section>
-        <h4>Video</h4>
-        <div class="row"><span>Shadows</span>
+        ${check("cl_captions", "Captions: announcer lines as big text, taunts as subtitles")}`)}
+      ${sec("Video", html`
+        <div class="row" data-k="r_shadow_quality r_shadowmap_size"><span>Shadows</span>
           <select value=${String(v.r_shadow_quality)} onChange=${(e) => set("r_shadow_quality", e.target.value)}>
             <option value="0">Off</option><option value="1">Hard</option>
             <option value="2">Soft</option><option value="3">Softest</option>
@@ -675,61 +718,68 @@ export function mountHud(el, actions) {
           <select value=${String(v.r_shadowmap_size)} onChange=${(e) => set("r_shadowmap_size", e.target.value)} disabled=${!+v.r_shadow_quality}>
             ${[512, 1024, 2048, 4096].map((n) => html`<option value=${String(n)}>${n}²</option>`)}
           </select></div>
-        <div class="row"><span>Player lamp shadows</span>
+        <div class="row" data-k="r_light_shadows"><span>Player lamp shadows</span>
           <select class="light-shadows" value=${String(v.r_light_shadows)} onChange=${(e) => set("r_light_shadows", e.target.value)}>
             <option value="0">Off</option>${[1, 2, 4, 6, 8].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
         ${check("r_muzzle_light", "Muzzle flash lighting", "muzzle-light")}
         ${check("r_dynflood", "Flash light flood (experimental)", "dynflood")}
-        <div class="row"><span>Flood: flashes with shadows</span>
+        <div class="row" data-k="r_dynlight_shadows"><span>Flood: flashes with shadows</span>
           <select class="dynlight-shadows" value=${String(v.r_dynlight_shadows)} onChange=${(e) => set("r_dynlight_shadows", e.target.value)} disabled=${!+v.r_muzzle_light || !+v.r_dynflood}>
             <option value="0">Off</option>${[1, 2, 3, 4].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
-        <div class="row"><span>Anti-aliasing</span>
+        <div class="row" data-k="${aaKey} antialiasing aa"><span>Anti-aliasing</span>
           <select class="aa-mode" value=${v[aaKey]} onChange=${(e) => set(aaKey, e.target.value)}>
             ${(ptRun ? ["off", "fxaa"] : aaChoices(gi?.info.msaaSamples, v.r_aa)).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
           </select></div>
-        <div class="row"><span>Render scale</span>
+        ${aaStale ? reload("aa-reload", "Anti-aliasing auto ↔ other: fully applies after a reload") : ""}
+        <div class="row" data-k="r_render_scale"><span>Render scale</span>
           <input type="range" class="render-scale" min="50" max="200" step="5" value=${v.r_render_scale} onInput=${(e) => set("r_render_scale", e.target.value)} />
           <span class="num">${v.r_render_scale}%</span></div>
-        <div class="row" title="Like a texture LOD bias: higher keeps bricks, tiles and stripes crisp in the distance, at the cost of shimmer"><span>Pattern sharpness</span>
+        <div class="row" data-k="r_pattern_sharpness" title="Like a texture LOD bias: higher keeps bricks, tiles and stripes crisp in the distance, at the cost of shimmer"><span>Pattern sharpness</span>
           <input type="range" class="pattern-sharpness" min="0" max="100" step="5" value=${v.r_pattern_sharpness} onInput=${(e) => set("r_pattern_sharpness", e.target.value)} />
           <span class="num">${v.r_pattern_sharpness}%</span></div>
-        ${aaStale ? html`<div class="row aa-reload"><span class="hint">Auto ↔ other: fully applies after a reload</span>
-          <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
-        <div class="row"><span>Renderer (experimental: WebGPU, ray tracer)</span>
+        ${check("r_decals", "Bullet holes")}
+        ${check("r_casings", "Ejected casings")}`)}
+      ${sec("Renderer", html`
+        <div class="row" data-k="r_renderer webgpu"><span>Renderer</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>
             <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option><option value="pathtrace">Ray traced (experimental, WebGPU)</option>
           </select></div>
-        ${v.r_renderer === "pathtrace" ? html`<div class="row" title="How the ray tracer's materials smooth their lines: from ray differentials (exact, ~3x shading where a material draws lines) or the ray cone's width (cheaper, blurrier or sharper per pattern)"><span>Ray tracer: line antialiasing</span>
+        ${rendererStale ? reload("renderer-reload", "Renderer: applies after a reload") : ""}
+        ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_aa ray tracer" title="How the ray tracer's materials smooth their lines: from ray differentials (exact, ~3x shading where a material draws lines) or the ray cone's width (cheaper, blurrier or sharper per pattern)"><span>Ray tracer: line antialiasing</span>
           <select class="pt-aa" value=${String(v.r_pt_aa)} onChange=${(e) => set("r_pt_aa", e.target.value)}>
             <option value="1">Ray differentials</option><option value="0">Ray cone (cheaper)</option>
           </select></div>` : ""}
-        ${v.r_renderer === "pathtrace" ? html`<div class="row" title="How the ray tracer softens shadows (sun, lamps, muzzle lights), to compare looks and frame cost"><span>Ray tracer: shadows</span>
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_shadows ray tracer" title="How the ray tracer softens shadows (sun, lamps, muzzle lights), to compare looks and frame cost"><span>Ray tracer: shadows</span>
           <select class="pt-shadows" value=${v.r_pt_shadows} onChange=${(e) => set("r_pt_shadows", e.target.value)}>
             <option value="hard">Hard (one ray)</option><option value="rays">Soft: rays over the light (reference)</option><option value="contact">Soft: contact-hardening blur (one ray)</option><option value="cone">Soft: cone vs box distance (one cone)</option><option value="hybrid">Hybrid: sun shadow map, lamps by rays</option>
           </select></div>` : ""}
-        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "rays" ? html`<div class="row" title="Rays per light per pixel for the reference soft shadows: more is smoother and slower"><span>Ray tracer: shadow rays</span>
+        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "rays" ? html`<div class="row" data-k="r_pt_shadow_rays ray tracer" title="Rays per light per pixel for the reference soft shadows: more is smoother and slower"><span>Ray tracer: shadow rays</span>
           <input type="range" class="pt-shadow-rays" min="1" max="64" step="1" value=${v.r_pt_shadow_rays} onInput=${(e) => set("r_pt_shadow_rays", e.target.value)} />
           <span class="num">${v.r_pt_shadow_rays}</span></div>` : ""}
-        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "cone" ? html`<div class="row" title="Debug: tint each pixel by the branch of the cone shadow that set it (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone: hard; grey: lit)"><span>Ray tracer: cone shadow branches (debug)</span>
+        ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "cone" ? html`<div class="row" data-k="r_pt_shadow_debug ray tracer" title="Debug: tint each pixel by the branch of the cone shadow that set it (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone: hard; grey: lit)"><span>Ray tracer: cone shadow branches (debug)</span>
           <select class="pt-shadow-debug" value=${String(v.r_pt_shadow_debug)} onChange=${(e) => set("r_pt_shadow_debug", e.target.value)}>
             <option value="0">Off</option><option value="1">Every light</option><option value="2">Lamps and muzzle lights</option><option value="3">Sun</option>
           </select></div>` : ""}
-        ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
-        ${rendererStale ? html`<div class="row"><span class="hint">Renderer: applies after a reload</span>
-          <button type="button" onClick=${() => actions.reloadPage?.()}>RELOAD NOW</button></div>` : ""}
-        ${check("r_decals", "Bullet holes")}
-        ${check("r_casings", "Ejected casings")}
+        <div class="row" data-k="r_power_preference"><span>GPU power</span>
+          <select class="power-pref" value=${v.r_power_preference} onChange=${(e) => set("r_power_preference", e.target.value)}>
+            <option value="default">Default</option>
+            <option value="high-performance">High performance</option>
+            <option value="low-power">Low power</option>
+          </select> <span class="hint">applies on reload</span></div>
+        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported; applies on reload)", "desync")}
+        ${canvasStale ? reload("canvas-reload", "GPU power / desynchronized canvas: applies after a reload") : ""}`, html` <span class="exp">experimental</span>`)}
+      ${sec("Performance", html`
         ${check("cl_showfps", "Show FPS / frame time / ping")}
-        <div class="row"><span>Frame profiler</span>
+        <div class="row" data-k="cl_showprof profiler"><span>Frame profiler</span>
           <select class="showprof" value=${v.cl_showprof} onChange=${(e) => set("cl_showprof", e.target.value)}>
             <option value="0">Off</option><option value="1">What limits it + top costs</option><option value="2">Full breakdown (CPU + GPU)</option>
           </select></div>
-      </section>
-      <section>
-        <h4>Frame pacing & latency <span class="exp">experimental</span></h4>
-        <div class="row"><span>Limiter</span>
+        ${check("cl_netdebug", "Net debug readout (commands, backlog, server queue, prediction, last shot)")}`)}
+      ${sec("Frame pacing & latency", html`
+        <div class="row" data-k="fps_limiter"><span>Limiter</span>
           <select value=${v.fps_limiter} disabled=${v.cl_loop === "unlocked"} onChange=${(e) => {
             set("fps_limiter", e.target.value);
             if (e.target.value === "even" && v.fps_limit === "auto") set("fps_limit", "off");
@@ -738,7 +788,7 @@ export function mountHud(el, actions) {
             <option value="latency">Latency (may micro-stutter)</option>
           </select></div>
         ${v.fps_limiter === "latency" ? html`
-        <div class="row"><span>FPS limit</span>
+        <div class="row" data-k="fps_limit fps_max"><span>FPS limit</span>
           <select value=${v.fps_limit} disabled=${v.cl_loop === "unlocked"} onChange=${(e) => set("fps_limit", e.target.value)}>
             <option value="off">Off (follow display)</option>
             <option value="auto">Refresh − 3 (${hz - 3} fps)</option>
@@ -747,7 +797,7 @@ export function mountHud(el, actions) {
           <${Num} k="fps_max" v=${v.fps_max} step="1" disabled=${v.fps_limit !== "custom" || v.cl_loop === "unlocked"} /></div>
         <div class="hint">Display measured at ~${hz} Hz. Caps any value by skipping refreshes, like native games do to keep
           the driver queue empty (refresh − 3). In a browser that skips a frame every so often: a small regular stutter.</div>` : html`
-        <div class="row"><span>FPS limit</span>
+        <div class="row" data-k="fps_limit fps_max"><span>FPS limit</span>
           <select value=${String(div)} disabled=${v.cl_loop === "unlocked"} onChange=${(e) => {
             const n = +e.target.value;
             if (n === 1) set("fps_limit", "off");
@@ -757,12 +807,12 @@ export function mountHud(el, actions) {
           </select></div>
         <div class="hint">Display measured at ~${hz} Hz. Even pacing only caps at the refresh divided by a whole number,
           so every frame lasts exactly as long.</div>`}
-        <div class="row"><span>Frame loop</span>
+        <div class="row" data-k="cl_loop vsync"><span>Frame loop</span>
           <select value=${v.cl_loop} onChange=${(e) => set("cl_loop", e.target.value)}>
             <option value="raf">VSync (one frame per refresh)</option>
             <option value="unlocked">Unlocked (experimental low latency)</option>
           </select></div>
-        ${v.cl_loop === "unlocked" && html`<div class="row"><span>Unlocked FPS cap</span>
+        ${v.cl_loop === "unlocked" && html`<div class="row" data-k="fps_max_unlocked"><span>Unlocked FPS cap</span>
           <select class="fps-unlocked-preset" value=${[0, 240, 360, 500, 1000, 2000].includes(+v.fps_max_unlocked) ? String(v.fps_max_unlocked) : "custom"}
             onChange=${(e) => { if (e.target.value !== "custom") set("fps_max_unlocked", e.target.value); }}>
             ${[240, 360, 500, 1000, 2000].map((n) => html`<option value=${String(n)}>${n} fps</option>`)}
@@ -775,7 +825,7 @@ export function mountHud(el, actions) {
           so the frame that gets shown is fresher, at the cost of CPU/GPU time. The game simulation runs at a fixed tick
           either way. Showing more than the refresh rate needs browser flags, e.g. Chrome
           <code>--disable-frame-rate-limit --disable-gpu-vsync</code>.</div>
-        <div class="row"><span>GPU queue limit</span>
+        <div class="row" data-k="r_gpu_fence reflex"><span>GPU queue limit</span>
           <select value=${String(v.r_gpu_fence)} onChange=${(e) => set("r_gpu_fence", e.target.value)}>
             <option value="0">Off (driver decides)</option>
             <option value="1">1 frame in flight</option>
@@ -785,22 +835,23 @@ export function mountHud(el, actions) {
           frame is skipped (the game keeps simulating), so the driver queue never grows.</div>
         ${check("r_late_input", "Late input latch (VSync mode: render as late as possible before the display deadline)")}
         ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)")}
-        ${check("cl_netdebug", "Net debug readout (commands, backlog, server queue, prediction, last shot)")}
-        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported) *")}
-        <div class="row"><span>GPU power</span>
-          <select value=${v.r_power_preference} onChange=${(e) => set("r_power_preference", e.target.value)}>
-            <option value="default">Default</option>
-            <option value="high-performance">High performance</option>
-            <option value="low-power">Low power</option>
-          </select> *</div>
         <${LatencyReadout} />
-        <div class="hint">On Windows/NVIDIA, Chrome renders via D3D11: the driver's Low Latency Mode for chrome.exe also affects this.</div>
-      </section>
+        <div class="hint">On Windows/NVIDIA, Chrome renders via D3D11: the driver's Low Latency Mode for chrome.exe also affects this.</div>`, html` <span class="exp">experimental</span>`)}
+      <${CrosshairOptions} v=${v} check=${check} hidden=${!searching && tab !== SECTION_TAB.Crosshair} />
+      ${sec("Replays", check("cl_autorecord", "Record the rounds you play (what your client received; Replays in the menu: watch or save the last 30)", "autorecord"))}
+      </div>
       <div class="buttons">
         <button type="button" class="secondary" onClick=${() => settings.reset()}>DEFAULTS</button>
         <button type="button" onClick=${back}>BACK</button>
       </div>
     </div>`;
+  }
+
+  // What the Options search looks at in a row: its cvar name(s), its label and tooltip (not a select's choices).
+  function rowText(row) {
+    const label = row.classList.contains("check") ? row.textContent : row.firstElementChild?.textContent ?? "";
+    const sec = row.closest("section")?.querySelector("h4")?.firstChild?.textContent ?? "";
+    return `${row.dataset.k ?? ""} ${label} ${row.title ?? ""} ${sec}`;
   }
 
   function Hud({ s }) {

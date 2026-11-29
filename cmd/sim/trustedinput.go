@@ -40,6 +40,7 @@ func parseCombo(combo string) (mods int, k keyInfo, err error) {
 	named := map[string]keyInfo{
 		"enter": {"Enter", "Enter", 13}, "insert": {"Insert", "Insert", 45}, "escape": {"Escape", "Escape", 27},
 		"backspace": {"Backspace", "Backspace", 8}, "tab": {"Tab", "Tab", 9}, "space": {" ", "Space", 32},
+		"arrowleft": {"ArrowLeft", "ArrowLeft", 37}, "arrowright": {"ArrowRight", "ArrowRight", 39},
 	}
 	switch {
 	case named[name].code != "":
