@@ -1,5 +1,5 @@
 {
-  "description": "Experimental latency knobs: each flag toggled with the live loop running; overlay numbers recorded in the JSON (not asserted)",
+  "description": "Experimental latency knobs: each flag toggled with the live loop running; overlay numbers recorded in the JSON (not asserted); the limiter-off pacing line is asserted (vsync N Hz · no cap · rendering M fps)",
   "realtime": true,
   "clients": ["alice"],
   "steps": [
@@ -7,7 +7,13 @@
     {"join": true},
     {"client": "alice", "call": "cvar", "args": ["cl_showfps", 1]},
     {"client": "alice", "call": "live", "args": [1200]},
-    {"client": "alice", "call": "expectState", "args": [{"latency.flags.r_gpu_fence": 0, "latency.ticksPerSec": [">", 0]}]},
+    {"client": "alice", "call": "expectState", "args": [{"latency.flags.r_gpu_fence": 0, "latency.ticksPerSec": [">", 0],
+      "latency.status": ["has", " · no cap · rendering "], "latency.overlay": ["has", "vsync "]}]},
+    {"client": "alice", "call": "expectState", "args": [{"latency.overlay": ["lacks", "cap off"]}]},
+    {"client": "alice", "call": "cvar", "args": ["fps_limiter", "latency"]},
+    {"client": "alice", "call": "live", "args": [600]},
+    {"client": "alice", "call": "expectState", "args": [{"latency.status": ["has", " · no cap · "], "latency.overlay": ["has", " · no cap · "]}]},
+    {"client": "alice", "call": "cvar", "args": ["fps_limiter", "even"]},
     {"snapshot": "baseline"},
     {"client": "alice", "call": "cvar", "args": ["r_gpu_fence", 1]},
     {"client": "alice", "call": "live", "args": [1200]},

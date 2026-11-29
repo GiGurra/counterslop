@@ -12,6 +12,7 @@ import { CVARS } from "../ui/settings.js";
 import { INTERP_DELAY } from "../engine/net.js";
 import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
+import { statusText } from "../engine/loop.js";
 
 // The harness's own waits run on real timers: in a lockstep run the page's
 // clocks and timers are virtual (cmd/sim/vclock.js) and only move when the
@@ -1894,6 +1895,8 @@ export function installTestApi(g) {
       ticksPerSec: round(l.fps), renderedFps: l.renderedFps, presentedFps: round(l.presented.fps), workMs: round(l.workMs),
       inFlight: r.inFlight, skipped: r.skipped, gpuFrameMs: r.gpuFrameMs == null ? null : round(r.gpuFrameMs),
       latchToGpuMs: r.latchToGpuMs == null ? null : round(r.latchToGpuMs), lines: g.latencyReadout(),
+      status: statusText(l, s), // the overlay's pacing line ("vsync 120 Hz · no cap · rendering 47 fps")
+      overlay: document.querySelector(".perf > div")?.textContent ?? null, // the fps overlay's text as drawn
     };
   }
   // A real input event for a key or mouse-button code (KeyR, Mouse0, ...).

@@ -30,6 +30,12 @@ rebuilt 4 times a second, never per frame.
   section with the most self time.
 - **Capped by fps_max** / **Holding the display's N Hz (vsync)**: the frame interval is
   the cap or the refresh; the rest is headroom ("x % of the frame used").
+  The refresh is the display's, measured from rAF deltas (`refreshFrom` in
+  `web/engine/loop.js`): a renderer that can't keep up makes the deltas whole multiples
+  of it, which keep the measured refresh, so neither "N Hz" nor a cap derived from it
+  (refresh − 3, refresh/n) follows a falling frame rate. The fps overlay's pacing line says
+  what applies: `vsync 120 Hz · no cap · rendering 47 fps`, `cap 60 (every 2nd refresh)`,
+  `cap 117 (latency limiter, refresh − 3)`, `unlocked (display 120 Hz) · cap 1000`.
 - **Throttled by the browser**: frames far slower than the refresh with CPU and GPU idle
   (power saving, the window not focused). **Background tab**: `document.hidden`.
 - **Probably GPU-bound (this browser can't time the GPU)**: no

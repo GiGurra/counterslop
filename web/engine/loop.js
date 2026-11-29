@@ -18,21 +18,34 @@
 // Stats separate ticks (simulate + render) from presented frames (vsyncs whose
 // frame had new content), since only the latter reach the screen.
 // `settings` is any store with get() -> {fps_limit, fps_max, fps_max_unlocked, cl_loop, cl_showfps} and subscribe(fn).
+// `env` overrides the browser (now, raf, setTimeout, clearTimeout, MessageChannel,
+// document): the tests drive the loop on a fake clock and a fake display.
+//
+// The display's refresh is measured from rAF deltas (refreshFrom), which are
+// whole multiples of the refresh when the renderer can't keep up: those keep the
+// refresh, so "display 120 Hz" never follows a falling frame rate, and neither
+// does a cap derived from it (refresh − 3, refresh/n). Off means no limiting.
 
 const RING = 240;
 const STAMPS = 4096; // render timestamps: enough for a second at uncapped rates
 const VSYNC_GUARD_MS = 1.5;
 
-export function createLoop(tick, settings) {
+export function createLoop(tick, settings, env = {}) {
+  const E = {
+    now: () => performance.now(), raf: (f) => requestAnimationFrame(f),
+    setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: (t) => clearTimeout(t),
+    MessageChannel: globalThis.MessageChannel, document: globalThis.document, ...env,
+  };
+  const requestAnimationFrame_ = E.raf, now_ = E.now, document_ = E.document;
   const st = {
     refreshMs: 1000 / 60, // measured display interval (median of rAF deltas)
     frameTimes: new Float32Array(RING), fi: 0, frames: 0,    // tick-to-tick ms
     presentTimes: new Float32Array(RING), pi: 0, presents: 0, // presented-frame intervals, ms
     capMs: 0, divisor: 1, workMs: 0,
-    renderStamps: new Float64Array(STAMPS), ri: 0, // when frames were actually drawn
+    renderStamps: new Float64Array(STAMPS).fill(-Infinity), ri: 0, // when frames were actually drawn
   };
   const rafDeltas = [];
-  let lastRaf = 0, lastTick = 0, lastPresent = 0, tickedSinceRaf = false, rafCount = 0;
+  let lastRaf = 0, lastEven = 0, lastTick = 0, lastPresent = 0, tickedSinceRaf = false, rafCount = 0;
   const unlocked = () => settings.get().cl_loop === "unlocked";
 
   // tick(now) may return false when it ran the sim but drew nothing (e.g. the
@@ -44,9 +57,9 @@ export function createLoop(tick, settings) {
       st.frames++;
     }
     lastTick = now;
-    const t0 = performance.now();
+    const t0 = now_();
     const drew = tick(now) !== false;
-    st.workMs = st.workMs * 0.9 + (performance.now() - t0) * 0.1;
+    st.workMs = st.workMs * 0.9 + (now_() - t0) * 0.1;
     if (drew) {
       tickedSinceRaf = true;
       st.renderStamps[st.ri] = now; st.ri = (st.ri + 1) % STAMPS;
@@ -61,16 +74,16 @@ export function createLoop(tick, settings) {
     const target = lastRaf + st.refreshMs - Math.max(3, st.workMs * 1.5 + 1.5);
     const go = () => {
       lateTimer = 0;
-      const now = performance.now();
+      const now = now_();
       if (now < target - 0.3) { lateTimer = -1; ch2.port2.postMessage(0); return; }
       runTick(now);
     };
     ch2.port1.onmessage = go;
-    const wait = target - performance.now();
-    if (wait > 2) lateTimer = setTimeout(go, wait - 1);
+    const wait = target - now_();
+    if (wait > 2) lateTimer = E.setTimeout(go, wait - 1);
     else go();
   }
-  const ch2 = new MessageChannel();
+  const ch2 = new E.MessageChannel();
 
   // rAF mode, even limiter: every n-th vsync, n = refresh / cap rounded (cap snapped to refresh/n).
   function divisor() {
@@ -106,13 +119,13 @@ export function createLoop(tick, settings) {
   function latencyTick(now) { if (latencyGate(now)) runTick(now); }
 
   function raf(now) {
-    requestAnimationFrame(raf);
+    requestAnimationFrame_(raf);
     if (lastRaf) {
       const d = now - lastRaf;
       if (d > 2 && d < 100) {
         rafDeltas.push(d);
         if (rafDeltas.length > 120) rafDeltas.shift();
-        if (rafDeltas.length % 15 === 0 && !st.pinnedRefresh) st.refreshMs = median(rafDeltas);
+        if (rafDeltas.length % 15 === 0 && !st.pinnedRefresh) st.refreshMs = refreshFrom(rafDeltas, st.refreshMs);
       }
     }
     // The previous vsync interval showed a new frame if anything ticked in it.
@@ -132,12 +145,16 @@ export function createLoop(tick, settings) {
     if (settings.get().fps_limiter === "latency") { st.divisor = 1; late ? latencyGate(now) && lateTick() : latencyTick(now); return; }
     st.divisor = divisor();
     st.capMs = st.divisor > 1 ? st.divisor * st.refreshMs : 0;
-    if (rafCount % st.divisor === 0) late ? lateTick() : runTick(now);
+    // every n-th vsync by time, not every n-th rAF: a slow frame already skips vsyncs
+    if (st.divisor === 1 || !lastEven || now - lastEven > (st.divisor - 0.5) * st.refreshMs) {
+      lastEven = now;
+      late ? lateTick() : runTick(now);
+    }
   }
-  requestAnimationFrame(raf);
+  requestAnimationFrame_(raf);
 
   // ---- unlocked: even pacing with timer + yielding spin ----
-  const ch = new MessageChannel();
+  const ch = new E.MessageChannel();
   let next = 0, timer = 0, spinning = false, active = false;
   const interval = () => {
     const f = settings.get().fps_max_unlocked;
@@ -153,14 +170,14 @@ export function createLoop(tick, settings) {
 
   function step() {
     timer = 0; spinning = false;
-    if (!unlocked() || document.hidden) { active = false; return; }
-    const now = performance.now(), iv = interval();
+    if (!unlocked() || document_.hidden) { active = false; return; }
+    const now = now_(), iv = interval();
     st.capMs = iv;
     const g = guardLeft(now);
-    if (g > 0) { timer = setTimeout(step, g); return; } // the next rAF may wake us sooner
+    if (g > 0) { timer = E.setTimeout(step, g); return; } // the next rAF may wake us sooner
     if (iv > 0) {
       const wait = next - now;
-      if (wait > 2) { timer = setTimeout(step, wait - VSYNC_GUARD_MS); return; }
+      if (wait > 2) { timer = E.setTimeout(step, wait - VSYNC_GUARD_MS); return; }
       if (wait > 0) { spin(); return; }
       next = Math.max(next + iv, now); // even spacing; after a stall restart, don't burst
     }
@@ -171,13 +188,13 @@ export function createLoop(tick, settings) {
   ch.port1.onmessage = step;
   // Start or resume the unlocked loop (rAF calls this every vsync).
   function wake() {
-    if (!unlocked() || document.hidden) return;
-    if (!active) { active = true; if (!next) next = performance.now(); }
-    if (timer && guardLeft(performance.now()) === 0) { clearTimeout(timer); timer = 0; }
+    if (!unlocked() || document_.hidden) return;
+    if (!active) { active = true; if (!next) next = now_(); }
+    if (timer && guardLeft(now_()) === 0) { E.clearTimeout(timer); timer = 0; }
     if (!timer && !spinning) spin();
   }
-  settings.subscribe(() => { next = 0; acc = 0; wake(); });
-  document.addEventListener("visibilitychange", wake);
+  settings.subscribe(() => { next = 0; acc = 0; lastEven = 0; wake(); });
+  document_?.addEventListener("visibilitychange", wake);
 
   // Summary over the last ~second: ticks and presented frames.
   const summary = (ring, idx, count) => {
@@ -192,7 +209,7 @@ export function createLoop(tick, settings) {
   };
   st.stats = () => {
     const t = summary(st.frameTimes, st.fi, st.frames), p = summary(st.presentTimes, st.pi, st.presents);
-    const now = performance.now();
+    const now = now_();
     let rendered = 0;
     for (let i = 0; i < STAMPS; i++) if (now - st.renderStamps[i] <= 1000) rendered++;
     return { ...t, presented: p, renderedFps: rendered, workMs: st.workMs, hz: 1000 / st.refreshMs, capMs: st.capMs, divisor: st.divisor, mode: unlocked() ? "unlocked" : "vsync" };
@@ -207,9 +224,49 @@ export function overlayColumn() {
   return col;
 }
 
-function median(a) {
-  const s = [...a].sort((x, y) => x - y);
-  return s[s.length >> 1];
+// The display's refresh interval from recent rAF deltas (ms), given the current
+// estimate prevMs. A frame that costs longer than a refresh makes the next rAF
+// come a whole number of refreshes later, so the deltas are multiples of the
+// refresh: the shortest common delta (10th percentile) or a half / third of it is
+// the refresh if ~all deltas are multiples of it. The current estimate is kept
+// while it still explains the deltas, so a slow renderer never reads as a slower
+// display; a real change (another monitor) is adopted unless the new rate is an
+// exact divisor of the old one (120 -> 60 Hz then reads as 120 Hz with every
+// frame taking two refreshes). VRR / noise that nothing explains keeps prevMs.
+export function refreshFrom(deltas, prevMs) {
+  if (deltas.length < 8) return prevMs;
+  const fit = (v) => {
+    let n = 0, sum = 0;
+    for (const d of deltas) {
+      const k = Math.round(d / v);
+      if (k >= 1 && Math.abs(d - k * v) <= 0.1 * v) { n++; sum += d / k; }
+    }
+    return n >= 0.85 * deltas.length ? sum / n : 0; // the refined interval, 0: no fit
+  };
+  const sorted = [...deltas].sort((x, y) => x - y);
+  const base = sorted[Math.floor(sorted.length * 0.1)];
+  if (prevMs <= base * 1.1) { const v = fit(prevMs); if (v) return v; }
+  for (const m of [1, 2, 3]) {
+    if (base / m < 2) break;
+    const v = fit(base / m);
+    if (v) return v;
+  }
+  return prevMs;
+}
+
+const ordinal = (n) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] ?? "th"}`;
+
+// The overlay's pacing line: the display, the cap that really applies (or "no
+// cap") and what is rendered, e.g. "vsync 120 Hz · no cap · rendering 47 fps".
+// s: loop.stats(), set: the settings (fps_limiter, fps_limit).
+export function statusText(s, set) {
+  const hz = Math.round(s.hz), rendering = `rendering ${Math.round(s.renderedFps)} fps`;
+  if (s.mode === "unlocked") return `unlocked (display ${hz} Hz) · ${s.capMs ? `cap ${Math.round(1000 / s.capMs)}` : "no cap"} · ${rendering}`;
+  let cap = "no cap";
+  if (set.fps_limiter === "latency") {
+    if (s.capMs) cap = `cap ${Math.round(1000 / s.capMs)} (latency limiter${set.fps_limit === "auto" ? ", refresh − 3" : ""})`;
+  } else if (s.divisor > 1) cap = `cap ${Math.round(s.hz / s.divisor)} (every ${ordinal(s.divisor)} refresh)`;
+  return `vsync ${hz} Hz · ${cap} · ${rendering}`;
 }
 
 // Fps / frame-time overlay; plain DOM so it costs nothing in Preact. The graph
@@ -230,14 +287,10 @@ export function createOverlay(loop, settings, getPing, extra = () => "") {
     el.style.display = on ? "" : "none";
     if (!on) return;
     const s = loop.stats(), ping = getPing();
-    const cap = s.mode === "vsync"
-      ? (settings.get().fps_limiter === "latency" ? (s.capMs ? `cap ${(1000 / s.capMs).toFixed(0)} (latency limiter)` : "cap off")
-        : s.divisor > 1 ? `cap ${(s.hz / s.divisor).toFixed(0)} (1/${s.divisor})` : "cap off")
-      : (s.capMs ? `cap ${(1000 / s.capMs).toFixed(0)}` : "uncapped");
     const more = extra();
     text.textContent =
       `${s.presented.fps.toFixed(0)} fps shown · ${s.fps.toFixed(0)} ticks/s · ${s.avg.toFixed(2)} ms (max ${s.max.toFixed(1)})\n` +
-      `display ${s.hz.toFixed(0)} Hz · ${cap} · ${s.mode} · ping ${ping ?? "–"}` + (more ? `\n${more}` : "");
+      `${statusText(s, settings.get())} · ping ${ping ?? "–"}` + (more ? `\n${more}` : "");
     // 0..2× refresh; dashed line = refresh
     const top = Math.max(2 * (1000 / s.hz), s.capMs * 1.5, 20);
     const y = (ms) => cv.height - Math.min(cv.height, (ms / top) * cv.height);
