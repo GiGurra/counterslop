@@ -8,9 +8,22 @@ import { PALETTE as P } from "../assets/palette.js";
 import { MODELS } from "../assets/models/weapons.js";
 import { WEAPONS } from "../assets/weapons/index.js";
 import { mulberry32 } from "../gen/rng.js";
+import { flicker, areaLights } from "../engine/dynlights.js";
 
 const GRAVITY = 22, HE_TIME = 0.9, BULB_TIME = 0.25, SMOKE_GROW = 1.2, SMOKE_FADE = 2;
 const FIRE_GROW = 0.35, FIRE_FADE = 1.2, CRACKLE_EVERY = 0.45; // seconds
+
+// The light grenades give (engine/dynlights.js; r_fx_lights): a fire pool burns as up to
+// three flickering warm lights over its flames (areaLights; seeded per pool and light,
+// on the server's clock: alike on every client), its strength growing and dying with the
+// flames; an HE blast and a Stack Trace flash flash. intensity at the peak, range m.
+export const NADE_LIGHT = {
+  fire: { color: [1, 0.5, 0.18], intensity: 16 }, // a whole pool's, shared by its lights (x a share's weight, at least half)
+  he: { color: [1, 0.66, 0.32], intensity: 45, range: 9, life: 0.4 },
+  flash: { color: [0.95, 0.97, 1], intensity: 60, range: 9.5, life: 0.25 },
+};
+// A burning fire's strength 0.5..1 at server time t (seconds), light j of pool id.
+export const fireBurn = (id, j, t) => 0.5 + 0.5 * flicker(id * 7 + j + 1, t, 9);
 
 // The boxes of a smoke cloud, seeded by the grenade id so every client sees the same one.
 export function smokeCloud(id, radius) {
@@ -31,8 +44,8 @@ export function smokeDensity(pt, centre, radius, grow) {
 
 // deps: {sfx, spatial(p), overlay: an element for the whiteout (optional)}
 export function createNades(deps) {
-  const { sfx, spatial } = deps;
-  let live = new Map(), at = 0; // id -> server nade; time of the snapshot
+  const { sfx, spatial, light = () => {} } = deps; // light(f): a flash light (engine/dynlights.js)
+  let live = new Map(), at = 0, srvT = 0; // id -> server nade; time of the snapshot; its server time (s)
   const blasts = []; // {k, p, t0}
   let blindUntil = 0, blindDur = 0, crackle = 0;
   const clouds = new Map(); // id -> boxes
@@ -43,9 +56,10 @@ export function createNades(deps) {
     get blastCount() { return blasts.length; },
     events: 0, log: [],
     get blind() { return { until: blindUntil, dur: blindDur }; },
-    ingest(list, now) {
+    // t: the snapshot's server time (seconds: tick x the sim step), the flicker's clock.
+    ingest(list, now, t = srvT) {
       live = new Map((list || []).map((n) => [n.id, n]));
-      at = now;
+      at = now; srvT = t;
       for (const id of clouds.keys()) if (!live.has(id)) clouds.delete(id);
     },
     // Our own flash state from the self-snapshot (seconds left, out of how many).
@@ -62,8 +76,8 @@ export function createNades(deps) {
       switch (m.ev) {
         case "throw": if (m.by !== deps.myId?.()) sfx.nadeThrow?.(sp); break;
         case "bounce": sfx.nadeBounce?.(sp); break;
-        case "he": sfx.heBlast?.(sp); blasts.push({ k: "he", p: m.p, t: 0 }); break;
-        case "flash": sfx.flashBang?.(sp); blasts.push({ k: "flash", p: m.p, t: 0 }); break;
+        case "he": sfx.heBlast?.(sp); blasts.push({ k: "he", p: m.p, t: 0 }); light({ ...NADE_LIGHT.he, pos: [m.p[0], m.p[1] + 0.8, m.p[2]], shadow: true, own: !!m.by && m.by === deps.myId?.() }); break;
+        case "flash": sfx.flashBang?.(sp); blasts.push({ k: "flash", p: m.p, t: 0 }); light({ ...NADE_LIGHT.flash, pos: [m.p[0], m.p[1] + 0.5, m.p[2]], shadow: true, own: !!m.by && m.by === deps.myId?.() }); break;
         case "smoke": sfx.smokePop?.(sp); break;
         case "fire": sfx.fireBurst?.(sp); break;
         case "out": sfx.fireOut?.(sp); break;
@@ -81,6 +95,17 @@ export function createNades(deps) {
         b.t += dt;
         if (b.t > (b.k === "he" ? HE_TIME : BULB_TIME)) blasts.splice(i, 1);
       }
+    },
+    // This frame's fire lights (keyed: add each every frame): every burning pool's areaLights.
+    lights(now) {
+      const out = [], t = srvT + Math.min(0.1, Math.max(0, (now - at) / 1000)), L = NADE_LIGHT.fire;
+      for (const n of live.values()) {
+        if (n.st !== "fire" || !n.fl?.length) continue;
+        const k = fireGrow(spec(n.w).duration - n.left, n.left);
+        areaLights(n.fl).forEach((a, j) => out.push({ key: `fire:${n.id}:${j}`, pos: a.pos, range: a.range, color: L.color,
+          intensity: L.intensity * Math.max(0.5, a.w) * k * fireBurn(n.id, j, t), shadow: true }));
+      }
+      return out;
     },
     // Standing smokes' cores, as the server's smokeBetween sees them (radar
     // spotting): a sight line within r of c is blocked. Name tags use it.

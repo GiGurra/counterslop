@@ -23,6 +23,7 @@
 //   charred(parts)  a wreck's parts, burnt black
 import { chain, translate, scale, rotX, rotY, rotZ } from "../../engine/math.js";
 import { PALETTE as P } from "../palette.js";
+import { flicker } from "../../engine/dynlights.js";
 
 // The look of each type: body, trim and accent colours (palette names).
 export const CAR_LOOK = {
@@ -271,6 +272,19 @@ export function damageParts({ spec, pos, yaw = 0, vel = [0, 0, 0], hp, maxHP, ti
     }
   }
   return out;
+}
+
+// A burning car's light (engine/dynlights.js; r_fx_lights): over its engine deck where
+// the flames are, flickering (seeded per car, on the server's clock t: alike on every
+// client); a wreck burns brighter. null: not on fire.
+export const CAR_FIRE_LIGHT = { color: [1, 0.52, 0.2], intensity: 16, range: 7.5 };
+export function damageLight({ spec, pos, yaw = 0, hp, maxHP, id = 1 }, t = 0) {
+  const stage = damageStage(hp, maxHP);
+  if (stage !== "fire" && stage !== "wreck") return null;
+  const [, h, l] = spec.size, wreck = stage === "wreck";
+  const L = CAR_FIRE_LIGHT;
+  return { key: `carfire:${id}`, pos: [pos[0] + Math.sin(yaw) * l * 0.35, pos[1] + h * 0.85 + (wreck ? 0.9 : 0.7), pos[2] + Math.cos(yaw) * l * 0.35],
+    color: L.color, range: L.range * (wreck ? 1.2 : 1), intensity: L.intensity * (wreck ? 1.4 : 1) * (0.5 + 0.5 * flicker(id * 13 + 5, t, 11)), shadow: true };
 }
 
 // A wreck's parts, burnt: everything dark, the glowing bits out.

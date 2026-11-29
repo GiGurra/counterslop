@@ -1,0 +1,23 @@
+{
+  "name": "Grenade blasts light the scene under r_fx_lights (with r_muzzle_light): alice's Merge Conflict flashes as it goes off (a light added, nades.js NADE_LIGHT); with r_fx_lights 0 her second one adds none",
+  "levels": ["e2e"],
+  "players": { "alice": { "pos": [-26, 0, 0], "yaw": -1.57, "pitch": 0.2, "slots": {
+    "primary": { "id": "prompt", "ammo": 30, "reserve": 90 },
+    "he": { "id": "mergeconflict", "ammo": 2, "reserve": 0 } }, "cur": "he" } },
+  "script": [
+    { "n": 30 },
+    { "n": 2, "alice": { "exec": "r_muzzle_light 1; r_fx_lights 1" } },
+    { "n": 20, "alice": { "b": ["fire"] } },
+    { "n": 1 },
+    { "expect": { "alice": { "dynLights": 0 }, "world": { "nades": 1 } } },
+    { "n": 200 },
+    { "expect": { "alice": { "dynLights": 1 }, "world": { "nades": 0 } } },
+    { "n": 2, "alice": { "exec": "r_fx_lights 0" } },
+    { "n": 20, "alice": { "b": ["fire"] } },
+    { "n": 1 },
+    { "expect": { "world": { "nades": 1 } } },
+    { "n": 200 },
+    { "expect": { "alice": { "dynLights": 1 }, "world": { "nades": 0 } } },
+    { "n": 2, "alice": { "exec": "r_fx_lights 1; r_muzzle_light 0" } }
+  ]
+}

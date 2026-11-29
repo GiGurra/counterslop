@@ -12,7 +12,7 @@
 // flames: models/car.js stepCarAnim) is advanced once a frame in solids().
 import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
-import { carParts, newCarAnim, stepCarAnim, damageParts, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
+import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld } from "../engine/sim.gen.js";
 import { EXTRAP_MS } from "../engine/net.js";
@@ -50,7 +50,7 @@ export function carFxOf(car, f, b) {
 // remotes' interpolation clock; null: the newest snapshot's cars as they are).
 export const ENGINE_RANGE = 45; // m: engines further away aren't heard (nor started)
 export function createCars({ engine = null, spatial = null, sfx = {}, clock = null, tickHz = 100 } = {}) {
-  let live = [], animAt = null, pitAt = -Infinity, drawnCars = [], cache = { now: NaN, out: [] };
+  let live = [], animAt = null, pitAt = -Infinity, drawnCars = [], fires = [], cache = { now: NaN, out: [] };
   const hist = new Map(); // car id -> [{tick, c}] oldest first (carAt)
   const engines = new Map(); // car id -> its engine's sound handle
   const boosting = new Map(); // car id -> boosting last frame (the boost's whump on the edge)
@@ -58,6 +58,8 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
   const animOf = (id) => { let a = anims.get(id); if (!a) anims.set(id, (a = newCarAnim())); return a; };
   const cars = {
     get list() { return live; },
+    // The burning cars' lights as last drawn (solids(): models/car.js damageLight; keyed: add each every frame).
+    get fireLights() { return fires; },
     // The cars as solids() last drew them: [{id, k, d, pos, yaw, pitch, roll, speed}] (tests: seats).
     get drawn() { return drawnCars; },
     anim: (id) => anims.get(id) || null,
@@ -141,18 +143,22 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
       const dt = animAt == null ? 0 : (now - animAt) / 1000;
       animAt = now;
       for (const id of anims.keys()) if (!live.some((c) => c.id === id)) anims.delete(id);
-      drawnCars = [];
+      drawnCars = []; fires = [];
+      const tk = clock ? clock(now) : null, st = tk == null ? now / 1000 : tk / tickHz; // the flames' flicker: the server's clock
+      const fire = (d) => { const l = damageLight(d, st); if (l) fires.push(l); };
       return cars.drawnAt(now).flatMap((c) => {
         const spec = carSpec(c.k);
         if (!spec) return [];
         const a = animOf(c.id), aim = c.d ? aimOf(c.d) : null;
         if (own && own.id === c.id) {
           const o = own.car;
+          fire({ spec, pos: o.pos, yaw: o.yaw, hp: o.hp, maxHP: c.mhp, id: c.id });
           drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, speed: Math.hypot(o.vel[0], o.vel[2]) });
           stepCarAnim(a, { spec, fwd: own.fwd, yawVel: o.yawVel, steer: o.steer, vel: o.vel, yaw: o.yaw, fx: own.fx | 0 }, dt);
           return withShield(c, o.pos, spec, time, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
             { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id }));
         }
+        fire({ spec, pos: c.p, yaw: c.y, hp: c.hp, maxHP: c.mhp, id: c.id });
         drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, speed: Math.hypot(c.v[0], c.v[2]) });
         stepCarAnim(a, { spec, fwd: c.f, yawVel: c.yv || 0, steer: c.st, vel: c.v, yaw: c.y, fx: c.fx | 0 }, dt);
         return withShield(c, c.p, spec, time, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),

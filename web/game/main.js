@@ -560,7 +560,7 @@ function onServerMsg(m) {
       }
       if (m.pose) break;
       items = m.items || [];
-      nades.ingest(m.nades, now);
+      nades.ingest(m.nades, now, m.tick != null ? m.tick * simDt : undefined);
       boats.ingest(m.boats, now);
       cars.ingest(m.cars, now, m.tick);
       carGear.ingest(m.gear, now, m.tick != null ? m.tick * simDt : undefined);
@@ -843,7 +843,7 @@ async function saveRecording(i) {
 const predictor = createPredictor(phys);
 const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mode });
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT) });
-const nades = createNades({ sfx, spatial, myId: () => myId });
+const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
 const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now) }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
 const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
@@ -1631,7 +1631,8 @@ function muzzleLight(id, eye, yaw, pitch, own = false, frame = null) {
   gfx.addDynamicLight({ ...ml, shadow: true, own, pos, dir }, flashClock);
   prof.end();
 }
-// An effect's light (the cars' weapons: cargear.js GEAR_LIGHT): a flash, or a moving
+// An effect's light (the cars' weapons: cargear.js GEAR_LIGHT; fires and grenade blasts:
+// nades.js NADE_LIGHT; burning cars: models/car.js damageLight): a flash, or a moving
 // light (f.key) added again every frame while it lasts. r_fx_lights, under r_muzzle_light.
 function fxLight(f) {
   const s = settings.get();
@@ -1961,6 +1962,8 @@ function render(now, alpha, latch, dt = 0) {
   for (const l of carGear.lights(now)) fxLight(l); // rockets, orbs, beams in flight: refreshed every frame
   solids.push(...boats.solids(time, now, ownBoat));
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
+  for (const l of nades.lights(now)) fxLight(l); // fire pools burning
+  for (const l of cars.fireLights) fxLight(l); // burning cars and wrecks
   if (TEST && testCtl.seatGap) seatGapProbe(testCtl.seatGap, cars.drawn, shown); // seated remotes vs their cars' seats as drawn (testapi seatGapStart)
   if (chaseSelf && me && !testCtl.camera) solids.push(...playerParts({ id: myId, team: myTeam, p: chaseSelf.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: 1, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: 0 })); // the chase camera sees us in the seat
   if (map?.signs?.length) { const st = moverTime(now, alpha); solids.push(...signSolids(map, { t: st, now: time, values: signValues(map, st, rounds.state, roster) })); } // signs on the rocket, live counters and clocks

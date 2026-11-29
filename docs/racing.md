@@ -375,6 +375,19 @@ SwiftShader (WebGL, 960x540 class) render/gfx/dynshadow 1.65 ms CPU a frame (p95
 against 0.31 with `r_fx_lights 0`, the frame ~25% more GPU (522 vs 419 ms there). The
 dropped count counts a keyed light's retries: one without a slot asks again every frame.
 
+Fires use the same lights (same option): a burning car or a wreck (models/car.js
+damageLight) burns as a flickering light over its engine deck, seeded per car on the
+server's clock; on any map a fire grenade's pool (nades.js NADE_LIGHT) burns as up to
+three lights over its flames (engine/dynlights.js areaLights: the flame points cut by
+angle round their centroid, each light at its part's centroid, its range the part's
+spread), growing and dying with the pool; an HE (Merge Conflict) and a Stack Trace
+flash. Scenario `fire-lights` (de_runway's unlit cistern, then burning cars on
+rc_hotfix_highway; `-webgpu`, `-pathtrace`), case `video-fx-lights-grenades`, cost
+`perf-fire-lights` (testapi fireStorm, profile()'s `fires`): 6 pools want 18 lights,
+8 are lit; on SwiftShader their cube shadows cost 2 ms CPU (37 ms GPU) a frame, but the
+shading of 8 lights filling the view is most of it (world pass 671 -> 1162 ms GPU there:
+a software rasteriser; that is why r_muzzle_light, and with it these, default off on one).
+
 **Sounds** (sounds/cars.js, in the gallery): an engine per type that revs
 with the speed and roars with the boost (one per driven car within 45 m), and
 one-shots for every item, booms, wrecks, rams, skids, the boost and the pit.

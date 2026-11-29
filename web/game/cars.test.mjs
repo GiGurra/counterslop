@@ -260,3 +260,28 @@ test("engines: one per driven car in earshot, revving with the speed; the boost'
   cars.sound(null, 300);
   assert.ok(started[0].stopped && cars.engines === 0, "no listener: all quiet");
 });
+
+test("a burning car lights its surroundings: over its engine deck, flickering on the server clock; a wreck brighter; none while only smoking", async () => {
+  const { damageLight, CAR_FIRE_LIGHT } = await import("../assets/models/car.js");
+  const spec = carSpec("racecar"), base = { spec, pos: [10, 0, 5], yaw: 0, maxHP: 80, id: 4 };
+  assert.equal(damageLight({ ...base, hp: 80 }, 1), null);
+  assert.equal(damageLight({ ...base, hp: 30 }, 1), null, "smoke: no fire");
+  const f = damageLight({ ...base, hp: 15 }, 1), w = damageLight({ ...base, hp: 0 }, 1);
+  assert.equal(f.key, "carfire:4");
+  assert.ok(f.shadow && f.pos[1] > spec.size[1]);
+  assert.ok(Math.abs(f.pos[2] - (5 + spec.size[2] * 0.35)) < 1e-9, "aft, at the engine");
+  assert.ok(w.range > f.range && w.pos[1] > f.pos[1]);
+  assert.deepEqual(damageLight({ ...base, hp: 15 }, 1), f, "the same at the same time");
+  const vals = Array.from({ length: 30 }, (_, i) => damageLight({ ...base, hp: 15 }, i * 0.05).intensity);
+  assert.ok(Math.max(...vals) - Math.min(...vals) > 2 && Math.max(...vals) <= CAR_FIRE_LIGHT.intensity, "flickers");
+  // The cars drawn hand their fires' lights on, on the server clock (clock(now): ticks).
+  let tick = 100;
+  const cars = createCars({ clock: () => tick });
+  cars.ingest([snapCar(1, "racecar", [0, 0, 0], { hp: 10, mhp: 80 }), snapCar(2, "tank", [10, 0, 0])], 1000, 100);
+  cars.solids(0, 1000);
+  assert.deepEqual(cars.fireLights.map((l) => l.key), ["carfire:1"]);
+  assert.equal(cars.fireLights[0].intensity, damageLight({ spec, pos: [0, 0, 0], yaw: 0, hp: 10, maxHP: 80, id: 1 }, 1).intensity);
+  tick = 133;
+  cars.solids(0, 1000);
+  assert.notEqual(cars.fireLights[0].intensity, damageLight({ spec, pos: [0, 0, 0], yaw: 0, hp: 10, maxHP: 80, id: 1 }, 1).intensity);
+});

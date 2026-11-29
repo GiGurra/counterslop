@@ -309,6 +309,22 @@ export function installTestApi(g) {
       g.carGear.ingest(st.shots.map(({ id, k, p, v }) => ({ id, k, p, v })), performance.now(), i * dt);
       return st.shots.length;
     },
+    // Synthetic burning fire pools for the profiler (profile's opts.fires): `pools` Hot
+    // Reload pools of 14 flame points each on a ring of `radius` m round `centre` (default:
+    // 12 m ahead of the camera, on its floor), fed to the grenades as a snapshot would at
+    // frame i (their lights: up to three each, flickering).
+    fireStorm(i, { pools = 4, radius = 6, centre = null } = {}) {
+      const v = g.testCtl.camera || g.testCtl.view;
+      const c = centre || [v.eye[0] - Math.sin(v.yaw) * 12, v.eye[1] - 1.6, v.eye[2] - Math.cos(v.yaw) * 12];
+      const list = [];
+      for (let k = 0; k < pools; k++) {
+        const a = (2 * Math.PI * k) / pools, p = [c[0] + radius * Math.cos(a), c[1], c[2] + radius * Math.sin(a)], fl = [];
+        for (let j = 0; j < 14; j++) fl.push([p[0] + Math.cos(j * 2.4) * Math.sqrt(j) * 0.8, p[1], p[2] + Math.sin(j * 2.4) * Math.sqrt(j) * 0.8]);
+        list.push({ id: 9000 + k, w: "hotreload", k: "fire", st: "fire", p, v: [0, 0, 0], left: 5, fl });
+      }
+      g.nades.ingest(list, performance.now(), i / 60);
+      return list.length;
+    },
     async profile(n = 60, opts = {}) {
       const yieldTask = () => new Promise((r) => setTimeout(r, 0)); // wall: lets the GPU timer queries resolve (between tasks), no game time
       g.profBench(true);
@@ -318,6 +334,7 @@ export function installTestApi(g) {
       g.prof.reset();
       for (let i = 0; i < n; i++) {
         if (opts.storm) { g.testCtl.stormF = (g.testCtl.stormF ?? 0) + 1; api.gearStorm(g.testCtl.stormF, opts.storm); } // a car-weapon load (gearStorm)
+        if (opts.fires) { g.testCtl.fireF = (g.testCtl.fireF ?? 0) + 1; api.fireStorm(g.testCtl.fireF, opts.fires); } // burning pools (fireStorm)
         g.frame(performance.now(), dt, true);
         g.prof.begin("gpu-wait");
         await g.gfx.sync();
@@ -333,7 +350,7 @@ export function installTestApi(g) {
         map: g.map?.name, label: opts.label ?? "", frames: t.frames, gpu: e.gpu, res: e.res, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
         frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: verdict(t, e).text,
         rows: t.rows.map((r) => ({ path: r.path, mean: r2(r.mean), self: r2(r.self), p95: r2(r.p95), max: r2(r.max), calls: r2(r.calls), gpu: r.gpu ? r2(r.gpu.mean) : null })),
-        ...(opts.storm ? { storm: { ...opts.storm, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>
+        ...(opts.storm || opts.fires ? { storm: { ...opts.storm, ...opts.fires, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>
           ({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }))(g.gfx.stats()) } } : {}),
         text: formatProf(t, 2, e),
       };

@@ -241,3 +241,24 @@ test("flicker: seeded, 0..1, smooth, the same for the same seed and time, differ
   assert.ok(hi - lo > 0.4, `it flickers: ${lo}..${hi}`);
   assert.ok(same < 300, "another seed, another flicker");
 });
+
+test("area lights: a small fire one light at its centroid; a wide one up to n over its extent, by angle (the same split every time)", async () => {
+  const { areaLights } = await import("./dynlights.js");
+  assert.deepEqual(areaLights([]), []);
+  const small = areaLights([[0, 0, 0], [1, 0, 0], [0, 0, 1]]);
+  assert.equal(small.length, 1);
+  assert.deepEqual(small[0].pos.map((v) => +v.toFixed(3)), [0.333, 0.6, 0.333]);
+  assert.equal(small[0].w, 1);
+  const wide = [];
+  for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; wide.push([10 + Math.cos(a) * 4, 2, Math.sin(a) * 4]); }
+  const L = areaLights(wide, 3);
+  assert.equal(L.length, 3);
+  assert.ok(Math.abs(L.reduce((s, l) => s + l.w, 0) - 1) < 1e-9, "shares sum to one");
+  for (const l of L) {
+    assert.ok(Math.abs(l.pos[1] - 2.6) < 1e-9);
+    assert.ok(Math.hypot(l.pos[0] - 10, l.pos[2]) > 1.5, "each out on its part of the ring");
+    assert.ok(l.range > 3.5 && l.range <= 9.5);
+  }
+  assert.deepEqual(areaLights(wide, 3), L, "deterministic");
+  assert.ok(areaLights(wide, 3, { maxRange: 5 }).every((l) => l.range <= 5));
+});

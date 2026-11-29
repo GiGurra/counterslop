@@ -1,0 +1,219 @@
+{
+ "description": "Cost of fires as lights (nades.js fire pool lights on engine/dynlights.js areaLights; r_fx_lights) in de_runway's unlit cistern: profile() frames with no fires, then 2 and 6 synthetic Hot Reload pools (testapi fireStorm: 14 flames each, up to three flickering lights a pool with a cube shadow each, re-rendered every frame) on a 4 m ring 11 m ahead; 6 pools want 18 lights: the 8 that matter most are lit, the rest wait; the same 6 with r_fx_lights 0 as the baseline",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "each profile() draws up to 30 frames under software GL (SwiftShader) with up to 8 cube shadows re-rendered a frame: seconds a frame on a 4-vCPU CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_runway"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_muzzle_light 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      9,
+      -1.4,
+      -41
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.1444
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "no fires"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "2 fire pools",
+     "fires": {
+      "pools": 2,
+      "radius": 4,
+      "centre": [
+       20,
+       -3,
+       -41
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "6 fire pools",
+     "fires": {
+      "pools": 6,
+      "radius": 4,
+      "centre": [
+       20,
+       -3,
+       -41
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "6 fire pools, r_fx_lights 0",
+     "fires": {
+      "pools": 6,
+      "radius": 4,
+      "centre": [
+       20,
+       -3,
+       -41
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_fx_lights 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "6 fire pools (shot)",
+     "fires": {
+      "pools": 6,
+      "radius": 4,
+      "centre": [
+       20,
+       -3,
+       -41
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.1.storm.dynLights": [
+      ">",
+      3
+     ],
+     "prof.log.2.storm.dynLights": [
+      ">",
+      7
+     ],
+     "prof.log.3.storm.dynLights": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "six-fires",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

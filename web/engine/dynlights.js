@@ -64,6 +64,34 @@ export function flicker(seed, t, rate = 14) {
   return 0.65 * vn(t * rate, 0) + 0.35 * vn(t * rate * 0.27, 1);
 }
 
+// An area fire's lights: its burning points (a pool's flames) as up to n point lights,
+// so a wide fire lights its whole extent: the points cut into n sectors round their
+// centroid (by angle: the same split on every client), each lit at its sector's centroid
+// lifted by up, range its sector's spread + base. -> [{pos, range, w: the share of points}].
+export function areaLights(points, n = 3, { up = 0.6, base = 3.5, maxRange = 9.5 } = {}) {
+  if (!points?.length) return [];
+  const c = [0, 0, 0];
+  for (const q of points) for (let a = 0; a < 3; a++) c[a] += q[a] / points.length;
+  let spread = 0;
+  for (const q of points) spread = Math.max(spread, Math.hypot(q[0] - c[0], q[2] - c[2]));
+  const k = spread < 1.5 || points.length < 3 ? 1 : Math.min(n, points.length);
+  const groups = Array.from({ length: k }, () => []);
+  for (const q of points) {
+    const a = Math.atan2(q[2] - c[2], q[0] - c[0]) + Math.PI; // 0..2pi
+    groups[Math.min(k - 1, Math.floor(a / (2 * Math.PI) * k))].push(q);
+  }
+  const out = [];
+  for (const g of groups) {
+    if (!g.length) continue;
+    const m = [0, 0, 0];
+    for (const q of g) for (let a = 0; a < 3; a++) m[a] += q[a] / g.length;
+    let r = 0;
+    for (const q of g) r = Math.max(r, Math.hypot(q[0] - m[0], q[2] - m[2]));
+    out.push({ pos: [m[0], m[1] + up, m[2]], range: Math.min(maxRange, base + r), w: g.length / points.length });
+  }
+  return out;
+}
+
 // A pool of n light slots. add() returns the slot taken (-1: dropped); live(now) the
 // slots still lit with their strength (intensity x curve) this instant. What matters
 // least goes first: strength x apparent size from the eye (x4 for own lights).

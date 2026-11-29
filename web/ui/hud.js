@@ -731,7 +731,7 @@ export function mountHud(el, actions) {
             <option value="0">Off</option>${[1, 2, 4, 6, 8].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
         ${check("r_muzzle_light", "Muzzle flash lighting", "muzzle-light")}
-        ${check("r_fx_lights", "Car weapon & blast lighting", "fx-lights")}
+        ${check("r_fx_lights", "Fire, blast & car weapon lighting", "fx-lights")}
         ${check("r_dynflood", "Flash light flood (experimental)", "dynflood")}
         <div class="row" data-k="r_dynlight_shadows"><span>Flood: flashes with shadows</span>
           <select class="dynlight-shadows" value=${String(v.r_dynlight_shadows)} onChange=${(e) => set("r_dynlight_shadows", e.target.value)} disabled=${!+v.r_muzzle_light || !+v.r_dynflood}>
