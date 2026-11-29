@@ -430,3 +430,20 @@ test("the shadow budget's WGSL: the N largest kept in rtTop, the rest unshadowed
   assert.match(w, /return rt\.shadowLights > 0u;/);
   assert.match(rtWgsl("hard"), /shadowLights: u32, shadowRest: u32/);
 });
+
+test("cone's umbra: any box the ray goes through that alone covers the disc is umbra, not only the first listed; one walk and one depth test per call", () => {
+  // the sun straight up through a thin slab (its outline barely wider than the ray: not umbra
+  // alone) and then a wide roof (umbra alone): the probe finds the roof, in either list order
+  const d = [0, 1, 0], o = [0, 0, 0], k = Math.tan(Math.PI / 180);
+  const slab = { min: [-0.01, 1, -0.01], max: [0.01, 1.1, 0.01] }, roof = { min: [-5, 10, -5], max: [5, 11, 5] };
+  assert.ok(silhouetteDepth(o, d, slab) / 1.1 < k, "the slab alone isn't umbra");
+  assert.equal(coneShadow(o, d, 1e4, k, [slab, roof]), 0);
+  assert.equal(coneShadow(o, d, 1e4, k, [roof, slab]), 0);
+  // the slab alone: a blocked centre's penumbra, not 0 and not 1
+  const v = coneShadow(o, d, 1e4, k, [slab]);
+  assert.ok(v > 0 && v < 1, `${v}`);
+  const w = shadowWgsl("cone");
+  assert.equal((w.match(/coneCollectStat\(o/g) || []).length, 2, "its definition and one walk call site");
+  assert.equal((w.match(/[^n] coneDepth\(q, o, d\)/g) || []).length, 1, "one depth test (coneUmbra's)");
+  assert.match(w, /if \(blocked\) \{\n[^]*?if \(coneUmbra\(o, d, tmax, k\)\)/);
+});

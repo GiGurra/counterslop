@@ -230,12 +230,10 @@ export function coneShadow(o, d, tmax, k, boxes, rot = 0) {
   const tc = Math.min(tmax, CONE_FAR), R = k * tc;
   const live = boxes.filter((b) => sdWedge(o, b, b.plane) >= 0);
   const near = live.filter((b) => slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax));
-  const hit = live.find((b) => hardHit(o, d, b, tmax) !== null);
-  if (hit) {
-    // the box hit alone deeper than the disc (its outline at its far end): umbra
-    if (silhouetteDepth(o, d, hit) / Math.max(hardExit(o, d, hit), CONE_TMIN) >= k) return 0;
-    return polarVisibility(o, d, tmax, k, near, true, rot);
-  }
+  const hits = live.filter((b) => hardHit(o, d, b, tmax) !== null);
+  // any box the ray goes through alone deeper than the disc (its outline at its far end): umbra
+  if (hits.some((b) => silhouetteDepth(o, d, b) / Math.max(hardExit(o, d, b), CONE_TMIN) >= k)) return 0;
+  if (hits.length) return polarVisibility(o, d, tmax, k, near, true, rot);
   // per box its least ratio; the polar march takes only the boxes inside the cone (< 1)
   const inside = near.filter((b) => {
     const r = slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax);
@@ -718,6 +716,16 @@ fn coneAny(o: vec3f, d: vec3f, tmax: f32) -> vec2f {
   }
   return vec2f(-1.0, 0.0);
 }
+// umbra: any listed candidate the ray goes through whose outline, seen along d, is deeper than
+// the disc at its far end (it alone covers the light): coneShadow's twin
+fn coneUmbra(o: vec3f, d: vec3f, tmax: f32, k: f32) -> bool {
+  for (var i = 0u; i < coneN; i++) {
+    let q = coneCand(coneList[i]);
+    let h = coneHitOf(q, o, d, tmax);
+    if (h.x < INF && coneDepth(q, o, d) / max(h.y, ${f(CONE_TMIN)}) >= k) { return true; }
+  }
+  return false;
+}
 // spanAlong (rtshadow.js): the λ >= 0 span over which the rays o + t (d + λ m), t in
 // [CONE_TMIN, tmax], meet the candidate ((INF, INF): never): the least and greatest s / t
 // over the corners of the polygon the fan's plane cuts from it (its box's 12 edges; a wedge:
@@ -838,8 +846,9 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   // of each (every call site of rtShadowV is a copy of all this: the shader's size)
   let blocked = h0.x >= 0.0;
   if (blocked) {
-    // the box hit alone deeper than the disc (its outline at its far end): umbra
-    if (coneDepth(coneCand(coneList[u32(h0.x)]), o, d) / max(h0.y, ${f(CONE_TMIN)}) >= k) { ${D(CONE_DBG.umbra)}return 0.0; }
+    // any listed box the ray goes through that alone covers the disc (its outline, seen along d,
+    // deeper than the disc at its far end): umbra (not only the first one coneAny met)
+    if (coneUmbra(o, d, tmax, k)) { ${D(CONE_DBG.umbra)}return 0.0; }
     ${D(CONE_DBG.blocked)}
   } else {
     // the SDF's least ratio per candidate; one whose own is >= 1 stays clear of the cone (its
