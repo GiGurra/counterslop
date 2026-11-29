@@ -2152,7 +2152,7 @@ function latencyReadout() {
   const r = gfx.stats(), l = loop.stats(), i = gfx.info(), s = settings.get();
   const ms = (v) => (v == null ? "n/a" : `${v.toFixed(1)} ms`);
   const est = r.latchToGpuMs != null ? r.latchToGpuMs + (l.presented.avg || l.avg) : null;
-  const shadows = r.shadowQuality ? `shadows q${r.shadowQuality} ${r.shadowSize}² gpu ${ms(r.shadowGpuMs)}` : "shadows off";
+  const shadows = r.shadowQuality ? `shadows q${r.shadowQuality} ${["grid", "tent", "disc"][r.shadowFilter] ?? "grid"} ${r.shadowCascades ?? 1}×${r.shadowSize}² (${(r.shadowTexelsCm || []).join("/")} cm) gpu ${ms(r.shadowGpuMs)}` : "shadows off";
   const lamps = r.lights ? `lights ${r.lightsActive}/${r.lights} in play · ${r.lightEntries} cell entries, ${r.lightGpuKB} KB, built ${r.lightBuildMs.toFixed(0)} ms · `
     + (r.lightShadowTiles ? `lamp shadows: ${r.lightShadowBaked} lights baked${r.lightShadowQueued ? ` (${r.lightShadowQueued} to go)` : ""}, ${r.lightShadowTiles} tiles ${r.lightShadowSize}², ${r.lightShadowKB} KB, bake ${r.lightShadowBakeMs.toFixed(0)} ms · live ${r.lightShadows}/${r.lightShadowBudget} cpu ${ms(r.lightShadowCpuMs)} gpu ${ms(r.lightShadowGpuMs)} · player redraws ${r.lightShadowSolidRenders}` : "no lamp shadows")
     : "no map lights";
@@ -2171,6 +2171,7 @@ sfx.setVolume(settings.get().volume);
 settings.subscribe((s) => sfx.setVolume(s.volume));
 const applyGfx = (s) => gfx.setOptions({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
+  shadowCascades: s.r_shadow_cascades, shadowFilter: Math.max(0, ["grid", "tent", "disc"].indexOf(s.r_shadow_filter)),
   // Unlocked mode always limits the GPU queue (2 unless set lower): submitting
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: s.r_gpu_fence || (s.cl_loop === "unlocked" ? 2 : 0), finish: !!s.r_finish,

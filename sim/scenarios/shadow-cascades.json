@@ -1,0 +1,1352 @@
+{
+ "description": "Sun shadow cascades and filters (r_shadow_cascades 1-4, r_shadow_filter grid/tent/disc) at the same views: the Code Review rifle on the floor close up, a body's edge, a standing player, a crate edge, far: one snapshot per <view>-c<cascades>-<filter>; c1-grid is the old look; then Options → Video's Shadow cascades and Shadow filter rows",
+ "clients": [
+  "alice",
+  "bob",
+  "carol"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "join",
+   "args": [
+    "carol",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_respawn 0; mp_freezetime 0; mp_round_restart_delay 30; mp_warmup_end"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "give codereview"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "give linter; slot2"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 3.1416,
+     "pitch": -0.05
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      6
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -16.5,
+      0,
+      8
+     ],
+     "yaw": 0.8
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    false
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "corpses": 1,
+     "items.length": 2,
+     "items.1.w": "linter"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 1,
+     "renderer.shadowFilter": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 1,
+     "renderer.shadowFilter": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter disc"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c1-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c1-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c1-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c1-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c1-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 1,
+     "renderer.shadowFilter": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter disc"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 4; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c4-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c4-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c4-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c4-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c4-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 4,
+     "renderer.shadowFilter": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 2,
+     "renderer.shadowFilter": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-cascades",
+    "3"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-filter",
+    "disc"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_cascades": 3,
+     "settings.r_shadow_filter": "disc"
+    }
+   ]
+  },
+  {
+   "snapshot": "options-video",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-cascades",
+    "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-filter",
+    "grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_cascades": 1,
+     "settings.r_shadow_filter": "grid"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  }
+ ]
+}

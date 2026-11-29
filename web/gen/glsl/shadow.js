@@ -1,14 +1,22 @@
-// Directional shadow-map lookup with soft PCF over hardware-compared taps.
-// The engine renders the depth map from the light and sets these uniforms:
-//   uShadowMap   depth texture with TEXTURE_COMPARE_MODE (bilinear = 2x2 PCF per tap)
-//   uShadowVP    world -> light clip space
-//   uShadowQ     0 off, 1 one tap, 2 3x3 taps, 3 5x5 taps
-//   uShadowTexel world metres per shadow-map texel (for the normal offset)
+// Directional (sun) shadow-map lookup over hardware-compared taps (each tap a bilinear 2x2 PCF).
+// The engine renders the depth maps from the light (engine/shadowfit.js fits them) and sets:
+//   uShadowMap    depth array texture with compare mode: a layer per cascade
+//   uShadowVP     world -> the base's light clip space (the whole map's frustum)
+//   uShadowN      cascades 1..4; cascade i's clip xy = base xy * uShadowXf[i].xy + uShadowXf[i].zw,
+//                 its depth the base's; the last is the base itself
+//   uShadowTexel  world metres per texel of each cascade (x, y, z, w = cascades 0..3)
+//   uShadowQ      0 off, 1 one tap (hard), 2 soft, 3 softest
+//   uShadowFilter how 2 and 3 filter (r_shadow_filter): 0 grid (3x3 / 5x5 taps on a 1.25-texel
+//                 grid), 1 tent (Castaño's optimized PCF: a 5x5 / 7x7 tent from 9 / 16 bilinear
+//                 taps, smooth, no copies of a stepped edge), 2 disc (8 / 16 taps on a Vogel disc
+//                 turned per pixel: steps become fine noise)
+// A point takes the first cascade whose square holds it, and fades into the next one over the
+// square's outer band (no seam where the resolution changes).
 // RT_SHADOWS (the ray tracer, r_renderer pathtrace: engine/gpu/raytrace.js): the lights'
 // shadows are its rtShadowL(origin, direction, max distance, light kind: 0 sun, 1 lamp,
 // 2 muzzle) 1 lit .. 0 blocked, per variant (r_pt_shadows: engine/gpu/rtshadow.js); RT_EPS
 // lifts the origin off the surface along its normal. The sun's too, but with RT_SUN_MAP
-// (the hybrid variant), which keeps this shadow map for the sun.
+// (the hybrid variant), which keeps this shadow map (its cascades too) for the sun.
 export const SHADOW = `
 #ifdef RT_SHADOWS
 #define RT_EPS 0.003
@@ -20,27 +28,107 @@ float rtShadowL(vec3 o, vec3 d, float tmax, int kind);
 #ifdef RT_SUN_RAY
 float shadow(vec3 world, vec3 n){ return rtShadowL(world + n*RT_EPS, uSun, 1.0e4, 0); }
 #else
-uniform highp sampler2DShadow uShadowMap; uniform mat4 uShadowVP;
-uniform int uShadowQ; uniform float uShadowTexel;
-float shadow(vec3 world, vec3 n){
-  if (uShadowQ == 0) return 1.0;
-  int r = uShadowQ - 1;
-  float ndl = clamp(dot(n, uSun), 0.0, 1.0);
-  // Normal offset grows with the kernel and at grazing angles: no acne, no peter-panning.
-  vec3 p = world + n * uShadowTexel * (1.0 + float(r)) * (1.0 + 1.5*(1.0 - ndl));
-  vec4 c = uShadowVP * vec4(p, 1.0);
-  vec3 s = c.xyz * 0.5 + 0.5;
-  if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
-  s.z -= 0.0004;
-  vec2 tx = 1.0 / vec2(textureSize(uShadowMap, 0));
+uniform highp sampler2DArrayShadow uShadowMap; uniform mat4 uShadowVP;
+uniform int uShadowQ; uniform int uShadowFilter; uniform int uShadowN;
+uniform vec4 uShadowXf[4]; uniform vec4 uShadowTexel;
+float shTexel(int i){ return i == 0 ? uShadowTexel.x : i == 1 ? uShadowTexel.y : i == 2 ? uShadowTexel.z : uShadowTexel.w; }
+float shTap(vec2 uv, float L, float z){ return texture(uShadowMap, vec4(uv, L, z)); }
+// Castaño's optimized PCF: one row of a tent filter, 3 or 4 bilinear taps.
+float shRow3(vec2 b, vec3 uw, vec3 u, float v, vec2 inv, float L, float z){
+  return uw.x*shTap(b + vec2(u.x, v)*inv, L, z) + uw.y*shTap(b + vec2(u.y, v)*inv, L, z) + uw.z*shTap(b + vec2(u.z, v)*inv, L, z);
+}
+float shRow4(vec2 b, vec4 uw, vec4 u, float v, vec2 inv, float L, float z){
+  return uw.x*shTap(b + vec2(u.x, v)*inv, L, z) + uw.y*shTap(b + vec2(u.y, v)*inv, L, z)
+       + uw.z*shTap(b + vec2(u.z, v)*inv, L, z) + uw.w*shTap(b + vec2(u.w, v)*inv, L, z);
+}
+float shTent(vec2 uv, float L, float z, int r, vec2 sz){
+  vec2 inv = 1.0 / sz, st = uv * sz, bi = floor(st + 0.5), f = st + 0.5 - bi;
+  vec2 b = (bi - 0.5) * inv;
+  float s = f.x, t = f.y;
+  if (r == 1) { // 5x5 tent, 9 taps
+    vec3 uw = vec3(4.0 - 3.0*s, 7.0, 1.0 + 3.0*s), vw = vec3(4.0 - 3.0*t, 7.0, 1.0 + 3.0*t);
+    vec3 u = vec3((3.0 - 2.0*s)/uw.x - 2.0, (3.0 + s)/7.0, s/uw.z + 2.0);
+    vec3 v = vec3((3.0 - 2.0*t)/vw.x - 2.0, (3.0 + t)/7.0, t/vw.z + 2.0);
+    return (vw.x*shRow3(b, uw, u, v.x, inv, L, z) + vw.y*shRow3(b, uw, u, v.y, inv, L, z) + vw.z*shRow3(b, uw, u, v.z, inv, L, z)) / 144.0;
+  }
+  // 7x7 tent, 16 taps
+  vec4 uw = vec4(5.0*s - 6.0, 11.0*s - 28.0, -(11.0*s + 17.0), -(5.0*s + 1.0));
+  vec4 vw = vec4(5.0*t - 6.0, 11.0*t - 28.0, -(11.0*t + 17.0), -(5.0*t + 1.0));
+  vec4 u = vec4((4.0*s - 5.0)/uw.x - 3.0, (4.0*s - 16.0)/uw.y - 1.0, -(7.0*s + 5.0)/uw.z + 1.0, -s/uw.w + 3.0);
+  vec4 v = vec4((4.0*t - 5.0)/vw.x - 3.0, (4.0*t - 16.0)/vw.y - 1.0, -(7.0*t + 5.0)/vw.z + 1.0, -t/vw.w + 3.0);
+  return (vw.x*shRow4(b, uw, u, v.x, inv, L, z) + vw.y*shRow4(b, uw, u, v.y, inv, L, z)
+        + vw.z*shRow4(b, uw, u, v.z, inv, L, z) + vw.w*shRow4(b, uw, u, v.w, inv, L, z)) / 2704.0;
+}
+// Interleaved gradient noise (Jimenez): the disc's turn per pixel (the tracer, a compute
+// pass without one: per third of a shadow texel).
+float shNoise(vec2 uv, vec2 sz){
+#ifdef RT_SHADOWS
+  vec2 p = floor(uv * sz * 3.0);
+#else
+  vec2 p = floor(gl_FragCoord.xy);
+#endif
+  return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+}
+float shDisc(vec2 uv, float L, float z, int r, vec2 sz){
+  int n = r == 1 ? 8 : 16;
+  float rad = r == 1 ? 1.75 : 3.0;
+  float a = 6.2831853 * shNoise(uv, sz);
+  vec2 d = vec2(cos(a), sin(a)) * rad / sz;
+  float sum = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= n) break;
+    sum += shTap(uv + d * sqrt((float(i) + 0.5) / float(n)), L, z);
+    d = vec2(d.x*-0.7373688 - d.y*0.6754903, d.x*0.6754903 + d.y*-0.7373688); // the golden angle
+  }
+  return sum / float(n);
+}
+float shGrid(vec2 uv, float L, float z, int r, vec2 sz){
+  vec2 tx = 1.0 / sz;
   float sum = 0.0, wsum = 0.0;
   for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
     vec2 o = vec2(x, y);
     float w = 1.0 - 0.5*length(o) / (float(r) + 1.0);
-    sum += w * texture(uShadowMap, vec3(s.xy + o*tx*1.25, s.z));
+    sum += w * shTap(uv + o*tx*1.25, L, z);
     wsum += w;
   }
   return sum / wsum;
+}
+float shadowIn(int i, vec3 world, vec3 n, float ndl, int r){
+  float tex = shTexel(i);
+  // Normal offset grows with the kernel and at grazing angles: no acne, no peter-panning.
+  vec3 p = world + n * tex * (1.0 + float(r)) * (1.0 + 1.5*(1.0 - ndl));
+  vec4 c = uShadowVP * vec4(p, 1.0);
+  vec4 xf = uShadowXf[i];
+  vec3 s = vec3(c.xy * xf.xy + xf.zw, c.z) * 0.5 + 0.5;
+  if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return 1.0;
+  s.z -= 0.0004 * (tex / shTexel(uShadowN - 1)); // the base's bias, scaled by the texel (exactly 1 for the base)
+  vec2 sz = vec2(textureSize(uShadowMap, 0).xy);
+  float L = float(i);
+  if (r == 0) return shTap(s.xy, L, s.z);
+  if (uShadowFilter == 1) return shTent(s.xy, L, s.z, r, sz);
+  if (uShadowFilter == 2) return shDisc(s.xy, L, s.z, r, sz);
+  return shGrid(s.xy, L, s.z, r, sz);
+}
+float shadow(vec3 world, vec3 n){
+  if (uShadowQ == 0) return 1.0;
+  int r = uShadowQ - 1;
+  float ndl = clamp(dot(n, uSun), 0.0, 1.0);
+  int last = uShadowN - 1, ci = last;
+  float e = 0.0;
+  if (last > 0) {
+    vec4 c = uShadowVP * vec4(world, 1.0);
+    for (int k = 0; k < 3; k++) {
+      if (k < last && ci == last) {
+        vec2 q = abs(c.xy * uShadowXf[k].xy + uShadowXf[k].zw);
+        float m = max(q.x, q.y);
+        if (m < 0.97) { ci = k; e = m; }
+      }
+    }
+  }
+  float v = shadowIn(ci, world, n, ndl, r);
+  float bl = ci < last ? smoothstep(0.85, 0.97, e) : 0.0;
+  if (bl > 0.0) v = mix(v, shadowIn(ci + 1, world, n, ndl, r), bl);
+  return v;
 }
 #endif
 `;

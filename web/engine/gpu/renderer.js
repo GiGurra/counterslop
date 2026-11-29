@@ -17,7 +17,8 @@
 // draws the scene in a compute pass instead (sky, map, movers, opaque solids, viewmodel);
 // decals, casings and see-through solids are rastered over it against its depth, then the
 // same post pass. No shadow maps are rendered then (the tracer casts shadow rays).
-import { perspective, mul, fpsView, basis, ortho, lookAt, fogFor } from "../math.js";
+import { perspective, mul, fpsView, basis, fogFor } from "../math.js";
+import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "../shadowfit.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS, prism, MAX_KINDS } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
@@ -415,8 +416,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0 };
-  const sh = { tex: null, view: null, size: 0, vp: null, texel: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 0, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0 };
+  const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
   let inFlight = 0, mapBuilds = 0;
@@ -591,42 +592,34 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     tg.depthView = tg.depth.createView();
     Object.assign(tg, { w, h, samples });
   }
+  // The sun's depth maps: a layer per cascade (engine/shadowfit.js, as gl.js), each shadowSize².
   function ensureShadowMap() {
-    const size = opts.shadowSize;
-    if (sh.size === size) return;
+    const size = opts.shadowSize, layers = clampCascades(opts.shadowCascades);
+    if (sh.size === size && sh.layers === layers) return;
     sh.tex?.destroy();
-    sh.tex = device.createTexture({ size: [size, size], format: SHADOW, usage: RA | TB });
-    sh.view = sh.tex.createView();
+    sh.tex = device.createTexture({ size: [size, size, layers], format: SHADOW, usage: RA | TB });
+    sh.view = sh.tex.createView({ dimension: "2d-array" });
+    sh.layerViews = Array.from({ length: layers }, (_, i) => sh.tex.createView({ dimension: "2d", baseArrayLayer: i, arrayLayerCount: 1 }));
     sh.size = size;
-    sh.vp = null;
+    sh.layers = layers;
+    sh.base = null;
   }
-  function fitShadow() { // as gl.js: one fixed ortho frustum from the sun around the map
-    const [mn, mx] = mapBounds;
-    const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
-    const up = Math.abs(sun[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
-    const view = lookAt([c[0] + sun[0], c[1] + sun[1], c[2] + sun[2]], c, up);
-    let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity, n = Infinity, f = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      const p = [i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]];
-      const x = view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12];
-      const y = view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13];
-      const z = view[2] * p[0] + view[6] * p[1] + view[10] * p[2] + view[14];
-      l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); t = Math.max(t, y);
-      n = Math.min(n, -z); f = Math.max(f, -z);
-    }
-    sh.vp = mul(ortho(l, r, b, t, n - 1, f + 1), view);
-    sh.texel = Math.max(r - l, t - b) / sh.size;
-  }
-  function shadowPass(solids) {
+  // cam: {eye, fwd, fov, aspect}: the view the cascades fit (the base alone without one).
+  function shadowPass(solids, cam) {
     ensureShadowMap();
-    if (!sh.vp) fitShadow();
-    const pass = beginPass({ colorAttachments: [], depthStencilAttachment: { view: sh.view, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+    if (!sh.base) sh.base = fitSun(mapBounds, sun, sh.size); // one fixed frustum around the map: stable
+    sh.cs = fitCascades(sh.base, cam, sh.layers);
+    sh.vp = sh.base.vp;
     const st = { ...DEPTH_ST, bias: [2, 1.5] };
-    depthProg.set("uVP", sh.vp);
-    depthProg.dset("uModel", ID);
-    draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: drawCount });
-    depthSolids(pass, solids.filter((s) => !(s.emit >= 1 || s.alpha < 1)), st);
-    pass.end();
+    const casters = solids.filter((s) => !(s.emit >= 1 || s.alpha < 1));
+    sh.cs.forEach((c, i) => {
+      const pass = beginPass({ colorAttachments: [], depthStencilAttachment: { view: sh.layerViews[i], depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "store" } });
+      depthProg.set("uVP", c.vp);
+      depthProg.dset("uModel", ID);
+      draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: drawCount });
+      depthSolids(pass, casters, st);
+      pass.end();
+    });
   }
 
   // ---- the map ----
@@ -691,7 +684,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     mapBounds = [mn, mx];
     mapFog = map.fog ?? null;
     skyMode = Math.max(0, (look.skies ?? [""]).indexOf(map.sky ?? ""));
-    sh.vp = null;
+    sh.vp = sh.base = null;
     variant(false, false); // the unlit map program starts compiling now
     const t1 = performance.now();
     if (preview || ctx.syncLoad) {
@@ -933,7 +926,11 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (blobs.n) p.set("uBlobs", blobs.data);
     const q = sh.vp && mapB ? opts.shadowQuality : 0;
     p.set("uShadowQ", q);
-    if (q) { p.set("uShadowVP", sh.vp); p.set("uShadowTexel", sh.texel); }
+    if (q) {
+      const u = cascadeUniforms(sh.cs);
+      p.set("uShadowVP", sh.vp); p.set("uShadowTexel", u.texel); p.set("uShadowXf", u.xf);
+      p.set("uShadowN", u.n); p.set("uShadowFilter", opts.shadowFilter | 0);
+    }
   }
   let res = {};
   const litRes = () => ({
@@ -1030,14 +1027,15 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     enc = device.createCommandEncoder();
     timerStart();
     // (the tracer: only its hybrid shadows use the sun's map)
-    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(f.solids || []); prof.end(); }
     prof.begin("lights");
     resize();
     fov = f.fov ?? 1.3;
-    vp = mul(perspective(fov, aspect, 0.05, 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
+    const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
+    vp = mul(perspective(fov, aspect, 0.05, 400), view);
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     prof.end();
+    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect)); prof.end(); }
     if (mapB && !PT) {
       prof.begin("lamps");
       if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows);
@@ -1147,7 +1145,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function stats() {
     const q = mapB ? opts.shadowQuality : 0;
     return {
-      backend: BACKEND, shadowQuality: PT && rt.prog?.mode !== "hybrid" ? 0 : q, shadowSize: sh.size, shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
+      backend: BACKEND, shadowQuality: PT && rt.prog?.mode !== "hybrid" ? 0 : q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,

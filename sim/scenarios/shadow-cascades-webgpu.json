@@ -1,0 +1,565 @@
+{
+ "description": "perf + look of the sun shadow cascades and filters on webgpu (pair: shadow-cascades-perf / shadow-cascades-webgpu, same views and combos): the rifle on the floor close up and far, a profile per combination (profile.md: the shadow section's CPU/GPU ms). Frame times are SwiftShader's: compare within a run",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "each profile() draws 12 frames under software rendering (SwiftShader): slow, not stuck",
+ "clients": [
+  "alice",
+  "bob",
+  "carol"
+ ],
+ "steps": [
+  {
+   "viewport": [
+    960,
+    540
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "join",
+   "args": [
+    "carol",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_respawn 0; mp_freezetime 0; mp_round_restart_delay 30; mp_warmup_end"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "give codereview"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "give linter; slot2"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 3.1416,
+     "pitch": -0.05
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      6
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "client": "carol",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -16.5,
+      0,
+      8
+     ],
+     "yaw": 0.8
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    true
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [],
+    false
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "corpses": 1,
+     "items.length": 2,
+     "items.1.w": "linter"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c1-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c1-grid"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 1,
+     "renderer.shadowFilter": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c1-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c1-tent"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 1,
+     "renderer.shadowFilter": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c3-grid"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c3-tent"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter disc"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-disc",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c3-disc"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 2,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter grid"
+   ]
+  }
+ ],
+ "renderer": "webgpu"
+}

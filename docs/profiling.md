@@ -52,7 +52,7 @@ for vsync or the cap, the browser's own work (compositing, input, GC).
 | `frame/render/remotes` | other players interpolated (`remotes.sample`) |
 | `frame/render/scene` | every solid to draw: player models, corpses, items, grenades, effects |
 | `frame/render/gfx` | the renderer (`engine/gl.js frame`); its GPU column is the whole frame's GPU time |
-| `.../gfx/shadow` | the sun's shadow map (map + solids into the depth map) |
+| `.../gfx/shadow` | the sun's shadow maps (map + solids into the depth map, once per cascade: `r_shadow_cascades`; the overlay's `shadows` line names the cascades' texel sizes in cm) |
 | `.../gfx/lights` | light culling, dynamic light updates (CPU only) |
 | `.../gfx/lamps` | lamp shadows: baking static tiles, players drawn into live ones |
 | `.../gfx/dynshadow` | cube shadows of dynamic lights (muzzle flashes): rendered once when a flash starts, the map's columns within its range only (`engine/meshchunks.js`). With `r_dynflood 0` (the default) they are the flashes' only occlusion; a flash's main-thread cost is the pool add, no flood. With `r_dynflood 1` the add floods the light grid (`net/shot/light/add/mask`, `upload` for a remote shot) |

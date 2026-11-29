@@ -1,13 +1,14 @@
 // WebGL2 renderer core. Game-agnostic: the scene's look (palette, materials,
 // sky) is passed in, and everything besides the map is drawn as "solids":
 // unit cubes with a model matrix, a colour and an emissive amount. No textures.
-import { perspective, mul, fpsView, basis, ortho, lookAt, identity, fogFor } from "./math.js";
+import { perspective, mul, fpsView, basis, identity, fogFor } from "./math.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
 import { createInstanced } from "./instanced.js";
 import { prof } from "./prof.js";
+import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
 import { drawnMoverParts, replacedByMover } from "./movers.js";
 import { splitCut, boxMesh, lowestFloor } from "./boxmesh.js";
 import { LIST_W, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
@@ -125,8 +126,8 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
-  const sh = { tex: null, fbo: null, size: 0, vp: null, texel: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 0, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0 };
+  const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
   // back (queries can't nest), so the passes add up to the frame. Results arrive a few
@@ -270,69 +271,61 @@ export function createRenderer(canvas, look, ctx = {}) {
     Object.assign(tg, { w: 0, h: 0, samples: -1, fbo: null, tex: null, depth: null, msFbo: null, msColor: null, msDepth: null });
   }
 
+  // The sun's depth maps: a layer per cascade (engine/shadowfit.js), each shadowSize².
   function ensureShadowMap() {
-    const size = opts.shadowSize;
-    if (sh.size === size) return;
-    if (sh.tex) { gl.deleteTexture(sh.tex); gl.deleteFramebuffer(sh.fbo); }
+    const size = opts.shadowSize, layers = clampCascades(opts.shadowCascades);
+    if (sh.size === size && sh.layers === layers) return;
+    if (sh.tex) { gl.deleteTexture(sh.tex); for (const f of sh.fbos) gl.deleteFramebuffer(f); }
     sh.tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, sh.tex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, size, size);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
-    sh.fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, sh.tex, 0);
-    gl.drawBuffers([gl.NONE]);
-    gl.readBuffer(gl.NONE);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sh.tex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.DEPTH_COMPONENT24, size, size, layers);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    sh.fbos = [];
+    for (let i = 0; i < layers; i++) {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, sh.tex, 0, i);
+      gl.drawBuffers([gl.NONE]);
+      gl.readBuffer(gl.NONE);
+      sh.fbos.push(fb);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     sh.size = size;
-    sh.vp = null;
+    sh.layers = layers;
+    sh.base = null;
   }
 
-  // One fixed orthographic frustum from the sun, fitted around the map's bounds
-  // (plus headroom for players and jumps): stable, no shimmering.
-  function fitShadow() {
-    const [mn, mx] = mapBounds;
-    const c = [(mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, (mn[2] + mx[2]) / 2];
-    const up = Math.abs(sun[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
-    const view = lookAt([c[0] + sun[0], c[1] + sun[1], c[2] + sun[2]], c, up);
-    let l = Infinity, r = -Infinity, b = Infinity, t = -Infinity, n = Infinity, f = -Infinity;
-    for (let i = 0; i < 8; i++) {
-      const p = [i & 1 ? mx[0] : mn[0], i & 2 ? mx[1] : mn[1], i & 4 ? mx[2] : mn[2]];
-      const x = view[0] * p[0] + view[4] * p[1] + view[8] * p[2] + view[12];
-      const y = view[1] * p[0] + view[5] * p[1] + view[9] * p[2] + view[13];
-      const z = view[2] * p[0] + view[6] * p[1] + view[10] * p[2] + view[14];
-      l = Math.min(l, x); r = Math.max(r, x); b = Math.min(b, y); t = Math.max(t, y);
-      n = Math.min(n, -z); f = Math.max(f, -z);
-    }
-    sh.vp = mul(ortho(l, r, b, t, n - 1, f + 1), view);
-    sh.texel = Math.max(r - l, t - b) / sh.size;
-  }
-
-  function shadowPass(solids) {
+  // cam: {eye, fwd, fov, aspect}: the view the cascades fit (the base alone without one).
+  function shadowPass(solids, cam) {
     ensureShadowMap();
-    if (!sh.vp) fitShadow();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbo);
+    if (!sh.base) sh.base = fitSun(mapBounds, sun, sh.size); // one fixed frustum around the map: stable
+    sh.cs = fitCascades(sh.base, cam, sh.layers);
+    sh.vp = sh.base.vp;
     gl.viewport(0, 0, sh.size, sh.size);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2.0);
     gl.useProgram(depthProg);
-    gl.uniformMatrix4fv(loc(gl, depthProg, "uVP"), false, sh.vp);
-    gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, ID);
-    gl.bindVertexArray(mapVao);
-    gl.drawElements(gl.TRIANGLES, drawCount, gl.UNSIGNED_INT, 0);
-    gl.bindVertexArray(cubeVao);
-    for (const s of solids) {
-      if (s.emit >= 1 || s.alpha < 1) continue; // glowing debug lines, muzzle flashes, puffs, see-through (a ghost): no shadow
-      gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, s.m);
-      gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
-    }
+    sh.cs.forEach((c, i) => {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbos[i]);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(loc(gl, depthProg, "uVP"), false, c.vp);
+      gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, ID);
+      gl.bindVertexArray(mapVao);
+      gl.drawElements(gl.TRIANGLES, drawCount, gl.UNSIGNED_INT, 0);
+      gl.bindVertexArray(cubeVao);
+      for (const s of solids) {
+        if (s.emit >= 1 || s.alpha < 1) continue; // glowing debug lines, muzzle flashes, puffs, see-through (a ghost): no shadow
+        gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, s.m);
+        gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
+      }
+    });
     gl.disable(gl.POLYGON_OFFSET_FILL);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -526,7 +519,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   function stats() {
     const q = mapVao ? opts.shadowQuality : 0;
     return {
-      shadowQuality: q, shadowSize: sh.size, shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
+      shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
       drawn, aa: lastPlan.label, renderScale: lastPlan.scale, target: lastPlan.direct ? null : [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
@@ -630,7 +623,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     mapBounds = [mn, mx];
     mapFog = map.fog ?? null;
     skyMode = Math.max(0, (look.skies ?? [""]).indexOf(map.sky ?? "")); // the map's sky (look.skies names them; the shader branches on uSkyMode)
-    sh.vp = null;
+    sh.vp = sh.base = null;
     const t1 = performance.now();
     if (preview || ctx.syncLoad) {
       lg.set(preview ? { boxes: [], lights: [] } : map, opts);
@@ -693,8 +686,12 @@ export function createRenderer(canvas, look, ctx = {}) {
     const q = sh.vp && mapVao ? opts.shadowQuality : 0;
     gl.uniform1i(loc(gl, p, "uShadowQ"), q);
     if (q) {
+      const u = cascadeUniforms(sh.cs);
       gl.uniformMatrix4fv(loc(gl, p, "uShadowVP"), false, sh.vp);
-      gl.uniform1f(loc(gl, p, "uShadowTexel"), sh.texel);
+      gl.uniform4fv(loc(gl, p, "uShadowTexel"), u.texel);
+      gl.uniform4fv(loc(gl, p, "uShadowXf[0]"), u.xf);
+      gl.uniform1i(loc(gl, p, "uShadowN"), u.n);
+      gl.uniform1i(loc(gl, p, "uShadowFilter"), opts.shadowFilter | 0);
     }
   }
 
@@ -762,15 +759,16 @@ export function createRenderer(canvas, look, ctx = {}) {
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount; // the lid off from above
     gpuFrameBegin();
-    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(f.solids || []); passEnd(); }
     pass("lights");
     resize();
     fov = f.fov ?? 1.3; // vertical, radians; scopes zoom by passing less
     const proj = perspective(fov, aspect, 0.05, 400);
-    vp = mul(proj, fpsView(f.eye, f.yaw, f.pitch, f.frame));
+    const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
+    vp = mul(proj, view);
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     passEnd();
+    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect)); passEnd(); }
     if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows); passEnd(); }
     pass("dynshadow"); dynShadowPass(f.solids || []); passEnd();
     pass("setup");
@@ -778,7 +776,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
     pickPrograms();
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, sh.tex); // uShadowMap = unit 0 (after the passes that bind textures)
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, sh.tex); // uShadowMap = unit 0 (after the passes that bind textures)
     lg.bind();
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, lsd.stat || lsd.dummy);

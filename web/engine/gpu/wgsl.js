@@ -158,6 +158,7 @@ const MAT = /^mat([234])$/;
 const SAMPLERS = {
   sampler2D: { wgsl: "texture_2d<f32>", dim: "2d", sample: "float", coord: 2 },
   sampler2DShadow: { wgsl: "texture_depth_2d", dim: "2d", sample: "depth", coord: 2, shadow: true },
+  sampler2DArrayShadow: { wgsl: "texture_depth_2d_array", dim: "2d-array", sample: "depth", coord: 2, shadow: true, array: true },
   sampler2DArray: { wgsl: "texture_2d_array<f32>", dim: "2d-array", sample: "float", coord: 2, array: true },
   usampler2D: { wgsl: "texture_2d<u32>", dim: "2d", sample: "uint", coord: 2 },
   isampler2D: { wgsl: "texture_2d<i32>", dim: "2d", sample: "sint", coord: 2 },
@@ -1064,6 +1065,12 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
         }
         if (info.sample === "uint" || info.sample === "sint") fail(`${name}() on an integer sampler: use texelFetch`);
         const lod = name === "textureLod" ? (need(3), conv(args[2], "float")) : (args.length === 3 ? fail("texture() with a bias is not supported") : (need(2), "0.0"));
+        if (info.shadow && info.array) { // texture(sampler2DArrayShadow, vec4(uv, layer, ref))
+          if (T[1] !== "vec4") fail("texture(sampler2DArrayShadow, vec4)");
+          if (name === "textureLod") fail("textureLod on a shadow sampler");
+          const h = helper("_texShadowArray", "fn _texShadowArray(t: texture_depth_2d_array, s: sampler_comparison, p: vec4f) -> f32 { return textureSampleCompareLevel(t, s, p.xy, clamp(i32(floor(p.z + 0.5)), 0, i32(textureNumLayers(t)) - 1), p.w); }");
+          return { c: `${h}(${s.sampler.tex}, ${s.sampler.smp}, ${A[1]})`, t: "float" };
+        }
         if (info.shadow) {
           if (T[1] !== "vec3") fail("texture(sampler2DShadow, vec3)");
           if (name === "textureLod") fail("textureLod on a shadow sampler");

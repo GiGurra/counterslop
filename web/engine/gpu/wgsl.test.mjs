@@ -224,3 +224,15 @@ test("fwidthCounts: the most derivative calls on any path; both sides of ?: coun
   assert.equal(mats.get("mat_plaster"), 0, "plaster draws no lines");
   assert.ok(mats.get("mat_brick") > 0, "bricks have mortar lines");
 });
+
+test("sampler2DArrayShadow: a depth array, a comparison sampler, vec4(uv, layer, ref)", () => {
+  const r = tr("outCol = vec4(texture(uA, vec4(0.5, 0.5, 1.0, 0.3)), float(textureSize(uA, 0).z), 0.0, 1.0);",
+    "uniform highp sampler2DArrayShadow uA;");
+  assert.match(r.code, /var _t_uA: texture_depth_2d_array;/);
+  assert.match(r.code, /textureSampleCompareLevel\(t, s, p\.xy, clamp\(i32\(floor\(p\.z \+ 0\.5\)\), 0, i32\(textureNumLayers\(t\)\) - 1\), p\.w\)/);
+  assert.match(r.code, /textureNumLayers\(_t_uA\)/);
+  assert.deepEqual(r.bindings.map((b) => b.kind + (b.comparison ? "/cmp" : "") + (b.viewDimension ? "/" + b.viewDimension : "")).slice(0, 2)[1], "sampler/cmp");
+  assert.equal(r.bindings[0].viewDimension, "2d-array");
+  assert.equal(r.bindings[0].sampleType, "depth");
+  assert.throws(() => tr("outCol = vec4(texture(uA, vec3(0.5)));", "uniform highp sampler2DArrayShadow uA;"), /vec4/);
+});

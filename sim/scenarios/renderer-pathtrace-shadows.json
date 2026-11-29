@@ -1,5 +1,5 @@
 {
- "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays, the cone's debug view only for cone)",
+ "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>; hybrid also on 3 sun cascades with the tent filter: <view>-hybrid-c3-tent), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays, the cone's debug view only for cone)",
  "renderer": "pathtrace",
  "callTimeout": 240,
  "callTimeoutReason": "drawUntil waits for a variant's tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
@@ -542,6 +542,87 @@
    "snapshot": "orbit-hybrid",
    "clients": [
     "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-hybrid-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-hybrid-c3-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_shadow_filter grid"
    ]
   },
   {
