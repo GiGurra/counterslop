@@ -25,10 +25,21 @@
 // whole multiples of the refresh when the renderer can't keep up: those keep the
 // refresh, so "display 120 Hz" never follows a falling frame rate, and neither
 // does a cap derived from it (refresh − 3, refresh/n). Off means no limiting.
+// The estimate is sticky, so it is measured afresh when the display may have
+// changed (the window moved to another monitor): on a screen 'change' event, a
+// devicePixelRatio change (matchMedia) or a change of screen size/position
+// (polled every 30 rAFs), and, as a fallback without any event, after ~2 s in
+// which no rAF delta was a single refresh while the ticks were cheap (a 120 Hz
+// estimate on a 60 Hz display: every delta two "refreshes" though the frames
+// cost little). Slow frames keep the refresh: an expensive tick resets that
+// run, and mixed multiples (2 and 3 refreshes) still measure as the refresh.
+// `env.window` (default globalThis) provides screen, matchMedia, devicePixelRatio.
 
 const RING = 240;
 const STAMPS = 4096; // render timestamps: enough for a second at uncapped rates
 const VSYNC_GUARD_MS = 1.5;
+const FALLBACK_RUN_MS = 2000; // no single-refresh delta for this long (cheap ticks): re-measure
+const SCREEN_POLL_RAFS = 30;
 
 export function createLoop(tick, settings, env = {}) {
   const E = {
@@ -45,6 +56,24 @@ export function createLoop(tick, settings, env = {}) {
     renderStamps: new Float64Array(STAMPS).fill(-Infinity), ri: 0, // when frames were actually drawn
   };
   const rafDeltas = [];
+  // Re-measuring: the next estimate ignores the current one (fresh), and the
+  // fallback's run of rAFs without a single-refresh delta (ms).
+  let fresh = false, noSingleMs = 0, lastWorkMs = 0;
+  function remeasure() { rafDeltas.length = 0; fresh = true; noSingleMs = 0; st.remeasures = (st.remeasures || 0) + 1; }
+  st.remeasure = remeasure;
+  const W = E.window ?? globalThis;
+  const screenKey = () => {
+    const sc = W.screen;
+    return sc ? `${sc.width}x${sc.height}@${sc.availLeft ?? 0},${sc.availTop ?? 0}/${W.devicePixelRatio ?? 1}` : "";
+  };
+  let lastScreen = screenKey();
+  const onScreen = () => { lastScreen = screenKey(); remeasure(); };
+  W.screen?.addEventListener?.("change", onScreen);
+  // matchMedia for the current ratio fires once when it stops matching: re-arm for the new one
+  (function watchDpr() {
+    const q = W.matchMedia?.(`(resolution: ${W.devicePixelRatio ?? 1}dppx)`);
+    q?.addEventListener?.("change", () => { onScreen(); watchDpr(); }, { once: true });
+  })();
   let lastRaf = 0, lastEven = 0, lastTick = 0, lastPresent = 0, tickedSinceRaf = false, rafCount = 0;
   const unlocked = () => settings.get().cl_loop === "unlocked";
 
@@ -59,7 +88,8 @@ export function createLoop(tick, settings, env = {}) {
     lastTick = now;
     const t0 = now_();
     const drew = tick(now) !== false;
-    st.workMs = st.workMs * 0.9 + (now_() - t0) * 0.1;
+    lastWorkMs = now_() - t0;
+    st.workMs = st.workMs * 0.9 + lastWorkMs * 0.1;
     if (drew) {
       tickedSinceRaf = true;
       st.renderStamps[st.ri] = now; st.ri = (st.ri + 1) % STAMPS;
@@ -125,9 +155,23 @@ export function createLoop(tick, settings, env = {}) {
       if (d > 2 && d < 100) {
         rafDeltas.push(d);
         if (rafDeltas.length > 120) rafDeltas.shift();
-        if (rafDeltas.length % 15 === 0 && !st.pinnedRefresh) st.refreshMs = refreshFrom(rafDeltas, st.refreshMs);
+        if (rafDeltas.length % 15 === 0 && !st.pinnedRefresh) {
+          if (fresh) {
+            const v = refreshFrom(rafDeltas, Infinity);
+            if (Number.isFinite(v)) { st.refreshMs = v; fresh = false; }
+          } else st.refreshMs = refreshFrom(rafDeltas, st.refreshMs);
+        }
+        // Fallback: no delta a single refresh while ticks are cheap -> maybe a slower display.
+        const single = Math.abs(d - st.refreshMs) <= 0.1 * st.refreshMs;
+        if (single || lastWorkMs > 0.5 * st.refreshMs) noSingleMs = 0;
+        else if ((noSingleMs += d) >= FALLBACK_RUN_MS && !fresh && !st.pinnedRefresh) {
+          noSingleMs = 0;
+          const v = refreshFrom(rafDeltas, Infinity);
+          if (Number.isFinite(v) && v > 1.5 * st.refreshMs) { st.refreshMs = v; st.remeasures = (st.remeasures || 0) + 1; }
+        }
       }
     }
+    if (rafCount % SCREEN_POLL_RAFS === 0 && screenKey() !== lastScreen) onScreen();
     // The previous vsync interval showed a new frame if anything ticked in it.
     if (tickedSinceRaf) {
       if (lastPresent) {
@@ -231,8 +275,9 @@ export function overlayColumn() {
 // the refresh if ~all deltas are multiples of it. The current estimate is kept
 // while it still explains the deltas, so a slow renderer never reads as a slower
 // display; a real change (another monitor) is adopted unless the new rate is an
-// exact divisor of the old one (120 -> 60 Hz then reads as 120 Hz with every
-// frame taking two refreshes). VRR / noise that nothing explains keeps prevMs.
+// exact divisor of the old one (120 -> 60 Hz then still fits 120 Hz with every
+// frame taking two refreshes: createLoop re-measures for that, prevMs = Infinity
+// ignores the current estimate). VRR / noise that nothing explains keeps prevMs.
 export function refreshFrom(deltas, prevMs) {
   if (deltas.length < 8) return prevMs;
   const fit = (v) => {

@@ -113,3 +113,84 @@ test("statusText: unlocked", () => {
   assert.equal(statusText(st, { cl_loop: "unlocked" }), "unlocked (display 120 Hz) · cap 1000 · rendering 900 fps");
   assert.equal(statusText({ ...st, capMs: 0 }, { cl_loop: "unlocked" }), "unlocked (display 120 Hz) · no cap · rendering 900 fps");
 });
+
+// A fake window: screen 'change' listeners, a polled screen size/position, dppx media queries.
+function fakeWindow() {
+  const listeners = [], queries = [];
+  const w = {
+    devicePixelRatio: 1,
+    screen: { width: 2560, height: 1440, availLeft: 0, availTop: 0, addEventListener: (ev, f) => ev === "change" && listeners.push(f) },
+    matchMedia: (q) => { const m = { q, fs: [], addEventListener: (ev, f) => m.fs.push(f) }; queries.push(m); return m; },
+    fireScreenChange: () => listeners.forEach((f) => f()),
+    setDpr(r) { w.devicePixelRatio = r; queries.splice(0).forEach((m) => m.fs.forEach((f) => f())); },
+  };
+  return w;
+}
+// The loop on a 120 Hz display, then the window moved to 60 Hz (run() takes the new hz).
+// cpu.ms: how long each tick itself takes on the clock (the loop's own work measure).
+function on120(win, cpu = { ms: 0 }) {
+  const settings = store({ fps_limit: "custom", fps_max: 60 });
+  clock = 0; rafQueue = []; busyUntil = 0;
+  const ticks = { n: 0 };
+  const loop = createLoop(() => { busyUntil = clock + costFn(ticks.n++); clock += cpu.ms; return true; }, settings, { ...env, window: win });
+  loop._ticks = ticks;
+  run({ loop, ms: 2000 });
+  assert.equal(Math.round(loop.stats().hz), 120);
+  assert.equal(loop.stats().divisor, 2);
+  return { loop, settings };
+}
+
+test("120 -> 60 Hz display with a screen change event: re-measured at once, cap 60 = every refresh", () => {
+  const win = fakeWindow();
+  const { loop, settings } = on120(win);
+  win.fireScreenChange();
+  run({ loop, hz: 60, ms: 500 });
+  const s = loop.stats();
+  assert.equal(Math.round(s.hz), 60);
+  assert.equal(s.divisor, 1);
+  assert.match(statusText(s, settings.get()), /^vsync 60 Hz · no cap · rendering \d+ fps$/);
+});
+
+test("120 -> 60 Hz noticed by the polled screen geometry and by a devicePixelRatio change", () => {
+  let win = fakeWindow();
+  let { loop } = on120(win);
+  win.screen.availLeft = 2560; win.screen.width = 1920; // moved onto the monitor to the right
+  run({ loop, hz: 60, ms: 1000 });
+  assert.equal(Math.round(loop.stats().hz), 60, "geometry poll");
+  win = fakeWindow();
+  ({ loop } = on120(win));
+  win.setDpr(2);
+  run({ loop, hz: 60, ms: 1000 });
+  assert.equal(Math.round(loop.stats().hz), 60, "dppx media query");
+  win.setDpr(1); // re-armed for the new ratio
+  run({ loop, hz: 120, ms: 1000 });
+  assert.equal(Math.round(loop.stats().hz), 120);
+});
+
+test("120 -> 60 Hz without any event: the fallback re-measures after a run with no single-refresh delta", () => {
+  const { loop } = on120(fakeWindow());
+  run({ loop, hz: 60, ms: 1000 });
+  assert.equal(Math.round(loop.stats().hz), 120, "not yet: the fallback waits ~2 s");
+  run({ loop, hz: 60, ms: 2500 });
+  const s = loop.stats();
+  assert.equal(Math.round(s.hz), 60);
+  assert.equal(s.divisor, 1);
+  // and back: a faster display is adopted by the sticky estimate itself
+  run({ loop, hz: 120, ms: 1000 });
+  assert.equal(Math.round(loop.stats().hz), 120);
+});
+
+test("slow frames on 120 Hz do not re-measure: mixed multiples, or expensive ticks every 2nd refresh", () => {
+  // GPU-ish slow frames (cheap ticks), 2 and 3 refreshes: the deltas still measure 120 Hz
+  let { loop } = on120(fakeWindow());
+  run({ loop, ms: 6000, cost: (i) => 14 + (i % 3) * 4 });
+  assert.equal(Math.round(loop.stats().hz), 120);
+  assert.equal(loop.remeasures ?? 0, 0);
+  // CPU-bound 10 ms ticks: every delta two refreshes, but the ticks are expensive
+  const cpu = { ms: 0 };
+  ({ loop } = on120(fakeWindow(), cpu));
+  cpu.ms = 10;
+  run({ loop, ms: 6000, cost: () => 10 });
+  assert.equal(Math.round(loop.stats().hz), 120);
+  assert.equal(loop.remeasures ?? 0, 0);
+});
