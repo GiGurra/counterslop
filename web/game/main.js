@@ -42,7 +42,7 @@ import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
 import { hasKeyboardLock, needsCrouchNotice } from "../engine/browser.js";
-import { escClosedOverlay, menuClosesOnMapChange, menuWantsCursor, unlockOpensMenu, wantsAim } from "../ui/cursor.js";
+import { escClosedOverlay, menuClosesOnMapChange, menuWantsCursor, touchRecaptures, unlockOpensMenu, wantsAim } from "../ui/cursor.js";
 import { basis, zoomSensitivity, lerpAngle } from "../engine/math.js";
 import { createRoll, frameOf, above, turn } from "../engine/gravity.js";
 import * as sfxRecipes from "../assets/sounds/index.js";
@@ -1094,16 +1094,16 @@ function garageFrame(dt) {
 function openChat(mode) {
   if (!me || hud.get().chatOpen) return;
   input.releaseKeys();
-  input.unlock();
   hud.set({ chatOpen: mode, radioOpen: false });
+  input.unlock(); // after: the touch capture's release reports at once (not the player's Esc while chat is up)
 }
 function addChat(line) { hud.set({ chat: [...(hud.get().chat || []), line].slice(-30) }); }
 setInterval(() => { if (hud.get().chat?.length && !hud.get().chatOpen) hud.set({ chat: hud.get().chat }); }, 1000); // fade old lines
 
 // Team select (M, the menu, or 'jointeam' in the console).
 function openTeamMenu() {
-  input.unlock();
   hud.set({ teamMenu: true });
+  input.unlock(); // after: the touch capture's release reports at once (not the player's Esc while team select is up)
 }
 function joinTeam(t) {
   if (!["vibe", "artisan", "auto", SPECTATOR].includes(t)) return false;
@@ -1724,6 +1724,7 @@ function frameSteps(now, fixedDt, draw) {
   if (!TEST || net.cut) linkClock += dt * 1000;
   if (replay) tickReplay(dt);
   else updateLink();
+  if (touchRecaptures(hud.get(), { touch: input.touch, captured: input.locked, wantPlay })) input.lock(); // touch: no "tap to play" (cursor.js)
   prof.end();
   prof.begin("input");
   const latch = performance.now(); // input is sampled from here on

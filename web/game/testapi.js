@@ -162,6 +162,7 @@ export function installTestApi(g) {
       if (!g.me) throw new Error("no welcome from server");
       g.hud.set({ screen: "playing", aiming: true, name });
       if (team) await api.team(team);
+      if (g.input.touch) g.input.lock(); // the touch capture is our own (no gesture needed): as picking a team on a phone does
       api.step(1);
       return { id: g.myId };
     },
@@ -1886,7 +1887,7 @@ export function installTestApi(g) {
           selection: String(getSelection?.() ?? ""), contextMenu },
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
-        touch: { on: !!g.input.touch, held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
+        touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
           teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)
           rotateHint: (() => { const e = document.querySelector(".rotate-hint"); return !!e && getComputedStyle(e).display !== "none"; })(),

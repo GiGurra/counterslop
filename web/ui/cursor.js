@@ -13,6 +13,16 @@ export const menuWantsCursor = (s) => s.screen !== "playing" || !!s.teamMenu || 
 // after an auto-respawn, or from the Esc menu.
 export const wantsAim = (s) => !menuWantsCursor(s) && !s.aiming && !s.replay && !s.console && !s.chatOpen;
 
+// Touch (cl_touch): there is no pointer to capture, so the capture is our own
+// (engine/input.js) and needs no gesture; nor could a tap give one: the touch
+// layer takes every finger, none reaches the canvas's click. So whenever the
+// game would ask for a click to aim, it takes the capture back itself (main.js,
+// every frame): after team select or chat closes, a map change from the menu,
+// the connection coming back, a death's TEAM tap. The HUD never says "tap".
+export const touchRecaptures = (s, { touch, captured, wantPlay }) => !!touch && !captured && !!wantPlay && wantsAim(s);
+// The HUD's "click to aim": a mouse's only (touch takes the capture back itself).
+export const aimHint = (s) => !s.touch && wantsAim(s);
+
 // An Esc that just closed an overlay (the buy menu, the garage, team select)
 // is that overlay's, not the player's "pause" (CS2: Esc in the buy menu only
 // closes it; a second Esc opens the menu). The browser still drops the

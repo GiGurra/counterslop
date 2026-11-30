@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { menuWantsCursor, unlockOpensMenu, wantsAim } from "./cursor.js";
+import { aimHint, menuWantsCursor, touchRecaptures, unlockOpensMenu, wantsAim } from "./cursor.js";
 
 test("menuWantsCursor: any clickable menu keeps the cursor; plain play doesn't", () => {
   assert.equal(menuWantsCursor({ screen: "playing" }), false);
@@ -48,4 +48,27 @@ test("menuClosesOnMapChange: the in-game menu closes on a map change; the title 
   assert.equal(menuClosesOnMapChange({ screen: "playing" }, true), false, "nothing to close");
   assert.equal(menuClosesOnMapChange({ screen: "menu" }, false), false, "the title menu before joining");
   assert.equal(menuClosesOnMapChange({ screen: "ingame" }, false), false, "not in a match");
+});
+
+// Touch: no pointer to capture and no tap can reach the canvas through the touch
+// layer, so the game takes its own capture back wherever a mouse would be asked
+// to click (the operator's phone said "tap to play" after a death and kept saying it).
+test("touchRecaptures: touch takes the capture back wherever the mouse would be asked to click", () => {
+  const play = { screen: "playing", touch: true };
+  const on = { touch: true, captured: false, wantPlay: true };
+  assert.equal(touchRecaptures(play, on), true, "team select closed while dead, a map change from the menu, the link back");
+  assert.equal(touchRecaptures({ ...play, hp: 0 }, on), true, "dead (death cam): the layer's NEXT/CAM/TEAM need it");
+  assert.equal(touchRecaptures(play, { ...on, touch: false }), false, "a mouse: needs a click (pointer lock)");
+  assert.equal(touchRecaptures(play, { ...on, captured: true }), false, "already captured");
+  assert.equal(touchRecaptures(play, { ...on, wantPlay: false }), false, "not in a match");
+  for (const k of ["console", "teamMenu", "buyMenu", "garageOpen", "chatOpen", "replay"]) assert.equal(touchRecaptures({ ...play, [k]: true }, on), false, k);
+  for (const screen of ["menu", "ingame", "options", "maps"]) assert.equal(touchRecaptures({ ...play, screen }, on), false, screen);
+  assert.equal(touchRecaptures({ ...play, tickets: { spawn: {} } }, on), false, "the spawn screen");
+  assert.equal(touchRecaptures({ ...play, link: { mode: "lost" } }, on), false, "connection lost: RETRY NOW");
+});
+
+test("aimHint: the mouse's 'click to aim' only; never on touch", () => {
+  assert.equal(aimHint({ screen: "playing" }), true);
+  assert.equal(aimHint({ screen: "playing", touch: true }), false);
+  assert.equal(aimHint({ screen: "playing", aiming: true }), false);
 });

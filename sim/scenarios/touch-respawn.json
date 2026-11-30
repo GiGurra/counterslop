@@ -1,0 +1,470 @@
+{
+  "description": "Touch: no 'tap to play' after a death or a fall (phone, 844x390, touch): a tap can never reach the canvas through the touch layer, so the touch capture is the game's own and comes back by itself whenever nothing on screen wants the finger. In warmup bob kills alice and she respawns; in a live round she dies, taps TEAM and closes team select (a tap outside) while dead, and respawns next round; on de_serverless she falls into the void and is put back; from the Esc menu (☰) a map change puts her back in play. Each time: captured, no hint, without a tap",
+  "clients": [
+    "alice",
+    "bob"
+  ],
+  "touch": true,
+  "steps": [
+    {
+      "viewport": [
+        844,
+        390
+      ]
+    },
+    {
+      "client": "*",
+      "call": "time",
+      "args": [
+        40
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "join",
+      "args": [
+        "alice",
+        "vibe"
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "join",
+      "args": [
+        "bob",
+        "artisan"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "mp_warmup_time 600; mp_respawntime 1"
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "client": "bob",
+      "call": "exec",
+      "args": [
+        "give codereview"
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 40
+    },
+    {
+      "client": "bob",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            -14,
+            0,
+            0
+          ],
+          "yaw": 3.1416,
+          "pitch": -0.05
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            -14,
+            0,
+            6
+          ],
+          "yaw": 0
+        }
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "bob",
+      "call": "hold",
+      "args": [
+        [],
+        true
+      ]
+    },
+    {
+      "step": 1
+    },
+    {
+      "client": "bob",
+      "call": "hold",
+      "args": [
+        [],
+        false
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "hud.hp": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "dead-warmup",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "step": 150
+    },
+    {
+      "wait": 200
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "hud.hp": 100,
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "snapshot": "respawned-warmup",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "mp_respawn 0; mp_freezetime 0; mp_round_restart_delay 2; mp_warmup_end"
+      ]
+    },
+    {
+      "wait": 600
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "bob",
+      "call": "exec",
+      "args": [
+        "give codereview"
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 40
+    },
+    {
+      "client": "bob",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            -14,
+            0,
+            0
+          ],
+          "yaw": 3.1416,
+          "pitch": -0.05
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            -14,
+            0,
+            6
+          ],
+          "yaw": 0
+        }
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "bob",
+      "call": "hold",
+      "args": [
+        [],
+        true
+      ]
+    },
+    {
+      "step": 1
+    },
+    {
+      "client": "bob",
+      "call": "hold",
+      "args": [
+        [],
+        false
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "hud.hp": 0,
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "touchOn": ".t-team"
+    },
+    {
+      "step": 3
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "teamMenu": true,
+          "touch.layer": false,
+          "touch.captured": false
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "touch": [
+        {
+          "id": 5,
+          "at": [
+            40,
+            370
+          ]
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "touchUp": [
+        5
+      ]
+    },
+    {
+      "step": 3
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "teamMenu": false,
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "snapshot": "dead-live-round",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "step": 180
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "hud.hp": 100,
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "snapshot": "respawned-next-round",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "changelevel de_serverless"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            0,
+            -95,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "step": 90
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "me.pos.1": [
+            ">",
+            -20
+          ],
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "snapshot": "after-fall",
+      "clients": [
+        "alice"
+      ]
+    },
+    {
+      "client": "alice",
+      "touchOn": ".t-menu"
+    },
+    {
+      "step": 3
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "screen": "ingame",
+          "touch.layer": false,
+          "touch.captured": false
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "changelevel de_slop"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "screen": "playing",
+          "touch.layer": true,
+          "touch.captured": true,
+          "touch.aimHint": ""
+        }
+      ]
+    },
+    {
+      "snapshot": "after-map-change",
+      "clients": [
+        "alice"
+      ]
+    }
+  ]
+}

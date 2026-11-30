@@ -33,6 +33,18 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   are a capture of our own, reported through `onLock` as the pointer lock's
   are (main.js never calls `document.exitPointerLock` itself). The mouse's own
   events don't count while touch is on.
+- No "tap to play": the touch layer takes every finger (it covers the canvas
+  and cancels its pointer/touch events), so a tap never reaches the canvas's
+  click, and the capture needs no gesture anyway. Wherever a mouse would be
+  asked to click to aim (`wantsAim`), main.js takes the capture back itself,
+  every frame (`touchRecaptures`, ui/cursor.js): team select or chat closed,
+  a map change from the Esc menu, the connection back, after a death or a
+  respawn. The HUD's aim hint is the mouse's only (`aimHint`).
+- The touch capture's release reports at once (`onLock(false)` inside
+  `unlock()`; the pointer lock's comes later, on `pointerlockchange`), so an
+  overlay sets its HUD state before it unlocks (team select, chat, the buy
+  menu, the garage); unlocking first read as the player's Esc and opened the
+  Esc menu under it (TEAM tapped while dead).
 - `web/ui/touch.js`: the layer (Preact): pointer events to the pad, the stick
   drawn, the buttons (`data-cmd`, `data-mode`, `data-aim`), the weapon strip
   (slot taps), ☰ (the Esc menu), TAB; spectating: NEXT, CAM, TEAM. The HUD's
@@ -58,11 +70,14 @@ graphics on a coarse-pointer device, only for what the player hasn't set.
 ## Tests
 
 - Unit: `web/engine/touch.test.mjs` (stick, look, gyro, pad), input.test.mjs
-  (touch capture), controls.test.mjs (touch codes), settings.test.mjs.
+  (touch capture), ui/cursor.test.mjs (`touchRecaptures`, `aimHint`), controls.test.mjs (touch codes), settings.test.mjs.
 - Scenarios with `"touch": true` (CDP touch emulation, a mobile viewport whose
   screen turns with it: wider than tall is landscape, angle 90) and the steps
   `touch` (fingers `{"id", "at": [x, y]}` or `{"id", "on": selector}`), `touchUp`,
-  `touchOn` (a tap): `touch-controls`, `touch-menus`, `touch-gyro`
+  `touchOn` (a tap): `touch-controls`, `touch-menus`, `touch-gyro`,
+  `touch-respawn` (a death and respawn in warmup and in a live round with TEAM
+  tapped while dead, a fall into the void, a map change from ☰: the capture
+  holds, no hint)
   (`deviceMotion` in testapi). The testapi state's `touch` has what the layer
-  holds and shows, `touch.overflow` the panels that don't fit the screen.
+  holds and shows (`captured`: the touch capture, `aimHint`: the hint's text), `touch.overflow` the panels that don't fit the screen.
 - Case `touch-console` covers the cvars.
