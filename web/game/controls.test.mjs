@@ -7,6 +7,7 @@ import { ACTIONS, DEFAULT_BINDS, CAR, bindKey, keyName } from "../ui/binds.js";
 import { BTN } from "../engine/cmd.js";
 import { createControls, createLatch, LATCHED } from "./controls.js";
 import { createArsenal } from "./arsenal.js";
+import { TOUCH } from "../engine/touch.js";
 
 const SLOTS = { primary: { id: "prompt", ammo: 20, reserve: 90 }, sidearm: { id: "stub", ammo: 12, reserve: 48 }, melee: { id: "keyboard", ammo: 0, reserve: 0 } };
 const still = { vel: [0, 0, 0], onGround: true, crouched: false, yaw: 0.25, pitch: -0.1 };
@@ -219,4 +220,21 @@ test("the car's keys: their own layer while driving", () => {
   const fr = rig({ driving: true });
   const c = createControls({ binds: () => DEFAULT_BINDS, isDown: () => true, arsenal: fr.arsenal, driving: () => true });
   assert.equal(c.buildCmd({ play: true, me: still, seq: 1, dt: 0.01, frozen: true }).b & (BTN.CARFRONT | BTN.CARREAR | BTN.BOOST), 0, "frozen: no car items, no boost");
+});
+
+// Touch (engine/touch.js): the touch controls hold TOUCH + the command itself,
+// so the command is what a bound key gives, even with the action unbound.
+test("touch codes hold their command, bound or not", () => {
+  const r = rig();
+  for (const cmd of ["+forward", "+moveright", "+speed", "+duck", "+attack", "+use", "+jump"]) r.held.add(TOUCH + cmd);
+  const cmd = r.next();
+  assert.equal(cmd.f, 1);
+  assert.equal(cmd.r, 1);
+  assert.equal(cmd.b & (BTN.WALK | BTN.CROUCH | BTN.FIRE | BTN.USE | BTN.JUMP), BTN.WALK | BTN.CROUCH | BTN.FIRE | BTN.USE | BTN.JUMP);
+  const held = new Set([TOUCH + "+back"]);
+  const c = createControls({ binds: () => ({}), isDown: (code) => held.has(code), arsenal: r.arsenal });
+  assert.equal(c.down("+back"), true, "no binds at all");
+  assert.equal(c.down("+forward"), false);
+  held.add(TOUCH + "+boost");
+  assert.equal(c.down("+boost"), false, "car actions stay the car layer's (touch drives no car yet)");
 });

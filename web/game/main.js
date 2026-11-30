@@ -37,6 +37,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
+import { TOUCH, createTouchPad, lookCounts } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
@@ -54,7 +55,7 @@ import { createMusic, catalog as musicCatalog } from "../assets/music/index.js";
 import { createMusicDirector } from "./music.js";
 import { stepLocal } from "./localsim.js";
 import { createControls } from "./controls.js";
-import { settings, radPerCount } from "../ui/settings.js";
+import { settings, radPerCount, M_YAW } from "../ui/settings.js";
 import { createLoop, createOverlay } from "../engine/loop.js";
 import { createProfOverlay } from "../ui/profview.js";
 import { createConsole } from "../ui/console.js";
@@ -182,7 +183,31 @@ for (const ev of ["pointerdown", "keydown", "touchstart"]) {
 }
 let serverCvars = {}; // mp_*/sv_* from the server, plus openAdmin
 
+// Touch controls (phones, tablets: cl_touch; engine/touch.js, ui/touch.js): the
+// pad's commands go in as the input's touch codes, its look as mouse counts.
+const touchPad = createTouchPad({
+  hold: (cmd, on) => input.touchHold(cmd, on),
+  tap: (cmd) => input.touchTap(cmd),
+  look: (dx, dy) => { const v = settings.get(); input.addLook(...lookCounts(dx, dy, v.touch_sensitivity, v.sensitivity * M_YAW)); },
+  width: () => innerWidth,
+  radius: () => Math.max(40, Math.min(innerWidth, innerHeight) * 0.16),
+});
+const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
+const touchWanted = () => { const v = settings.get().cl_touch; return v === "on" || (v === "auto" && !!coarse?.matches); };
+function applyTouch() {
+  const on = touchWanted();
+  if (on === input.touch) return;
+  input.setTouch(on);
+  document.body.classList.toggle("touch", on);
+  hud.set({ touch: on });
+  if (on && wantPlay && hud.get().screen === "playing") input.lock(); // switched in play: the touch capture takes over
+}
+
 const hud = mountHud(document.getElementById("hud"), {
+  touchPad,
+  touchMenu() { input.unlock(); openMenu(); }, // the touch controls' ☰: the Esc menu
+  touchTap(cmd) { input.touchTap(cmd); }, // a HUD element that is a touch button (the buy badge)
+
   play(name) {
     startAudio();
     // Leave the main menu whatever the lock does; without it the crosshair says "click to aim".
@@ -288,7 +313,7 @@ const kbLockMissing = () => testCtl.noKbLock ?? !hasKeyboardLock();
 function crouchNoticeDue() {
   let kept = false;
   try { kept = localStorage.getItem(KEEP_CTRL) === "1"; } catch { /* private window: ask again next time */ }
-  return !menuWantsCursor(hud.get()) && needsCrouchNotice({ kbLock: !kbLockMissing(), duckKey: keyFor("+duck"), kept: kept || crouchNoticeAnswered });
+  return !input.touch && !menuWantsCursor(hud.get()) && needsCrouchNotice({ kbLock: !kbLockMissing(), duckKey: keyFor("+duck"), kept: kept || crouchNoticeAnswered });
 }
 let crouchNoticeAnswered = false;
 function answerCrouchNotice(moveToC) {
@@ -348,7 +373,7 @@ function leaveMatch(observe = true) {
   wantPlay = false;
   net.disconnect();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-  document.exitPointerLock?.();
+  input.unlock();
   me = null; myId = 0;
   hud.set({ screen: "menu", connected: false, players: [] });
   if (observe) observeFromMenu(); // the menus still reach the server
@@ -413,7 +438,7 @@ function stopReplay(toMenu = true) {
   replay = null;
   remotes.setPlayhead(null); remotes.clear(); cars.clear(); known.clear();
   me = null; myId = 0; myTeam = ""; lastSnapTick = testCtl.snapTick = -1;
-  if (input.locked) document.exitPointerLock?.();
+  if (input.locked) input.unlock();
   hud.set({ ...ROUND_HUD, replay: null, replayMarks: null, replayNotes: null, players: [], observe: null, ...(toMenu ? { screen: "menu" } : {}) });
   if (toMenu) observeFromMenu(); // back to the server for the menus
 }
@@ -921,7 +946,7 @@ input.mayLock = () => !menuWantsCursor(hud.get());
 input.aimOnKey = () => wantsAim(hud.get()); // the browser refused a lock without a gesture: a key aims again
 input.onRaw = (raw) => hud.set({ rawInput: raw }); // the Options hint when raw input isn't there
 input.onLock = (locked) => {
-  if (locked && !input.mayLock()) { document.exitPointerLock?.(); return; }
+  if (locked && !input.mayLock()) { input.unlock(); return; }
   hud.set({ aiming: locked });
   if (locked) hud.set({ screen: "playing" });
   else if (wantPlay && performance.now() > lockingUntil && unlockOpensMenu(hud.get(), performance.now())) openMenu();
@@ -934,7 +959,7 @@ function spawnScreen() {
   const open = !!hud.get().tickets?.spawn;
   if (open === spawnOpen) return;
   spawnOpen = open;
-  if (open) { input.releaseKeys(); document.exitPointerLock?.(); } else if (hud.get().screen === "playing") input.lock();
+  if (open) { input.releaseKeys(); input.unlock(); } else if (hud.get().screen === "playing") input.lock();
 }
 
 // The Esc menu: an overlay on the running match. Held keys are released so
@@ -953,7 +978,7 @@ function openBuyMenu(fromGarage = false) {
   input.releaseKeys();
   const key = keyFor("buymenu");
   hud.set({ buyMenu: true, buyMsg: "", buyOk: "", buyKey: key, buyKeyName: keyName(key), ammoKeys: { buyammo1: keyFor("buyammo1"), buyammo2: keyFor("buyammo2") } });
-  document.exitPointerLock?.();
+  input.unlock();
 }
 // CS 1.6's , and . : refill the primary's / the pistol's reserve (the server
 // charges economy.json's ammo price and says why not in {t:"bought"}).
@@ -986,7 +1011,7 @@ function openGarage() {
   hud.set({ garageOpen: true, garageUi: { preview: "", focus: null, hover: "" }, garageKey: key, garageKeyName: keyName(key), buyMsg: "", buyOk: "" });
   tagLayer.style.display = "none";
   garageScene.show();
-  document.exitPointerLock?.();
+  input.unlock();
   pitSync();
 }
 function closeGarage() {
@@ -1047,7 +1072,7 @@ function garageFrame(dt) {
 function openChat(mode) {
   if (!me || hud.get().chatOpen) return;
   input.releaseKeys();
-  document.exitPointerLock?.();
+  input.unlock();
   hud.set({ chatOpen: mode, radioOpen: false });
 }
 function addChat(line) { hud.set({ chat: [...(hud.get().chat || []), line].slice(-30) }); }
@@ -1055,7 +1080,7 @@ setInterval(() => { if (hud.get().chat?.length && !hud.get().chatOpen) hud.set({
 
 // Team select (M, the menu, or 'jointeam' in the console).
 function openTeamMenu() {
-  document.exitPointerLock?.();
+  input.unlock();
   hud.set({ teamMenu: true });
 }
 function joinTeam(t) {
@@ -1124,7 +1149,7 @@ input.onKey = (code, isDown) => {
   // Driving: a key the car's layer binds does the car's action (binds.js CAR), not its on-foot one.
   const carCmd = me && me.car && !me.dead ? binds[CAR + code] : undefined;
   if (carCmd) { if (isDown) controls.pressHeld(carCmd); return; }
-  const cmd = binds[code];
+  const cmd = code.startsWith(TOUCH) ? code.slice(TOUCH.length) : binds[code]; // a touch control's code names its command (engine/touch.js)
   if (!cmd) return;
   if (cmd[0] === "+") {
     if (cmd === "+showscores") { hud.set({ scoreboard: isDown }); return; }
@@ -1440,7 +1465,7 @@ function updateLink() {
   // Lost: gameplay input stops (inPlay) and the mouse is given back for the buttons.
   if (v?.mode === "lost" && was?.mode !== "lost") {
     input.releaseKeys();
-    if (input.locked) document.exitPointerLock?.();
+    if (input.locked) input.unlock();
   }
 }
 
@@ -1686,7 +1711,7 @@ function frameSteps(now, fixedDt, draw) {
     const rpc = radPerCount() * (zoom ? zoomSensitivity(zoom.fov, BASE_FOV, settings.get().zoom_sensitivity_ratio) : 1), inv = settings.get().m_invert_y ? -1 : 1;
     // A fire press since the last frame: the view at that moment (CS2 subtick), for the command
     // that carries the press (simTick): the frame's start plus the counts pending when it went down.
-    for (const [code, c] of Object.entries(settings.get().binds)) {
+    for (const [code, c] of [...Object.entries(settings.get().binds), [TOUCH + "+attack", "+attack"]]) {
       const at = c === "+attack" && input.takePress(code);
       if (at) clickView = [me.yaw - at[0] * rpc, Math.max(-1.55, Math.min(1.55, me.pitch - at[1] * rpc * inv))];
     }
@@ -2208,6 +2233,9 @@ const applyGfx = (s) => gfx.setOptions({
 });
 applyGfx(settings.get());
 settings.subscribe(applyGfx);
+settings.subscribe(applyTouch);
+coarse?.addEventListener?.("change", applyTouch);
+applyTouch();
 
 // ---- the renderer, switched live (docs/webgpu.md "Switching live") ----
 // r_renderer or a context flag changed: a new renderer on a fresh canvas (a canvas keeps the

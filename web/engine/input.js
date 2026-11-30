@@ -7,10 +7,14 @@
 // remapping of our own, so whatever the player presses is what gets bound.
 // (Never event.buttons: that bitmask orders secondary/middle differently.)
 const MOUSE = (b) => `Mouse${b}`;
+// Touch commands' codes (engine/touch.js TOUCH): Touch:+jump, Touch:reload, ...
+const TOUCH_CODE = "Touch:";
 
 export function createInput(canvas, wantRaw = () => true) {
   const keys = new Set();
-  const st = { dx: 0, dy: 0, locked: false, onKey: null, onLock: null };
+  // st.touch: the touch controls are on (engine/touch.js): no pointer lock; "locked" is then
+  // a capture of our own (lock/unlock), the mouse's events don't count, look comes from addLook.
+  const st = { dx: 0, dy: 0, locked: false, touch: false, onKey: null, onLock: null };
   // st.pressedAt[code]: the mouse counts not yet taken when code went down (the view at
   // that moment is the frame's start plus these): the click-time view of a shot (takePress).
   st.pressedAt = {};
@@ -43,11 +47,12 @@ export function createInput(canvas, wantRaw = () => true) {
     for (const c of [...keys]) if (!codes.includes(c)) release(c);
     for (const c of codes) press(c);
   };
+  const mouseIn = () => st.locked && !st.touch;
   addEventListener("mousemove", (e) => {
-    if (!st.locked) return;
+    if (!mouseIn()) return;
     st.dx += e.movementX; st.dy += e.movementY;
   });
-  addEventListener("mousedown", (e) => { if (st.locked) press(MOUSE(e.button)); });
+  addEventListener("mousedown", (e) => { if (mouseIn()) press(MOUSE(e.button)); });
   addEventListener("mouseup", (e) => release(MOUSE(e.button)));
   // No browser context menu anywhere in the game (right-click is a game
   // button, also while binding it in Controls), except in text fields and
@@ -63,7 +68,7 @@ export function createInput(canvas, wantRaw = () => true) {
   // Wheel: one notch per ~50 units (trackpads send many small deltas).
   let wheelAcc = 0;
   addEventListener("wheel", (e) => {
-    if (!st.locked) return;
+    if (!mouseIn()) return;
     wheelAcc += e.deltaY;
     if (Math.abs(wheelAcc) >= 50) {
       const code = wheelAcc > 0 ? "MWheelDown" : "MWheelUp";
@@ -80,6 +85,7 @@ export function createInput(canvas, wantRaw = () => true) {
     canvas.addEventListener("click", onClick);
   };
   document.addEventListener("pointerlockchange", () => {
+    if (st.touch) return; // the touch controls' capture is our own
     st.locked = document.pointerLockElement === canvas;
     if (!st.locked) for (const c of [...keys]) if (c.startsWith("Mouse")) release(c); // keys stay: keep walking while re-aiming
     st.onLock?.(st.locked);
@@ -100,7 +106,15 @@ export function createInput(canvas, wantRaw = () => true) {
     setRaw(false);
     try { canvas.requestPointerLock()?.catch?.(() => {}); } catch { /* not allowed now: the next click retries */ }
   };
+  // Touch: capture and release are ours (no pointer lock on a phone), reported as the lock's are.
+  const touchLock = (on) => {
+    if (st.locked === on) return;
+    st.locked = on;
+    if (!on) for (const c of [...keys]) if (c.startsWith("Mouse") || c.startsWith(TOUCH_CODE)) release(c);
+    st.onLock?.(on);
+  };
   st.lock = () => {
+    if (st.touch) { if (st.mayLock?.() !== false) touchLock(true); return; }
     if (document.pointerLockElement === canvas || st.mayLock?.() === false) return;
     if (!wantRaw()) return plainLock();
     let p;
@@ -109,6 +123,22 @@ export function createInput(canvas, wantRaw = () => true) {
     if (typeof p?.then !== "function") return setRaw(false);
     p.then(() => setRaw(true), (e) => { if (e?.name === "NotSupportedError") plainLock(); });
   };
+
+  // Give the mouse back (a menu opened): pointer lock's exit, or the touch capture's.
+  st.unlock = () => { if (st.touch) touchLock(false); else document.exitPointerLock?.(); };
+  // Turn the touch controls on or off. Switching drops whatever capture there was.
+  st.setTouch = (on) => {
+    on = !!on;
+    if (on === st.touch) return;
+    if (st.locked) st.unlock();
+    st.touch = on;
+    st.locked = false;
+  };
+  // Touch look: counts as the mouse's (sensitivity, zoom and invert apply).
+  st.addLook = (dx, dy) => { st.dx += dx; st.dy += dy; };
+  // A touch command held or released: its code (TOUCH + cmd) goes down / up as a key's.
+  st.touchHold = (cmd, on) => (on ? press : release)(TOUCH_CODE + cmd);
+  st.touchTap = (cmd) => { press(TOUCH_CODE + cmd); release(TOUCH_CODE + cmd); };
 
   // Fullscreen + Keyboard Lock (Chromium): lets Ctrl crouch without Ctrl+W closing the tab.
   st.kbLocked = false;

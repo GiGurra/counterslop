@@ -91,6 +91,10 @@ type Scenario struct {
 	// Such scenarios run on their own browser, one at a time; every other
 	// scenario keeps the default flags. Default "": WebGL.
 	Renderer string `json:"renderer,omitempty"`
+	// Touch: the pages are a phone's: touch emulation on (navigator.maxTouchPoints,
+	// the (pointer: coarse) media query, so cl_touch auto turns the touch controls
+	// on) and a mobile viewport; "touch" steps put fingers down (touch.go).
+	Touch bool `json:"touch,omitempty"`
 }
 
 type Step struct {
@@ -138,6 +142,13 @@ type Step struct {
 	RightClick string `json:"rightClick,omitempty"`
 	// ClickOn: a trusted left click in the middle of the element matching this CSS selector.
 	ClickOn string `json:"clickOn,omitempty"`
+	// Touch: fingers down or moved, each {"id": n, "at": [x, y]} (viewport px) or
+	// {"id": n, "on": "<selector>"} (the element's middle; a new id lands, a known one moves); TouchUp lifts these ids; TouchOn taps the middle
+	// of the element a CSS selector finds (down and up). Trusted touch events (CDP
+	// Input.dispatchTouchEvent): the page sees touch and pointer events as from a finger.
+	Touch   []finger `json:"touch,omitempty"`
+	TouchUp []int    `json:"touchUp,omitempty"`
+	TouchOn string   `json:"touchOn,omitempty"`
 	// HoldNav n: the next map load's nav step lasts n server ticks (Server.HoldNav),
 	// so a scenario sees the loading screen wait for the server.
 	HoldNav int64 `json:"holdNav,omitempty"`
@@ -505,6 +516,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	}
 	lockstepOn := !sc.Realtime && !*realtime
 	init := pageInitFor(lockstepOn, *cpuThrottle)
+	init.touch = sc.Touch
 	if sc.Renderer != "" {
 		init.scripts = append(init.scripts, rendererJS(sc.Renderer))
 	}
@@ -594,6 +606,21 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 					return fmt.Errorf("step %d click %s: %w", i, c, err)
 				}
 			}
+		case len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "":
+			for _, c := range targets(st.Client, nil) {
+				var err error
+				switch {
+				case st.TouchOn != "":
+					err = pages[c].touchOn(st.TouchOn)
+				case len(st.Touch) > 0:
+					err = pages[c].touch(st.Touch)
+				default:
+					err = pages[c].touchUp(st.TouchUp)
+				}
+				if err != nil {
+					return fmt.Errorf("step %d touch %s: %w", i, c, err)
+				}
+			}
 		case len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "":
 			for _, c := range targets(st.Client, nil) {
 				var err error
@@ -679,7 +706,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		default:
 			return fmt.Errorf("step %d does nothing: %+v", i, st)
 		}
-		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" {
+		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
 			if err := ls.settle(); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
 			}

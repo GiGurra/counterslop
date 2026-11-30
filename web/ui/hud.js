@@ -26,6 +26,7 @@ import { boatWords } from "../game/boatseat.js";
 import { Backlog, DepartureBoard, PointsStrip, SpawnScreen } from "./tickets.js";
 import { RaceBar, Standings, RaceCentre, RaceResults } from "./race.js";
 import { Garage } from "./garage.js";
+import { TouchControls, touchShown } from "./touch.js";
 
 const html = htm.bind(h);
 
@@ -110,6 +111,7 @@ export function mountHud(el, actions) {
     useEffect(() => { subs.add(setS); return () => subs.delete(setS); }, []);
     return html`
       ${s.garageOpen && s.screen === "playing" && !s.console ? html`<${Garage} s=${s} act=${actions.garage} />` : s.screen !== "menu" && html`<${Hud} s=${s} />`}
+      ${touchShown(s) && !s.garageOpen && html`<${TouchControls} s=${s} pad=${actions.touchPad} menu=${actions.touchMenu} />`}
       ${s.loadScreen && s.screen !== "menu" && html`<${LoadScreen} v=${s.loadScreen} preview=${s.mapPreviews?.[s.loadScreen.map] || s.mapHolders?.[s.loadScreen.map] || null} />`}
       ${s.screen === "playing" && s.dmgArcs?.length > 0 && html`<div class="dmg-arcs">${s.dmgArcs.map((d) => html`<div class="dmg-arc" key=${d.id} style=${{ transform: `rotate(${d.a}rad)`, opacity: Math.max(0, d.k) }}></div>`)}</div>`}
       ${s.teamMenu && s.screen !== "menu" && !s.console && html`<${TeamMenu} s=${s} />`}
@@ -121,7 +123,7 @@ export function mountHud(el, actions) {
       ${(s.screen === "menu" || s.screen === "ingame") && !s.console && !s.teamMenu && html`<${Menu} s=${s} />`}
       ${s.crouchNotice && s.screen === "playing" && !s.console && !s.teamMenu && html`<${CrouchNotice} />`}
       ${s.tickets?.spawn && s.screen === "playing" && !s.console && !s.teamMenu && !s.scoreboard && html`<${SpawnScreen} s=${s} map=${actions.currentMap?.()} deploy=${actions.deploy} kit=${actions.kit} />`}
-      ${wantsAim(s) && html`<div class="aim-hint">click or press any key to aim</div>`}
+      ${wantsAim(s) && html`<div class="aim-hint">${s.touch ? "tap to play" : "click or press any key to aim"}</div>`}
       ${s.replay && s.screen === "playing" && html`<${ReplayBar} r=${s.replay} marks=${s.replayMarks || []} aiming=${s.aiming} />`}
       ${s.scoreboard && s.screen !== "menu" && html`<${Scoreboard} s=${s} />`}
       ${s.vote && s.screen !== "menu" && !s.loadScreen?.server && html`<${MapVote} s=${s} />`}
@@ -683,6 +685,15 @@ export function mountHud(el, actions) {
         <div class="row" data-k="bind binds keys keyboard"><span>Key binds</span>
           <button type="button" class="rebind" onClick=${controls}>CONTROLS ›</button></div>`)}
       ${sec("Buy menu", check("cl_buy_close", "Close the buy menu after a purchase (CS 1.6); off: it goes back to the categories so buys chain (B 4 2 6 1)", "buy-close"))}
+      ${sec("Touch", html`
+        <div class="row" data-k="cl_touch touchscreen phone tablet mobile"><span>Touch controls</span>
+          <select class="touch-mode" value=${v.cl_touch} onChange=${(e) => set("cl_touch", e.target.value)}>
+            <option value="auto">Auto (on a touch screen)</option><option value="on">On</option><option value="off">Off</option>
+          </select></div>
+        <div class="row" data-k="touch_sensitivity"><span>Touch look speed</span>
+          <input type="range" class="touch-sens" min="0.05" max="1" step="0.01" value=${v.touch_sensitivity} onInput=${(e) => set("touch_sensitivity", e.target.value)} />
+          <${Num} k="touch_sensitivity" v=${v.touch_sensitivity} /></div>
+        <div class="hint">A stick where your left thumb lands (a light push walks), drag on the right to look (°/px; Invert Y and zoom sensitivity apply), hold FIRE and drag to spray.</div>`)}
       ${sec("Audio", html`
         <div class="row" data-k="volume"><span>Volume</span>
           <input type="range" min="0" max="1" step="0.01" value=${v.volume} onInput=${(e) => set("volume", e.target.value)} />
@@ -963,7 +974,9 @@ export function mountHud(el, actions) {
   function BuyBadge({ s }) {
     const key = keyName(keyFor(settings.get().binds, "buymenu"));
     const garage = !!s.garageMap; // a car race map: B is the garage (pk_ keeps BUY)
-    return html`<div class="buy-badge" title=${garage ? `press ${key} for the garage` : `buy zone: press ${key} to buy`}>
+    // On a touch screen the badge is the buy button (a tap: the buy key's command).
+    const tap = s.touch ? (e) => { e.preventDefault(); e.stopPropagation(); actions.touchTap?.("buymenu"); } : undefined;
+    return html`<div class="buy-badge" onPointerDown=${tap} title=${garage ? `press ${key} for the garage` : `buy zone: press ${key} to buy`}>
       <svg class="cart" viewBox="0 0 24 20" aria-hidden="true"><path d="M1 2h4l3 11h11l3-8H7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" /><circle cx="9.5" cy="17" r="1.8" fill="currentColor" /><circle cx="17.5" cy="17" r="1.8" fill="currentColor" /></svg>
       <b class="key">${key}</b><span class="bb-label">${garage ? "GARAGE" : "BUY"}</span>${s.buyLeft != null && html`<span class="bb-left">${s.buyLeft} s</span>`}
     </div>`;

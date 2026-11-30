@@ -1,0 +1,14 @@
+{
+  "name": "Touch cvars from the console: cl_touch on / off / auto (the touch controls; a bad value is refused), touch_sensitivity clamps to 0.02..2 °/px; back to the defaults at the end",
+  "levels": ["e2e"],
+  "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
+  "script": [
+    { "n": 2, "alice": { "exec": "cl_touch on; cl_touch" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"cl_touch\" = \"on\"" } } } },
+    { "n": 2, "alice": { "exec": "cl_touch sideways; cl_touch off; cl_touch" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"cl_touch\" = \"off\"" } } } },
+    { "n": 2, "alice": { "exec": "touch_sensitivity 9; touch_sensitivity" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"touch_sensitivity\" = \"2\"" } } } },
+    { "n": 1, "alice": { "exec": "cl_touch auto; touch_sensitivity 0.3" } }
+  ]
+}

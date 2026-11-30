@@ -133,3 +133,49 @@ test("setCanvas moves the click-to-aim and the lock to a new canvas", () => {
   b.on.get("click")();
   assert.deepEqual([a.asks, b.asks], [0, 1], "the lock is asked of the new canvas");
 });
+
+// Touch controls (engine/touch.js): no pointer lock on a phone. lock/unlock are
+// a capture of our own, reported through onLock as the pointer lock's are; the
+// mouse's events don't count; the pad's commands go in as TOUCH + cmd codes.
+test("touch mode: our own capture, touch codes, look counts; the mouse is ignored", () => {
+  let asks = 0, exits = 0;
+  const canvas = { addEventListener() {}, requestPointerLock() { asks++; return Promise.resolve(); } };
+  document.exitPointerLock = () => { exits++; };
+  const input = createInput(canvas);
+  const locks = [], keys = [];
+  input.onLock = (on) => locks.push(on);
+  input.onKey = (code, down) => keys.push(`${down ? "+" : "-"}${code}`);
+  input.setTouch(true);
+  input.setTouch(true); // no change: nothing
+  input.mayLock = () => false;
+  input.lock();
+  assert.deepEqual(locks, [], "a menu wants the screen: no capture");
+  input.mayLock = null;
+  input.lock();
+  input.lock();
+  assert.equal(asks, 0, "never a pointer lock");
+  assert.equal(input.locked, true);
+  assert.deepEqual(locks, [true]);
+  const fire = (type, e) => { for (const l of listeners.filter((l) => l.type === type)) l.fn(e); };
+  fire("mousemove", { movementX: 50, movementY: 5 });
+  fire("mousedown", { button: 0 });
+  assert.deepEqual(input.takeMouse(), [0, 0], "the mouse doesn't look");
+  assert.deepEqual(keys, [], "nor fire");
+  input.addLook(12, -3);
+  assert.deepEqual(input.takeMouse(), [12, -3]);
+  input.touchHold("+attack", true);
+  input.touchTap("reload");
+  assert.equal(input.down("Touch:+attack"), true);
+  assert.deepEqual(input.takePress("Touch:+attack"), [0, 0], "a touch shot's view, as a click's");
+  input.unlock();
+  assert.equal(input.down("Touch:+attack"), false, "letting go of the screen releases the touch codes");
+  assert.deepEqual(keys, ["+Touch:+attack", "+Touch:reload", "-Touch:reload", "-Touch:+attack"]);
+  assert.deepEqual(locks, [true, false]);
+  assert.equal(exits, 0);
+  input.lock();
+  input.setTouch(false); // switched off while captured: let go
+  assert.deepEqual(locks, [true, false, true, false]);
+  assert.equal(input.touch, false);
+  input.unlock();
+  assert.equal(exits, 1, "off: unlock is the pointer lock's exit");
+});

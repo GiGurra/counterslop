@@ -253,7 +253,9 @@ func (b *browser) call(session, method string, params any, out any) error {
 type page struct {
 	b       *browser
 	session string
-	ctx     string // browser context id
+	ctx     string             // browser context id
+	fingers map[int][2]float64 // touch points down (touch.go)
+	mobile  bool               // a phone's page (Scenario.Touch): resize keeps it mobile
 }
 
 // dispose closes the tab and its browser context (its storage goes with it).
@@ -265,6 +267,7 @@ func (p *page) dispose() {
 type pageInit struct {
 	scripts  []string // Page.addScriptToEvaluateOnNewDocument (lockstep: vclock.js)
 	throttle float64  // Emulation.setCPUThrottlingRate (> 1: that many times slower)
+	touch    bool     // a phone: touch emulation and a mobile viewport (Scenario.Touch)
 }
 
 func (b *browser) newPage(url string, width, height int, init ...pageInit) (*page, error) {
@@ -287,6 +290,9 @@ func (b *browser) newPage(url string, width, height int, init ...pageInit) (*pag
 		return nil, err
 	}
 	p := &page{b: b, session: att.Session, ctx: ctx.ID}
+	for _, in := range init {
+		p.mobile = p.mobile || in.touch
+	}
 	type cmd struct {
 		m string
 		p any
@@ -294,8 +300,11 @@ func (b *browser) newPage(url string, width, height int, init ...pageInit) (*pag
 	cmds := []cmd{
 		{"Page.enable", map[string]any{}},
 		{"Runtime.enable", map[string]any{}},
-		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": false}},
+		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": p.mobile}},
 		{"Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true}},
+	}
+	if p.mobile {
+		cmds = append(cmds, cmd{"Emulation.setTouchEmulationEnabled", map[string]any{"enabled": true, "maxTouchPoints": 5}})
 	}
 	for _, in := range init {
 		for _, src := range in.scripts {
@@ -398,7 +407,7 @@ func (p *page) click(x, y float64) error {
 // animation callbacks: after two real animation frames every listener has
 // run, and a real timer after them lets Preact's re-render (a microtask) land.
 func (p *page) resize(w, h int) error {
-	if err := p.b.call(p.session, "Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false}, nil); err != nil {
+	if err := p.b.call(p.session, "Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": p.mobile}, nil); err != nil {
 		return err
 	}
 	return p.eval(fmt.Sprintf(resizeSettled, w, h), nil)

@@ -1877,6 +1877,9 @@ export function installTestApi(g) {
         clip: { secure: !!globalThis.isSecureContext, api: !!navigator.clipboard, input: document.querySelector(".console-line input")?.value ?? "",
           selection: String(getSelection?.() ?? ""), contextMenu },
         latency: latencyState(),
+        // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
+        touch: { on: !!g.input.touch, held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
+          buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live") },
       };
     },
   };

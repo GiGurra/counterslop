@@ -7,6 +7,7 @@
 // input and console, web/game/controls.test.mjs drives it directly.
 import { BTN } from "../engine/cmd.js";
 import { CAR, CAR_CMDS } from "../ui/binds.js";
+import { TOUCH } from "../engine/touch.js";
 
 // Held actions whose press must never be lost between two commands: a jump, a
 // shot (a semi-auto click is an edge), a use (plant/defuse start).
@@ -47,7 +48,7 @@ export function createControls({ binds, isDown, arsenal, playing = () => true, z
       return false;
     }
     for (const [code, c] of Object.entries(b)) if (c === cmd && !code.startsWith(CAR) && !(car && b[CAR + code]) && isDown(code)) return true;
-    return false;
+    return isDown(TOUCH + cmd); // the touch controls hold the command itself, whatever its key (engine/touch.js)
   }
   // A latched button for one command. Always sampled, so a press made where it
   // does not count (frozen, not playing) is used up there instead of firing later.

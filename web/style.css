@@ -903,3 +903,38 @@ canvas.garage-view:active { cursor: grabbing; }
 @media (max-width: 1150px) and (min-width: 901px) { .g-card { width: 240px; font-size: 13px; } .g-parts { width: 290px; } }
 .g-bay { transition: none; }
 .g-bay { padding: 5px 9px; font-size: 13px; } .g-bay-act { font-size: 11px; }
+
+/* Touch controls (ui/touch.js; cl_touch): over the game, under every menu. Sizes follow
+   the short side of the screen (a phone in landscape); safe areas keep them off the notch. */
+.touch-layer { --u: min(1vh, 1vw); --sl: env(safe-area-inset-left, 0px); --sr: env(safe-area-inset-right, 0px); --sb: env(safe-area-inset-bottom, 0px); --st: env(safe-area-inset-top, 0px);
+  position: absolute; inset: 0; z-index: 2; pointer-events: auto; touch-action: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.touch-layer .tbtn { position: absolute; display: grid; place-items: center; border-radius: 50%; box-sizing: border-box;
+  background: #0007; border: 2px solid #f4f1e855; color: var(--hud); font-size: calc(var(--u) * 3.4); letter-spacing: 0.04em; text-shadow: var(--shadow); }
+.touch-layer .tbtn > span { pointer-events: none; }
+.touch-layer .tbtn.on { border-color: var(--slop); color: var(--slop); background: #1a2a12b0; }
+.touch-layer .tbtn:active { background: #f4f1e833; }
+.t-fire { width: calc(var(--u) * 24); height: calc(var(--u) * 24); right: calc(var(--u) * 5 + var(--sr)); bottom: calc(var(--u) * 10 + var(--sb)); border-color: #ff6b6b99 !important; font-size: calc(var(--u) * 4.4) !important; }
+.t-jump { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--u) * 37 + var(--sb)); }
+.t-duck { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 31 + var(--sr)); bottom: calc(var(--u) * 3 + var(--sb)); }
+.t-zoom { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 24 + var(--sr)); bottom: calc(var(--u) * 30 + var(--sb)); }
+.t-reload { width: calc(var(--u) * 12); height: calc(var(--u) * 12); right: calc(var(--u) * 48 + var(--sr)); bottom: calc(var(--u) * 6 + var(--sb)); }
+.t-use { width: calc(var(--u) * 12); height: calc(var(--u) * 12); right: calc(var(--u) * 40 + var(--sr)); bottom: calc(var(--u) * 22 + var(--sb)); }
+.t-sys { position: absolute; top: calc(var(--u) * 3 + var(--st)); right: calc(var(--u) * 3 + var(--sr)); display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
+.t-sys .tbtn { position: static; width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 22%; font-size: calc(var(--u) * 3); }
+.t-slots { position: absolute; bottom: calc(var(--u) * 3 + var(--sb)); left: 50%; transform: translateX(-62%); display: flex; gap: calc(var(--u) * 1.5); }
+.t-slots .tbtn { position: static; border-radius: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4); font-size: calc(var(--u) * 3); white-space: nowrap; opacity: 0.85; }
+.t-slots .tbtn b { color: #aaa; margin-right: 0.3em; }
+.t-slots .tbtn.cur { border-color: var(--slop); color: var(--slop); opacity: 1; }
+.t-stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; pointer-events: none; }
+.t-stick.live { opacity: 1; }
+.t-stick::before, .t-knob { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
+.t-stick::before { width: calc(var(--u) * 32); height: calc(var(--u) * 32); left: calc(var(--u) * -16); top: calc(var(--u) * -16); border: 2px solid #f4f1e866; background: #0004; }
+.t-knob { width: calc(var(--u) * 13); height: calc(var(--u) * 13); left: calc(var(--u) * -6.5); top: calc(var(--u) * -6.5); background: #f4f1e855; border: 2px solid #f4f1e8aa; }
+/* the HUD gives the touch controls room: its slot list is the strip's buttons, the ammo sits above the strip */
+body.touch #hud .slots { display: none; }
+body.touch #hud .feed { top: 52px; right: calc(min(1vh, 1vw) * 16 + env(safe-area-inset-right, 0px)); }
+body.touch #hud .buy-badge { padding: 8px 14px 8px 10px; }
+body.touch #hud .buy-badge .key { display: none; } /* no B key on a phone: the badge is the button */
+body.touch #hud .bottom-right { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(min(1vh, 1vw) * 15 + env(safe-area-inset-bottom, 0px)); font-size: 26px; }
+body.touch #hud .bottom-left { bottom: calc(min(1vh, 1vw) * 3 + env(safe-area-inset-bottom, 0px)); left: calc(16px + env(safe-area-inset-left, 0px)); font-size: 22px; gap: 12px; }
+body.touch canvas { cursor: default; }

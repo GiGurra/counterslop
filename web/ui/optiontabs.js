@@ -18,6 +18,7 @@ export const SECTION_TAB = {
   "Mouse": "controls",
   "Controls": "controls",
   "Buy menu": "controls",
+  "Touch": "controls",
   "Audio": "sound",
   "Video": "video",
   "Renderer": "renderer",
