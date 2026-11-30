@@ -1,0 +1,335 @@
+# Stunt racing: roads in any direction, cars on any surface
+
+Design note (P0) for the stunt track epic (board task tk_84e2b124): a race map with
+flat parts, climbs and descents, diagonal roads, banked turns, a spiral, a loop, a
+barrel roll, a long jump and a wall ride. Today's world is axis-aligned boxes plus
+wedges and the car is a 2.5D heightfield car (docs/racing.md, internal/sim car.go):
+it can't be upside down, can't drive on a wall and can't follow a road that isn't
+over its own footprint. This note is the plan for the engine work and the map.
+
+**Original design.** Inspired by the arcade stunt-racer genre in general, nothing
+more: the track, the piece set, its names and its look are ours (the motherboard /
+dev-parody world of the other rc_ maps). No recreation of any existing game's
+tracks, block catalogue, names or visuals.
+
+Phases (each pushed green on its own): **P1** geometry, **P2** the car on it,
+**P3** drawing it (raster, tracer, radar), **P4** the map and its bots, **P5** tuning.
+
+## 1. The road primitive
+
+### A road is a chain of pieces along a moving frame
+
+A `content.Road` is a start frame and a list of pieces. The frame is the road's
+centre line at the deck's surface: position `P`, and an orthonormal basis `F`
+(forward), `U` (the deck's up), `R` (right). Every piece is a length plus
+**body-frame turn rates**, constant along the piece or ramped linearly from the
+previous piece's (`Ease`):
+
+| field | meaning |
+|---|---|
+| `Len` | m of centre line |
+| `Yaw` | total turn about the deck's up (rad; + left), the classic flat corner |
+| `Pitch` | total turn about the deck's right (+ nose up): climbs, crests, loops |
+| `Roll` | total twist about forward (+ right side down): banking, barrel rolls, wall rides |
+| `Shift` | m the centre line moves sideways over the piece (along `R`): a loop's exit beside its entry |
+| `Ease` | the rates ramp in from the previous piece's over this share of the piece (0: a step) |
+| `Profile` | the cross-section from here on (below); omitted: the previous one |
+
+Rates in the body frame compose everything with one rule: a constant body angular
+rate is a rotation about a fixed axis, so a flat turn (yaw), a banked turn (roll in,
+then yaw), a loop (pitch 2π with a shift), a vertical-axis helix (a rate vector equal
+to world up in the body frame: yaw plus a little roll because the deck is pitched), a
+barrel roll / corkscrew (roll 2π, see 1.4) and an easing transition (ramped rates)
+are all the same integrator. Diagonal roads are just a yaw that isn't a multiple of
+90°.
+
+**Integration** (shared Go, `internal/sim/road.go`, generated to the client): the
+frame steps every `roadStep` (0.25 m, the last step shortened to land on `Len`
+exactly) by the step's rotation (axis-angle with `detmath.Sin/Cos`, applied to the
+basis, re-orthonormalised with `math.Sqrt`, which is exact in both languages) and
+the position by the mid-step forward plus the shift. Every product next to a `+`/`-`
+gets its `float64(...)` barrier. The frames are sampled every `meshStep` (1 m, or
+finer where the twist across the deck would sag: below) for the geometry.
+
+**Authoring helpers** (prefabs, `internal/content/prefabs/road.go`) compute the rates
+from the shapes a map author thinks in: `Straight(len)`, `Turn(radius, angle)`,
+`Banked(radius, angle, bank)` (bank in, turn, bank out, eased), `Ramp(len, rise)`
+(an S of two eased pitch arcs), `Crest`, `Dip`, `Loop(radius, shift)` (eased entry,
+the circle, eased exit), `Spiral(radius, turns, rise, bank)` (vertical axis),
+`BarrelRoll(len, radius)` (corkscrew), `Kicker(angle)` + `Gap(len)` + `Landing(angle)`
+(a jump), `WallRide(len)` (roll to 80-90°, hold, roll back). A track closes when the
+last piece's end frame meets the first's start: `CheckClosed` (≤ 1 cm, ≤ 0.1°) is a
+map test, not a runtime fix-up: the author adjusts the pieces (a helper can solve one
+final `Turn` + `Straight` to close a planar gap).
+
+### Cross-section (`Profile`)
+
+Deck width, deck thickness (0.6 m: it is a solid, bullets and shadows stop on it),
+per side a curb (height, width) and a wall (height; 0 none), and materials (deck,
+curb, wall, underside). A wall ride piece has a tall wall on one side; a tube section
+(the barrel roll) has walls on both sides. Width may change between pieces (blended
+over the next piece).
+
+### Compiled into convex hulls (collision) and their faces (drawing)
+
+`sim.CompileRoads(roads) []Hull`, run by the server **and** the client (the same
+generated code: the map JSON carries only the road definitions, kilobytes, never the
+compiled geometry). A `Hull` is a convex polyhedron: up to 8 planes (`n·x ≤ d`), its
+vertices, its AABB, a material, and per face the texture frame (u along the road's
+arc length, v across) so the drawing lines up with the road.
+
+Per mesh step and per cross-section part (deck, each curb, each wall) the compiler
+emits either
+
+- one **hexahedron** (two end caps, top, bottom, two sides: 6 planes) when the top
+  quad is planar within 1 mm. That is every flat turn, loop, constant-bank turn
+  (an isosceles trapezoid) and straight: most of a track; or
+- two **triangular prisms** (5 planes each) splitting the quad along a diagonal, when
+  it is twisted (a bank transition, a helix's screw, a barrel roll). A triangle is
+  always planar, so the deck's top surface is exactly the triangles, watertight:
+  adjacent pieces share their vertices bit for bit.
+
+Collision and drawing use the same faces, so the car never floats over or sinks into
+what you see. Each hull's top face is "the road" (flagged), its sides and bottom are
+walls/underside. A wedge is already a convex hull (a box cut by one plane): wedges
+stay as they are (`Box.Ramp`), hulls are a new list.
+
+**Why not boxes in `Map.Boxes`** (the wedge trick: "everything that walks the boxes
+treats a new solid as its bounding box, conservatively"): a diagonal or looping road's
+bounding box is a huge block of air; treating it as solid breaks movement, bullets and
+sight. Hulls are a separate list, `World.Hulls`, and every consumer is taught them
+explicitly (the table in 6).
+
+**Broadphase**: a track is a few thousand hulls (a 2 km lap at 1 m steps with deck,
+two curbs and walls), too many for the linear scans the box code does. `World` gets a
+uniform grid (4 m cells, xz plus y bands) of hull indices built once at load in shared
+code; queries walk cells in a fixed order and dedupe by index, so the result order is
+deterministic on both sides.
+
+Wire and storage: `Map.Roads []Road` (json `roads`, omitempty), pieces as small
+structs; the golden file of each map pins the road definitions plus a hash of the
+compiled hulls (`TestCompileRoadsGolden`), and `TestRoadParityWithJS` compiles every
+map's roads in Go and through the generated JS and compares the bits.
+
+## 2. The car on any surface (P2)
+
+### Two car models, chosen by the map
+
+The stunt model is a new step function, `World.StepCarStunt`, selected by a map rule
+(`Map.Rules["car_model"] = "stunt"`, set by any map with roads). The existing tracks
+keep `StepCar` untouched, so every existing trace and case is bit-identical (simdiff
+shows only the new cases). Once the stunt model is tuned it can be offered to the old
+tracks as a separate decision.
+
+### State
+
+`sim.Car` gains an orientation quaternion `Q` (body: x right, y up, z aft, the seat's
+frame) and an angular velocity `W` (rad/s, body frame, air control). `Yaw`, `Pitch`,
+`Roll` stay as derived values (heading on the horizontal plane, etc.) for the HUD,
+bots, the classic code paths and the wire; the stunt pose itself is `Q`. Wire: `q` on
+`CarState` (`hot,angle` per component; the self copy `exact`), sent only for cars
+with a non-identity orientation model (omitempty), so the old maps' snapshots are
+unchanged. `Pos` stays the footprint centre at the wheels' contact (in the car's own
+up), so every placement helper keeps its meaning on flat ground.
+
+### One step (sub-steps of ≤ 0.25 m, up to 6 at stunt speeds)
+
+1. **Wheel probes.** Four rays from the hubs (wheelbase × track in the body frame,
+   `Ride + Travel` up the car's own up) along the car's down, length
+   `Ride + Travel + snap`, against hulls, boxes and wedges (one `RayWorld` over
+   `RaySolid` and the hulls' plane clipping). Each hit gives a point, a normal and the
+   suspension's compression (drawn: `Comp`, `Contact`).
+2. **On the ground** (two or more wheels hit): the surface normal `N` is the mean of
+   the hit normals (normalised). The body's up turns onto `N` (the minimal rotation,
+   stiff: most of the way per step, like today's tilt), the body sits at the hits'
+   mean plus `Ride` along `N`. The velocity's component into the surface is removed
+   (the road pushes back); a component away from it that the surface can't follow is
+   kept (see 3: crests and ramp ends launch it).
+3. **Gravity and adhesion.** Gravity is always world down, 20 m/s² (`CarGrav`). On
+   the ground it splits into the part along the surface, scaled by `SlopeG` (0.5, as
+   today's `CarGrav*0.5*sin(pitch)`: an arcade car climbs better than physics says),
+   and the part into or out of it, full. **Downforce** presses the car into the
+   surface with `Kd·v²` (m/s², `downforce` per car in cars.json). The car stays
+   attached while the free path under gravity plus downforce would meet the surface
+   again within the probes' reach; otherwise it is airborne. No curvature has to be
+   known: the probe after the move decides. This is what makes a loop hold at speed
+   (the road curves into the car faster than it falls away) and fail slow (it falls
+   off the ceiling), and a crest launch the car when it is faster than the crest is
+   round.
+4. **Drive in the surface's plane.** The same drive as today (throttle up to
+   `TopSpeed`, brakes, coasting, boost, slip, upgrades), with "ahead" the body's
+   forward projected onto the surface and "sideways" its right. Steering turns the
+   body about `N`. **Grip is limited by the normal load**: the sideways speed removed
+   per second is `Grip`, but at most `Mu·(g·N_y + Kd·v²)` m/s² (`grip` limited by
+   `mu`, a new per-car value). On a floor that is never the limit at today's grip
+   values (so the stunt model drives the flat like the classic one); on a wall
+   (`N_y = 0`) only downforce holds the car up: below the threshold it slides down
+   the wall and off.
+5. **Body collision.** The body is three spheres along its length (radius half the
+   width, centred at mid-height in the body frame). Against a hull: the signed
+   distance to its planes (the largest `n·c − d`, conservative near edges), pushed out
+   along that plane's normal and the velocity into it removed, as `carPush` does with
+   discs today; a hull top face under the wheels is ground, not wall (the spheres sit
+   above it by the ride height). Against boxes the same with the box's six planes;
+   other cars are spheres against spheres in 3D. The wall-scrape turn (`carScrape`)
+   works in the surface's plane.
+6. **Air.** No adhesion, full gravity, light drag. **Air control**: throttle/brake
+   pitch the nose (`AirPitch` rad/s²), steering yaws, steering with the handbrake
+   held rolls (`AirRoll`); `W` is damped so a released key settles. Enough to level
+   out for a landing or to add a flip, not to fly.
+7. **Landing.** When the wheels find ground again: the angle between the car's up and
+   `N`. Under 35°: a clean landing, the body snaps to the surface, the velocity's
+   normal part is removed (a hard landing above 12 m/s into the surface costs speed
+   and, later, a little car HP). 35-90°: a scrappy landing, it rights itself onto the
+   wheels over 0.3 s and loses half its speed. Over 90° (on its roof or side): it
+   **wrecks**.
+8. **Wrecks and resets.** A wreck (roof landing, a car on its roof or side for 1.5 s,
+   or falling below the map's pit) goes through the race's existing wreck path: back on
+   the last gate passed after the countdown, upright, at the gate's spawn and yaw.
+   A manual reset (a new bind, `+carreset`, held 1 s: back on the last gate; costs the
+   same time as a wreck minus the explosion) for a car stuck somewhere odd. Checkpoints
+   stay AABB volumes and are placed on flat, straight road (their respawn is upright).
+
+### Speed thresholds (the design targets; the cases pin them)
+
+With `g = 20`, `SlopeG = 0.5`, initial `Kd = 0.03 /m` and `Mu = 1.0` (P5 tunes them
+per car; the formulas are what the cases check):
+
+| piece | holds when | e.g. |
+|---|---|---|
+| loop, radius R (inside the circle), at the top | `v_top² (1/R + Kd) ≥ g` | R = 9: v_top ≥ 11.9 m/s |
+| loop entry (bottom) | `v_bot² ≥ v_top² + 2·SlopeG·g·2R` (the engine helps on the way up) | R = 9: v_bot ≥ 22.4 m/s (81 km/h) |
+| wall ride (vertical) | `Mu·Kd·v² ≥ SlopeG·g` (doesn't slide down) | v ≥ 18.3 m/s |
+| barrel roll / corkscrew, tube radius R, pitch angle α | inverted: `(v cos α)²/R + Kd v² ≥ g` | R = 7, α = 20°: v ≥ 11.3 m/s |
+| inverted straight (no curvature) | `Kd v² ≥ g` | v ≥ 25.8: never designed in on purpose |
+| crest of radius R | stays down while `v² (1/R − Kd) ≤ g` | any speed when R ≥ 1/Kd (33 m); R = 15: up to 23.3 m/s (a kicker's end launches regardless: the road stops) |
+| jump, kicker θ, gap D (level) | `v² sin 2θ / g ≥ D` | θ = 20°, D = 25 m: v ≥ 27.9: needs the boost pad |
+
+Top speeds are 24-28.5 m/s (the four tiers), so every stunt is in reach of every car
+on the racing line, and missing a booster or lifting in a loop has a visible
+consequence. Each stunt piece gets a **booster strip** before it where its entry speed
+needs one (an accelerator zone for cars: adds speed along the deck up to `CarBoostTop`
+× top; the existing `Launcher` / accelerator zone generalised to cars).
+
+The compiler records, per hull, the piece kind and its **minimum entry speed** from
+these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
+
+## 3. Determinism (shared Go only)
+
+- All of it (road integration, compile, broadphase, probes, the car step) is
+  `internal/sim`, translated to `web/engine/sim.gen.js`. No JS physics.
+- `detmath.Sin/Cos/Hypot` for every rotation and length; `carAtan` for angles; no
+  `math.Atan2/Acos` (an `atan2` from `carAtan` goes into detmath if needed).
+  Quaternions use only `+ - * /` and `math.Sqrt` (exact); renormalised each step.
+- `float64(...)` barriers on every product next to a `+`/`-` (the translator rejects
+  the rest; `TestNoFusedMultiplyAdd`).
+- Fixed iteration orders: hulls by index, broadphase cells by index, probes in wheel
+  order, sums in that order.
+- Tests: `TestCarStuntParityWithJS` (seeded runs of every car type on lab_stunt and the
+  map, Go vs the generated JS, every bit), `TestRoadParityWithJS`, simdiff empty on all
+  existing cases, `TestCasesAgree` on the new cases.
+
+## 4. Drawing it (P3)
+
+- **Raster (WebGL and WebGPU)**: the client compiles the roads (the generated code)
+  and appends the hulls' faces to the map mesh as triangles (a `hullMesh` next to
+  `boxMesh`): per face its normal, uv from the compiler's texture frame (u = arc length,
+  v = across, so lane lines and chevrons run along the road through loops and rolls),
+  the material per face kind (deck, curb, wall, underside). Shadow maps render the same
+  mesh, so the road casts and receives sun and lamp shadows with no extra work.
+  Supports: plain boxes (pillars) the prefab adds under the road where it is high, in
+  `Map.Boxes`.
+- **Materials**: a new road deck material (ours: dark deck, a glowing centre
+  "trace" line and edge chevrons, `aaBand`/`aaLine` for every stripe), a curb and a
+  translucent-looking wall panel; the stunt pieces get their own accent colour per
+  kind (loop, roll, wall ride, jump) so the player reads what is coming.
+- **Light grid** (`lights.js`): hulls voxelised into solid cells (a cell is solid if
+  its centre is inside the hull; blocked faces as for wedges), so lamps don't leak
+  through decks.
+- **Ray tracer** (`bvh.js`, `gpu/raytrace.js`, `grid.js`): a new static record kind,
+  the hull (bounds + up to 8 planes: a record of 10 vec4, in a second record array the
+  leaves index with a kind bit). The ray test is plane clipping (Kay-Kajiya over the
+  planes), the same as the JS twin in `bvh.js` and pinned against `RayWorld` on the map
+  (as `bvh.test.mjs` pins boxes and wedges against internal/sim's raycast). Shading
+  takes the face's uv frame like the raster. The SAH BVH and the grids take hulls by
+  their bounds; the cone shadow's walk too.
+- **Radar / minimap**: the deck faces projected to xz (filled), shaded by height;
+  the layer of the local car (within 4 m of its height) drawn on top, the others dimmed,
+  so a spiral or a crossover reads.
+- **Camera**: the chase camera follows the car's up through loops and rolls (slerped,
+  as the gravity roll does) with `cl_carcam_horizon 1` to keep the horizon level for
+  those who get sick. The driver's body, gun and the viewmodel follow the car's frame.
+
+## 5. The map and its bots (P4)
+
+- **Map**: `rc_infinite_loop` (working title): a closed lap, ramping up: a flat start
+  straight and grid, a climb onto a deck, two diagonal banked turns, a descent, a
+  spiral down (two turns round a server-rack tower), a booster and the loop, a barrel
+  roll through a cable tunnel, a long jump over a gap, a wall ride on a long left-hand
+  wall, a crest, and the finish. Checkpoints on flat stretches between stunts (a wreck
+  in a stunt puts you just before it). A pit below everything; supports under the high
+  parts; `Meta` text, the golden file, `sim/scenarios/map-rc_infinite_loop.json`.
+- **A test map** `lab_stunt`: each stunt piece on its own straight (loop, wall ride,
+  corkscrew, jump, spiral, banked turn), for the cases and for tuning.
+- **Racing line**: generated from the roads, the deck centre every 1.5 m in 3D (with
+  the frame's up), replacing the hand-placed `RaceLine` for road maps.
+- **Bots** (`ai_race.go`): placement on the line becomes 3D (nearest point within the
+  forward search window, so a spiral's layers and a loop's top don't confuse it; the
+  window already exists); steering aims at the point ahead **in the car's own surface
+  frame** (the target projected onto the tangent plane); the speed plan adds each
+  stunt's minimum entry speed as a floor (full throttle and boost before a loop, a
+  wall ride, a jump: the compiler's per-hull thresholds) besides the corner limits;
+  in the air it uses air control to match its up to the landing surface's normal
+  (predicted by stepping the ballistic path against the hulls). `TestDriveTheTracks`
+  (the autopilot lap with the real physics) runs on the new map for every car type.
+- **Navgen**: none (a race map is driven, as today).
+
+## 6. Who has to know about hulls
+
+| what | where | P | how |
+|---|---|---|---|
+| definitions, compile, broadphase | `internal/content` (Road), `internal/sim/road.go` | 1 | above |
+| map JSON, golden, editor | `/maps.json`, `maps_test.go`, custom maps | 1 | `roads` field; custom maps can carry it (the editor stays box-only for now) |
+| the car | `internal/sim/carstunt.go` | 2 | above |
+| players on foot | `internal/sim/physics.go` | 2 | the hull's planes against the AABB hull (separating axes: the hull's face normals and the box's three; edge-edge axes skipped, conservative): a walkable top face (n_y ≥ 0.7) is ground like a wedge's slope, anything steeper `pushOff` along its normal |
+| bullets, wallbang | `wallbang_shared.go` `WallTrace` | 2 | ray vs hull (plane clip): depth paid through the deck |
+| sight (bots, HE, flashes) | `hitbox.go mapClear` | 2 | the same ray test |
+| grenades | `grenades.go` | 2 | overlap, bounce off the face's plane |
+| ground under a point (death drops, nades) | `floorBelow`, `groundTop` | 2 | ray down |
+| client rays (chase cam, sparks, sound occlusion) | `physics.js` | 2 | the generated ray |
+| the driver's hit box | `toPartFrame`, `CarSeatWorld` | 2 | the seat turned by `Q`: the driver is hit where drawn, upside down included |
+| raster, shadows, light grid | `boxmesh.js` + `hullmesh.js`, `lights.js` | 3 | above |
+| tracer | `bvh.js`, `grid.js`, `gpu/raytrace.js` | 3 | hull records |
+| radar | `web/ui` radar | 3 | deck footprints by height |
+| bots | `ai_race.go` | 4 | above |
+| not taught (fine: nobody walks there) | spawn validity, `solidNear`, the bot walk grid, casings | - | race maps have no on-foot bots or spawns on roads |
+
+## 7. Tests per phase
+
+- **P1**: integration (a turn of radius R and angle a ends where the circle says, a
+  loop returns to its height, a helix rises by its rise), closure, watertight decks
+  (adjacent hulls share top-face vertices exactly), convexity and planarity of every
+  hull, ray tests against brute force, Go/JS parity, the golden hash; a scenario with
+  the pieces drawn as plain boxes is P3's.
+- **P2**: Go tests per stunt with the threshold formulas (loop R 9 held at 24 m/s,
+  falls at 17; wall ride held at 21, slides off at 15; the jump lands at its design
+  speed and falls short below; crest launches above its speed), air control,
+  landings (clean, scrappy, roof = wreck), resets; sim/cases (`car-stunt-loop`,
+  `car-stunt-loop-slow`, `car-stunt-wallride`, `car-stunt-jump`, `car-stunt-aircontrol`,
+  `car-stunt-reset` for the bind), go + js + e2e; simdiff: nothing else moves.
+- **P3**: scenarios on lab_stunt (each piece from the chase cam and from outside, both
+  backends and the tracer, `-gpu hw -j 1` locally), `bvh.test.mjs` hull rays,
+  `lights.test.mjs`, radar.
+- **P4**: the map's golden + scenario + Meta, `TestDriveTheTracks` per car type,
+  `TestRaceRespawnSpots`, a bot race to the finish (test-ai).
+
+## 8. Open questions for the lead / operator
+
+1. **Two models** (classic for the existing tracks, stunt for road maps) vs moving
+   every track to the stunt model now. Proposed: two, migrate later on purpose.
+2. **Thresholds**: the table's numbers are starting points; is "every tier can do every
+   stunt on the line" the rule, or should the tank (heavy) struggle in the wall ride?
+3. **Wreck on a roof landing** vs auto-righting always. Proposed: wreck (it's a stunt
+   race; the checkpoint is right before the stunt).
+4. **Combat on the stunt map**: front/rear items as on the other tracks, or a "clean"
+   time-trial-ish variant first. Proposed: as on the other tracks, bots too.
