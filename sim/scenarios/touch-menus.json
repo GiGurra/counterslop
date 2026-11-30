@@ -1,5 +1,5 @@
 {
-  "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone",
+  "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone; spectating, the layer has NEXT, CAM and TEAM (which opens team select)",
   "clients": ["alice", "bob"],
   "touch": true,
   "steps": [
@@ -51,6 +51,14 @@
     {"client": "alice", "call": "expectState", "args": [{"touch.rotateHint": true}]},
     {"snapshot": "portrait", "clients": ["alice"]},
     {"viewport": [844, 390]},
-    {"client": "alice", "call": "expectState", "args": [{"touch.rotateHint": false}]}
+    {"client": "alice", "call": "expectState", "args": [{"touch.rotateHint": false}]},
+    {"client": "alice", "call": "team", "args": ["spec"]},
+    {"wait": 300},
+    {"step": 5},
+    {"client": "alice", "call": "expectState", "args": [{"touch.layer": true, "touch.buttons": "+showscores teammenu +attack +jump"}]},
+    {"snapshot": "spectating", "clients": ["alice"]},
+    {"client": "alice", "touchOn": ".t-team"},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"teamMenu": true, "touch.layer": false}]}
   ]
 }

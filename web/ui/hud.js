@@ -1015,7 +1015,7 @@ export function mountHud(el, actions) {
           ? html`<div class="ob-who"><b style=${{ color: tc(o.team) }}>${o.name}</b>
               <span class="ob-hp">✚ ${o.hp}</span>${o.weapon && html`<span class="ob-gun">${o.weapon} ${o.ammo} / ${o.res}</span>`}</div>`
           : o.mode !== "free" && o.mode !== "overview" && html`<div class="ob-who">nobody to follow</div>`}
-        <div class="ob-mode">${o.dead ? "dead · " : ""}${o.modeName} · <b>${k("+attack")}</b> next · <b>${k("+zoom")}</b> previous · <b>${k("+jump")}</b> camera</div>
+        <div class="ob-mode">${o.dead ? "dead · " : ""}${o.modeName} · ${s.touch ? html`<b>NEXT</b> player · <b>CAM</b> camera` : html`<b>${k("+attack")}</b> next · <b>${k("+zoom")}</b> previous · <b>${k("+jump")}</b> camera`}</div>
       </div>`;
   }
 
