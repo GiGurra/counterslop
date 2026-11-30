@@ -1,0 +1,165 @@
+package prefabs
+
+import (
+	"math"
+
+	c "github.com/gigurra/counterslop/internal/content"
+)
+
+// Road pieces (docs/stunt-racing.md): the shapes a track is built from, as
+// content.RoadPiece lists for a content.Road. Each takes the road's frame as it
+// comes in and, unless it says otherwise, leaves it as level as it found it
+// (a Turn turns, a Ramp climbs and levels out, a Loop comes back round). Signs:
+// a positive angle turns left (yaw), noses up (pitch) and lowers the right
+// side (roll); a positive shift moves right. Angles in radians.
+
+// Piece kinds (RoadPiece.Kind): what the drawing and the bots make of it.
+const (
+	KindStraight = "straight"
+	KindTurn     = "turn"
+	KindBank     = "bank"
+	KindRamp     = "ramp"
+	KindLoop     = "loop"
+	KindSpiral   = "spiral"
+	KindRoll     = "roll"
+	KindWall     = "wall"
+	KindKicker   = "kicker"
+	KindLanding  = "landing"
+)
+
+// RoadProfile is a common cross-section: a deck w wide and 0.6 m deep, 0.3 m
+// curbs 0.8 m wide, walls (wallL, wallR high; 0 none) 0.4 m thick.
+func RoadProfile(w, wallL, wallR float64, deck, curb, wall string) c.RoadProfile {
+	return c.RoadProfile{Width: w, Thick: 0.6, CurbW: 0.8, CurbH: 0.3, WallL: wallL, WallR: wallR, WallT: 0.4, Deck: deck, Curb: curb, Wall: wall}
+}
+
+// RoadStraight is l m straight ahead.
+func RoadStraight(l float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindStraight, Len: l}}
+}
+
+// RoadTurn is a flat corner of radius r through angle a (+ left), eased in and out
+// (its tightest radius about 20% under r).
+func RoadTurn(r, a float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindTurn, Len: r * math.Abs(a), Yaw: a, Ease: 0.25}}
+}
+
+// RoadBank rolls the road by a over l m (+ right side down), eased.
+func RoadBank(l, a float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindBank, Len: l, Roll: a, Ease: 0.5}}
+}
+
+// RoadBanked is a corner of radius r through a (+ left) banked by bank (> 0: the
+// inside down), banking in and out over l m on either side.
+func RoadBanked(r, a, bank, l float64) []c.RoadPiece {
+	b := bank
+	if a > 0 { // a left corner: its inside is the left: right side up
+		b = -bank
+	}
+	// Turning about the world's vertical with the deck banked by b: the body
+	// rates are the vertical in the banked frame.
+	out := RoadBank(l, b)
+	out = append(out, c.RoadPiece{Kind: KindTurn, Len: r * math.Abs(a), Pitch: -a * math.Sin(b), Yaw: a * math.Cos(b), Ease: 0.15})
+	return append(out, RoadBank(l, -b)...)
+}
+
+// RoadRamp climbs rise m over l m (rise < 0: descends) and levels out: an S of
+// two eased pitch arcs, the slope steepest in the middle.
+func RoadRamp(l, rise float64) []c.RoadPiece {
+	// Two arcs of half the length each, turning by +p and -p: the S rises by
+	// about (l/2)·sin(p)·2·(the eased arc's share). Solve p by bisection on the
+	// arc's exact rise (constant-rate arc: h = (L/p)(1 - cos p) per arc).
+	half := l / 2
+	lo, hi := 0.0, math.Pi/2
+	want := math.Abs(rise) / 2
+	for range 60 {
+		p := (lo + hi) / 2
+		if half/p*(1-math.Cos(p)) < want {
+			lo = p
+		} else {
+			hi = p
+		}
+	}
+	p := (lo + hi) / 2
+	if rise < 0 {
+		p = -p
+	}
+	return []c.RoadPiece{{Kind: KindRamp, Len: half, Pitch: p}, {Kind: KindRamp, Len: half, Pitch: -p}}
+}
+
+// RoadLoop is a vertical loop of mean radius r (eased: tighter at the top, as a
+// clothoid loop) that comes out shift m to the side of where it went in.
+func RoadLoop(r, shift float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindLoop, Len: 2 * math.Pi * r, Pitch: 2 * math.Pi, Shift: shift, Ease: 0.2}}
+}
+
+// RoadSpiral is a helix round a vertical axis: turns full turns (+ left) of radius
+// r rising rise m (< 0: down), banked by bank towards its axis. It pitches and
+// banks in over l m first and back out over l m after (those transitions add
+// to the turn: the spiral itself is exact).
+func RoadSpiral(r, turns, rise, bank, l float64) []c.RoadPiece {
+	th := 2 * math.Pi * turns // the world yaw
+	al := math.Atan(rise / (math.Abs(th) * r))
+	b := bank
+	if th > 0 {
+		b = -bank
+	}
+	// The vertical in the frame pitched by al then rolled by b.
+	sp, cp := math.Sin(al), math.Cos(al)
+	sb, cb := math.Sin(b), math.Cos(b)
+	hl := math.Abs(th) * r / cp
+	out := []c.RoadPiece{{Kind: KindSpiral, Len: l, Pitch: al, Ease: 0.5}, {Kind: KindSpiral, Len: l, Roll: b, Ease: 0.5}}
+	out = append(out, c.RoadPiece{Kind: KindSpiral, Len: hl, Pitch: -th * sb * cp, Yaw: th * cb * cp, Roll: th * sp})
+	return append(out, c.RoadPiece{Kind: KindSpiral, Len: l, Roll: -b, Ease: 0.5}, c.RoadPiece{Kind: KindSpiral, Len: l, Pitch: -al, Ease: 0.5})
+}
+
+// RoadBarrelRoll is a corkscrew: the road winds once round a straight axis at
+// radius r, its deck facing the axis (the car on the inside of a tube), its
+// centre line at angle al to the axis; it turns left by al over l m to wind
+// in and back over l m after. The axis is left of the entry's line.
+func RoadBarrelRoll(r, al, l float64) []c.RoadPiece {
+	s, co := math.Sin(al), math.Cos(al)
+	return []c.RoadPiece{
+		{Kind: KindRoll, Len: l, Yaw: al, Ease: 0.5},
+		{Kind: KindRoll, Len: 2 * math.Pi * r / s, Pitch: 2 * math.Pi * s, Roll: 2 * math.Pi * co},
+		{Kind: KindRoll, Len: l, Yaw: -al, Ease: 0.5},
+	}
+}
+
+// RoadWallRide rolls the road up onto its side by a (+ right side down: a wall on
+// the right) over l m, holds it for hold m, and rolls it back over l m.
+func RoadWallRide(a, l, hold float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindWall, Len: l, Roll: a, Ease: 0.5}, {Kind: KindWall, Len: hold}, {Kind: KindWall, Len: l, Roll: -a, Ease: 0.5}}
+}
+
+// RoadKicker is a jump's lip: the road noses up by a over l m (eased in, the
+// slope full at its end). The road ends there.
+func RoadKicker(a, l float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindKicker, Len: l, Pitch: a, Ease: 0.5}}
+}
+
+// RoadLanding levels a road that starts sloping down by a (its Road.Pitch = -a)
+// over l m.
+func RoadLanding(a, l float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindLanding, Len: l, Pitch: a, Ease: 0.5}}
+}
+
+// RoadPieces joins piece lists.
+func RoadPieces(ls ...[]c.RoadPiece) []c.RoadPiece {
+	var out []c.RoadPiece
+	for _, l := range ls {
+		out = append(out, l...)
+	}
+	return out
+}
+
+// RoadWithMinSpeed is ls with MinSpeed v on every piece (the speed a car needs
+// coming in: the bots' floor, the HUD's chevrons).
+func RoadWithMinSpeed(v float64, ls []c.RoadPiece) []c.RoadPiece {
+	out := make([]c.RoadPiece, len(ls))
+	for i, p := range ls {
+		p.MinSpeed = v
+		out[i] = p
+	}
+	return out
+}

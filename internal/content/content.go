@@ -72,6 +72,9 @@ type Map struct {
 	// Movers are moving solids (escalator treads, Mover): a player standing on
 	// one is carried along (internal/sim), and the client draws them.
 	Movers []Mover `json:"movers,omitempty"`
+	// Roads: roads in any direction (stunt racing, road.go; docs/stunt-racing.md),
+	// compiled into convex hulls by internal/sim CompileRoads on both sides.
+	Roads []Road `json:"roads,omitempty"`
 	// Water is the map's water volumes (Kind Water): a box's top is the
 	// surface; bodies swim in them (internal/sim water.go), the client draws
 	// the surface. Bullets and sight pass through (v1).

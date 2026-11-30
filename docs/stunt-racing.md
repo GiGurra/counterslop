@@ -43,7 +43,7 @@ barrel roll / corkscrew (roll 2π, see 1.4) and an easing transition (ramped rat
 are all the same integrator. Diagonal roads are just a yaw that isn't a multiple of
 90°.
 
-**Integration** (shared Go, `internal/sim/road.go`, generated to the client): the
+**Integration** (shared Go, `internal/road`, generated to `web/gen/road.gen.js`; its own package so the map code can place things along a road without importing internal/sim): the
 frame steps every `roadStep` (0.25 m, the last step shortened to land on `Len`
 exactly) by the step's rotation (axis-angle with `detmath.Sin/Cos`, applied to the
 basis, re-orthonormalised with `math.Sqrt`, which is exact in both languages) and
@@ -72,7 +72,7 @@ over the next piece).
 
 ### Compiled into convex hulls (collision) and their faces (drawing)
 
-`sim.CompileRoads(roads) []Hull`, run by the server **and** the client (the same
+`road.Compile(roads) []Hull`, run by the server **and** the client (the same
 generated code: the map JSON carries only the road definitions, kilobytes, never the
 compiled geometry). A `Hull` is a convex polyhedron: up to 8 planes (`n·x ≤ d`), its
 vertices, its AABB, a material, and per face the texture frame (u along the road's
@@ -108,7 +108,7 @@ deterministic on both sides.
 
 Wire and storage: `Map.Roads []Road` (json `roads`, omitempty), pieces as small
 structs; the golden file of each map pins the road definitions plus a hash of the
-compiled hulls (`TestCompileRoadsGolden`), and `TestRoadParityWithJS` compiles every
+compiled hulls (the map's golden), and `TestRoadParityWithJS` compiles every
 map's roads in Go and through the generated JS and compares the bits.
 
 ## 2. The car on any surface (P2)
@@ -288,7 +288,7 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 
 | what | where | P | how |
 |---|---|---|---|
-| definitions, compile, broadphase | `internal/content` (Road), `internal/sim/road.go` | 1 | above |
+| definitions, compile, broadphase | `internal/content` (Road), `internal/road`, `World.Hulls`/`World.Grid` | 1 | above |
 | map JSON, golden, editor | `/maps.json`, `maps_test.go`, custom maps | 1 | `roads` field; custom maps can carry it (the editor stays box-only for now) |
 | the car | `internal/sim/carstunt.go` | 2 | above |
 | players on foot | `internal/sim/physics.go` | 2 | the hull's planes against the AABB hull (separating axes: the hull's face normals and the box's three; edge-edge axes skipped, conservative): a walkable top face (n_y ≥ 0.7) is ground like a wedge's slope, anything steeper `pushOff` along its normal |
@@ -333,3 +333,33 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
    race; the checkpoint is right before the stunt).
 4. **Combat on the stunt map**: front/rear items as on the other tracks, or a "clean"
    time-trial-ish variant first. Proposed: as on the other tracks, bots too.
+
+# Built
+
+## P1: the geometry (internal/content road.go, internal/road, prefabs road.go)
+
+- `content.Road` (start `Pos`, `Yaw`, `Pitch`, `Roll`; `Profiles`; `Pieces`; `Closed`),
+  `RoadProfile` (deck width and thickness, curbs, walls, materials), `RoadPiece` (`Kind`,
+  `Len`, `Yaw`/`Pitch`/`Roll`, `Shift`, `Ease`, `Profile`, `MinSpeed`); `Map.Roads`
+  (json `roads`). No omitempty inside a road: the client feeds the JSON to generated code.
+- `internal/road` (generated: `web/gen/road.gen.js`): `Start`, `Frames` (the sections),
+  `End`, `Compile` (hulls: road, piece, section, part order), `RayHull`, `InHull`,
+  `NewGrid` / `Grid.Near` (8 m x/z cells, indices ascending). A hull is the convex hull of
+  its part's eight section corners (planes from every triple with no corner outside,
+  merged within 1e-6 m; faces counter-clockwise from outside; per vertex its road
+  coordinates `T` = along, across, over the deck).
+- `sim.World` carries `Hulls` and `Grid` (compiled in `NewWorld`; nothing collides with
+  them yet: P2).
+- `prefabs.Road*`: `RoadProfile`, `RoadStraight`, `RoadTurn` (eased), `RoadBank`,
+  `RoadBanked` (bank in, turn about the vertical, bank out), `RoadRamp` (an S of two arcs
+  rising exactly), `RoadLoop` (eased, with a shift), `RoadSpiral` (vertical-axis helix:
+  pitch and bank in, the helix's body rates, out), `RoadBarrelRoll` (corkscrew round an
+  axis, deck facing it), `RoadWallRide`, `RoadKicker`, `RoadLanding`, `RoadPieces`,
+  `RoadWithMinSpeed`.
+- Tests (`internal/road/road_test.go`): frames and ease totals, a turn on its circle, a
+  loop back at its height and heading with its shift, a helix rising exactly over its
+  start, the barrel roll, banked corner and wall ride levelling out, the ramp's rise;
+  every hull convex with outward faces, hexahedra and split hulls both present,
+  consecutive deck hulls sharing their corners bit for bit; `RayHull` against marching;
+  the grid against brute force; `TestRoadParityWithJS` (hulls and frames, Go vs the
+  generated JS, equal values).
