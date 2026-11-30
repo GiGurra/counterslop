@@ -1,5 +1,5 @@
 {
- "description": "The ray tracer's acceleration structures (r_pt_accel: sah, median, lbvh) seen through the traversal heatmap (r_pt_accel_debug 1: the primary ray's steps, 2: every ray's, shadow rays too, 3: the static structure's only; docs/raytrace.md 'Acceleration structures'): de_legacy's long doors and an orbit from above at 50% render scale (each heatmap frame waits for its readback on SwiftShader), one snapshot per structure, mode and view (<view>-<structure>-heat<mode>), so the trees compare side by side; each state dump carries renderer.rt.accel (nodes, bytes, build ms, steps per pixel)",
+ "description": "The ray tracer's acceleration structures (r_pt_accel: sah, median, lbvh, grid, grid2; r_pt_accel_dyn sah, grid) seen through the traversal heatmap (r_pt_accel_debug 1: the primary ray's steps, 2: every ray's, shadow rays too, 3: the static structure's only, 4: the dynamic one's (long-doors-dyn-<sah|grid>-heat4); docs/raytrace.md 'Acceleration structures'): de_legacy's long doors and an orbit from above at 50% render scale (each heatmap frame waits for its readback on SwiftShader), one snapshot per structure, mode and view (<view>-<structure>-heat<mode>), so the trees compare side by side; each state dump carries renderer.rt.accel (nodes, bytes, build ms, steps per pixel)",
  "renderer": "pathtrace",
  "callTimeout": 240,
  "callTimeoutReason": "drawUntil waits for a heatmap's tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
@@ -74,25 +74,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel_debug 1"
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "drawUntil",
-   "args": [
-    {
-     "renderer.rt.accel.heat": 1,
-     "renderer.shaderErrors.length": 0
-    },
-    180000
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
-    "r_pt_accel sah"
+    "r_pt_accel_debug 1; r_pt_accel sah"
    ]
   },
   {
@@ -123,7 +105,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -161,7 +145,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -186,7 +172,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel median"
+    "r_pt_accel_debug 1; r_pt_accel median"
    ]
   },
   {
@@ -217,7 +203,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -255,7 +243,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -280,7 +270,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel lbvh"
+    "r_pt_accel_debug 1; r_pt_accel lbvh"
    ]
   },
   {
@@ -311,7 +301,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -349,7 +341,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -374,25 +368,203 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel_debug 2"
+    "r_pt_accel_debug 1; r_pt_accel grid"
    ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
   },
   {
    "client": "alice",
    "call": "drawUntil",
    "args": [
     {
-     "renderer.rt.accel.heat": 2,
-     "renderer.shaderErrors.length": 0
+     "renderer.rt.accel.heatOf": 1,
+     "renderer.rt.accel.heatAccel": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
-    180000
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid-heat1",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 1,
+     "renderer.rt.accel.heatAccel": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "orbit-grid-heat1",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
    ]
   },
   {
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel sah"
+    "r_pt_accel_debug 1; r_pt_accel grid2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 1,
+     "renderer.rt.accel.heatAccel": "grid2",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid2-heat1",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 1,
+     "renderer.rt.accel.heatAccel": "grid2",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "orbit-grid2-heat1",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel_debug 2; r_pt_accel sah"
    ]
   },
   {
@@ -423,7 +595,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -461,7 +635,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -486,7 +662,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel median"
+    "r_pt_accel_debug 2; r_pt_accel median"
    ]
   },
   {
@@ -517,7 +693,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -555,7 +733,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -580,7 +760,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel lbvh"
+    "r_pt_accel_debug 2; r_pt_accel lbvh"
    ]
   },
   {
@@ -611,7 +791,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -649,7 +831,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -674,25 +858,203 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel_debug 3"
+    "r_pt_accel_debug 2; r_pt_accel grid"
    ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
   },
   {
    "client": "alice",
    "call": "drawUntil",
    "args": [
     {
-     "renderer.rt.accel.heat": 3,
-     "renderer.shaderErrors.length": 0
+     "renderer.rt.accel.heatOf": 2,
+     "renderer.rt.accel.heatAccel": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
-    180000
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid-heat2",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 2,
+     "renderer.rt.accel.heatAccel": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "orbit-grid-heat2",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
    ]
   },
   {
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel sah"
+    "r_pt_accel_debug 2; r_pt_accel grid2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 2,
+     "renderer.rt.accel.heatAccel": "grid2",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid2-heat2",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 2,
+     "renderer.rt.accel.heatAccel": "grid2",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "orbit-grid2-heat2",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel_debug 3; r_pt_accel sah"
    ]
   },
   {
@@ -723,7 +1085,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -741,7 +1105,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel median"
+    "r_pt_accel_debug 3; r_pt_accel median"
    ]
   },
   {
@@ -772,7 +1136,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -790,7 +1156,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel lbvh"
+    "r_pt_accel_debug 3; r_pt_accel lbvh"
    ]
   },
   {
@@ -821,7 +1187,9 @@
      "renderer.rt.accel.stepsPerPixel": [
       ">",
       0
-     ]
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
     },
     180000,
     {
@@ -839,7 +1207,211 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_pt_accel_debug 0; r_pt_accel sah"
+    "r_pt_accel_debug 3; r_pt_accel grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 3,
+     "renderer.rt.accel.heatAccel": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid-heat3",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel_debug 3; r_pt_accel grid2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 3,
+     "renderer.rt.accel.heatAccel": "grid2",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-grid2-heat3",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah; r_pt_accel_dyn sah; r_pt_accel_debug 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 4,
+     "renderer.rt.accel.dynamic": "sah",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      -1
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-dyn-sah-heat4",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah; r_pt_accel_dyn grid; r_pt_accel_debug 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.heatOf": 4,
+     "renderer.rt.accel.dynamic": "grid",
+     "renderer.rt.accel.stepsPerPixel": [
+      ">",
+      -1
+     ],
+     "renderer.shaderErrors.length": 0,
+     "renderer.rt.accel.heatFresh": true
+    },
+    180000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "snapshot": "long-doors-dyn-grid-heat4",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel_debug 0; r_pt_accel sah; r_pt_accel_dyn sah"
    ]
   },
   {
@@ -848,10 +1420,14 @@
    "args": [
     {
      "renderer.rt.accel.static": "sah",
+     "renderer.rt.accel.dynamic": "sah",
      "renderer.rt.accel.heat": 0,
      "renderer.shaderErrors.length": 0
     },
-    180000
+    180000,
+    {
+     "gpu": true
+    }
    ]
   },
   {

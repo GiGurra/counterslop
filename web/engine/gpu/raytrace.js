@@ -21,6 +21,7 @@
 // (FLAG_SHADOW_ONLY): they shadow the traced scene; their prisms are still the raster's.
 // Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, traced
 // decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
+import { gridBuild, GRID_BUILDS } from "../grid.js";
 import { bvhBuild, BVH_BUILDS, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
 import { bitMatrix } from "../instanced.js";
 import { rtLibrary, RT_ROOTS } from "../shaders.js";
@@ -30,6 +31,17 @@ import { splitCut } from "../boxmesh.js";
 import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX, CONE_DEBUG, CONE_DBG_TINT, DENOISE, DENOISE_OUT } from "./rtshadow.js";
 
 export const RT_WG = 8; // workgroup side
+
+// The static structure's choices (r_pt_accel): bvh.js's builds (one traversal) and grid.js's
+// (one walk); the dynamic one's (r_pt_accel_dyn): the SAH BVH or the uniform grid.
+export const PT_ACCELS = [...BVH_BUILDS, ...GRID_BUILDS];
+export const PT_ACCELS_DYN = ["sah", "grid"];
+export const BVH_WALK = { stat: "bvh", dyn: "bvh" };
+export const walkOf = (accel) => (GRID_BUILDS.includes(accel) ? "grid" : "bvh");
+// The cone shadow collects its boxes through the BVHs' nodes (rtshadow.js coneWalk): with the
+// cone, a grid choice is built as the SAH BVH instead.
+export const accelFor = (accel, mode) => (walkOf(accel) === "grid" && (mode === "cone" || mode === "cone-debug") ? "sah" : accel);
+
 const STACK = 48;
 const FAR = 400; // the raster's far plane
 
@@ -104,10 +116,90 @@ function traversal(suffix, N, P, test, heat = false) {
 }`;
 }
 
+// A walk through a grid (engine/grid.js: the uniform grid or the two-level one, nodes N) as
+// WGSL, named suffix: trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1),
+// as traversal's. grid.js gridTrace is its twin: the same cells in the same order (a 3D-DDA;
+// in a cell holding a sub-grid, a DDA through that from where the ray enters the cell to
+// where it leaves it), the same tests and counts; it stops after the cell the best hit is in.
+function gridTraversal(suffix, N, test, heat = false) {
+  const c = (what) => (heat ? ` rtHeat${suffix}.${what};` : "");
+  return `fn trace${suffix}(o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> vec2f {
+  var best = tmax;
+  var bi = -1.0;
+  let h0 = ${N}[0]; let h1 = ${N}[1]; let h2 = ${N}[2];
+  let lo = h0.xyz; let cs = h1.xyz;
+  let res = vec3i(i32(h0.w), i32(h1.w), i32(h2.x));
+  let cellsAt = u32(h2.y); let listAt = u32(h2.z);${heat ? `\n  rtHeat${suffix}.x += 1u;` : ""}
+  let g0 = (lo - o) * inv;
+  let g1 = (lo + cs * vec3f(res) - o) * inv;
+  let t0 = max(max(max(min(g0.x, g1.x), min(g0.y, g1.y)), min(g0.z, g1.z)), 0.0);
+  let tEnd = min(min(min(max(g0.x, g1.x), max(g0.y, g1.y)), max(g0.z, g1.z)), tmax);
+  if (t0 > tEnd) { return vec2f(best, bi); }
+  let stp = select(vec3i(-1), vec3i(1), d >= vec3f(0.0));
+  let up = select(vec3f(0.0), vec3f(1.0), d >= vec3f(0.0));
+  // the top DDA
+  var tc = clamp(vec3i(floor((o + d * t0 - lo) / cs)), vec3i(0), res - 1);
+  var tNext = (lo + (vec3f(tc) + up) * cs - o) * inv;
+  let tDel = cs * abs(inv);
+  var tIn = t0;
+  // the sub-grid's (inSub: walking one)
+  var inSub = false;
+  var sc = vec3i(0); var sNext = vec3f(0.0); var sDel = vec3f(0.0); var sRes = vec3i(1); var sAt = 0u; var sEnd = 0.0;
+  loop {
+    var ci: i32; var at: u32;
+    if (inSub) { ci = sc.x + sRes.x * (sc.y + sRes.y * sc.z); at = sAt; } else { ci = tc.x + res.x * (tc.y + res.y * tc.z); at = cellsAt; }
+    let pair = ${N}[at + u32(ci) / 2u];
+    let fc = select(pair.xy, pair.zw, (ci & 1) == 1);${c("x += 1u")}
+    if (!inSub && fc.y < 0.0) { // a sub-grid over this cell: walk it from tIn to the cell's exit
+      let sh = ${N}[u32(fc.x)];
+      sRes = vec3i(i32(sh.x), i32(sh.y), i32(sh.z)); sAt = u32(sh.w);
+      let scs = cs / vec3f(sRes);
+      let slo = lo + vec3f(tc) * cs;
+      sc = clamp(vec3i(floor((o + d * tIn - slo) / scs)), vec3i(0), sRes - 1);
+      sNext = (slo + (vec3f(sc) + up) * scs - o) * inv;
+      sDel = scs * abs(inv);
+      sEnd = min(min(tNext.x, tNext.y), tNext.z);
+      inSub = true;
+      continue;
+    }
+    let first = u32(fc.x);
+    let cnt = u32(fc.y);
+    for (var j = 0u; j < cnt; j++) {${c("y += 1u")}
+      let li = first + j;
+      let k = u32(${N}[listAt + li / 4u][li & 3u]);
+      let t = ${test}(k, o, d, inv, tmin, best, anyHit);
+      if (t < best) {
+        best = t; bi = f32(k);
+        if (anyHit) { return vec2f(best, bi); }
+      }
+    }
+    if (inSub) {
+      let sx = min(min(sNext.x, sNext.y), sNext.z);
+      if (best <= sx) { break; }
+      if (sx < sEnd) {
+        let a = select(select(2, 1, sNext.y < sNext.z), select(2, 0, sNext.x < sNext.z), sNext.x < sNext.y);
+        sc[a] += stp[a]; sNext[a] += sDel[a];
+        if (sc[a] >= 0 && sc[a] < sRes[a]) { continue; }
+      }
+      inSub = false;
+    }
+    let tx = min(min(tNext.x, tNext.y), tNext.z);
+    if (best <= tx || tx >= min(tEnd, best)) { break; }
+    let a = select(select(2, 1, tNext.y < tNext.z), select(2, 0, tNext.x < tNext.z), tNext.x < tNext.y);
+    tIn = tNext[a];
+    tc[a] += stp[a]; tNext[a] += tDel[a];
+    if (tc[a] < 0 || tc[a] >= res[a]) { break; }
+  }
+  return vec2f(best, bi);
+}`;
+}
+
 // The tracer's WGSL for a shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
 // heat: the traversal heatmap (r_pt_accel_debug 1..ACCEL_DEBUG_MAX: its own pipelines, HEAT_WGSL);
 // 0 leaves the WGSL as it was without it.
-export const rtWgsl = (mode = "hard", budget = false, heat = 0) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+// walk: how the static and the dynamic structure are walked ({stat, dyn}: "bvh", or "grid" for
+// both grids, accelWalk): the BVH by default.
+export const rtWgsl = (mode = "hard", budget = false, heat = 0, walk = BVH_WALK) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
 ${RT_STRUCT}
 @group(2) @binding(0) var<uniform> rt: RT;
 @group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
@@ -185,8 +277,8 @@ fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bo
   if (f.y == 0.0) { return boxHit(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], o, d, inv, tmin, tmax).t; }
   return solidHit(base, o, d, tmin, tmax).t;
 }
-${heat ? HEAT_STATE : ""}${traversal("Stat", "sNodes", "sPrims", "statT", !!heat)}
-${traversal("Dyn", "dNodes", "dPrims", "dynT", !!heat)}
+${heat ? HEAT_STATE : ""}${walk.stat === "grid" ? gridTraversal("Stat", "sNodes", "statT", !!heat) : traversal("Stat", "sNodes", "sPrims", "statT", !!heat)}
+${walk.dyn === "grid" ? gridTraversal("Dyn", "dNodes", "dynT", !!heat) : traversal("Dyn", "dNodes", "dPrims", "dynT", !!heat)}
 
 // A hard shadow ray: 1 lit, 0 blocked. The lighting (gen/glsl shadow.js, lights.js) calls
 // rtShadowL, the variant's (below), which casts these or its own.
@@ -377,8 +469,6 @@ fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
 export const RT_WGSL = rtWgsl("hard");
 
 // ---- the acceleration structures (r_pt_accel) and the traversal heatmap (r_pt_accel_debug) ----
-// The static structure's choices (r_pt_accel): bvh.js's builds, one traversal.
-export const PT_ACCELS = BVH_BUILDS;
 // The shadow variant a heatmap pipeline runs: its own rays counted, but its output is the
 // heat: contact and denoise write their shadow terms for filter passes, so they count as
 // hard (one ray per light); the cone's debug view as the cone.
@@ -439,8 +529,13 @@ export function buildStatic(map, kindIndex, method = "sah") {
   const all = [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
   const bounds = new Float32Array(all.length * 6);
   all.forEach(([b], i) => bounds.set([...b.min, ...b.max], i * 6));
-  const bvh = bvhBuild(bounds, all.length, method);
   const prims = new Float32Array(Math.max(1, all.length) * BOX_VEC4 * 4);
+  if (walkOf(method) === "grid") { // the records in map order; the cells list them
+    const g = gridBuild(bounds, all.length, method === "grid2");
+    all.forEach(([b, fl], k) => packBox(prims, k * BOX_VEC4 * 4, b, kindIndex[b.kind], fl));
+    return { nodes: g.nodes, prims, count: all.length, depth: method === "grid2" ? 2 : 1, method, nodeCount: g.cells, refs: g.refs, bytes: g.nodes.byteLength + prims.byteLength };
+  }
+  const bvh = bvhBuild(bounds, all.length, method);
   bvh.order.forEach((i, k) => packBox(prims, k * BOX_VEC4 * 4, all[i][0], kindIndex[all[i][0].kind], all[i][1]));
   const nodes = bvh.nodes.length ? bvh.nodes : new Float32Array(8);
   return { nodes, prims, count: all.length, depth: bvh.depth, method, nodeCount: nodes.length / 8, bytes: nodes.byteLength + prims.byteLength };
@@ -450,8 +545,9 @@ export function buildStatic(map, kindIndex, method = "sah") {
 // (see-through ones are the raster's: alpha < 1), the casings (casings: the marks with
 // r_casing_shadows on, else null: an oriented box each, instanced.js bitMatrix, that only
 // shadow rays hit), then the overlay (viewmodel) after the BVH'd ones:
-// {nodes, prims, n (BVH'd), ovN, ovBase, casings}. scratch: reused arrays.
-export function buildDynamic(f, movers, kindIndex, scratch = {}, casings = null) {
+// {nodes, prims, n (in the structure), ovN, ovBase, casings, nodeCount}. scratch: reused
+// arrays. method (r_pt_accel_dyn): "sah" a BVH, "grid" a uniform grid (records in order).
+export function buildDynamic(f, movers, kindIndex, scratch = {}, casings = null, method = "sah") {
   const parts = movers?.length ? drawnMoverParts(movers, f.moverTime ?? f.time) : [];
   const solids = (f.solids || []).filter((s) => !(s.alpha < 1));
   const overlay = f.overlay || [];
@@ -472,7 +568,9 @@ export function buildDynamic(f, movers, kindIndex, scratch = {}, casings = null)
     solidBounds(bounds, recs.length * 6, m);
     recs.push({ c: m });
   }
-  const bvh = bvhBuild(bounds, recs.length);
+  const grid = method === "grid";
+  const g = grid ? gridBuild(bounds, recs.length) : null;
+  const bvh = grid ? { order: recs.map((_, i) => i), nodes: g.nodes } : bvhBuild(bounds, recs.length);
   let k = 0;
   for (const i of bvh.order) {
     const r = recs[i], o = k * DYN_VEC4 * 4;
@@ -485,7 +583,7 @@ export function buildDynamic(f, movers, kindIndex, scratch = {}, casings = null)
   for (const s of overlay) {
     if (packSolid(prims, (k + ov) * DYN_VEC4 * 4, s.m, s.color, s.emit, FLAG_NO_SHADOW)) ov++;
   }
-  return { nodes: bvh.nodes, prims, n: recs.length, ovN: ov, ovBase: k, floats: (k + ov) * DYN_VEC4 * 4, casings: recs.length - nr };
+  return { nodes: bvh.nodes, prims, n: recs.length, ovN: ov, ovBase: k, floats: (k + ov) * DYN_VEC4 * 4, casings: recs.length - nr, method: grid ? "grid" : "sah", nodeCount: grid ? g.cells : bvh.nodes.length / 8 };
 }
 const CASING_COL = [0, 0, 0]; // never shaded (FLAG_SHADOW_ONLY)
 // a record nothing hits (a zero-size solid)
@@ -533,7 +631,7 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
 // The shading library for a map's materials (lit: the light-grid variant) and a shadow
 // variant (r_pt_shadows), its fwidth record slots and the materials that need them.
 // heat: the traversal heatmap's mode (r_pt_accel_debug; 0 none).
-export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 0) {
+export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 0, walk = BVH_WALK) {
   const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode, budget)];
   const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
   const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
@@ -544,5 +642,5 @@ export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 
     if (c > 0) { kinds.add(i); max.push(c); }
   });
   const slots = Math.min(DERIV_SLOTS, Math.max(...max));
-  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget, heat) };
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget, heat, walk) };
 }

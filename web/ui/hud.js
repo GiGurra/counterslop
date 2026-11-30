@@ -782,7 +782,11 @@ export function mountHud(el, actions) {
           </select></div>` : ""}
         ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_accel ray tracer acceleration structure bvh" title="The map's acceleration structure the rays are traced through: compare build time, memory and frame time (the profiler shows them)"><span>Ray tracer: acceleration structure</span>
           <select class="pt-accel" value=${v.r_pt_accel} onChange=${(e) => set("r_pt_accel", e.target.value)}>
-            <option value="sah">BVH: binned SAH</option><option value="median">BVH: median split</option><option value="lbvh">BVH: LBVH (Morton codes)</option>
+            <option value="sah">BVH: binned SAH</option><option value="median">BVH: median split</option><option value="lbvh">BVH: LBVH (Morton codes)</option><option value="grid">Uniform grid</option><option value="grid2">Two-level grid</option>
+          </select></div>` : ""}
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_accel_dyn ray tracer dynamic acceleration structure bvh grid" title="The acceleration structure of what moves (players, movers, cars), rebuilt every frame"><span>Ray tracer: dynamic structure</span>
+          <select class="pt-accel-dyn" value=${v.r_pt_accel_dyn} onChange=${(e) => set("r_pt_accel_dyn", e.target.value)}>
+            <option value="sah">BVH: binned SAH</option><option value="grid">Uniform grid</option>
           </select></div>` : ""}
         ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_accel_debug ray tracer traversal heatmap debug" title="Debug: colour each pixel by the steps its rays took through the acceleration structures (blue few, red and white many)"><span>Ray tracer: traversal heatmap (debug)</span>
           <select class="pt-accel-debug" value=${String(v.r_pt_accel_debug)} onChange=${(e) => set("r_pt_accel_debug", e.target.value)}>

@@ -19,7 +19,8 @@ renderers (engine/lightstate.js).
 | `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
 | `r_pt_shadow_lights` | the shadow budget: per pixel only the N (1..8) lights that light it most (their unshadowed contribution's luminance; the sun counts as one) cast the variant's shadow; 0 (default) every light. Any variant. The rest per `r_pt_shadow_rest`. Options row (Video) with the tracer. Where two lights' ranks swap, the variant's soft shadow cross-fades into the rest's (both pay there) |
 | `r_pt_shadow_rest` | the lights past the budget: `hard` (default) a hard ray each (no light through walls), `off` none (cheapest). Options row only with a budget |
-| `r_pt_accel` | the static acceleration structure (the map's boxes): `sah` (default: binned SAH BVH), `median`, `lbvh`; live (rebuilt). Below, "Acceleration structures" |
+| `r_pt_accel` | the static acceleration structure (the map's boxes): `sah` (default: binned SAH BVH), `median`, `lbvh`, `grid`, `grid2`; live (rebuilt). Below, "Acceleration structures" |
+| `r_pt_accel_dyn` | the dynamic one (players, movers' parts, cars, casings; rebuilt every frame): `sah` (default), `grid`; live |
 | `r_pt_accel_debug` | the traversal heatmap: 0 off (default), 1 the primary ray's steps, 2 every ray's (shadow rays too), 3 the primary ray in the static structure only, 4 in the dynamic one only. Its own pipelines (`...+heat<N>`); Options → Renderer rows with the tracer |
 | render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
@@ -262,23 +263,35 @@ housing's shadow (lab_lights).
 
 ## Acceleration structures (`r_pt_accel`)
 
-The map's static structure is chosen by `r_pt_accel` (Options → Renderer, pathtrace only),
-to compare build time, memory and trace time. Every choice so far is a BVH in the one node
-layout (`bvh.js`: 2 vec4 a node, children in pairs), so they share one traversal (WGSL and
-its JS twin `trace`) and differ only in the build:
+The map's static structure is chosen by `r_pt_accel`, the frame's dynamic one by
+`r_pt_accel_dyn` (Options → Renderer, pathtrace only), to compare build time, memory and trace
+time. The BVHs share one node layout (`bvh.js`: 2 vec4 a node, children in pairs), so they
+share one traversal (WGSL and its JS twin `trace`) and differ only in the build; the grids
+(`grid.js`) share one walk (`gridTraversal`, twin `gridTrace`). A walk is part of the
+pipeline (`...+grid`, `...+dgrid`: compiled on first use; until then the last pipeline draws,
+over a structure of its own kind):
 
 | `r_pt_accel` | build | the tree |
 |---|---|---|
 | `sah` (default) | binned SAH: 12 bins on each axis, the cheapest split by surface area × count (or a leaf) | the tightest; unchanged by this option (its bytes are pinned by a hash in bvh.test.mjs) |
 | `median` | the median centroid on the widest centroid axis (a sort per node) | balanced (shallowest) but blind to empty space: more node tests per ray |
 | `lbvh` | 30-bit Morton codes of the centroids, sorted once; a node splits where its range's highest differing bit turns on | the cheapest build (one sort, no box sweeps), loosest boxes, deepest |
+| `grid` | a uniform grid over the boxes' bounds, about 4 cells a box (`gridRes`: per axis by its extent, at most 128); each box listed in every cell its bounds touch | a 3D-DDA walk (Amanatides-Woo): a cell visited is a step; it stops after the cell holding the nearest hit. Big boxes (floors) are listed in many cells |
+| `grid2` | a coarse grid (½ cell a box) whose cells with more than 6 boxes hold a grid of their own (4 cells a box, at most 8 an axis) | the same walk, descending into a sub-grid from where the ray enters its cell to where it leaves |
 
-All three: leaves of up to 4, deterministic, every box once (bvh.test.mjs, each build traced
-against internal/sim's raycast on whole maps). The dynamic structure (players, movers' parts,
-cars, casings: rebuilt every frame) stays SAH for now.
+The BVHs: leaves of up to 4, deterministic, every box once (bvh.test.mjs, each build traced
+against internal/sim's raycast on whole maps). The grids (grid.js layout: a header, two cells a
+vec4 as (first, count) into an index list, count < 0 a sub-grid's header; the records stay in
+map order): grid.test.mjs checks every box is in exactly the cells it touches and traces them
+against the raycast and the BVH (rays from outside the grid too, axis-aligned rays). The cone
+shadow (`r_pt_shadows cone`) collects its boxes by walking BVH nodes (rtshadow.js `coneWalk`),
+so under it a grid choice is built as `sah` (`accelFor`; `renderer.rt.accel.static` says
+which). `r_pt_accel_dyn grid`: the frame's solids in a uniform grid instead of the SAH BVH.
 
-**Seeing it** (`r_pt_accel_debug`): a heatmap of the steps per pixel, node box tests plus
-primitive tests, as the traversal counts them (bvh.js `trace`'s `steps` counts the same).
+**Seeing it** (`r_pt_accel_debug`): a heatmap of the steps per pixel, node box tests (a grid:
+its box and each cell visited) plus primitive tests, as the traversal counts them (the twins'
+`steps` count the same). A grid's cells show as tiles of heat (scenario shot
+`orbit-grid-heat1`).
 Colour: dark blue (0) → blue → cyan → green → yellow → red → white at 127+ (mode 2: 1023+), on a log scale
 (`HEAT_RAMP`, `heatColor`), shaded by the hit's brightness so the scene still reads. Mode 2
 counts the shadow rays of the variant drawing (contact and denoise run as `hard` there: their
@@ -286,10 +299,13 @@ output passes would overwrite the heat; the cone's debug view as `cone`). The co
 only in the heatmap's pipelines (`rtWgsl(mode, budget, heat)`; at 0 the WGSL is byte for byte
 what it was, raytrace.test.mjs). The frame's sums go to `rtStats[2..3]`:
 `__cs.state().renderer.rt.accel` has `stepsPerPixel`, `nodeTestsPerPixel`, `primTestsPerPixel`
-(of the last heatmap frame read back, `heatOf` its mode) beside the static structure's
+(of the last heatmap frame read back, `heatOf` its mode, `heatAccel` its static structure,
+`heatFresh` whether its view is the last frame's) beside the static structure's
 `static`, `staticNodes`, `staticBytes`, `staticBuildMs` and the dynamic one's; the FPS
 overlay (`cl_showfps`) prints them as an `accel` line. Scenario
-`renderer-pathtrace-accel`: each structure's heatmaps at de_legacy's long doors and from above.
+`renderer-pathtrace-accel`: each structure's heatmaps at de_legacy's long doors and from above,
+and the dynamic structures' (mode 4). On lockstep pages a heatmap's numbers move only with
+frames drawn on the GPU: the scenario waits with `drawUntil(want, ms, {gpu: true})`.
 
 ### Per map
 
@@ -300,51 +316,82 @@ medians of 5 interleaved rounds; a shared, noisy machine: read the ratios):
 
 | map | structure | prims | build ms | nodes | KB | depth | node tests / ray | prim tests / ray | steps / ray | JS trace ns / ray |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| de_slop | sah | 25 | 0.8 | 17 | 2 | 5 | 6.8 | 3.3 | 10.1 | 289 |
-| de_slop | median | 25 | 0.3 | 15 | 2 | 4 | 8.6 | 5.8 | 14.4 | 353 |
-| de_slop | lbvh | 25 | 0.3 | 19 | 2 | 5 | 10.1 | 7.0 | 17.1 | 442 |
-| de_legacy | sah | 88 | 0.5 | 61 | 7 | 9 | 12.1 | 4.9 | 17.1 | 438 |
-| de_legacy | median | 88 | 0.3 | 63 | 7 | 6 | 16.0 | 5.6 | 21.6 | 518 |
-| de_legacy | lbvh | 88 | 0.2 | 59 | 7 | 9 | 16.0 | 6.2 | 22.2 | 532 |
-| de_stack | sah | 217 | 0.6 | 149 | 18 | 10 | 16.3 | 4.1 | 20.4 | 509 |
-| de_stack | median | 217 | 0.4 | 127 | 18 | 7 | 19.1 | 6.4 | 25.5 | 595 |
-| de_stack | lbvh | 217 | 0.3 | 175 | 19 | 12 | 18.0 | 5.0 | 23.0 | 543 |
-| de_rackmount | sah | 68 | 0.3 | 45 | 6 | 7 | 11.9 | 6.3 | 18.2 | 450 |
-| de_rackmount | median | 68 | 0.1 | 39 | 5 | 6 | 11.9 | 8.8 | 20.7 | 496 |
-| de_rackmount | lbvh | 68 | 0.2 | 51 | 6 | 11 | 17.6 | 6.5 | 24.2 | 544 |
-| de_cloudfarm | sah | 89 | 0.2 | 53 | 7 | 8 | 11.7 | 6.0 | 17.7 | 462 |
+| de_slop | sah | 25 | 0.5 | 17 | 2 | 5 | 6.8 | 3.3 | 10.1 | 266 |
+| de_slop | median | 25 | 0.2 | 15 | 2 | 4 | 8.6 | 5.8 | 14.4 | 378 |
+| de_slop | lbvh | 25 | 0.2 | 19 | 2 | 5 | 10.1 | 7.0 | 17.1 | 428 |
+| de_slop | grid | 25 | 0.2 | 64 | 3 | 1 | 3.0 | 3.7 | 6.6 | 444 |
+| de_slop | grid2 | 25 | 0.2 | 34 | 2 | 2 | 2.3 | 3.4 | 5.7 | 443 |
+| de_legacy | sah | 88 | 0.8 | 61 | 7 | 9 | 12.1 | 4.9 | 17.1 | 449 |
+| de_legacy | median | 88 | 0.2 | 63 | 7 | 6 | 16.0 | 5.6 | 21.6 | 537 |
+| de_legacy | lbvh | 88 | 0.2 | 59 | 7 | 9 | 16.0 | 6.2 | 22.2 | 533 |
+| de_legacy | grid | 88 | 0.2 | 392 | 11 | 1 | 3.3 | 4.4 | 7.7 | 459 |
+| de_legacy | grid2 | 88 | 0.3 | 253 | 9 | 2 | 2.8 | 4.9 | 7.7 | 499 |
+| de_stack | sah | 217 | 0.6 | 149 | 18 | 10 | 16.3 | 4.1 | 20.4 | 518 |
+| de_stack | median | 217 | 0.6 | 127 | 18 | 7 | 19.1 | 6.4 | 25.5 | 603 |
+| de_stack | lbvh | 217 | 0.2 | 175 | 19 | 12 | 18.0 | 5.0 | 23.0 | 548 |
+| de_stack | grid | 217 | 0.3 | 784 | 26 | 1 | 2.7 | 3.9 | 6.6 | 404 |
+| de_stack | grid2 | 217 | 0.8 | 1728 | 38 | 2 | 3.3 | 3.6 | 6.9 | 564 |
+| de_rackmount | sah | 68 | 0.3 | 45 | 6 | 7 | 11.9 | 6.3 | 18.2 | 443 |
+| de_rackmount | median | 68 | 0.2 | 39 | 5 | 6 | 11.9 | 8.8 | 20.7 | 475 |
+| de_rackmount | lbvh | 68 | 0.2 | 51 | 6 | 11 | 17.6 | 6.5 | 24.2 | 555 |
+| de_rackmount | grid | 68 | 0.1 | 273 | 8 | 1 | 4.2 | 4.4 | 8.6 | 486 |
+| de_rackmount | grid2 | 68 | 0.2 | 240 | 8 | 2 | 3.0 | 5.2 | 8.1 | 435 |
+| de_cloudfarm | sah | 89 | 0.2 | 53 | 7 | 8 | 11.7 | 6.0 | 17.7 | 436 |
 | de_cloudfarm | median | 89 | 0.2 | 63 | 8 | 6 | 17.3 | 5.7 | 23.0 | 555 |
-| de_cloudfarm | lbvh | 89 | 0.1 | 61 | 7 | 8 | 18.0 | 10.4 | 28.4 | 642 |
-| gs_megabyte | sah | 1868 | 4.5 | 1225 | 155 | 16 | 25.8 | 3.3 | 29.1 | 700 |
-| gs_megabyte | median | 1868 | 3.7 | 1023 | 149 | 10 | 43.2 | 8.2 | 51.4 | 1161 |
-| gs_megabyte | lbvh | 1868 | 1.6 | 1351 | 159 | 18 | 41.1 | 3.9 | 45.0 | 1041 |
-| cq_moonshot | sah | 532 | 1.3 | 357 | 44 | 12 | 14.2 | 3.8 | 18.0 | 441 |
-| cq_moonshot | median | 532 | 1.0 | 295 | 42 | 9 | 21.4 | 8.3 | 29.6 | 661 |
-| cq_moonshot | lbvh | 532 | 0.7 | 411 | 46 | 17 | 23.7 | 3.5 | 27.2 | 614 |
-| rc_hotfix_highway | sah | 161 | 0.4 | 109 | 13 | 10 | 14.6 | 2.2 | 16.8 | 425 |
-| rc_hotfix_highway | median | 161 | 0.3 | 127 | 14 | 7 | 22.1 | 6.6 | 28.7 | 642 |
-| rc_hotfix_highway | lbvh | 161 | 0.3 | 125 | 14 | 12 | 12.7 | 3.6 | 16.3 | 424 |
+| de_cloudfarm | lbvh | 89 | 0.1 | 61 | 7 | 8 | 18.0 | 10.4 | 28.4 | 661 |
+| de_cloudfarm | grid | 89 | 0.1 | 252 | 10 | 1 | 2.9 | 3.6 | 6.5 | 452 |
+| de_cloudfarm | grid2 | 89 | 0.2 | 291 | 10 | 2 | 2.4 | 4.3 | 6.6 | 421 |
+| gs_megabyte | sah | 1868 | 5.4 | 1225 | 155 | 16 | 25.8 | 3.3 | 29.1 | 701 |
+| gs_megabyte | median | 1868 | 3.9 | 1023 | 149 | 10 | 43.2 | 8.2 | 51.4 | 1170 |
+| gs_megabyte | lbvh | 1868 | 2.7 | 1351 | 159 | 18 | 41.1 | 3.9 | 45.0 | 1050 |
+| gs_megabyte | grid | 1868 | 3.5 | 7700 | 229 | 1 | 5.2 | 3.4 | 8.7 | 515 |
+| gs_megabyte | grid2 | 1868 | 5.3 | 13840 | 305 | 2 | 3.9 | 5.3 | 9.2 | 578 |
+| cq_moonshot | sah | 532 | 1.1 | 357 | 44 | 12 | 14.2 | 3.8 | 18.0 | 436 |
+| cq_moonshot | median | 532 | 0.8 | 295 | 42 | 9 | 21.4 | 8.3 | 29.6 | 659 |
+| cq_moonshot | lbvh | 532 | 0.7 | 411 | 46 | 17 | 23.7 | 3.5 | 27.2 | 608 |
+| cq_moonshot | grid | 532 | 0.5 | 2079 | 55 | 1 | 3.8 | 12.6 | 16.5 | 626 |
+| cq_moonshot | grid2 | 532 | 1.2 | 2945 | 68 | 2 | 5.0 | 4.3 | 9.3 | 720 |
+| rc_hotfix_highway | sah | 161 | 0.4 | 109 | 13 | 10 | 14.6 | 2.2 | 16.8 | 417 |
+| rc_hotfix_highway | median | 161 | 0.3 | 127 | 14 | 7 | 22.1 | 6.6 | 28.7 | 628 |
+| rc_hotfix_highway | lbvh | 161 | 0.2 | 125 | 14 | 12 | 12.7 | 3.6 | 16.3 | 411 |
+| rc_hotfix_highway | grid | 161 | 0.2 | 648 | 18 | 1 | 4.6 | 9.5 | 14.1 | 590 |
+| rc_hotfix_highway | grid2 | 161 | 0.3 | 945 | 21 | 2 | 5.1 | 5.2 | 10.4 | 694 |
+
+A grid's "node tests" are its box and the cells it visits, each dearer than a BVH node's slab
+test (a DDA step plus a cell read), so read the steps within a family and the times across.
 
 What it says: the maps are small (25–1868 boxes, a few big ones), so every build takes a few
-ms at most and the trees fit in under 160 KB. SAH takes the fewest steps on nearly every map
-(median and LBVH 20–75% more; gs_megabyte, the largest, 1.5–1.8×); LBVH draws level with it on
-rc_hotfix_highway (a long road of similar boxes, where the Morton order is the road's). The
-trace time follows the steps.
+ms at most and every structure fits in about 300 KB. Among the BVHs SAH takes the fewest steps
+on nearly every map (median and LBVH 20–75% more; gs_megabyte, the largest, 1.5–1.8×); LBVH
+draws level with it on rc_hotfix_highway (a long road of similar boxes, where the Morton order
+is the road's). The grids walk few cells (3–5 a ray) and test about as many boxes as SAH's
+leaves, at 4–7× SAH's memory in cells (the big floors are listed in many cells); the two-level
+grid pays off where boxes cluster (cq_moonshot, rc_hotfix_highway: 40% fewer box tests than one
+level) and costs memory where they don't (de_stack, gs_megabyte). On the CPU twin the times
+are within ±25% of SAH's (a DDA step costs about two node tests).
 
 On the GPU (`perf-profile-pathtrace-accel`: the spawn view, 960×540 at 50%, trace (GPU) ms,
-medians of 3 interleaved rounds of 6 frames; SwiftShader on a loaded shared machine, load
-~15: read the ratios; the operator's RTX 5080 numbers belong here too):
+medians of 3 interleaved rounds of 6 frames; SwiftShader on a shared machine, load ~8–15: read
+the ratios; the operator's RTX 5080 numbers belong here too):
 
-| map | sah | median | lbvh |
-|---|---:|---:|---:|
-| de_legacy | 801 | 813 (1.01×) | 842 (1.05×) |
-| de_rackmount | 1837 | 1888 (1.03×) | 2009 (1.09×) |
-| de_stack | 1166 | 1267 (1.09×) | 1321 (1.13×) |
+| map | sah | median | lbvh | grid | grid2 |
+|---|---:|---:|---:|---:|---:|
+| de_legacy | 818 | 837 (1.02×) | 821 (1.00×) | 711 (0.87×) | 737 (0.90×) |
+| de_rackmount | 1737 | 1943 (1.12×) | 2098 (1.21×) | 1398 (0.80×) | 1403 (0.81×) |
+| de_stack | 1149 | 1274 (1.11×) | 1263 (1.10×) | 973 (0.85×) | 1025 (0.89×) |
 
-The order is the steps' (SAH < median < LBVH), the gaps smaller: SwiftShader's fixed cost per
-invocation and the shading dominate a frame (see "Frame time"). Heatmap (scenario
-`renderer-pathtrace-accel`, primary rays at de_legacy's long doors): SAH 24.5 steps per pixel,
-median 29.9, LBVH 47.5; every ray (shadow rays too): SAH 40.6, median 53.8.
+The BVHs order as their steps (SAH < median < LBVH). The uniform grid is the fastest here,
+10–20% under SAH, with the two-level one close behind: on SwiftShader (a CPU running the
+shader per lane, no divergence cost to speak of) a short DDA with a few box tests beats a
+dozen-deep stack walk; a real GPU, where divergent loops and the cells' memory reads cost
+more, may well order them differently: the RTX 5080 run decides. Heatmap (`renderer-pathtrace-accel`,
+de_legacy's long doors, steps per pixel, primary / every ray): SAH 24.5 / 40.6, median
+29.9 / 53.8, LBVH 47.5 / 79.2, grid 10.8 / 17.9, grid2 14.1 / 21.5. The dynamic part (mode 4)
+there holds only the viewer's own body: about one test a pixel with either structure; a
+crowded round is where `r_pt_accel_dyn grid` would show.
+
+What is not done (P3, if the RTX numbers ask for it): a kd-tree (SAH), an octree, tighter
+bounds for the dynamic part (OBBs, spheres, k-DOPs); the grids for the cone shadow's walk.
 
 ## Not in phase 1
 
@@ -392,11 +439,14 @@ median 29.9, LBVH 47.5; every ray (shadow rays too): SAH 40.6, median 53.8.
   0.088 -> 0.016, no bias), no bleed over a depth step or a crease, a grazing floor still blurred, the
   near ring; its WGSL (own defines, one call site per traversal, the passes' bindings), and no
   other variant's WGSL changed.
+- `grid.test.mjs`: `gridRes`, each box in exactly its cells (both grids), traces vs internal/sim's
+  raycast and the BVH, axis-aligned rays, the walk's counts; `raytrace.test.mjs`: the grids'
+  WGSL walk per part (the BVH's untouched), the cone keeps BVHs, `buildDynamic` with a grid.
 - `bvh.test.mjs` (r_pt_accel): every build holds every box once, nests, is deterministic and
   traces what internal/sim's raycast does; SAH's bytes pinned; Morton codes; SAH's steps the
   fewest on de_legacy / de_rackmount; `raytrace.test.mjs`: each build's records trace the same
   hits, the heatmap's WGSL (its counters, none without it), its ramp.
-- Case `video-renderer-console`: `r_pt_accel`, `r_pt_accel_debug`, `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
+- Case `video-renderer-console`: `r_pt_accel`, `r_pt_accel_dyn`, `r_pt_accel_debug`, `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)
 

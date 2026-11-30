@@ -4,9 +4,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, rtWgsl, RT_UNIFORM_BYTES, RT_WGSL, PT_ACCELS, ACCEL_DEBUG_MAX, heatMax, HEAT_RAMP, heatColor, heatShadowMode } from "./raytrace.js";
+import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, rtWgsl, RT_UNIFORM_BYTES, RT_WGSL, PT_ACCELS, ACCEL_DEBUG_MAX, heatMax, HEAT_RAMP, heatColor, heatShadowMode, walkOf, accelFor, PT_ACCELS_DYN } from "./raytrace.js";
 import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
 import { replacedByMover } from "../movers.js";
+import { gridTrace } from "../grid.js";
 import { createRing } from "../../game/marks.js";
 import { mul, perspective, fpsView, translate, scale, rotY } from "../math.js";
 import { MATERIALS } from "../../assets/materials/index.js";
@@ -157,13 +158,14 @@ test("r_pt_accel: buildStatic by each build traces the same hits; the size and t
   const sah = buildStatic(rack, kindIndex);
   assert.deepEqual(sah.nodes, buildStatic(rack, kindIndex, "sah").nodes, "sah is the default");
   const rays = Array.from({ length: 64 }, (_, i) => [[(i % 8) * 4 - 16, 3 + (i % 3), Math.floor(i / 8) * 4 - 16], [Math.cos(i), -0.3, Math.sin(i)]]);
-  const hitsOf = (st) => { const boxes = unpackBoxes(st.prims, st.count); return rays.map(([o, d]) => { const h = trace({ nodes: st.nodes }, boxes, o, d); return h ? [+h.t.toFixed(5), h.n.join()] : null; }); };
+  const hitsOf = (st) => { const boxes = unpackBoxes(st.prims, st.count), tr = walkOf(st.method) === "grid" ? gridTrace : trace; return rays.map(([o, d]) => { const h = tr({ nodes: st.nodes }, boxes, o, d); return h ? [+h.t.toFixed(5), h.n.join()] : null; }); };
   const want = hitsOf(sah);
   assert.ok(want.filter(Boolean).length > 30);
   for (const method of PT_ACCELS) {
     const st = buildStatic(rack, kindIndex, method);
     assert.equal(st.method, method);
-    assert.equal(st.nodeCount, st.nodes.length / 8);
+    if (walkOf(method) === "bvh") assert.equal(st.nodeCount, st.nodes.length / 8);
+    else assert.ok(st.nodeCount >= st.nodes[3] * st.nodes[7] * st.nodes[8] && st.refs >= st.count, `${method}: cells, refs`);
     assert.equal(st.bytes, st.nodes.byteLength + st.prims.byteLength);
     assert.deepEqual(hitsOf(st), want, method);
   }
@@ -205,4 +207,36 @@ test("the heatmap's ramp: dark blue at 0, its knots on a log scale, white at the
   const sum = (c) => c[0] + c[1] + c[2];
   assert.ok(sum(heatColor(2)) > sum(heatColor(0)) && sum(heatColor(120)) > sum(heatColor(30)));
   for (const mode of [1, 2]) assert.match(rtWgsl("hard", false, mode), new RegExp(`log2\\(1\\.0 \\+ f32\\(s\\)\\) / ${Math.log2(1 + heatMax(mode)).toFixed(6)}`));
+});
+
+test("the grids' walk (r_pt_accel grid / grid2, r_pt_accel_dyn grid): its own WGSL per part; the BVH's untouched; the cone keeps BVHs", () => {
+  assert.deepEqual(PT_ACCELS, ["sah", "median", "lbvh", "grid", "grid2"]);
+  assert.deepEqual(PT_ACCELS_DYN, ["sah", "grid"]);
+  assert.deepEqual(PT_ACCELS.map(walkOf), ["bvh", "bvh", "bvh", "grid", "grid"]);
+  for (const mode of ["hard", "rays", "contact", "hybrid", "denoise"]) assert.equal(accelFor("grid2", mode), "grid2");
+  assert.equal(accelFor("grid", "cone"), "sah");
+  assert.equal(accelFor("grid2", "cone-debug"), "sah");
+  assert.equal(accelFor("lbvh", "cone"), "lbvh");
+  const bvh = rtWgsl("hard"), both = rtWgsl("hard", false, 0, { stat: "grid", dyn: "grid" }), st = rtWgsl("hard", false, 0, { stat: "grid", dyn: "bvh" });
+  assert.equal(rtWgsl("hard", false, 0, { stat: "bvh", dyn: "bvh" }), bvh);
+  const walks = (w) => ["Stat", "Dyn"].map((s) => (w.includes(`fn trace${s}(`) && w.slice(w.indexOf(`fn trace${s}(`)).split("\n}")[0].includes("cellsAt") ? "grid" : "bvh"));
+  assert.deepEqual(walks(bvh), ["bvh", "bvh"]);
+  assert.deepEqual(walks(both), ["grid", "grid"]);
+  assert.deepEqual(walks(st), ["grid", "bvh"]);
+  // one call site of each part's primitive test, as the BVH's
+  assert.equal(both.split("statT(k,").length - 1, 1);
+  assert.equal(both.split("dynT(k,").length - 1, 1);
+  const heat = rtWgsl("hard", false, 2, { stat: "grid", dyn: "grid" });
+  assert.equal(heat.split("rtHeatStat.x += 1u").length - 1, 2, "the grid's box, a cell visited");
+  assert.equal(heat.split("rtHeatStat.y += 1u").length - 1, 1, "a primitive tested");
+});
+
+test("buildDynamic with r_pt_accel_dyn grid: the records in order, the grid over them, its size", () => {
+  const solids = Array.from({ length: 30 }, (_, i) => ({ m: mul(translate((i % 6) * 3, 1, Math.floor(i / 6) * 3), scale(1, 2, 1)), color: [1, 1, 1], emit: 0 }));
+  const f = { solids, time: 0 };
+  const a = buildDynamic(f, [], kindIndex, {}, null, "sah"), g = buildDynamic(f, [], kindIndex, {}, null, "grid");
+  assert.equal(a.method, "sah"); assert.equal(g.method, "grid");
+  assert.equal(g.n, 30); assert.ok(g.nodeCount >= 1);
+  // the grid's records are the solids in order: record k's translation row is solid k's
+  for (let k = 0; k < 30; k++) assert.ok(Math.abs(g.prims[k * DYN_VEC4 * 4 + 3] + (k % 6) * 3) < 1e-5, `record ${k}`);
 });

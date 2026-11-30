@@ -1,11 +1,12 @@
 // The ray tracer's acceleration structures (r_pt_accel) per map, on the CPU: build ms, nodes,
 // bytes, depth and, through the JS twin of the WGSL traversal (bvh.js trace), the steps per
-// primary ray (node box tests + primitive tests, what r_pt_accel_debug 1 shows) and the
+// primary ray (node box tests or grid cells visited + primitive tests, what r_pt_accel_debug 1 shows) and the
 // twin's trace time per ray, from four eyes (each team's spawn towards the other's, and two
 // views from above). Medians of interleaved runs. docs/raytrace.md "Acceleration structures".
 //   node web/engine/accel.bench.mjs [map...]    (-md: a markdown table)
 import { readFileSync } from "node:fs";
-import { buildStatic, PT_ACCELS } from "./gpu/raytrace.js";
+import { buildStatic, PT_ACCELS, walkOf } from "./gpu/raytrace.js";
+import { gridTrace } from "./grid.js";
 import { trace, BOX_VEC4 } from "./bvh.js";
 import { MATERIALS } from "../assets/materials/index.js";
 
@@ -61,7 +62,8 @@ for (const name of maps) {
     const boxes = unpack(st.prims, st.count), bvh = { nodes: st.nodes }, steps = { nodes: 0, prims: 0 };
     let hits = 0;
     const t2 = process.hrtime.bigint();
-    for (const [o, d] of rs) if (trace(bvh, boxes, o, d, 0, 400, steps)) hits++;
+    const tr = walkOf(m) === "grid" ? gridTrace : trace;
+    for (const [o, d] of rs) if (tr(bvh, boxes, o, d, 0, 400, steps)) hits++;
     const t3 = process.hrtime.bigint();
     const x = res[m];
     x.build.push(Number(t1 - t0) / 1e6); x.trace.push(Number(t3 - t2) / rs.length); // ns per ray
