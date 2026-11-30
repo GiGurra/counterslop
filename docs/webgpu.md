@@ -128,6 +128,35 @@ after each switch the same socket and player id, team, weapons, ammo, money, HP 
 (`markState` / `expectMarked`), the backend asked for, one game canvas, no GPU or shader
 errors and a drawn frame (`renderer.swaps`, `renderer.swap`, `renderer.canvases` in `__cs.state()`).
 
+## WebGL (legacy) on phones: precision, limits, a lost context
+
+What made WebGL dark on de_rackmount and crash now and then on an Android phone (a Pixel 10,
+PowerVR), while WebGPU ran fine there:
+
+- **Precision.** A GLSL ES 3.00 fragment shader's `int`/`uint` default to mediump: 32 bits on
+  desktop GPUs, 16 on mobile ones. The light lookup decodes a cell's offset into the light
+  list as `int(e >> 8)`, past 65535 on de_rackmount (560 rows of 4096), so every lamp read a
+  wrong entry. Every fragment shader now says `precision highp int` (`shaders.test.mjs`
+  fails on one that doesn't). WGSL's `i32` is always 32 bits.
+- **Limits** (`engine/glcaps.js`): `readCaps` reads the context's limits once (texture size,
+  array layers, renderbuffer, samples, float render targets, highp float, the ints' range).
+  A texture past a limit fails to allocate and samples black, so the renderer stays inside
+  them: the sun shadow map shrinks to `MAX_TEXTURE_SIZE`, the lamp-shadow atlas is laid out
+  within it, and a light grid that doesn't fit (`gridFits`) turns its sky visibility off (lit
+  as open sky) or its map lights off (sun and ambient still light) instead. Each limit worked
+  around and each GL error seen after an allocation goes to the console and the overlay.
+- **Readout.** The overlay's renderer lines (`cl_showfps 1`; Options → Performance) name the
+  backend and the GPU, the limits (`webgl max tex ... · int range highp 2^30 / mediump 2^15`),
+  the limits worked around, GL errors and context losses: one screenshot from a phone says it all.
+- **A lost context** (the GPU process crashed or reset, a driver timeout, memory reclaimed)
+  used to leave a dead canvas. Now `game/main.js watchContext` asks the browser to restore it
+  (`preventDefault` on `webglcontextlost`) and, on `webglcontextrestored`, makes the renderer
+  anew on a fresh canvas through the live switch (`swapRenderer`): the match and the player
+  carry on. A renderer swapped out loses its context on purpose; its canvas is out of play,
+  so that loss is ignored. Scenario `renderer-context-loss` forces one (`WEBGL_lose_context`:
+  `__cs.loseContext()` / `restoreContext()`) and checks the player, one canvas, no GL errors,
+  a drawn frame and the readout.
+
 ## Parity
 
 | | WebGPU |

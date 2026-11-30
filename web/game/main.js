@@ -1,6 +1,7 @@
 import { maxInFlightFor } from "../engine/inflight.js";
 import { createRendererFor } from "../engine/renderer.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
+import { capsText } from "../engine/glcaps.js";
 import { lampShadowText } from "../engine/lightstate.js";
 import { accelText } from "../engine/bvh.js";
 import { chain, translate, scale, rotY } from "../engine/math.js";
@@ -2241,6 +2242,9 @@ function latencyReadout() {
     dyn,
     ...(r.rt?.accel ? [accelText(r.rt.accel)] : []),
     `aa ${r.aa}${r.renderScale !== 1 ? ` · scale ${Math.round(r.renderScale * 100)}% (${r.target.join("×")})` : ""}`,
+    `${gfxBackend === "webgl" ? "WebGL 2 (legacy)" : gfxBackend === "webgpu" ? "WebGPU" : "ray traced (WebGPU)"} on ${i.gpu}${gfxStart.fallback ? ` · WebGPU didn't start: ${gfxStart.fallback}` : ""}`,
+    ...(i.caps ? [`webgl ${capsText(i.caps)}`] : []),
+    ...(r.limits?.length || r.glErrors?.length || gfxLost.count ? [`gl limits: ${r.limits?.join("; ") || "none"} · gl errors: ${r.glErrors?.join("; ") || "none"} · context lost ${gfxLost.count}x${gfxLost.last ? ` (last: ${gfxLost.last})` : ""}, restored ${gfxLost.restored}x`] : []),
     `desync ${flag(ctxFlags.desynchronized, i.desynchronized)} · power ${i.powerPreference} · fence ${r.maxInFlight || "off"}${!s.r_gpu_fence && r.maxInFlight ? (gfxBackend !== "webgl" ? " (WebGPU default)" : " (unlocked default)") : ""} · late latch ${s.r_late_input ? "on" : "off"} · finish ${s.r_finish ? "on" : "off"}`,
   ];
 }
@@ -2297,6 +2301,7 @@ async function swapRenderer() {
     gfx = r.gfx; canvas = r.canvas; gfxStart = r; gfxBackend = r.backend; gfxWanted = want; ctxFlags = flags;
     lockingUntil = performance.now() + 500; // the old canvas leaving drops the pointer lock: not a reason to open the menu
     input.setCanvas(canvas);
+    watchContext(canvas);
     oldCanvas.remove();
     old.destroy?.();
     if (TEST) gfxSwap.retired = [...gfxSwap.retired.slice(-3), old];
@@ -2310,10 +2315,34 @@ async function swapRenderer() {
     hud.set({ gfxSwaps: gfxSwap.count }); // the Options readouts (gfxInfo) again
   }
 }
-settings.subscribe((s) => {
-  if (gfxSwap.busy || gfxKeyOf(s) === gfxSwap.key) return;
-  gfxSwap.busy = swapRenderer().finally(() => { gfxSwap.busy = null; });
-});
+const kickSwap = () => {
+  if (gfxSwap.busy || gfxKeyOf(settings.get()) === gfxSwap.key) return;
+  gfxSwap.busy = swapRenderer().finally(() => { gfxSwap.busy = null; kickSwap(); });
+};
+settings.subscribe(kickSwap);
+// A lost WebGL context (the GPU process crashed or reset, a driver timeout, the browser
+// reclaiming memory: mobile GPUs do it most) left a dead canvas: now the browser is asked to
+// restore it (preventDefault), and when it is back the renderer is made anew on a fresh
+// canvas (swapRenderer, as a live switch: the match and the player carry on). The deliberate
+// loss of a renderer swapped out (destroy) is on a canvas no longer in play: ignored.
+const gfxLost = { count: 0, restored: 0, last: null };
+function watchContext(c) {
+  c.addEventListener("webglcontextlost", (e) => {
+    if (c !== canvas || gfxBackend !== "webgl") return;
+    e.preventDefault();
+    gfxLost.count++;
+    gfxLost.last = e.statusMessage || "no reason given";
+    con.print(`WebGL context lost (${gfxLost.last}): the renderer restarts when the GPU is back`, "warn");
+  });
+  c.addEventListener("webglcontextrestored", () => {
+    if (c !== canvas) return;
+    gfxLost.restored++;
+    con.print("WebGL context restored: a new renderer", "dim");
+    gfxSwap.key = null; // whatever is asked for, made anew
+    kickSwap();
+  });
+}
+watchContext(canvas);
 const netDebug = createNetDebug(() => remotes.timing(performance.now()).viewDelayMs);
 settings.subscribe((s) => netDebug.show(!!s.cl_netdebug));
 netDebug.show(!!settings.get().cl_netdebug);
@@ -2342,7 +2371,7 @@ window.cs = { get me() { return me; }, remotes, net };
 if (TEST) {
   installTestApi({
     frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
-    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, announcer, music, musicDir,
+    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, gfxLost, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },

@@ -284,7 +284,7 @@ export function createLampShadows(dev, lg) {
       if (restTiles <= extra) { fixed = (l, i) => !!l.shadow || rest[i]; extra = 0; } // they all fit: baked once, never pushed out
       else poolWant = Uint8Array.from(rest, Number);
     }
-    const lay = atlasLayout(lights, 4096, [512, 256, 128], fixed, extra);
+    const lay = atlasLayout(lights, Math.min(4096, dev.maxSize || 4096), [512, 256, 128], fixed, extra); // dev.maxSize: the GPU's texture limit
     ls.lamps = lights.filter((l, i) => lay.base[i] >= 0).length + (poolWant ? poolWant.reduce((a, b) => a + b, 0) : 0);
     if (!lay.tiles) return;
     ls.lay = lay;

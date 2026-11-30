@@ -1788,6 +1788,14 @@ export function installTestApi(g) {
     // stays open but nothing gets through (a dead link); "closed" = it drops
     // and every reconnect fails; null = heal (the next retry gets through).
     cutLink(mode = "silent") { g.net.setCut(mode); return true; },
+    // Lose the game canvas's WebGL context as a crashed GPU process would (WEBGL_lose_context),
+    // and give it back (restoreContext: then main.js makes a new renderer, as a live switch).
+    loseContext() {
+      const x = document.getElementById("gl")?.getContext("webgl2")?.getExtension("WEBGL_lose_context");
+      if (!x) throw new Error("no WebGL context to lose (WebGPU runs?)");
+      g.loseExt = x; x.loseContext(); return true;
+    },
+    restoreContext() { if (!g.loseExt) throw new Error("loseContext first"); g.loseExt.restoreContext(); g.loseExt = null; return true; },
     // Click a visible <button> by its text, as a player would (with focus).
     async clickButton(text) {
       const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === text && e.offsetParent && getComputedStyle(e).visibility !== "hidden");
@@ -1858,6 +1866,7 @@ export function installTestApi(g) {
         renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0, lampShadowProgram = false }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, lampShadowProgram, ...(rt ? { rt } : {}),
           // live switches (game/main.js swapRenderer): how many, the last one, the game canvases in the page (always 1)
           swaps: g.gfxSwap?.count ?? 0, swap: g.gfxSwap?.last ?? null, canvases: document.querySelectorAll("canvas#gl").length,
+          lost: { ...(g.gfxLost ?? {}) }, contextLost: !!g.gfx.stats().contextLost, glErrors: g.gfx.stats().glErrors ?? [], limits: g.gfx.stats().limits ?? [], caps: g.gfx.info().caps ?? null, readout: (g.latencyReadout?.() ?? []).filter((l) => /^(WebGL 2|WebGPU|ray traced|webgl max|gl limits)/.test(l)), // the overlay's renderer lines (no timings); WebGL: context losses (count, restored, last reason), GL errors at allocations, limits worked around, the GPU's limits (engine/glcaps.js)
           retiredLive: (g.gfxSwap?.retired ?? []).filter((r) => !r.destroyed?.()).length }))(g.gfx.stats()), // swapped-out renderers whose context/device hasn't ended (a leak)
         garageGfx: (({ backend, draws, gpuErrors = [], shaderErrors = [] } = {}) => ({ backend: backend ?? null, draws, gpuErrors, shaderErrors }))(g.garageGfx?.() ?? undefined), // the garage's own renderer (null backend: not made yet)
         bench: g.benchLog ?? null, // results of the bench calls so far

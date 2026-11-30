@@ -1,0 +1,29 @@
+{
+  "description": "A lost WebGL context (a GPU process crash or reset, as on Android phones; forced with WEBGL_lose_context) recovers: alice plays on WebGL; the context is lost (the console says so and why, the frames carry on with nothing drawn, the game keeps running); when the browser gives it back the renderer is made anew on a fresh canvas (game/main.js watchContext -> swapRenderer, as a live switch): the same player (id, team, money, position), one game canvas, the lost renderer ended, no GL errors, frames drawn again. The overlay's renderer lines carry the GPU's limits (engine/glcaps.js) and the loss",
+  "clients": ["alice"],
+  "steps": [
+    {"client": "*", "call": "time", "args": [40]},
+    {"client": "alice", "call": "join", "args": ["alice", "vibe"]},
+    {"wait": 300},
+    {"step": 5},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgl", "renderer.swaps": 0, "renderer.lost.count": 0, "renderer.contextLost": false, "renderer.caps.maxTexture": [">", 2047], "renderer.caps.highpIntRange": [">", 29], "renderer.glErrors.length": 0, "renderer.limits.length": 0}]},
+    {"client": "alice", "call": "markState", "args": [["id", "team", "sockets", "arsenal", "me.pos", "me.yaw", "hud.money", "hud.ammo", "hud.weapon", "hud.hp"]]},
+    {"draw": true},
+    {"client": "alice", "call": "expectState", "args": [{"gfx.drawn": [">", 0]}]},
+    {"client": "alice", "call": "loseContext", "args": []},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.lost.count": 1, "renderer.lost.restored": 0, "renderer.contextLost": true, "renderer.swaps": 0}]},
+    {"client": "alice", "call": "restoreContext", "args": []},
+    {"client": "alice", "call": "drawUntil", "args": [{"renderer.swaps": 1, "renderer.lost.restored": 1, "renderer.contextLost": false, "renderer.swap.backend": "webgl"}]},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgl", "renderer.canvases": 1, "renderer.retiredLive": 0, "renderer.glErrors.length": 0, "renderer.gpuErrors.length": 0, "renderer.shaderErrors.length": 0}]},
+    {"client": "alice", "call": "expectMarked", "args": []},
+    {"draw": true},
+    {"client": "alice", "call": "expectState", "args": [{"gfx.drawn": [">", 0], "gfx.probe.fog": false}]},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.readout": ["has", "WebGL 2 (legacy) on ANGLE"]}]},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.readout": ["has", "webgl max tex "]}]},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.readout": ["has", "context lost 1x (last: "]}]},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.readout": ["has", "restored 1x"]}]},
+    {"snapshot": "restored"}
+  ]
+}

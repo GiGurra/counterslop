@@ -6,6 +6,7 @@ import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, PO
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
+import { readCaps, gridFits } from "./glcaps.js";
 import { createInstanced, sunPull, pointPull } from "./instanced.js";
 import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
@@ -35,6 +36,16 @@ export function createRenderer(canvas, look, ctx = {}) {
     preserveDrawingBuffer: !!ctx.preserveDrawingBuffer,
   });
   if (!gl) throw new Error("WebGL2 not supported");
+  // What this GPU can do (engine/glcaps.js), read once: the overlay shows it, and textures stay
+  // inside it (one past a limit fails to allocate and samples black: mobile GPUs).
+  const caps = readCaps(gl);
+  // GL errors and limits the renderer worked around ({what, err} / text), for the overlay and tests.
+  const glErrors = [], limits = [];
+  const glCheck = (what) => {
+    const e = gl.getError();
+    if (e && e !== gl.CONTEXT_LOST_WEBGL && glErrors.length < 16) { glErrors.push(`${what}: 0x${e.toString(16)}`); console.warn(`WebGL error after ${what}: 0x${e.toString(16)}`); }
+  };
+  const limit = (text) => { if (!limits.includes(text)) { limits.push(text); console.warn(`WebGL limit: ${text}`); } };
   gl.vertexAttrib3f(4, 0, 0, 0); // aOrg where a VAO has no buffer for it (the map's boxes): the world's patterns
   const pal = look.palette, sun = norm(look.sun), fogCol = pal.fog;
   const kindIndex = Object.fromEntries(look.materials.map((m, i) => [m.name, i]));
@@ -90,7 +101,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   ready(solidProg);
   let mapProgKey = null; // the material set mapProg was built for
   let loading = false, loadStart = 0; // a map set, its program not compiled yet (nothing of it drawn)
-  const lg = createLightGrid(gl, () => opts.lights);
+  const lg = createLightGrid(gl, () => opts.lights, caps, limit, glCheck);
   const inst = createInstanced(gl, pal, { program, loc, samplers });
   let litDefs = [];
   const fl = createDynLights(gl, lg, () => opts.lights, () => !!opts.dynFlood);
@@ -202,6 +213,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       desynchronized: !!a.desynchronized, powerPreference: a.powerPreference || "default",
       gpu: String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)), timerQuery: !!timer,
       antialias: !!a.antialias, msaaSamples: msaaSamples(),
+      caps, // engine/glcaps.js: limits, float targets, precision
     };
     return infoCache;
   }
@@ -277,7 +289,9 @@ export function createRenderer(canvas, look, ctx = {}) {
 
   // The sun's depth maps: a layer per cascade (engine/shadowfit.js), each shadowSize².
   function ensureShadowMap() {
-    const size = opts.shadowSize, layers = clampCascades(opts.shadowCascades);
+    // Inside the GPU's limits (a phone's can be 4096 or 2048): a smaller map rather than none.
+    const size = Math.min(opts.shadowSize, caps.maxTexture), layers = Math.min(clampCascades(opts.shadowCascades), caps.maxLayers);
+    if (size < opts.shadowSize) limit(`sun shadow map ${opts.shadowSize}² > MAX_TEXTURE_SIZE: ${size}²`);
     if (sh.size === size && sh.layers === layers) return;
     if (sh.tex) { gl.deleteTexture(sh.tex); for (const f of sh.fbos) gl.deleteFramebuffer(f); }
     sh.tex = gl.createTexture();
@@ -298,6 +312,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.drawBuffers([gl.NONE]);
       gl.readBuffer(gl.NONE);
       sh.fbos.push(fb);
+      if (i === layers - 1) glCheck("sun shadow map");
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     sh.size = size;
@@ -392,6 +407,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // ---- shadowed lamps: engine/lightstate.js createLampShadows decides, these draw ----
   const lsd = { stat: null, statFbo: null, matTex: null, dyn: null, dynFbo: null, dummy: depthTex(1, 1, true) };
   const lamps = createLampShadows({
+    maxSize: caps.maxTexture,
     alloc(lay) {
       lsd.stat = depthTex(lay.width, lay.height, true);
       lsd.statFbo = depthFbo(lsd.stat);
@@ -400,6 +416,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 5, lay.tiles, 0, gl.RGBA, gl.FLOAT, new Float32Array(lay.tiles * 20));
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      glCheck("lamp shadow atlas");
     },
     allocPool(cols, rows, T) {
       if (lsd.dyn) { gl.deleteTexture(lsd.dyn); gl.deleteFramebuffer(lsd.dynFbo); lsd.dyn = lsd.dynFbo = null; }
@@ -541,6 +558,8 @@ export function createRenderer(canvas, look, ctx = {}) {
       lampShadowProgram: litDefs.includes("HAS_LIGHT_SHADOWS"), // the lamps' shadows are in the program drawing now (it compiles in the background)
       beltSteps: belts.steps, // moving escalator steps drawn last frame
       mapLoadMs: { ...loadMs }, // the last map load: mesh, light grid, shadow setup, shader compiles
+      glErrors: [...glErrors], limits: [...limits], // GL errors seen at allocations; limits worked around (engine/glcaps.js)
+      contextLost: gl.isContextLost(),
       mapLoading: loading || !!gridStep, // the map's program is still compiling: the map isn't drawn yet
       // Lamp shadows: static tiles baked / to bake, their size, live ones (players drawn in) / budget.
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
@@ -965,7 +984,10 @@ function createDynLights(gl, lg, enabled, flood) {
 
 // ---- local lights and sky visibility (engine/lightstate.js createLightGridState) on the GPU ----
 
-function createLightGrid(gl, enabled) {
+// caps, limit, glCheck: the GPU's limits (engine/glcaps.js) and the renderer's reporters. A
+// texture that would pass a limit isn't made: past the sky's, the map is lit as open sky; past
+// the lights', the lamps don't light (the sun and ambient still do) rather than all black.
+function createLightGrid(gl, enabled, caps, limit, glCheck) {
   const tex = (target, setup) => {
     const t = gl.createTexture();
     gl.bindTexture(target, t);
@@ -988,25 +1010,30 @@ function createLightGrid(gl, enabled) {
   const st = createLightGridState({
     free() { for (const k of Object.keys(cur)) if (cur[k] !== empty[k]) gl.deleteTexture(cur[k]); cur = { ...empty }; },
     upload(r, lights) {
-      const grid = r.grid;
-      cur.sky = tex(gl.TEXTURE_2D_ARRAY, () => {
+      const grid = r.grid, list = r.cells ? listRows(r.list) : null;
+      const fit = gridFits(caps, grid, r.cells ? r.cDims : null, LIST_W, list ? list.length / LIST_W : 0, lights.length);
+      const off = [fit.sky ? "" : "sky visibility off", fit.lights ? "" : "map lights off"].filter(Boolean).join(", ");
+      for (const why of fit.reasons) limit(`${why}: ${off}`);
+      let bytes = grid.n;
+      if (!fit.sky) bytes = 0;
+      else cur.sky = tex(gl.TEXTURE_2D_ARRAY, () => {
         gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R8, grid.nx, grid.nz, grid.ny, 0, gl.RED, gl.UNSIGNED_BYTE, r.sky);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       });
-      let bytes = grid.n;
-      if (!lights.length) return bytes;
+      if (!lights.length || !fit.lights) return (glCheck("light grid"), bytes);
       if (r.cells) {
         const d = r.cDims;
         cur.cells = tex(gl.TEXTURE_2D_ARRAY, () => gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.R32UI, d[0], d[2], d[1], 0, gl.RED_INTEGER, gl.UNSIGNED_INT, r.cells));
-        const list = listRows(r.list);
         cur.list = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16UI, LIST_W, list.length / LIST_W, 0, gl.RED_INTEGER, gl.UNSIGNED_SHORT, list));
         bytes += r.cells.byteLength + list.byteLength;
       }
       cur.data = tex(gl.TEXTURE_2D, () => gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, lights.length, 0, gl.RGBA, gl.FLOAT, r.data));
+      glCheck("light grid");
       return bytes + r.data.byteLength;
     },
     updateRow(li, data) {
+      if (cur.data === empty.data) return; // the lights didn't fit (upload): nothing to update
       gl.bindTexture(gl.TEXTURE_2D, cur.data);
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 3, li, 1, 1, gl.RGBA, gl.FLOAT, data, li * 16 + 12);
     },
