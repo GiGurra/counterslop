@@ -1,0 +1,28 @@
+{
+  "description": "Options on WebGPU (r_renderer webgpu) at phone size with touch: only WebGL's own flags are disabled (the desynchronized canvas, gl.finish: 'WebGL only'), every raster setting enabled (uiRendererGates); a tap on the disabled Desynchronized row opens its why below it, the row's checkbox unchanged; the Video tab's shadow rows stay enabled and settable",
+  "renderer": "webgpu",
+  "clients": ["alice"],
+  "touch": true,
+  "steps": [
+    {"viewport": [844, 390]},
+    {"client": "*", "call": "time", "args": [40]},
+    {"client": "alice", "call": "join", "args": ["alice", "vibe"]},
+    {"wait": 400},
+    {"step": 10},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgpu"}]},
+    {"client": "alice", "call": "ui", "args": ["options"]},
+    {"client": "alice", "call": "optionsTab", "args": ["renderer"]},
+    {"client": "alice", "call": "uiRendererGates", "args": []},
+    {"client": "alice", "call": "uiWhy", "args": [".desync", "WebGL only: WebGPU has no such canvas flag or call"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_desynchronized": 0}]},
+    {"snapshot": "renderer-tab-why"},
+    {"client": "alice", "call": "uiWhy", "args": [".gl-finish", "WebGL only"]},
+    {"client": "alice", "call": "optionsTab", "args": ["video"]},
+    {"client": "alice", "call": "uiAbsent", "args": [".options section[data-tab=video] .row.na"]},
+    {"client": "alice", "call": "uiField", "args": [".shadow-filter", "disc"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_shadow_filter": "disc"}]},
+    {"client": "alice", "call": "cvar", "args": ["r_shadow_filter", "tent"]},
+    {"step": 2},
+    {"client": "alice", "call": "ui", "args": ["play"]}
+  ]
+}

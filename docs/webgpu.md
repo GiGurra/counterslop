@@ -197,6 +197,20 @@ PowerVR), while WebGPU ran fine there:
   `__cs.loseContext()` / `restoreContext()`) and checks the player, one canvas, no GL errors,
   a drawn frame and the readout.
 
+## Options per renderer
+
+Each render cvar (`r_*`) says which renderers read it (`renderers` in web/ui/settings.js,
+with a `why` for each one that ignores it; `settings.test.mjs` fails on an untagged one).
+`rendererGate(k, backend, values)` is the one answer: the Options menu disables a row whose
+cvar the running renderer ignores (on every tab) and shows the why on hover (its title) and
+on a tap (below the row); the console still sets it and prints a note. Today: the sun's
+shadow map, cascades and filter, lamp shadows, players' lamp shadows, the flood's shadowed
+flashes and `r_aa` are raster only (the ray tracer traces its own shadows; its hybrid
+shadows use the sun's map, so those rows come back with `r_pt_shadows hybrid`; `r_aa`'s row
+shows `r_pt_antialias` there); `r_desynchronized` and `r_finish` are WebGL only; `r_pt_*`
+are the tracer's (their rows stay hidden on raster). Scenarios `options-renderer-webgl`,
+`-webgpu` (touch, a tap opens the why) and `-pathtrace` check every row (`uiRendererGates`).
+
 ## Parity
 
 | | WebGPU |

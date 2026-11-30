@@ -1,0 +1,30 @@
+{
+  "description": "Options on WebGL (r_renderer webgl): it reads every raster setting, so no row is disabled for the renderer (uiRendererGates): the sun's shadow rows, lamp shadows, AA, the desynchronized canvas and gl.finish are enabled and set through the menu; the ray tracer's own rows are absent (hidden on raster)",
+  "clients": ["alice"],
+  "steps": [
+    {"client": "*", "call": "time", "args": [40]},
+    {"client": "alice", "call": "join", "args": ["alice", "vibe"]},
+    {"wait": 400},
+    {"step": 10},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgl"}]},
+    {"client": "alice", "call": "ui", "args": ["options"]},
+    {"client": "alice", "call": "optionsTab", "args": ["video"]},
+    {"client": "alice", "call": "uiRendererGates", "args": []},
+    {"client": "alice", "call": "uiAbsent", "args": [".options .row.na"]},
+    {"client": "alice", "call": "uiAbsent", "args": [".pt-shadows"]},
+    {"client": "alice", "call": "uiField", "args": [".lamp-shadow-count", 8]},
+    {"client": "alice", "call": "uiField", "args": [".shadow-cascades", 3]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_lamp_shadow_count": 8, "settings.r_shadow_cascades": 3}]},
+    {"snapshot": "video-tab"},
+    {"client": "alice", "call": "uiField", "args": [".desync", 1]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_desynchronized": 1}]},
+    {"client": "alice", "call": "uiField", "args": [".desync", 0]},
+    {"client": "alice", "call": "cvar", "args": ["r_lamp_shadow_count", 16]},
+    {"client": "alice", "call": "cvar", "args": ["r_shadow_cascades", 2]},
+    {"step": 2},
+    {"client": "alice", "call": "ui", "args": ["play"]},
+    {"client": "alice", "call": "exec", "args": ["r_pt_shadows cone"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_shadows": "cone", "consoleLog.last": ["has", "doesn't use r_pt_shadows: Ray tracer only"]}]},
+    {"client": "alice", "call": "exec", "args": ["r_pt_shadows hard"]}
+  ]
+}

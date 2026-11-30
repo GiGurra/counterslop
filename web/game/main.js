@@ -1216,6 +1216,7 @@ fetch("/version", { cache: "no-store" }).then((r) => r.text()).then((v) => { cli
 
 const con = createConsole({
   get clientVersion() { return clientVersion; },
+  renderer: () => gfxBackend, // the running one: the console notes a cvar it ignores (settings.js rendererGate)
   onToggle(open) { if (open) input.releaseKeys(); hud.set({ console: open }); },
   getName: () => hud.get().name,
   setName(n) {

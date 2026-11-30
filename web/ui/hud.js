@@ -6,7 +6,7 @@ import { prof } from "../engine/prof.js";
 options.debounceRendering = (cb) => Promise.resolve().then(() => prof.scope("ui", cb));
 import { useState, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import htm from "htm";
-import { settings, CVARS, M_YAW, coerce } from "./settings.js";
+import { settings, CVARS, M_YAW, coerce, rendererGate } from "./settings.js";
 import { nadeTag } from "./nadetag.js";
 import { editorPanel } from "./editorpanel.js";
 import { aimHint } from "./cursor.js";
@@ -618,6 +618,7 @@ export function mountHud(el, actions) {
     const v = useSettings();
     const [tab, setTabState] = useState(loadTab);
     const [q, setQ] = useState("");
+    const [whyOpen, setWhyOpen] = useState(null); // the disabled row whose why a tap opened
     const body = useRef(null), none = useRef(null);
     const setTab = (id) => { setTabState(id); saveTab(id); if (body.current) body.current.scrollTop = 0; };
     const terms = searchTerms(q), searching = terms.length > 0;
@@ -660,7 +661,20 @@ export function mountHud(el, actions) {
     const aaKey = ptRun ? "r_pt_antialias" : "r_aa";
     // r_renderer and the canvas flags apply live: a new renderer is being made (game/main.js swapRenderer)
     const swapping = !!gi?.swapping;
-    const check = (k, label, cls = "") => html`<label class="row check" data-k=${k}><input type="checkbox" class=${cls} checked=${!!v[k]} onChange=${(e) => set(k, e.target.checked)} /> ${label}</label>`;
+    // A row whose cvar the running renderer doesn't read (settings.js rendererGate): disabled,
+    // greyed, the why on hover (title, .na-pop) and on a tap (touch: the row toggles .na-pop).
+    const backend = gi?.backend ?? v.r_renderer;
+    const na = (k) => rendererGate(k, backend, v);
+    const gate = (dk, cls = "row") => {
+      const k = dk.split(" ")[0], why = na(k);
+      return why ? { class: `${cls} na`, "data-k": dk, title: why, onClick: (e) => {
+        e.preventDefault(); setWhyOpen(whyOpen === k ? null : k);
+        const row = e.currentTarget; // the why opened: in view (a phone's short Options body)
+        requestAnimationFrame(() => row.querySelector(".na-pop.open")?.scrollIntoView?.({ block: "nearest" }));
+      } } : { class: cls, "data-k": dk };
+    };
+    const whyOf = (k) => { const why = na(k); return why && html`<span class="na-why" aria-hidden="true">?</span><span class="na-pop ${whyOpen === k ? "open" : ""}" role="note">${why}</span>`; };
+    const check = (k, label, cls = "") => html`<label ...${gate(k, "row check")}><input type="checkbox" class=${cls} checked=${!!v[k]} disabled=${!!na(k)} onChange=${(e) => set(k, e.target.checked)} /> <span class="ck-text">${label}</span>${whyOf(k)}</label>`;
     const sec = (title, children, extra = "") => {
       const t = SECTION_TAB[title];
       return html`<section data-tab=${t} hidden=${!searching && t !== tab}>
@@ -733,43 +747,43 @@ export function mountHud(el, actions) {
         ${check("cl_music", "Music (buy time, warmup, match end, MVP; never during live rounds)", "music-toggle")}
         ${check("cl_captions", "Captions: announcer lines as big text, taunts as subtitles")}`)}
       ${sec("Video", html`
-        <div class="row" data-k="r_shadow_quality r_shadowmap_size"><span>Shadows</span>
-          <select value=${String(v.r_shadow_quality)} onChange=${(e) => set("r_shadow_quality", e.target.value)}>
+        <div ...${gate("r_shadow_quality r_shadowmap_size")}><span>Shadows</span>${whyOf("r_shadow_quality")}
+          <select value=${String(v.r_shadow_quality)} disabled=${!!na("r_shadow_quality")} onChange=${(e) => set("r_shadow_quality", e.target.value)}>
             <option value="0">Off</option><option value="1">Hard</option>
             <option value="2">Soft</option><option value="3">Softest</option>
           </select>
-          <select value=${String(v.r_shadowmap_size)} onChange=${(e) => set("r_shadowmap_size", e.target.value)} disabled=${!+v.r_shadow_quality}>
+          <select value=${String(v.r_shadowmap_size)} onChange=${(e) => set("r_shadowmap_size", e.target.value)} disabled=${!+v.r_shadow_quality || !!na("r_shadowmap_size")}>
             ${[512, 1024, 2048, 4096].map((n) => html`<option value=${String(n)}>${n}²</option>`)}
           </select></div>
-        <div class="row" data-k="r_shadow_cascades"><span>Shadow cascades</span>
-          <select class="shadow-cascades" value=${String(v.r_shadow_cascades)} onChange=${(e) => set("r_shadow_cascades", e.target.value)} disabled=${!+v.r_shadow_quality}>
+        <div ...${gate("r_shadow_cascades")}><span>Shadow cascades</span>${whyOf("r_shadow_cascades")}
+          <select class="shadow-cascades" value=${String(v.r_shadow_cascades)} onChange=${(e) => set("r_shadow_cascades", e.target.value)} disabled=${!+v.r_shadow_quality || !!na("r_shadow_cascades")}>
             <option value="1">Off (one map)</option>${[2, 3, 4].map((n) => html`<option value=${String(n)}>${n} cascades</option>`)}
           </select></div>
-        <div class="row" data-k="r_shadow_filter"><span>Shadow filter</span>
-          <select class="shadow-filter" value=${v.r_shadow_filter} onChange=${(e) => set("r_shadow_filter", e.target.value)} disabled=${+v.r_shadow_quality < 2}>
+        <div ...${gate("r_shadow_filter")}><span>Shadow filter</span>${whyOf("r_shadow_filter")}
+          <select class="shadow-filter" value=${v.r_shadow_filter} onChange=${(e) => set("r_shadow_filter", e.target.value)} disabled=${+v.r_shadow_quality < 2 || !!na("r_shadow_filter")}>
             <option value="grid">Grid</option><option value="tent">Smooth (tent)</option><option value="disc">Noise (disc)</option>
           </select></div>
-        <div class="row" data-k="r_lamp_shadows"><span>Lamp shadows</span>
-          <select class="lamp-shadows" value=${v.r_lamp_shadows} onChange=${(e) => set("r_lamp_shadows", e.target.value)}>
+        <div ...${gate("r_lamp_shadows")}><span>Lamp shadows</span>${whyOf("r_lamp_shadows")}
+          <select class="lamp-shadows" value=${v.r_lamp_shadows} onChange=${(e) => set("r_lamp_shadows", e.target.value)} disabled=${!!na("r_lamp_shadows")}>
             <option value="flagged">Map's chosen lamps</option><option value="near">Nearest lamps</option><option value="all">All lamps</option>
           </select></div>
-        <div class="row" data-k="r_lamp_shadow_count"><span>Nearest lamps with shadows</span>
-          <select class="lamp-shadow-count" value=${String(v.r_lamp_shadow_count)} onChange=${(e) => set("r_lamp_shadow_count", e.target.value)} disabled=${v.r_lamp_shadows !== "near"}>
+        <div ...${gate("r_lamp_shadow_count")}><span>Nearest lamps with shadows</span>${whyOf("r_lamp_shadow_count")}
+          <select class="lamp-shadow-count" value=${String(v.r_lamp_shadow_count)} onChange=${(e) => set("r_lamp_shadow_count", e.target.value)} disabled=${v.r_lamp_shadows !== "near" || !!na("r_lamp_shadow_count")}>
             ${[4, 8, 12, 16, 24, 32].map((n) => html`<option value=${String(n)}>${n} lamps</option>`)}
           </select></div>
-        <div class="row" data-k="r_light_shadows"><span>Player lamp shadows</span>
-          <select class="light-shadows" value=${String(v.r_light_shadows)} onChange=${(e) => set("r_light_shadows", e.target.value)}>
+        <div ...${gate("r_light_shadows")}><span>Player lamp shadows</span>${whyOf("r_light_shadows")}
+          <select class="light-shadows" value=${String(v.r_light_shadows)} onChange=${(e) => set("r_light_shadows", e.target.value)} disabled=${!!na("r_light_shadows")}>
             <option value="0">Off</option>${[1, 2, 4, 6, 8].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
         ${check("r_muzzle_light", "Muzzle flash lighting", "muzzle-light")}
         ${check("r_fx_lights", "Fire, blast & car weapon lighting", "fx-lights")}
         ${check("r_dynflood", "Flash light flood (experimental)", "dynflood")}
-        <div class="row" data-k="r_dynlight_shadows"><span>Flood: flashes with shadows</span>
-          <select class="dynlight-shadows" value=${String(v.r_dynlight_shadows)} onChange=${(e) => set("r_dynlight_shadows", e.target.value)} disabled=${!+v.r_muzzle_light || !+v.r_dynflood}>
+        <div ...${gate("r_dynlight_shadows")}><span>Flood: flashes with shadows</span>${whyOf("r_dynlight_shadows")}
+          <select class="dynlight-shadows" value=${String(v.r_dynlight_shadows)} onChange=${(e) => set("r_dynlight_shadows", e.target.value)} disabled=${!+v.r_muzzle_light || !+v.r_dynflood || !!na("r_dynlight_shadows")}>
             <option value="0">Off</option>${[1, 2, 3, 4].map((n) => html`<option value=${String(n)}>${n} light${n > 1 ? "s" : ""}</option>`)}
           </select></div>
-        <div class="row" data-k="${aaKey} antialiasing aa"><span>Anti-aliasing</span>
-          <select class="aa-mode" value=${v[aaKey]} onChange=${(e) => set(aaKey, e.target.value)}>
+        <div ...${gate(`${aaKey} antialiasing aa`)}><span>Anti-aliasing</span>${whyOf(aaKey)}
+          <select class="aa-mode" value=${v[aaKey]} disabled=${!!na(aaKey)} onChange=${(e) => set(aaKey, e.target.value)}>
             ${(ptRun ? ["off", "fxaa"] : aaChoices(gi?.info.msaaSamples, v.r_aa)).map((m) => html`<option value=${m}>${AA_LABELS[m]}</option>`)}
           </select></div>
         <div class="row" data-k="r_render_scale"><span>Render scale</span>
@@ -897,7 +911,7 @@ export function mountHud(el, actions) {
         <div class="hint">A Reflex-like limiter: a GPU fence per frame; while too many frames are still queued on the GPU the
           frame is skipped (the game keeps simulating), so the driver queue never grows.</div>
         ${check("r_late_input", "Late input latch (VSync mode: render as late as possible before the display deadline)")}
-        ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)")}
+        ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)", "gl-finish")}
         <${LatencyReadout} />
         <div class="hint">On Windows/NVIDIA, Chrome renders via D3D11: the driver's Low Latency Mode for chrome.exe also affects this.</div>`, html` <span class="exp">experimental</span>`)}
       <${CrosshairOptions} v=${v} check=${check} hidden=${!searching && tab !== SECTION_TAB.Crosshair} />
@@ -912,9 +926,12 @@ export function mountHud(el, actions) {
 
   // What the Options search looks at in a row: its cvar name(s), its label and tooltip (not a select's choices).
   function rowText(row) {
-    const label = row.classList.contains("check") ? row.textContent : row.firstElementChild?.textContent ?? "";
+    // (a disabled row's why, its title and .na-pop, is not what the row is: left out)
+    const na = row.classList.contains("na"), pop = row.querySelector(".na-pop")?.textContent ?? "";
+    let label = row.classList.contains("check") ? row.textContent : row.firstElementChild?.textContent ?? "";
+    if (pop) label = label.replace(pop, "");
     const sec = row.closest("section")?.querySelector("h4")?.firstChild?.textContent ?? "";
-    return `${row.dataset.k ?? ""} ${label} ${row.title ?? ""} ${sec}`;
+    return `${row.dataset.k ?? ""} ${label} ${na ? "" : row.title ?? ""} ${sec}`;
   }
 
   function Hud({ s }) {

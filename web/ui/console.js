@@ -1,7 +1,7 @@
 // Drop-down developer console on the toggleconsole key, by default the key left
 // of 1 (event.code "Backquote": ` on US layouts, § on Swedish). cvars are the
 // shared settings store, binds the shared bind store (ui/binds.js).
-import { settings, CVARS, coerce } from "./settings.js";
+import { settings, CVARS, coerce, rendererGate } from "./settings.js";
 import { xhairCode, parseXhairCode } from "./xhair.js";
 import { ACTIONS, bindKey } from "./binds.js";
 import { copyText, copyFailure, pasteLines, lastLines } from "./clipboard.js";
@@ -204,6 +204,9 @@ export function createConsole(ctx) {
     }
     settings.set({ [k]: v });
     print(fmt(k));
+    // Set either way (it applies on a renderer switch); say so when the running renderer ignores it.
+    const b = ctx.renderer?.(), why = rendererGate(k, b, settings.get());
+    if (why) print(`note: the running renderer (${b}) doesn't use ${k}: ${why}`, "dim");
   }
 
   const COMMANDS = {

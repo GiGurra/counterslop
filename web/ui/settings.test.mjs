@@ -51,3 +51,49 @@ test("phone defaults: valid values, lighter than the desktop's; a player's own c
   assert.equal(settings.get().cl_touch, "auto");
   assert.equal(settings.get().touch_sensitivity, 0.3);
 });
+
+// Options -> renderer-specific rows: every render cvar (r_*) says which renderers read it.
+test("renderer tags: every r_* cvar names its renderers, each one that ignores it gets a why", async () => {
+  const { CVARS, RENDERERS } = await fresh();
+  const render = Object.keys(CVARS).filter((k) => k.startsWith("r_"));
+  assert.ok(render.length >= 30, "the render cvars");
+  for (const k of render) {
+    const r = CVARS[k].renderers;
+    assert.ok(Array.isArray(r) && r.length, `${k}: renderers`);
+    for (const b of r) assert.ok(RENDERERS.includes(b), `${k}: ${b}`);
+    for (const b of RENDERERS) if (!r.includes(b)) assert.match(CVARS[k].why?.[b] ?? "", /^.{12,}$/, `${k}: why on ${b}`);
+  }
+  // Nothing outside r_* is renderer-specific (a tag there would be missed by the list above).
+  for (const [k, c] of Object.entries(CVARS)) if (!k.startsWith("r_")) assert.equal(c.renderers, undefined, k);
+});
+
+test("rendererGate: the raster's shadow and AA cvars on the ray tracer, the tracer's on raster, WebGL-only flags", async () => {
+  const { rendererGate, CVARS } = await fresh();
+  const v = { r_pt_shadows: "hard" };
+  for (const k of ["r_shadow_quality", "r_shadowmap_size", "r_shadow_cascades", "r_shadow_filter", "r_lamp_shadows", "r_lamp_shadow_count", "r_light_shadows", "r_dynlight_shadows", "r_aa"]) {
+    assert.match(rendererGate(k, "pathtrace", v), /^Not used by the ray tracer: /, k);
+    assert.equal(rendererGate(k, "webgpu", v), null, k);
+    assert.equal(rendererGate(k, "webgl", v), null, k);
+  }
+  // The tracer's hybrid shadows take the sun from the raster's shadow map: its settings apply then.
+  for (const k of ["r_shadow_quality", "r_shadowmap_size", "r_shadow_cascades", "r_shadow_filter"]) assert.equal(rendererGate(k, "pathtrace", { r_pt_shadows: "hybrid" }), null, k);
+  assert.match(rendererGate("r_lamp_shadows", "pathtrace", { r_pt_shadows: "hybrid" }), /lamp/);
+  // What every renderer reads.
+  for (const k of ["r_render_scale", "r_pattern_sharpness", "r_casing_shadows", "r_muzzle_light", "r_fx_lights", "r_dynflood", "r_power_preference", "r_gpu_fence", "r_renderer"])
+    for (const b of ["webgl", "webgpu", "pathtrace"]) assert.equal(rendererGate(k, b, v), null, `${k} on ${b}`);
+  // WebGL only.
+  for (const k of ["r_desynchronized", "r_finish"]) {
+    assert.equal(rendererGate(k, "webgl", v), null);
+    assert.match(rendererGate(k, "webgpu", v), /^WebGL only/);
+    assert.match(rendererGate(k, "pathtrace", v), /^WebGL only/);
+  }
+  // The tracer's own.
+  for (const k of Object.keys(CVARS).filter((k) => k.startsWith("r_pt_"))) {
+    assert.equal(rendererGate(k, "pathtrace", v), null, k);
+    assert.match(rendererGate(k, "webgpu", v), /Ray tracer only/, k);
+  }
+  // No renderer known yet, or not a render cvar: nothing gated.
+  assert.equal(rendererGate("r_lamp_shadows", undefined, v), null);
+  assert.equal(rendererGate("volume", "pathtrace", v), null);
+  assert.equal(rendererGate("nope", "pathtrace", v), null);
+});

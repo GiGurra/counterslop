@@ -8,7 +8,7 @@ import { overview } from "./observer.js";
 import { BTN } from "../engine/cmd.js";
 import { carFields, carSpec } from "./cars.js";
 import { segmentBlocked } from "./tags.js";
-import { CVARS } from "../ui/settings.js";
+import { CVARS, settings as cvars, rendererGate } from "../ui/settings.js";
 import { INTERP_DELAY } from "../engine/net.js";
 import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
@@ -1788,6 +1788,47 @@ export function installTestApi(g) {
     deviceMotion(beta, gamma, interval = 16, n = 1) {
       for (let i = 0; i < n; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: 0, beta, gamma }, interval }));
       return { angle: screen.orientation?.angle ?? 0 };
+    },
+    // Options: every row whose cvar (its data-k's first word) the running renderer ignores
+    // (settings.js rendererGate) is disabled (.na, each control disabled, the why as its title),
+    // and every other row is not .na. Throws on the first row that disagrees; returns the backend
+    // and the gated cvars. Checks every tab's rows (they are all in the DOM).
+    uiRendererGates() {
+      const backend = g.gfx.info().backend || "webgl", v = cvars.get(), gated = [];
+      const rows = [...document.querySelectorAll(".options .row[data-k]")];
+      if (!rows.length) throw new Error("no Options rows (ui options first)");
+      for (const row of rows) {
+        const k = row.dataset.k.split(" ")[0], why = rendererGate(k, backend, v);
+        if (!why) { if (row.classList.contains("na")) throw new Error(`${k}: disabled on ${backend}, but it applies`); continue; }
+        if (!row.classList.contains("na")) throw new Error(`${k}: not disabled on ${backend} (${why})`);
+        if (row.title !== why) throw new Error(`${k}: title ${JSON.stringify(row.title)}, want ${JSON.stringify(why)}`);
+        const live = [...row.querySelectorAll("select, input")].filter((e) => !e.disabled);
+        if (live.length) throw new Error(`${k}: ${live.length} control(s) not disabled on ${backend}`);
+        gated.push(k);
+      }
+      return { backend, gated };
+    },
+    // Tap the disabled Options row holding selector, as a finger would (pointer events, then a
+    // click on the row: its controls take no pointer events): its why opens below it. Returns the
+    // shown text; throws unless it contains want.
+    async uiWhy(selector, want = "") {
+      const el = document.querySelector(selector);
+      if (!el) throw new Error(`no field ${selector}`);
+      const row = el.closest(".row");
+      if (!row?.classList.contains("na")) throw new Error(`${selector}: its row isn't disabled`);
+      const tab = row.closest(".options section[data-tab]");
+      if (tab?.hidden) await api.optionsTab(tab.dataset.tab);
+      row.scrollIntoView?.({ block: "center" });
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      if (!row.contains(hit)) throw new Error(`${selector}: a tap there lands on ${hit?.className || hit?.tagName}, not its row`);
+      for (const type of ["pointerdown", "pointerup"]) hit.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "touch", clientX: x, clientY: y }));
+      hit.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+      await nextFrame();
+      const pop = row.querySelector(".na-pop.open");
+      if (!pop || !pop.offsetParent) throw new Error(`${selector}: no why shown after a tap`);
+      if (!pop.textContent.includes(want)) throw new Error(`${selector}: why ${JSON.stringify(pop.textContent)}, want ${JSON.stringify(want)}`);
+      return pop.textContent;
     },
     uiAbsent(selector) { if (document.querySelector(selector)) throw new Error(`${selector} is shown`); return true; },
     async uiField(selector, value) {
