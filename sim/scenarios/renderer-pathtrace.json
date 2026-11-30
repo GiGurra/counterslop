@@ -1,4 +1,6 @@
 {
+  "callTimeout": 180,
+  "callTimeoutReason": "two ray-traced pages on SwiftShader (a 4-vCPU CI runner): the first frames after r_pt_antialias fxaa compile its pipeline in the one GPU process, and the step drawing them took 54 s of the 60 s default on a green run; slow, not stuck",
   "description": "The renderer-pathtrace check: renderer-webgpu's views (map-de_legacy's spawn, overview, orbits, long doors, mid, short A, B tunnel) drawn by the ray tracer (r_renderer pathtrace, engine/gpu/raytrace.js; docs/raytrace.md) at full render scale; compare with renderer-webgpu's shots",
   "clients": [
     "alice",
