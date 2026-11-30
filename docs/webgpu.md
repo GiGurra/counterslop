@@ -1,15 +1,33 @@
-# The WebGPU renderer (opt-in, experimental)
+# The WebGPU renderer (the default)
 
-WebGL 2 (`web/engine/gl.js`) is the renderer. A player can switch to WebGPU:
+WebGPU (`web/engine/gpu/renderer.js`) is the renderer, on every device: `r_renderer`
+defaults to `webgpu`. WebGL 2 (`web/engine/gl.js`) is the legacy renderer: the automatic
+fallback, and a player's choice for browsers without WebGPU. The ray tracer on WebGPU
+(`r_renderer pathtrace`, docs/raytrace.md) stays experimental.
 
 | | |
 |---|---|
-| console | `r_renderer webgpu` (back: `r_renderer webgl`) |
-| Options → Renderer | "Renderer (experimental: WebGPU)" |
+| console | `r_renderer webgpu` (default), `r_renderer webgl` (legacy), `r_renderer pathtrace` |
+| Options → Renderer | "WebGPU", "WebGL 2 (legacy)" (hint: for browsers without WebGPU), "Ray traced (experimental, WebGPU)" |
 
-The switch is live: the match, the connection and the player carry on (below). Where WebGPU
-can't start (no `navigator.gpu`, no adapter or device, a throw while building the renderer)
-the page runs WebGL and says why, in the game console and under the Options entry.
+Where WebGPU can't start (no `navigator.gpu`, no adapter or device, a throw while building
+the renderer) the page runs WebGL and says why, in the game console ("...; running WebGL
+(legacy)") and under the Options entry. A choice the player made is kept: settings store only
+values that differ from the default, so a saved `webgl` stays WebGL. (Before WebGPU became the
+default, WebGL was the default and so never saved: those players now start on WebGPU too.)
+The switch is live: the match, the connection and the player carry on (below).
+
+What hinges on the backend, with WebGPU the default: `r_aa auto` means our MSAA 4x target +
+the post pass (WebGL: the canvas's own MSAA); frames in flight default to 2
+(`engine/inflight.js`, WebGL's context blocks instead); the phone defaults
+(`PHONE_DEFAULTS`) and the software-GPU defaults apply the same on both (they read the
+adapter's name either way). The map previews and the garage draw with the backend the
+page started with.
+
+The test harness keeps WebGL for every scenario and case that doesn't name a renderer
+(`cmd/sim` pins `r_renderer webgl` in each page's saved settings: their pixels and goldens
+stay as they were and never depend on the machine's Chrome having a WebGPU adapter);
+`"renderer": "default"` leaves the choice to the page (`renderer-default-touch`).
 
 ## How it fits
 
@@ -143,6 +161,10 @@ WebGPU has 1 or 4 samples, so the options menu offers MSAA 4x and not 2x or 8x (
   first views on WebGPU (`thumbs.backend`, `garageGfx.backend` in `__cs.state()`).
 - `perf-profile-webgpu`: perf-profile on WebGPU, for the frame-time table below.
 - Case `video-renderer-console`: the cvar from the console (each change switches live).
+- `renderer.test.mjs`: the default (`webgpu`) and `createRendererFor`'s choice: WebGPU where it
+  starts, else WebGL with the reason (a canvas the attempt claimed replaced).
+- Scenario `renderer-default-touch`: a phone, nothing pinned: WebGPU by itself, the phone
+  defaults on top; Options → WebGL 2 (legacy) shows its hint and switches live, and back.
 - Scenario `renderer-hotswap`: live switches keep the player (above).
 
 ## Frame time: WebGPU vs WebGL (SwiftShader, for comparison on real hardware)

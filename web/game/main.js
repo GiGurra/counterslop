@@ -104,7 +104,7 @@ let ctxFlags = ctxFlagsOf(settings.get());
 const look = { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR };
 // syncLoad: a lockstep test page (the virtual clock) builds a map on the frame it
 // arrives, so when it is ready (and says so to the server) never depends on the wall clock.
-// r_renderer: WebGL 2, or WebGPU when it starts (else WebGL, and the console says why once it is up).
+// r_renderer: WebGPU by default where it starts (else WebGL, legacy, and the console and Options say why), or WebGL 2 by choice.
 let gfxWanted = settings.get().r_renderer;
 let gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock }, gfxWanted);
 let gfx = gfxStart.gfx;
@@ -1257,10 +1257,10 @@ const con = createConsole({
   send(m) { if (!net.open) return con.print("not connected", "warn"); net.send(m); },
 });
 function announceRenderer(swapped) {
-  if (gfxStart.fallback) con.print(`r_renderer ${gfxWanted}: ${gfxStart.fallback}; running WebGL`, "warn");
-  else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu}), experimental`, "dim");
+  if (gfxStart.fallback) con.print(`r_renderer ${gfxWanted}: ${gfxStart.fallback}; running WebGL (legacy)`, "warn");
+  else if (gfxBackend === "webgpu") con.print(`renderer: WebGPU (${gfx.info().gpu})`, "dim");
   else if (gfxBackend === "pathtrace") con.print(`renderer: ray traced on WebGPU (${gfx.info().gpu}), experimental`, "dim");
-  else if (swapped) con.print(`renderer: WebGL 2 (${gfx.info().gpu})`, "dim");
+  else if (swapped) con.print(`renderer: WebGL 2, legacy (${gfx.info().gpu})`, "dim");
 }
 announceRenderer(false);
 

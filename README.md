@@ -40,6 +40,19 @@ left thumb lands (a light push sneaks), drag on the right to look, FIRE (hold an
 JUMP, DUCK, SCOPE, R, USE (plant, defuse), the weapon strip, the buy badge to buy, ☰ for the menu.
 Options → Controls → Touch: on/off, look speed, gyro aiming (turn the phone to aim).
 
+## Graphics
+
+WebGPU is the renderer: the game picks it by itself wherever the browser gives it a GPU
+adapter and device. Where it can't (no WebGPU in the browser, no adapter), the game runs
+WebGL 2, the legacy renderer, and says why in the console and under Options → Renderer.
+Options → Renderer (or `r_renderer webgpu|webgl|pathtrace` in the console) switches live,
+without leaving the match; a choice you made is kept. The ray tracer (`pathtrace`, on
+WebGPU) is experimental. Details: `docs/webgpu.md`.
+
+Release note: WebGPU is now the default renderer on every device (before: WebGL, with
+WebGPU opt-in and experimental); WebGL stays selectable as "WebGL 2 (legacy)", for browsers
+without WebGPU.
+
 ## Layout
 
 - `internal/game` – the authoritative game server: 100 Hz sim ticks; clients send their input
@@ -48,8 +61,8 @@ Options → Controls → Touch: on/off, look speed, gyro aiming (turn the phone 
 - `internal/sim` – movement and collision, written once in Go; the client runs the same code
   translated to JS (`cmd/gojs`) to predict its own player.
 - `internal/content` – maps built from prefabs, sent to the client as data.
-- `web/engine` – WebGL2 renderer (an experimental WebGPU one behind `r_renderer webgpu`:
-  `docs/webgpu.md`, and a ray tracer on it behind `r_renderer pathtrace`: `docs/raytrace.md`), input, audio, the socket and remote-player interpolation.
+- `web/engine` – the renderers: WebGPU (the default: `docs/webgpu.md`), WebGL 2 (legacy, the
+  fallback) and an experimental ray tracer on WebGPU behind `r_renderer pathtrace` (`docs/raytrace.md`), input, audio, the socket and remote-player interpolation.
 - `web/game` – client glue: prediction and reconciliation, weapons, HUD wiring.
 - `web/ui` – Preact HUD, menus and console. `web/gen`, `web/assets` – procedural shaders,
   models, synthesized sounds and voice.

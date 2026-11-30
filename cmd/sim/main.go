@@ -61,7 +61,7 @@ import (
 //	  {"clickOn": ".console-line input"}               trusted left click in the middle of an element
 //	  {"holdNav": 300}                                 the next map load's server nav step lasts 300 ticks
 //	], "adminPassword": "pw"}                          optional: admin_login pw makes a client admin (default: everyone is)
-//	"renderer": "webgpu"                               optional: the pages draw with r_renderer webgpu (docs/webgpu.md)
+//	"renderer": "webgpu"                               optional: the pages draw with r_renderer webgpu (docs/webgpu.md); default WebGL (pinned); "default": the game's own choice
 type Scenario struct {
 	Description string   `json:"description"`
 	Clients     []string `json:"clients"`
@@ -89,7 +89,12 @@ type Scenario struct {
 	// docs/webgpu.md) in a browser launched with WebGPU on SwiftShader Vulkan
 	// (gpuFlags; -gpu hw: the machine's GPU); "pathtrace" the same with the ray tracer (docs/raytrace.md).
 	// Such scenarios run on their own browser, one at a time; every other
-	// scenario keeps the default flags. Default "": WebGL.
+	// scenario keeps the default flags. Default "": WebGL, pinned in the saved
+	// settings (the game's own default is WebGPU where it starts: the harness
+	// keeps every other scenario on WebGL, the same pixels as before and no
+	// WebGPU fallback that depends on the machine). "default": nothing pinned,
+	// the page picks as a player's would (WebGPU where it starts, else WebGL with
+	// the fallback notice), in the WebGPU browser.
 	Renderer string `json:"renderer,omitempty"`
 	// Touch: the pages are a phone's: touch emulation on (navigator.maxTouchPoints,
 	// the (pointer: coarse) media query, so cl_touch auto turns the touch controls
@@ -472,7 +477,7 @@ func phases(names []string, allRealtime bool) (lock, alone, real, gpu []string) 
 	for _, n := range names {
 		sc, err := loadScenario(n)
 		switch {
-		case err == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace"):
+		case err == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace" || sc.Renderer == "default"):
 			gpu = append(gpu, n)
 		case err == nil && (sc.Realtime || allRealtime):
 			real = append(real, n)
@@ -521,9 +526,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	lockstepOn := !sc.Realtime && !*realtime
 	init := pageInitFor(lockstepOn, *cpuThrottle)
 	init.touch = sc.Touch
-	if sc.Renderer != "" {
-		init.scripts = append(init.scripts, rendererJS(sc.Renderer))
-	}
+	init.scripts = append(init.scripts, pinRenderer(sc.Renderer)...)
 	pages := map[string]*page{}
 	// Lockstep from before the first page boots: a lockstep page's keepalive
 	// runs on its virtual clock, stopped while the others boot, and outside
@@ -873,6 +876,18 @@ func failRecap(res []caseResult) string {
 // game reads them (the cvar applies on load).
 func rendererJS(r string) string {
 	return fmt.Sprintf(`try { const k = "cs.settings", s = JSON.parse(localStorage.getItem(k) || "{}"); s.r_renderer = %q; localStorage.setItem(k, JSON.stringify(s)); } catch {}`, r)
+}
+
+// pinRenderer: the page scripts that pin r_renderer for a scenario's renderer
+// (Scenario.Renderer): "" WebGL, "default" none (the game decides), else that one.
+func pinRenderer(r string) []string {
+	switch r {
+	case "default":
+		return nil
+	case "":
+		r = "webgl"
+	}
+	return []string{rendererJS(r)}
 }
 
 func pageInitFor(lockstep bool, throttle float64) pageInit {

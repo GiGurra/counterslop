@@ -176,7 +176,7 @@ func runCases(names []string, jobs int) ([]caseResult, registry, map[string]ecas
 			}
 			defer func() { b.close() }()
 			if w == 0 { // the registry, read from a live client and server
-				p, err := b.newPage(base+"/?test=1", 320, 200, pageInitFor(true, *cpuThrottle))
+				p, err := b.newPage(base+"/?test=1", 320, 200, casePage())
 				if err == nil && waitFor(p, "!!window.__cs && !!window.cs") == nil {
 					if reg, err = loadRegistry(p, srv); err != nil {
 						log.Printf("registry: %v", err)
@@ -307,7 +307,7 @@ func runECase(base string, srv *game.Server, b *browser, name string, c ecase) (
 	ls := newLockstep(srv, pages, players, true)
 	defer ls.stop()
 	for _, n := range players {
-		p, err := b.newPage(base+"/?test=1", 320, 200, pageInitFor(true, *cpuThrottle)) // the virtual clock; nothing drawn
+		p, err := b.newPage(base+"/?test=1", 320, 200, casePage()) // the virtual clock; nothing drawn
 		if err != nil {
 			return []string{err.Error()}
 		}
@@ -1229,4 +1229,13 @@ func mergeCaseResults(paths []string) (res []caseResult, reg registry, byName ma
 	}
 	sort.Slice(res, func(a, b int) bool { return res[a].Name < res[b].Name })
 	return res, reg, byName, problems
+}
+
+// casePage: a lockstep case page: the virtual clock, nothing drawn, and WebGL
+// pinned (pinRenderer: the game's default is WebGPU where it starts, which
+// would depend on the machine).
+func casePage() pageInit {
+	in := pageInitFor(true, *cpuThrottle)
+	in.scripts = append(in.scripts, pinRenderer("")...)
+	return in
 }

@@ -1,5 +1,5 @@
-// The renderer backends behind one API: WebGL 2 (engine/gl.js, the default), the
-// opt-in WebGPU one (engine/gpu/renderer.js, r_renderer webgpu) and the experimental ray
+// The renderer backends behind one API: WebGPU (engine/gpu/renderer.js, r_renderer webgpu,
+// the default), WebGL 2 (engine/gl.js, legacy: where WebGPU can't start) and the experimental ray
 // tracer on it (r_renderer pathtrace: engine/gpu/raytrace.js, docs/raytrace.md). Callers
 // (game/main.js, garage, gallery) get an object with RENDERER_API and don't care which one it is.
 
@@ -12,11 +12,12 @@ export const BACKENDS = ["webgl", "webgpu", "pathtrace"];
 // {gfx, backend, fallback: null | reason}. The canvas a failed WebGPU attempt claimed
 // can't do WebGL any more: then a fresh one replaces it in the page (same id and class).
 // Both backends load on demand (only the one asked for, plus WebGL on a fallback).
-export async function createRendererFor(canvas, look, ctx = {}, want = "webgl") {
-  const createGl = async (c) => (await import("./gl.js")).createRenderer(c, look, ctx);
+// make (tests): {gl, gpu} factories in place of the real ones.
+export async function createRendererFor(canvas, look, ctx = {}, want = "webgpu", make = {}) {
+  const createGl = async (c) => (make.gl ?? (await import("./gl.js")).createRenderer)(c, look, ctx);
   if (want === "webgpu" || want === "pathtrace") {
     try {
-      const { createGpuRenderer } = await import("./gpu/renderer.js");
+      const createGpuRenderer = make.gpu ?? (await import("./gpu/renderer.js")).createGpuRenderer;
       const gfx = await createGpuRenderer(canvas, look, { ...ctx, pathtrace: want === "pathtrace" });
       return { gfx, backend: want, fallback: null, canvas };
     } catch (e) {

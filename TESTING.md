@@ -88,7 +88,11 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
    `"renderer": "webgpu"` draws with the WebGPU renderer, in a Chrome of its own launched with
    WebGPU on SwiftShader's Vulkan and GPU compositing (`renderer-webgpu`; docs/webgpu.md);
    `"renderer": "pathtrace"` the same with the ray tracer (`renderer-pathtrace`; docs/raytrace.md); every
-   other scenario keeps the default flags.
+   other scenario keeps the default flags and runs **WebGL, pinned** (the game's own default is
+   WebGPU where it starts; the harness writes `r_renderer webgl` into each page's saved settings, as
+   for the lockstep cases' pages, so those scenarios and their goldens draw as before and never
+   depend on whether the machine's Chrome has a WebGPU adapter). `"renderer": "default"` pins
+   nothing: the page picks as a player's would, in the WebGPU browser (`renderer-default-touch`).
    **Real GPU (`-gpu hw`):** every browser renders on SwiftShader by default (CI, golden images:
    the same pixels on every machine). `go run ./cmd/sim -gpu hw -j 1 <scenario...>` launches Chrome
    on the machine's own GPU instead (ANGLE on Vulkan, `--ignore-gpu-blocklist`; WebGPU scenarios

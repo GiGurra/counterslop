@@ -768,10 +768,11 @@ export function mountHud(el, actions) {
       ${sec("Renderer", html`
         <div class="row" data-k="r_renderer webgpu"><span>Renderer</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>
-            <option value="webgl">WebGL 2</option><option value="webgpu">WebGPU (experimental)</option><option value="pathtrace">Ray traced (experimental, WebGPU)</option>
+            <option value="webgpu">WebGPU</option><option value="webgl">WebGL 2 (legacy)</option><option value="pathtrace">Ray traced (experimental, WebGPU)</option>
           </select></div>
+        ${v.r_renderer === "webgl" ? html`<div class="hint renderer-legacy">Legacy: for browsers without WebGPU.</div>` : ""}
         ${swapping ? html`<div class="hint renderer-swapping">Switching the renderer…</div>` : ""}
-        ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL.</div>` : ""}
+        ${gi?.fallback ? html`<div class="hint renderer-fallback">WebGPU didn't start (${gi.fallback}): running WebGL (legacy).</div>` : ""}
         ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_aa ray tracer" title="How the ray tracer's materials smooth their lines: from ray differentials (exact, ~3x shading where a material draws lines) or the ray cone's width (cheaper, blurrier or sharper per pattern)"><span>Ray tracer: line antialiasing</span>
           <select class="pt-aa" value=${String(v.r_pt_aa)} onChange=${(e) => set("r_pt_aa", e.target.value)}>
             <option value="1">Ray differentials</option><option value="0">Ray cone (cheaper)</option>
@@ -809,14 +810,14 @@ export function mountHud(el, actions) {
           <select class="pt-accel-debug" value=${String(v.r_pt_accel_debug)} onChange=${(e) => set("r_pt_accel_debug", e.target.value)}>
             <option value="0">Off</option><option value="1">Primary rays</option><option value="2">Every ray (shadows too)</option><option value="3">Primary rays: static only</option><option value="4">Primary rays: dynamic only</option>
           </select></div>` : ""}
-        <div class="row" data-k="r_power_preference"><span>GPU power</span>
+        <div class="row" data-k="r_power_preference" title="Experimental: which GPU the browser picks (WebGL's powerPreference, WebGPU's adapter)"><span>GPU power</span>
           <select class="power-pref" value=${v.r_power_preference} onChange=${(e) => set("r_power_preference", e.target.value)}>
             <option value="default">Default</option>
             <option value="high-performance">High performance</option>
             <option value="low-power">Low power</option>
           </select></div>
-        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported; WebGL)", "desync")}
-`, html` <span class="exp">experimental</span>`)}
+        ${check("r_desynchronized", "Desynchronized canvas (low-latency hint, skips the compositor queue where supported; WebGL; experimental)", "desync")}
+`)}
       ${sec("Performance", html`
         ${check("cl_showfps", "Show FPS / frame time / ping")}
         <div class="row" data-k="cl_showprof profiler"><span>Frame profiler</span>
