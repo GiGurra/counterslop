@@ -95,6 +95,39 @@ test("pad: hold, tap and toggle buttons; fire also looks while held", () => {
   assert.deepEqual(looks, [[20, 0]]);
 });
 
+test("pad: JUMP with DUCK toggled lets go of the toggle and jumps one command later, standing", () => {
+  // The rules never jump crouched on the ground (MoveInput), and the command that
+  // stands up is still crouched there: the jump goes in the command after it (sent()).
+  const { pad, log } = rig();
+  pad.down(1, 600, 300, { cmd: "+duck", mode: "toggle" });
+  pad.up(1);
+  pad.down(2, 650, 200, { cmd: "+jump" }); // held
+  assert.equal(pad.toggled("+duck"), false, "DUCK shows off");
+  assert.deepEqual(log, ["down +duck", "up +duck"], "no jump in the command that stands up");
+  pad.sent(); // that command went out
+  assert.deepEqual(log.slice(2), ["down +jump"]);
+  pad.sent(); // nothing more pending
+  pad.up(2);
+  assert.deepEqual(log.slice(3), ["up +jump"]);
+  // A tap quicker than a command: down and up before it goes out still jumps.
+  pad.down(3, 600, 300, { cmd: "+duck", mode: "toggle" });
+  pad.down(4, 650, 200, { cmd: "+jump" });
+  pad.up(4);
+  pad.sent();
+  assert.deepEqual(log.slice(4), ["down +duck", "up +duck", "tap +jump"]);
+  // Not ducked: JUMP is a plain hold at once.
+  pad.down(5, 650, 200, { cmd: "+jump" });
+  pad.up(5);
+  assert.deepEqual(log.slice(7), ["down +jump", "up +jump"]);
+  // Pending and the controls hide (reset): nothing jumps later.
+  pad.down(6, 600, 300, { cmd: "+duck", mode: "toggle" });
+  pad.down(7, 650, 200, { cmd: "+jump" });
+  pad.reset();
+  pad.sent();
+  assert.deepEqual(log.slice(9), ["down +duck", "up +duck"]);
+  assert.deepEqual(pad.held(), []);
+});
+
 test("pad: two sources of one command hold it until both let go; reset lets go of everything", () => {
   const { pad, log } = rig();
   pad.down(1, 700, 300, { cmd: "+duck", mode: "toggle" });

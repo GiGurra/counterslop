@@ -1495,6 +1495,7 @@ function updateLink() {
 // frozen (round freeze time) also rides on the command for the prediction: it holds the drink's countdown (Go HoldBoost).
 const buildCmd = () => {
   const frozen = rounds.frozen(), cmd = Object.assign(controls.buildCmd({ play: inPlay(), me, seq: ++cmdSeq, dt: simDt, frozen }), { frozen });
+  touchPad.sent(); // a touch press waiting for the next command goes down (JUMP from a toggled DUCK)
   if (editor.active) cmd.b &= ~(BTN.FIRE | BTN.ALT | BTN.USE | BTN.HOOK | BTN.SCOPE | BTN.RELOAD); // the editor has the buttons: we only fly
   if (me && me.car && me.carState && !me.dead && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: aim from the seat at what the crosshair is on (carcam.js)
     const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch);

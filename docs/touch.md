@@ -15,7 +15,13 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   lands, 8 directions like WASD; a light push adds `+speed` (walk), the base
   follows a finger dragged past its rim. Right half: drag to look,
   `touch_sensitivity` degrees per px (`lookCounts`). Buttons: hold, tap, toggle
-  (DUCK), and `aim` (FIRE: hold and drag to spray).
+  (DUCK), and `aim` (FIRE: hold and drag to spray). JUMP with DUCK toggled
+  lets go of the toggle (DUCK shows off) and jumps standing: one thumb can't
+  hold both, and the rules never jump crouched on the ground (`MoveInput`,
+  internal/game/cmd_shared.go; Ctrl+Space doesn't either). The command that
+  stands up is still crouched there and a jump is an edge, so the press waits
+  for the next command: main.js calls `pad.sent()` after building each one (a
+  tap lifted before it still jumps). Tap DUCK in the air for a crouch-jump.
 - `web/engine/input.js`: the pad's commands are virtual input codes
   `Touch:<cmd>` (`touchHold`, `touchTap`), pressed and released like keys.
   `main.js` maps such a code to its command (not through the binds, so an

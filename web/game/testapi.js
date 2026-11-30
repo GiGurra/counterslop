@@ -1885,7 +1885,7 @@ export function installTestApi(g) {
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
         touch: { on: !!g.input.touch, held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
-          buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live"),
+          buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
           teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)
           rotateHint: (() => { const e = document.querySelector(".rotate-hint"); return !!e && getComputedStyle(e).display !== "none"; })(),
           // menus and panels that don't fit the screen (phone size): their first class each
