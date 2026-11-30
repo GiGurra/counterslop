@@ -14,6 +14,8 @@ export const CVARS = {
   m_invert_y: { def: 0, bool: true, help: "invert vertical mouse" },
   cl_touch: { def: "auto", enum: ["auto", "on", "off"], help: "touch controls (phones, tablets): a stick to move, drag to look, buttons to fire, jump, crouch...; auto = on where the main pointer is a finger (pointer: coarse), on, off" },
   touch_sensitivity: { def: 0.3, min: 0.02, max: 2, help: "touch look: degrees of turn per px dragged (zoom sensitivity and Invert Y apply as for the mouse)" },
+  touch_gyro: { def: 0, bool: true, help: "touch controls: aim by turning the phone (its gyroscope; iOS asks for motion access when you turn it on)" },
+  touch_gyro_sensitivity: { def: 1, min: 0.1, max: 5, help: "gyro aiming: degrees of view turn per degree the phone turns" },
   fps_limiter: { def: "even", enum: ["even", "latency"], help: "vsync-mode limiter: even = caps at refresh/n only (smooth), latency = any cap by skipping frames (may micro-stutter)" },
   fps_limit: { def: "off", enum: ["off", "custom", "auto"], help: "off = every refresh, custom = fps_max, auto = refresh − 3 (latency limiter only; the even limiter treats it as off)" },
   fps_max: { def: 72, min: 1, max: 1000, help: "vsync-mode cap when fps_limit is custom; the even limiter snaps it to refresh/n (fps_max 0 turns the cap off)" },

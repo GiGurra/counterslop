@@ -1738,6 +1738,12 @@ export function installTestApi(g) {
       await nextFrame();
       return true;
     },
+    // The phone turning (gyro aiming, touch_gyro): n devicemotion events, each a rotationRate
+    // (deg/s about the device's x and y axes) over interval ms, as a phone's gyroscope reports.
+    deviceMotion(beta, gamma, interval = 16, n = 1) {
+      for (let i = 0; i < n; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: 0, beta, gamma }, interval }));
+      return { angle: screen.orientation?.angle ?? 0 };
+    },
     uiAbsent(selector) { if (document.querySelector(selector)) throw new Error(`${selector} is shown`); return true; },
     async uiField(selector, value) {
       let el = document.querySelector(selector);

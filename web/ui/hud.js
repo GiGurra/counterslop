@@ -694,6 +694,11 @@ export function mountHud(el, actions) {
         <div class="row" data-k="touch_sensitivity"><span>Touch look speed</span>
           <input type="range" class="touch-sens" min="0.05" max="1" step="0.01" value=${v.touch_sensitivity} onInput=${(e) => set("touch_sensitivity", e.target.value)} />
           <${Num} k="touch_sensitivity" v=${v.touch_sensitivity} /></div>
+        <label class="row check" data-k="touch_gyro gyroscope motion"><input type="checkbox" class="touch-gyro" checked=${!!v.touch_gyro}
+          onChange=${(e) => { set("touch_gyro", e.target.checked); if (e.target.checked) actions.askGyro?.(); }} /> Gyro aiming: turn the phone to aim (fine aim on top of the drag)</label>
+        <div class="row" data-k="touch_gyro_sensitivity gyroscope"><span>Gyro speed</span>
+          <input type="range" class="touch-gyro-sens" min="0.2" max="3" step="0.05" value=${v.touch_gyro_sensitivity} disabled=${!v.touch_gyro} onInput=${(e) => set("touch_gyro_sensitivity", e.target.value)} />
+          <${Num} k="touch_gyro_sensitivity" v=${v.touch_gyro_sensitivity} /></div>
         <div class="hint">A stick where your left thumb lands (a light push walks), drag on the right to look (°/px; Invert Y and zoom sensitivity apply), hold FIRE and drag to spray.</div>`)}
       ${sec("Audio", html`
         <div class="row" data-k="volume"><span>Volume</span>

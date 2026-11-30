@@ -300,7 +300,7 @@ func (b *browser) newPage(url string, width, height int, init ...pageInit) (*pag
 	cmds := []cmd{
 		{"Page.enable", map[string]any{}},
 		{"Runtime.enable", map[string]any{}},
-		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": width, "height": height, "deviceScaleFactor": 1, "mobile": p.mobile}},
+		{"Emulation.setDeviceMetricsOverride", p.metrics(width, height)},
 		{"Emulation.setFocusEmulationEnabled", map[string]any{"enabled": true}},
 	}
 	if p.mobile {
@@ -407,10 +407,25 @@ func (p *page) click(x, y float64) error {
 // animation callbacks: after two real animation frames every listener has
 // run, and a real timer after them lets Preact's re-render (a microtask) land.
 func (p *page) resize(w, h int) error {
-	if err := p.b.call(p.session, "Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": p.mobile}, nil); err != nil {
+	if err := p.b.call(p.session, "Emulation.setDeviceMetricsOverride", p.metrics(w, h), nil); err != nil {
 		return err
 	}
 	return p.eval(fmt.Sprintf(resizeSettled, w, h), nil)
+}
+
+// metrics: the device a page emulates at w x h CSS px. A phone's (Scenario.Touch)
+// screen turns with it: wider than tall is landscape with the phone's top to the
+// left (screen.orientation.angle 90, as most phones turn), else portrait.
+func (p *page) metrics(w, h int) map[string]any {
+	m := map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": p.mobile}
+	if p.mobile {
+		o := map[string]any{"type": "portraitPrimary", "angle": 0}
+		if w > h {
+			o = map[string]any{"type": "landscapePrimary", "angle": 90}
+		}
+		m["screenOrientation"] = o
+	}
+	return m
 }
 
 // resizeSettled waits (in the page, on its real timers: a lockstep page's own

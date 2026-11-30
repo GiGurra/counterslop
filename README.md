@@ -35,6 +35,11 @@ Endpoints: `/` client, `/ws` game socket, `/map.json`, `/healthz`, `/version`.
 
 WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload · Tab scores · Esc pause
 
+On a phone or a tablet (landscape) the touch controls come up by themselves: a stick where your
+left thumb lands (a light push sneaks), drag on the right to look, FIRE (hold and drag to spray),
+JUMP, DUCK, SCOPE, R, USE (plant, defuse), the weapon strip, the buy badge to buy, ☰ for the menu.
+Options → Controls → Touch: on/off, look speed, gyro aiming (turn the phone to aim).
+
 ## Layout
 
 - `internal/game` – the authoritative game server: 100 Hz sim ticks; clients send their input

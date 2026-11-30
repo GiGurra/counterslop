@@ -111,3 +111,15 @@ test("pad: two sources of one command hold it until both let go; reset lets go o
   pad.move(9, 1, 1); pad.up(9); // unknown fingers: nothing
   assert.equal(TOUCH, "Touch:");
 });
+
+test("gyro: the phone's turn is the view's, for each screen orientation", async () => {
+  const { gyroTurn } = await import("./touch.js");
+  const r = { alpha: 0, beta: 30, gamma: -10 };
+  assert.deepEqual(gyroTurn(r, 0.5, 90), [-15, -5], "landscape, top left: about x (up) turns left, about y (left) looks up");
+  assert.deepEqual(gyroTurn(r, 0.5, 270), [15, 5], "landscape the other way round: the opposite");
+  assert.deepEqual(gyroTurn(r, 0.5, -90), [15, 5], "-90 is 270");
+  assert.deepEqual(gyroTurn(r, 0.5, 0), [5, -15], "portrait");
+  assert.deepEqual(gyroTurn(r, 0.5, 180), [-5, 15], "upside down");
+  assert.deepEqual(gyroTurn(r, 0.5, 90, 2), [-30, -10], "sensitivity scales it");
+  assert.deepEqual(gyroTurn(null, 0.5, 90).map(Math.abs), [0, 0], "no rate: no turn");
+});

@@ -37,7 +37,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { TOUCH, createTouchPad, lookCounts } from "../engine/touch.js";
+import { TOUCH, createTouchPad, lookCounts, gyroTurn } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
@@ -194,6 +194,22 @@ const touchPad = createTouchPad({
   width: () => innerWidth,
   radius: () => Math.max(40, Math.min(innerWidth, innerHeight) * 0.16),
 });
+// Gyro aiming (touch_gyro): the phone's turn while the touch controls have the screen.
+// DeviceMotionEvent.interval is ms (older Safari: s); the screen's angle says which axis is yaw.
+addEventListener("devicemotion", (e) => {
+  const v = settings.get();
+  if (!input.touch || !playing() || !v.touch_gyro || !e.rotationRate) return; // in play, no menu up
+  const iv = e.interval || 16, dt = iv > 0.5 ? iv / 1000 : iv;
+  const [dx, dy] = gyroTurn(e.rotationRate, Math.min(dt, 0.1), screen.orientation?.angle ?? globalThis.orientation ?? 0, v.touch_gyro_sensitivity);
+  const k = 1 / (v.sensitivity * M_YAW); // degrees -> mouse counts
+  input.addLook(dx * k, dy * k);
+});
+// iOS asks for motion access, from a tap only (the Options checkbox, PLAY).
+function askGyro() {
+  const D = globalThis.DeviceMotionEvent;
+  if (!settings.get().touch_gyro || typeof D?.requestPermission !== "function") return;
+  D.requestPermission().then((r) => { if (r !== "granted") hud.feed("Gyro aiming: motion access was refused (Settings → Safari → Motion & Orientation Access)"); }).catch(() => {});
+}
 const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
 const touchWanted = () => { const v = settings.get().cl_touch; return v === "on" || (v === "auto" && !!coarse?.matches); };
 function applyTouch() {
@@ -209,9 +225,11 @@ const hud = mountHud(document.getElementById("hud"), {
   touchPad,
   touchMenu() { input.unlock(); openMenu(); }, // the touch controls' ☰: the Esc menu
   touchTap(cmd) { input.touchTap(cmd); }, // a HUD element that is a touch button (the buy badge)
+  askGyro() { askGyro(); }, // gyro aiming turned on (a tap: iOS may ask for motion access)
 
   play(name) {
     startAudio();
+    if (input.touch) askGyro();
     // Leave the main menu whatever the lock does; without it the crosshair says "click to aim".
     hud.set({ screen: "playing" });
     startPlay(name); // may open team select at once (the observer socket is up): then no lock

@@ -120,3 +120,19 @@ export function createTouchPad({ hold, tap, look, width = () => 800, radius = ()
   };
   return pad;
 }
+
+// Gyro aiming: a DeviceMotion rotationRate (deg/s about the device's own axes:
+// beta about x, portrait right; gamma about y, portrait up) over dt seconds as
+// a turn in degrees [right, down] (the mouse's sense: +x turns right, +y looks
+// down), for the screen's orientation angle (screen.orientation.angle: 0
+// portrait, 90 landscape with the top of the phone to the left, 270 to the right).
+// Turning the phone turns the view the same way, sens times as far.
+export function gyroTurn(rate, dt, angle, sens = 1) {
+  const b = (rate?.beta || 0) * dt * sens, g = (rate?.gamma || 0) * dt * sens;
+  switch (((angle % 360) + 360) % 360) {
+    case 90: return [-b, g]; // device x points up: about it is yaw; device y points left: pitch
+    case 270: return [b, -g];
+    case 180: return [g, b];
+    default: return [-g, -b]; // portrait: device y up is yaw, x right is pitch
+  }
+}
