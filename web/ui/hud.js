@@ -112,6 +112,7 @@ export function mountHud(el, actions) {
     return html`
       ${s.garageOpen && s.screen === "playing" && !s.console ? html`<${Garage} s=${s} act=${actions.garage} />` : s.screen !== "menu" && html`<${Hud} s=${s} />`}
       ${touchShown(s) && !s.garageOpen && html`<${TouchControls} s=${s} pad=${actions.touchPad} menu=${actions.touchMenu} />`}
+      ${s.touch && html`<div class="rotate-hint"><b>↻</b> turn your phone sideways</div>`}
       ${s.loadScreen && s.screen !== "menu" && html`<${LoadScreen} v=${s.loadScreen} preview=${s.mapPreviews?.[s.loadScreen.map] || s.mapHolders?.[s.loadScreen.map] || null} />`}
       ${s.screen === "playing" && s.dmgArcs?.length > 0 && html`<div class="dmg-arcs">${s.dmgArcs.map((d) => html`<div class="dmg-arc" key=${d.id} style=${{ transform: `rotate(${d.a}rad)`, opacity: Math.max(0, d.k) }}></div>`)}</div>`}
       ${s.teamMenu && s.screen !== "menu" && !s.console && html`<${TeamMenu} s=${s} />`}
@@ -238,17 +239,17 @@ export function mountHud(el, actions) {
     };
     if (s.screen === "ingame" && s.replay) {
       return html`<div class="overlay" onClick=${() => actions.closeMenu()}>
-        <div class="panel"><h2>REPLAY</h2><p>${s.replay.label} · Esc or click outside to get back to it</p>${opts}
+        <div class="panel main-menu"><h2>REPLAY</h2><p>${s.replay.label} · ${s.touch ? "tap" : "Esc or click"} outside to get back to it</p>${opts}
           <button type="button" class="secondary leave-replay" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE REPLAY</button>${help}</div></div>`;
     }
     if (s.screen === "ingame") {
       return html`<div class="overlay" onClick=${() => { actions.closeMenu(); actions.aim(); }}>
-        <div class="panel"><h2>MENU</h2><p>the match keeps going · Esc or click outside to get back in</p>${opts}
-          <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.teamMenu(); }}>CHANGE TEAM (M)</button>
+        <div class="panel main-menu"><h2>MENU</h2><p>the match keeps going · ${s.touch ? "tap" : "Esc or click"} outside to get back in</p>${opts}
+          <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.teamMenu(); }}>CHANGE TEAM${s.touch ? "" : " (M)"}</button>
           <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE MATCH</button>${help}</div></div>`;
     }
     return html`<div class="overlay">
-      <form class="panel" onSubmit=${go}>
+      <form class="panel main-menu title-menu" onSubmit=${go}>
         <h1>COUNTER<span>-</span>SLOP</h1>
         <div class="tag">Global Offensive Smell</div>
         <input ref=${input} maxlength="16" placeholder="your name" defaultValue=${s.name} autofocus />
@@ -897,7 +898,7 @@ export function mountHud(el, actions) {
   function Hud({ s }) {
     const m = Math.floor(s.roundLeft / 60), sec = String(s.roundLeft % 60).padStart(2, "0");
     return html`
-      ${s.myTeam === SPECTATOR && !s.replay && html`<div class="spec-banner">SPECTATING · press <b>${keyName(keyFor(settings.get().binds, "teammenu"))}</b> to pick a team</div>`}
+      ${s.myTeam === SPECTATOR && !s.replay && html`<div class="spec-banner">SPECTATING · ${s.touch ? html`tap <b>TEAM</b>` : html`press <b>${keyName(keyFor(settings.get().binds, "teammenu"))}</b>`} to pick a team</div>`}
       ${s.observe ? html`<${Observe} o=${s.observe} s=${s} />`
         : s.myTeam !== SPECTATOR && (s.scoped === "lens" ? html`<${Scope} />` : html`<${Crosshair} />`)}
       ${s.shout && html`<div class="shout" key=${s.shout.id} style=${{ color: s.shout.color, "--dur": `${s.shout.dur}s` }}>${s.shout.text}</div>`}
@@ -940,7 +941,7 @@ export function mountHud(el, actions) {
         ${s.myTeam !== SPECTATOR && (s.shades || s.boost > 0) && html`<div class="perks">${s.shades && html`<span title="Senior-dev Sunglasses: flashes blind you 60% shorter">😎</span>`}${s.boost > 0 && html`<span class="boost" title="10x Energy Drink: +10% move speed">⚡ ${s.boost}s</span>`}</div>`}
         ${s.myTeam !== SPECTATOR && !s.tickets && html`<div class="money">$${s.money}
           ${s.moneyPop && performance.now() - s.moneyPop.at < 3000 && html`<div class="money-pop ${s.moneyPop.d < 0 ? "neg" : ""}" key=${s.moneyPop.at}>${s.moneyPop.d > 0 ? "+" : "−"}$${Math.abs(s.moneyPop.d)} <span>${s.moneyPop.why}</span></div>`}</div>`}
-        ${TEAMS[s.myTeam] && html`<div class="my-team" style=${{ color: TEAMS[s.myTeam].color }}>${TEAMS[s.myTeam].name} · M to switch</div>`}
+        ${TEAMS[s.myTeam] && html`<div class="my-team" style=${{ color: TEAMS[s.myTeam].color }}>${TEAMS[s.myTeam].name}${s.touch ? "" : " · M to switch"}</div>`}
         <div class="net ${s.connected || s.replay ? "" : "bad"}">${s.replay ? `${s.map} · replay` : s.connected ? `${s.map} · ${s.ping ?? "…"} ms` : "reconnecting…"}</div>
       </div>
       <div class="feed">${s.feed.map((f) => (f.kill ? html`<${KillRow} key=${f.id} k=${f.kill} />` : html`<div key=${f.id}>${f.text}</div>`))}</div>

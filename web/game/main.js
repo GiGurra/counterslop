@@ -55,7 +55,7 @@ import { createMusic, catalog as musicCatalog } from "../assets/music/index.js";
 import { createMusicDirector } from "./music.js";
 import { stepLocal } from "./localsim.js";
 import { createControls } from "./controls.js";
-import { settings, radPerCount, M_YAW } from "../ui/settings.js";
+import { settings, radPerCount, M_YAW, PHONE_DEFAULTS } from "../ui/settings.js";
 import { createLoop, createOverlay } from "../engine/loop.js";
 import { createProfOverlay } from "../ui/profview.js";
 import { createConsole } from "../ui/console.js";
@@ -118,6 +118,8 @@ const rasterBackend = gfxBackend === "pathtrace" ? "webgpu" : gfxBackend;
 // SwiftShader frame on de_stack, he_merge_hell, de_rackmount in perf-lamp-shadows); the
 // player can turn them on.
 if (isSoftwareGpu(gfx.info().gpu)) settings.setDefaults({ r_muzzle_light: 0, r_lamp_shadows: "flagged" });
+// A phone or a tablet (a finger is the main pointer): lighter graphics by default (ui/settings.js PHONE_DEFAULTS).
+if (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches) settings.setDefaults(PHONE_DEFAULTS);
 // Map previews: each one onto its card the moment it is ready (ui/hud.js
 // Preview asks for the ones in view). previewStarts (tests): at each start,
 // finished previews whose card is on screen without its picture (none, ever),
@@ -329,7 +331,8 @@ function lockIn() {
   if (!settings.get().cl_fullscreen || document.fullscreenElement) return;
   lockingUntil = performance.now() + 1500;
   input.enterFullscreen().then((ok) => {
-    if (!ok && !warnedNoKbLock) {
+    if (input.touch) { try { screen.orientation?.lock?.("landscape")?.catch?.(() => {}); } catch { /* not here (iOS, a desktop) */ } } // a phone: landscape where the browser lets us (fullscreen Android)
+    else if (!ok && !warnedNoKbLock) {
       warnedNoKbLock = true;
       hud.feed(`No fullscreen keyboard lock: Ctrl+W asks before leaving${/^Control/.test(keyFor("+duck")) ? " (Options → Controls: crouch on another key)" : ""}`);
     }

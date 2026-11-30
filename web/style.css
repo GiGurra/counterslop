@@ -938,3 +938,32 @@ body.touch #hud .buy-badge .key { display: none; } /* no B key on a phone: the b
 body.touch #hud .bottom-right { right: auto; left: 50%; transform: translateX(-50%); bottom: calc(min(1vh, 1vw) * 15 + env(safe-area-inset-bottom, 0px)); font-size: 26px; }
 body.touch #hud .bottom-left { bottom: calc(min(1vh, 1vw) * 3 + env(safe-area-inset-bottom, 0px)); left: calc(16px + env(safe-area-inset-left, 0px)); font-size: 22px; gap: 12px; }
 body.touch canvas { cursor: default; }
+/* the radar stays clear of the stick's usual spot (it floats, but thumbs land low left) */
+body.touch .radar { width: min(200px, 30vh); height: min(200px, 30vh); top: calc(min(1vh, 1vw) * 3 + 96px); left: calc(12px + env(safe-area-inset-left, 0px)); }
+
+/* Phone size: a short screen (a phone in landscape) gets compact menus that fit
+   without scrolling, the title menu's buttons in rows; overlays scroll if they must. */
+@media (max-height: 500px) {
+  .overlay { overflow-y: auto; place-items: safe center; }
+  .panel { gap: 8px; padding: 10px; }
+  .panel h1 { font-size: min(9vw, 15vh); }
+  .panel h2 { font-size: 30px; }
+  .panel p { font-size: 14px; }
+  .panel button { font-size: 20px; padding: 6px 32px; }
+  .panel button.secondary { font-size: 14px; padding: 5px 16px; }
+  .panel input { font-size: 16px; padding: 6px 10px; }
+  .main-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; max-width: min(640px, calc(100vw - 32px)); }
+  .main-menu > h1, .main-menu > h2, .main-menu > p, .main-menu > .tag, .main-menu > .help { flex-basis: 100%; }
+  .title-menu > input { flex-basis: 220px; }
+  .title-menu > button[type=submit] { padding: 6px 28px; }
+}
+/* a phone held upright: the game is landscape */
+.rotate-hint { display: none; }
+@media (orientation: portrait) {
+  body.touch .rotate-hint { display: flex; position: fixed; inset: 0; z-index: 50; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+    background: #111e; color: var(--accent); font-size: 22px; text-align: center; padding: 24px; pointer-events: auto; text-shadow: var(--shadow); }
+  body.touch .rotate-hint b { font-size: 64px; color: var(--slop); }
+}
+body.touch .mv-card .mn b { display: none; } /* no F-keys: a tap votes */
+/* No keys on a touch screen: the key help goes */
+body.touch .help { display: none; }

@@ -33,3 +33,14 @@ test("muzzle lights: a player's own choice beats the machine's default", async (
   b.settings.setDefaults({ r_muzzle_light: 0 });
   assert.equal(b.settings.get().r_muzzle_light, 0, "never set: the new default");
 });
+
+test("phone defaults: valid values, lighter than the desktop's; a player's own choice stays", async () => {
+  const { settings, CVARS, PHONE_DEFAULTS, coerce } = await fresh({ _v: 4, r_render_scale: 120 });
+  for (const [k, v] of Object.entries(PHONE_DEFAULTS)) assert.equal(coerce(k, v), v, `${k} ${v} is a valid value`);
+  assert.ok(PHONE_DEFAULTS.r_render_scale < CVARS.r_render_scale.def && PHONE_DEFAULTS.r_shadowmap_size < CVARS.r_shadowmap_size.def);
+  settings.setDefaults(PHONE_DEFAULTS);
+  assert.equal(settings.get().r_render_scale, 120, "set by the player: kept");
+  assert.equal(settings.get().r_shadow_quality, 1);
+  assert.equal(settings.get().cl_touch, "auto");
+  assert.equal(settings.get().touch_sensitivity, 0.3);
+});

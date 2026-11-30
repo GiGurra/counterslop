@@ -83,6 +83,13 @@ export const CVARS = {
   cl_fullscreen: { def: 1, bool: true, help: "play in fullscreen with keyboard lock (Chromium), so Ctrl+W crouch-walks instead of closing the tab" },
 };
 
+// The defaults on a phone or a tablet (main.js: a finger is the main pointer): a
+// mobile GPU's budget. Render at 75 % (upscaled; the canvas is already at most
+// 1.5 x CSS px), hard sun shadows at 1024², shadow maps only for the lamps a map
+// flags, no lamp shadows of players. Only what the player hasn't set
+// (settings.setDefaults); Options shows and changes each.
+export const PHONE_DEFAULTS = { r_render_scale: 75, r_shadow_quality: 1, r_shadowmap_size: 1024, r_lamp_shadows: "flagged", r_light_shadows: 0 };
+
 const KEY = "cs.settings";
 const stored = new Set(); // the cvars the player's saved settings set (a changed default doesn't touch them)
 let values = load();
