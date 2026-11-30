@@ -51,6 +51,7 @@ import (
 //	                                                   ... and the mean luminance (0..1) of that part of the
 //	                                                   picture (fractions x0 y0 x1 y1 of its width/height, from the
 //	                                                   top left) must be within min/max; drawn even with -no-shots
+//	  {"snapshot": "name", "lums": [{"rect": ..., "min": 0.5}, ...]}  ... several rects
 //	  {"viewport": [390, 640]}                         resize the viewport (CSS px) for the rest of the run
 //	  {"draw": true}                                   draw one frame on the GPU (lockstep frames don't), before asserting gfx stats
 //	  {"draw": true, "bake": true}                     ... after baking the lamp shadows, as a snapshot does
@@ -93,15 +94,16 @@ type Scenario struct {
 }
 
 type Step struct {
-	Join     bool      `json:"join,omitempty"`
-	Client   string    `json:"client,omitempty"`
-	Call     string    `json:"call,omitempty"`
-	Args     []any     `json:"args,omitempty"`
-	Step     int       `json:"step,omitempty"`
-	Wait     int       `json:"wait,omitempty"`
-	Snapshot string    `json:"snapshot,omitempty"`
-	Lum      *lumCheck `json:"lum,omitempty"` // with snapshot: a picture's brightness in a rect (lum.go)
-	Clients  []string  `json:"clients,omitempty"`
+	Join     bool       `json:"join,omitempty"`
+	Client   string     `json:"client,omitempty"`
+	Call     string     `json:"call,omitempty"`
+	Args     []any      `json:"args,omitempty"`
+	Step     int        `json:"step,omitempty"`
+	Wait     int        `json:"wait,omitempty"`
+	Snapshot string     `json:"snapshot,omitempty"`
+	Lum      *lumCheck  `json:"lum,omitempty"`  // with snapshot: a picture's brightness in a rect (lum.go)
+	Lums     []lumCheck `json:"lums,omitempty"` // ... in several rects
+	Clients  []string   `json:"clients,omitempty"`
 	// Click [x, y] (viewport px) with a real (trusted) mouse click via CDP:
 	// unlike a synthetic DOM event it counts as a user gesture (audio, lock).
 	Click []float64 `json:"click,omitempty"`
@@ -656,15 +658,19 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 			shot++
 			for _, c := range targets(st.Client, st.Clients) {
 				file := fmt.Sprintf("%02d-%s-%s", shot, st.Snapshot, c)
-				if err := snapshot(pages[c], filepath.Join(out, file), base, !*noShots || st.Lum != nil); err != nil {
+				lums := st.Lums
+				if st.Lum != nil {
+					lums = append([]lumCheck{*st.Lum}, lums...)
+				}
+				if err := snapshot(pages[c], filepath.Join(out, file), base, !*noShots || len(lums) > 0); err != nil {
 					return fmt.Errorf("snapshot %s: %w", file, err)
 				}
-				if !*noShots || st.Lum != nil {
+				if !*noShots || len(lums) > 0 {
 					log.Printf("   %s.png", file)
 				}
-				if st.Lum != nil {
-					v, err := st.Lum.check(filepath.Join(out, file) + ".png")
-					log.Printf("   %s: mean luminance %.3f in %v", file, v, st.Lum.Rect)
+				for _, l := range lums {
+					v, err := l.check(filepath.Join(out, file) + ".png")
+					log.Printf("   %s: mean luminance %.3f in %v", file, v, l.Rect)
 					if err != nil {
 						return fmt.Errorf("step %d snapshot %s: %w", i, file, err)
 					}

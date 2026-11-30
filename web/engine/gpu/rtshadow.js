@@ -1141,7 +1141,7 @@ fn rtOctEncode(n: vec3f) -> vec2f {
 }
 fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
   textureStore(outCol, px, vec4f(col, 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtDepthOut(px, depth);
   let fp = max(dist * rt.spread, 1.0e-6);
   let ws = min(${f(4 * DN_MAX_PX)}, dnSunWidth / fp);
   let wl = min(${f(4 * DN_MAX_PX)}, select(0.0, dnLocA / max(dnLocB, 1.0e-20), dnLocB > 0.0) / fp);

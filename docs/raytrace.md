@@ -51,7 +51,8 @@ light gets a slot, the tracer shadows them all), then
    target (a storage texture) and the hit's depth (as the raster's: `vp`, 0..1) into an
    `r32float` one.
 2. **marks**: a pass writes that depth into the depth buffer (`DEPTH_COPY_FS`), then the
-   raster programs draw decals, casings and see-through solids against it.
+   raster programs draw decals, casings and see-through solids against it, shadowed by the
+   trace ("Overlays" below).
 3. **post**: as WebGPU (FXAA, render scale up or down).
 
 ### Geometry
@@ -393,12 +394,67 @@ crowded round is where `r_pt_accel_dyn grid` would show.
 What is not done (P3, if the RTX numbers ask for it): a kd-tree (SAH), an octree, tighter
 bounds for the dynamic part (OBBs, spheres, k-DOPs); the grids for the cone shadow's walk.
 
+## Overlays: decals, casings and see-through solids in the trace's shadows
+
+The marks pass rasters decals, casings and see-through solids (alpha < 1: replay ghosts, a
+car's smoke) over the traced image. They are lit by the same light grid, lamps and sun as the
+raster's, but no shadow maps exist under the tracer, so they used to be unshadowed: a bullet
+hole's pale chips glowed in a shadowed corner, a casing on a shaded floor looked sunlit, and
+under lab_lights' lamps every chip was lit by the lamps behind the walls. Their shadows now
+come from the trace (`engine/gpu/rtoverlay.js`, gen/glsl shadow.js `RT_OVERLAY`):
+
+- **On a traced surface (decals, casings): the trace's visibility at the pixel.** `light()`
+  records, at each hit, the sun's visibility (`gRtSunV`: the variant's shadow, 0 on a face
+  turned from the sun) and the local lights' (lamps and muzzle lights together: the shadowed
+  sum's luminance over the unshadowed's, `gRtLocS`/`gRtLocU`). The trace writes them
+  beside its depth (the depth target is `rg32float` now: `.g` = sun·255·256 + local·255, exact
+  in an f32; `rtVisCode`, twin `visCode`). The overlay programs (the tracer's variants compile
+  with `RT_OVERLAY`) read it at their fragment's pixel (`rtOvBegin`, uniform `uRtOv` 1) and
+  take it as the sun's shadow and a factor on the local lights. A decal reads its own pixel
+  (the face it lies on); a casing the brightest of its pixel and four taps 5 cm away on
+  screen (`CASING_TAP_M`): the pixel behind a lying casing can be in its own shadow
+  (`r_casing_shadows`), the taps around it are not, while a real shadow covers them all.
+  Whatever the variant drew is what they get: `hard`, `rays`, `cone`, `hybrid`'s shadow map;
+  `contact` and `denoise` their visibility before the filter (hard, resp. the N rays' noisy
+  mean: a decal in a `denoise` penumbra is grainier than the floor around it).
+- **Floating (see-through solids): rays per solid.** The surface behind a ghost is somewhere
+  else, so the renderer casts hard rays on the CPU from each see-through solid's centre
+  (`solidVis`): to the sun, and to each lamp in reach that the tracer traces, weighted by its
+  unshadowed light there (falloff, spot cone; no N·L: a solid faces every way), through the
+  map's static boxes (the JS twin `bvh.js trace` over a SAH BVH of the tracer's static boxes,
+  `shadowScene`, built when the first one shows; the lid above the cut skipped as the tracer
+  does). One value per solid (a ghost's part), handed to its draw (`uRtOvVis`, `uRtOv` 2).
+  Limits: players, cars and movers don't shadow them (the dynamic structure is the GPU's);
+  muzzle lights neither.
+
+The options menu has no row for it: it costs nothing measurable (below). `gfxOptions({
+ptOverlayShadows: false })` (test API) turns it off for A/B shots and timing.
+
+Cost (`perf-profile-pathtrace-overlay`: 1024 decals and 512 casings in view, 960×540 at 50%,
+SwiftShader, interleaved off/on, medians of 3 rounds of 6 frames, GPU ms):
+
+| view | trace: main (r32float) | trace: this (rg32float + the record) | marks: main | marks: off | marks: on |
+|---|---:|---:|---:|---:|---:|
+| de_slop, decals + casings in the sun and a wall's shadow | 699 | 706 | 23.3 | 24.3 | 24.8 |
+| lab_lights, under the spot and its crate's shadow | 1168 | 1155 | 37.7 | 37.5 | 37.4 |
+
+The trace's extra channel and the sums are within the run-to-run noise (±3%), as are the
+overlays' taps (a casing's five reads). The see-through solids' rays cost about 10 µs a solid on
+the CPU (node, de_rackmount's 21 lamps and gs_megabyte's 175: 8–10 µs; de_slop, sun only:
+0.5 µs), a ghost's 15 parts 0.15 ms; their scene's build at map load 0.2 ms (de_slop) to 22 ms
+(gs_megabyte). `renderer.rt.overlaySolids` / `overlaySolidMs` / `overlaySceneMs` say what a
+frame paid.
+
+Scenario `overlay-shadows-pathtrace`: de_slop's decals and casings across a wall's sun shadow
+and two see-through boxes (one in it, one in the sun), before (off) and after, `cone` and
+`denoise`, `r_casing_shadows 1`; then lab_lights' spot and its crate's shadow, before and
+after; the shadowed decals' luminance is asserted (`lums`).
+
 ## Not in phase 1
 
 - Bounces / GI, temporal accumulation (later phases, behind options of their own); `denoise` (above) filters only the shadow terms, spatially.
-- Decals, casings and see-through solids are rastered over the traced image: lit by the light
-  grid and lamps but without sun or lamp shadows (no shadow maps are rendered).
-  With `r_casing_shadows 1` the casings do cast: each is an oriented box in the frame's
+- Decals, casings and see-through solids are rastered over the traced image, shadowed by
+  the trace ("Overlays" above). With `r_casing_shadows 1` the casings also cast: each is an oriented box in the frame's
   dynamic BVH (`engine/instanced.js` `bitMatrix`: the prism's length by its octagon's mean
   width) that only shadow rays hit (`bvh.js` `FLAG_SHADOW_ONLY`; primary rays pass through
   to the raster's prism). Shadow rays need no normal offset, so a lying casing's shadow is
@@ -446,6 +502,10 @@ bounds for the dynamic part (OBBs, spheres, k-DOPs); the grids for the cone shad
   traces what internal/sim's raycast does; SAH's bytes pinned; Morton codes; SAH's steps the
   fewest on de_legacy / de_rackmount; `raytrace.test.mjs`: each build's records trace the same
   hits, the heatmap's WGSL (its counters, none without it), its ramp.
+- `node --test web/engine/gpu/rtoverlay.test.mjs`: the visibility code (exact in an f32, decoded
+  as written), the local ratio, the see-through solids' rays (sun, lamps weighted, untraced lamps,
+  spots, the lid), the trace's store in every variant (`rg32float`, one `rtDepthOut`), the overlay
+  programs' `RT_OVERLAY` (the raster's unchanged).
 - Case `video-renderer-console`: `r_pt_accel`, `r_pt_accel_dyn`, `r_pt_accel_debug`, `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)

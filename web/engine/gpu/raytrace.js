@@ -207,7 +207,7 @@ ${RT_STRUCT}
 @group(2) @binding(3) var<storage, read> dNodes: array<vec4f>;
 @group(2) @binding(4) var<storage, read> dPrims: array<vec4f>;
 @group(2) @binding(5) var outCol: texture_storage_2d<rgba8unorm, write>;
-@group(2) @binding(6) var outDepth: texture_storage_2d<r32float, write>;
+@group(2) @binding(6) var outDepth: texture_storage_2d<rg32float, write>; // depth, the overlays' visibility (rtVisCode)
 @group(2) @binding(7) var<storage, read_write> rtStats: array<atomic<u32>, 4>;
 ${mode === "contact" ? `@group(2) @binding(8) var outAux0: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(9) var outAux1: texture_storage_2d<rgba16float, write>;` : ""}
@@ -280,6 +280,19 @@ fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bo
 ${heat ? HEAT_STATE : ""}${walk.stat === "grid" ? gridTraversal("Stat", "sNodes", "statT", !!heat) : traversal("Stat", "sNodes", "sPrims", "statT", !!heat)}
 ${walk.dyn === "grid" ? gridTraversal("Dyn", "dNodes", "dynT", !!heat) : traversal("Dyn", "dNodes", "dPrims", "dynT", !!heat)}
 
+// The overlays' shadows (gen/glsl shadow.js RT_OVERLAY): beside the depth, the sun's
+// visibility and the local lights' (their shadowed sum's luminance over the unshadowed's) at
+// the hit, as light() recorded them (gRtSunV, gRtLocS, gRtLocU), 8 bits each:
+// sun * 255 * 256 + local * 255 (exact in an f32). No hit, no light(): lit.
+fn rtVisBegin() { gRtSunV = 1.0; gRtLocU = vec3f(0.0); gRtLocS = vec3f(0.0); }
+fn rtVisCode() -> f32 {
+  let lum = vec3f(0.2126, 0.7152, 0.0722);
+  let u = dot(gRtLocU, lum);
+  let l = select(1.0, clamp(dot(gRtLocS, lum) / u, 0.0, 1.0), u > 1.0e-6);
+  return floor(clamp(gRtSunV, 0.0, 1.0) * 255.0 + 0.5) * 256.0 + floor(l * 255.0 + 0.5);
+}
+fn rtDepthOut(px: vec2i, depth: f32) { textureStore(outDepth, px, vec4f(depth, rtVisCode(), 0.0, 0.0)); }
+
 // A hard shadow ray: 1 lit, 0 blocked. The lighting (gen/glsl shadow.js, lights.js) calls
 // rtShadowL, the variant's (below), which casts these or its own.
 fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
@@ -337,6 +350,7 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
   // The cone: the pixel's spread angle; width at a hit t*spread/|cos| (bounces will grow it).
   let spread = rt.spread;
   rtPixelBegin(gid.xy);
+  rtVisBegin();
 
   // The viewmodel (drawn over everything, as the raster's overlay pass): a flat list.
   if (rt.ovN > 0u && f32(gid.x) >= rt.ovRect.x && f32(gid.x) <= rt.ovRect.z && f32(gid.y) >= rt.ovRect.y && f32(gid.y) <= rt.ovRect.w) {
@@ -435,7 +449,7 @@ ${CONE_DBG_TINT.map(([bit, c]) => `    if ((coneDbg & ${bit}u) != 0u) { tint += 
   }
   let y = dot(col, vec3f(0.3, 0.59, 0.11));
   textureStore(outCol, px, vec4f(min(tint, vec3f(1.0)) * (0.25 + 0.75 * min(y, 1.0)), 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtDepthOut(px, depth);
 }`;
   }
   if (mode === DENOISE) return DENOISE_OUT; // rtshadow.js: the shadow terms, normal, distance, penumbra widths
@@ -443,7 +457,7 @@ ${CONE_DBG_TINT.map(([bit, c]) => `    if ((coneDbg & ${bit}u) != 0u) { tint += 
     return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); }
 fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
   textureStore(outCol, px, vec4f(col, 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtDepthOut(px, depth);
 }`;
   }
   return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); rtSunT = -1.0; gSun = vec3f(0.0); }
@@ -455,7 +469,7 @@ fn rtOctEncode(n: vec3f) -> vec2f {
 }
 fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
   textureStore(outCol, px, vec4f(col, 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtDepthOut(px, depth);
   var w = 0.0;
   if (rtSunT >= 0.0 && dist > 0.0) { // rtshadow.js penumbraWidth, penumbraPixels
     let ws = 2.0 * SUN_TAN * rtSunT / max(dot(n, rtSunD), 0.1);
@@ -512,21 +526,26 @@ fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
   atomicAdd(&rtStats[3], h.y);
   let y = dot(col, vec3f(0.3, 0.59, 0.11));
   textureStore(outCol, px, vec4f(heatColor(h.x + h.y) * (0.55 + 0.45 * min(y, 1.0)), 1.0));
-  textureStore(outDepth, px, vec4f(depth));
+  rtDepthOut(px, depth);
 }`;
 }
 
 // ---- the scene on the CPU ----
 
+// The boxes of the map's static structure: [box, flags (FLAG_LID: above the cut)] (the boxes
+// movers stand in for left out, the water's surfaces added).
+export function staticBoxes(map, kindIndex) {
+  const movers = map.movers || [];
+  const solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;
+  const { below, lid } = splitCut(solids, map.cut ?? null);
+  const surfaces = (map.water || []).map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
+  return [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
+}
 // The map's static primitives (boxes, wedges, water surfaces, the lid above the cut),
 // in BVH order, built by method (r_pt_accel: bvh.js BVH_BUILDS): {nodes, prims, count,
 // depth, nodeCount, bytes (nodes + records)}.
 export function buildStatic(map, kindIndex, method = "sah") {
-  const movers = map.movers || [];
-  let solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;
-  const { below, lid } = splitCut(solids, map.cut ?? null);
-  const surfaces = (map.water || []).map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
-  const all = [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
+  const all = staticBoxes(map, kindIndex);
   const bounds = new Float32Array(all.length * 6);
   all.forEach(([b], i) => bounds.set([...b.min, ...b.max], i * 6));
   const prims = new Float32Array(Math.max(1, all.length) * BOX_VEC4 * 4);

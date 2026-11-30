@@ -40,9 +40,39 @@ void rtShadowWeight(float w);
 void rtDnBegin(vec3 n); // the shaded normal (the penumbra's width), the tracer's records reset
 vec3 gDnSun; float gDnSunV; vec3 gDnLoc; vec3 gDnLocS; vec3 gDnLocU; float gDnLocV;
 #endif
+// The overlays' visibility (RT_OVERLAY below): light() records the sun's shadow at the hit
+// (gRtSunV: 0 on a face turned from the sun) and the local lights' sums unshadowed (gRtLocU)
+// and shadowed (gRtLocS); the tracer writes them beside its depth (raytrace.js rtVisCode).
+float gRtSunV; vec3 gRtLocU; vec3 gRtLocS;
 #ifndef RT_SUN_MAP
 #define RT_SUN_RAY
 #endif
+#endif
+// RT_OVERLAY (the tracer's raster overlay programs: decals, casings, see-through solids,
+// drawn over the traced image): their shadows are the trace's. rtOvBegin(r) (main() calls it
+// before light()) sets gOvVis = (sun, local lights) visibility: uRtOv 1 from the trace's
+// buffer at this pixel (uRtVis .g, rtVisCode: what the surface behind it got, in the
+// variant drawing), r > 0 the brightest of it and 4 taps r pixels away (a casing: past its
+// own shadow on the floor); 2 uRtOvVis (a floating solid: the renderer's rays per object);
+// 0 lit. light() then takes gOvVis.x as the sun's shadow and scales the local lights by .y.
+#ifdef RT_OVERLAY
+uniform highp sampler2D uRtVis; uniform int uRtOv; uniform vec2 uRtOvVis;
+vec2 gOvVis;
+vec2 rtOvAt(vec2 p){
+  ivec2 sz = textureSize(uRtVis, 0);
+  float g = texelFetch(uRtVis, clamp(ivec2(p), ivec2(0), sz - 1), 0).g;
+  float s = floor(g / 256.0);
+  return vec2(s, g - s*256.0) / 255.0;
+}
+void rtOvBegin(float r){
+  gOvVis = vec2(1.0);
+  if (uRtOv == 2) gOvVis = uRtOvVis;
+  if (uRtOv == 1) {
+    vec2 c = gl_FragCoord.xy;
+    gOvVis = rtOvAt(c);
+    if (r > 0.0) gOvVis = max(gOvVis, max(max(rtOvAt(c + vec2(r, 0.0)), rtOvAt(c - vec2(r, 0.0))), max(rtOvAt(c + vec2(0.0, r)), rtOvAt(c - vec2(0.0, r)))));
+  }
+}
 #endif
 #ifdef RT_SUN_RAY
 float rtSunWeight(vec3 n){ return max(dot(n, uSun), 0.0) * 0.95 * dot(PAL_SUN_LIGHT, vec3(0.2126, 0.7152, 0.0722)); }

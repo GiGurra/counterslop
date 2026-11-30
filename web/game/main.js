@@ -1968,6 +1968,7 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...padArcParts(arcs, time));
   solids.push(...pickupParts(lastRound?.pu, time)); // race power-ups (pickups.js)
   solids.push(...ghostFrame(now, time)); // the ghost of our best run on a race map (ghost.js)
+  if (testCtl.solids) solids.push(...testCtl.solids); // test API: testSolids (e.g. see-through boxes for the tracer's overlay shadows)
   for (const it of items) solids.push(...itemParts(it.p, it.w, time));
   solids.push(...rounds.solids(players, time, now, watchFirst ? watched?.id : 0, map));
   solids.push(...nades.solids(time, now));

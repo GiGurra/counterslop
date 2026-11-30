@@ -490,6 +490,12 @@ export function installTestApi(g) {
       for (let i = 0; i <= secs * 10; i++) { const k = i / (secs * 10); s.push([i / 10, ...from.map((v, a) => v + (to[a] - v) * k), yaw, 4]); }
       return g.ghost.adopt({ v: 1, map: g.map.name, t: secs, s });
     },
+    // Extra solids drawn every frame: [{pos, size, color, alpha, emit}] (axis-aligned boxes;
+    // alpha < 1: see-through, the raster's last pass, on the tracer its overlay); [] or null: none.
+    testSolids(list = null) {
+      g.testCtl.solids = list?.length ? list.map((s) => ({ m: [s.size[0], 0, 0, 0, 0, s.size[1], 0, 0, 0, 0, s.size[2], 0, ...s.pos, 1], color: s.color ?? [0.8, 0.8, 0.8], emit: s.emit ?? 0, alpha: s.alpha ?? 1 })) : null;
+      return g.testCtl.solids?.length ?? 0;
+    },
     corpseAge(s = null) { g.testCtl.corpseAge = s; return true; },
     holdDamageArcs(on = true) { g.testCtl.holdDamageArcs = on; return true; },
     // Lose exactly the next n command packets (more than the redundancy covers).

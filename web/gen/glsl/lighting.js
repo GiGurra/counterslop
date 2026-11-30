@@ -45,6 +45,9 @@ vec3 gSun;
 // lights; world is the shaded point.
 vec3 light(vec3 col, vec3 world, vec3 n, float ao){
   float cs = contact(world, n);
+#ifdef RT_SHADOWS
+  gRtLocU = vec3(0.0); // (the local lights add to it)
+#endif
 #ifdef RT_BUDGET
   // the tracer's shadow budget (r_pt_shadow_lights): every shadowed light's weight first
   if (rtShadowBegin()) {
@@ -59,13 +62,24 @@ vec3 light(vec3 col, vec3 world, vec3 n, float ao){
   rtDnBegin(n); gDnLoc = vec3(0.0); gDnLocS = vec3(0.0);
 #endif
   vec3 local = localLight(world, n) + dynLight(world, n);
+#ifdef RT_OVERLAY
+  if (uRtOv > 0) local *= gOvVis.y;
+#endif
   if (uLightDebug == 1) return col * local * cs;
   float diff = max(dot(n, uSun), 0.0);
+#ifdef RT_OVERLAY
+  float sh = 1.0;
+  if (uRtOv > 0) sh = gOvVis.x; else if (diff > 0.0) sh = shadow(world, n); // the trace's (hybrid's shadow map not again)
+#else
 #ifdef RT_BUDGET
   float sh = 1.0;
   if (diff > 0.0) sh = shadow(world, n); // not a ?: (a select() runs both: the tracer's shadow ray for every pixel)
 #else
   float sh = diff > 0.0 ? shadow(world, n) : 1.0;
+#endif
+#endif
+#ifdef RT_SHADOWS
+  gRtSunV = diff > 0.0 ? sh : 0.0; gRtLocS = local;
 #endif
   vec3 hemi = mix(PAL_HEMI_GROUND, PAL_HEMI_SKY, n.y*0.5 + 0.5);
 #ifdef RT_CONTACT

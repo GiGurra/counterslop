@@ -49,6 +49,7 @@ ${weights ? `    if (x.y >= 0.0 && att > 0.0) rtShadowWeight(rtWeight(b.rgb, ndl
 ` : `${shadowed ? "#ifdef RT_SHADOWS\n    float shw = rtWeight(b.rgb, ndl * att);\n#endif\n" : ""}    if (b.w > 0.0) att *= flicker(b.w);
     if (att <= 0.0) continue;
 ${shadowed ? `#ifdef RT_SHADOWS
+    gRtLocU += b.rgb * (ndl * att); // the overlays' visibility (shadow.js RT_OVERLAY): the unshadowed sum
 #ifdef RT_DENOISE
     if (x.y >= 0.0) { float v = rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); gDnLoc += b.rgb * (ndl * att); att *= v; gDnLocS += b.rgb * (ndl * att); } // denoise: the traced lamps' sums
 #else
@@ -95,14 +96,17 @@ ${weights ? `    rtShadowWeight(rtWeight(col.rgb, ndl * att));
   }
 }
 ` : `#ifdef RT_SHADOWS
+    gRtLocU += col.rgb * (ndl * att);
 #ifdef RT_DENOISE
     { float v = rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); gDnLoc += col.rgb * (ndl * att); att *= v; gDnLocS += col.rgb * (ndl * att); }
 #else
     att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); // every one: a shadow ray (the shooter's own body aside)
 #endif
 #else
+#ifndef RT_OVERLAY
     int sh = int(uDynSh[i].x);
-    if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d);
+    if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d); // (the tracer renders no cube shadows: its overlays' come from rtOvBegin)
+#endif
 #endif
     sum += col.rgb * (ndl * att);
   }

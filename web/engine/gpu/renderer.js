@@ -23,6 +23,7 @@ import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, PO
 import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS, kindUniforms, prism, sunPull, pointPull } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
 import { contactBlobs, sphereInFrustum, insideBox } from "../lights.js";
+import { shadowScene, solidVis } from "./rtoverlay.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, shadowViews, listRows } from "../lightstate.js";
 import { MAX_DYN_LIGHTS, MASK, LIST_W } from "../../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "../meshchunks.js";
@@ -31,7 +32,7 @@ import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
-import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG, PT_ACCELS, PT_ACCELS_DYN, ACCEL_DEBUG_MAX, heatShadowMode, walkOf, accelFor } from "./raytrace.js";
+import { buildStatic, staticBoxes, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG, PT_ACCELS, PT_ACCELS_DYN, ACCEL_DEBUG_MAX, heatShadowMode, walkOf, accelFor } from "./raytrace.js";
 import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_SHADOW_LIGHTS, DENOISE, DN_PASSES, DN_WG, denoiseFilterWgsl, denoiseRays } from "./rtshadow.js";
 
 const FOG_DEFAULT = 0.014;
@@ -39,7 +40,7 @@ const WATER_FOG = [0.08, 0.3, 0.34];
 const COLOR = "rgba8unorm", DEPTH = "depth24plus", SHADOW = "depth32float";
 const ALIGN = 256; // minUniformBufferOffsetAlignment (the spec's maximum: always valid)
 const MAX_BLOBS = 8;
-const SOLID_DRAW = ["uModel", "uColor", "uEmit", "uAlpha"];
+const SOLID_DRAW = ["uModel", "uColor", "uEmit", "uAlpha", "uRtOvVis"];
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 
 // Asks for a device first: the canvas is only claimed (getContext("webgpu"), which
@@ -372,7 +373,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function variant(lights, shadows) {
     const key = `${+lights}${+shadows}`;
     if (!variants[key]) {
-      const defs = [...(lights ? ["HAS_LIGHTS"] : []), ...(shadows ? ["HAS_LIGHT_SHADOWS"] : [])];
+      const defs = [...(lights ? ["HAS_LIGHTS"] : []), ...(shadows ? ["HAS_LIGHT_SHADOWS"] : []), ...(PT ? ["RT_OVERLAY"] : [])]; // the tracer's overlays: its shadows (rtoverlay.js)
       variants[key] = { key, defs, maps: {}, solid: program(`solid${key}`, SOLID_VS, solidFS(pal, defs), { draw: SOLID_DRAW, async: key !== "00" && !ctx.syncLoad }), marks: null };
     }
     const v = variants[key];
@@ -755,7 +756,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     { buffer: { type: "uniform" } },
     { buffer: { type: "read-only-storage" } }, { buffer: { type: "read-only-storage" } },
     { buffer: { type: "read-only-storage" } }, { buffer: { type: "read-only-storage" } },
-    { storageTexture: { access: "write-only", format: COLOR } }, { storageTexture: { access: "write-only", format: "r32float" } },
+    { storageTexture: { access: "write-only", format: COLOR } }, { storageTexture: { access: "write-only", format: "rg32float" } },
     { buffer: { type: "storage" } },
   ];
   // contact (r_pt_shadows): the sun's term + visibility, normal + distance + penumbra width
@@ -815,18 +816,21 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rt.statN = st.count; rt.statDepth = st.depth;
     rt.map = map; rt.accel = st.method; rt.statNodes = st.nodeCount; rt.statBytes = st.bytes;
     rt.boxes = map.boxes; rt.movers = map.movers || [];
+    const t1 = performance.now();
+    rt.cpu = shadowScene(staticBoxes(map, kindIndex)); // the see-through solids' rays (rtoverlay.js): 0.2-22 ms, here rather than a hitch when the first one shows
+    rt.cpuBuildMs = performance.now() - t1;
     rt.prog = null; rt.bg2 = null;
   }
   // The lamps the tracer shadows: every one whose light isn't inside a box (a fixture it
   // sits in would shadow it whole); their row's texel 3 .y >= 0 says so (gen/glsl/lights.js).
   function rtMarkLamps() {
-    rt.lampsTraced = 0;
-    lg.lights().forEach((l, i) => { if (!insideBox(rt.boxes, l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; } });
+    rt.lampsTraced = 0; rt.lampTraced = [];
+    lg.lights().forEach((l, i) => { if (!insideBox(rt.boxes, l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; rt.lampTraced[i] = true; } });
   }
   function rtTargets(w, h, contact, denoise) {
     if (!(rt.dw === w && rt.dh === h && rt.depth)) {
       rt.depth?.destroy();
-      rt.depth = device.createTexture({ size: [w, h], format: "r32float", usage: GPUTextureUsage.STORAGE_BINDING | TB });
+      rt.depth = device.createTexture({ size: [w, h], format: "rg32float", usage: GPUTextureUsage.STORAGE_BINDING | TB });
       rt.depthView = rt.depth.createView();
       rt.dw = w; rt.dh = h;
       rt.bg2 = null;
@@ -950,13 +954,25 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const pass = beginPass({ colorAttachments: [{ view: tg.colorView, loadOp: traced ? "load" : "clear", storeOp: "store", clearValue: clear }],
       depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: traced ? "load" : "clear", depthStoreOp: "discard" } });
     if (traced) {
+      res = { ...res, uRtVis: rt.depthView }; // the trace's visibility beside its depth (rtoverlay.js)
       drawMarks(pass, f.marks, st, f.eye, f.time);
+      const seeThrough = (f.solids || []).filter((s) => s.alpha < 1);
+      const t1 = performance.now();
+      const vis = seeThrough.map((s) => rtSolidVis(s, f.eye));
+      rt.ovSolids = seeThrough.length; rt.ovSolidMs = performance.now() - t1;
       common(cur.solid, f.eye, f.time);
       cur.solid.set("uVP", vp);
-      drawSolids(pass, (f.solids || []).filter((s) => s.alpha < 1), st);
+      cur.solid.set("uRtOv", opts.ptOverlayShadows === false ? 0 : 2);
+      drawSolids(pass, seeThrough, st, vis);
     }
     pass.end();
     prof.end();
+  }
+  // A see-through solid's [sun, local] visibility: hard rays from its centre (rtoverlay.js).
+  function rtSolidVis(s, eye) {
+    if (opts.ptOverlayShadows === false || !rt.cpu) return null;
+    const m = s.m, p = [m[12], m[13], m[14]];
+    return solidVis(rt.cpu, p, sun, lg.lights(), (i) => !!rt.lampTraced?.[i], !!(mapCutCount && eye[1] > mapCut));
   }
   function rtStatsCopy() {
     if (rt.reading) return false;
@@ -978,6 +994,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rt: {
       program: rt.prog?.name ?? null, compileMs: rt.prog?.compileMs ?? null, derivMaterials: rt.prog?.derivKinds ?? 0, aa: opts.ptAa ?? 1,
       staticPrims: rt.statN, bvhDepth: rt.statDepth, bvhBuildMs: rt.buildMs, dynamicPrims: rt.dyn, overlayPrims: rt.ov, casingPrims: rt.casings, dynamicBuildMs: rt.dynMs,
+      overlaySolids: rt.ovSolids ?? 0, overlaySolidMs: rt.ovSolidMs ?? 0, overlaySceneMs: rt.cpuBuildMs ?? 0, // the see-through solids' shadow rays (rtoverlay.js solidVis): last frame's, and the scene's build
       lampsTraced: rt.lampsTraced, derivPixels: rt.derivPixels, derivFallbackPixels: rt.fallbackPixels,
       shadows: rt.prog?.mode ?? null, shadowRays: shadowRays(rt.prog?.mode), shadowLights: shadowLights(), shadowRest: opts.ptShadowRest === "off" ? "off" : "hard", budget: rt.prog?.budget ?? false,
       traceCpuMs: cpuOf("trace"), traceGpuMs: gpuOf("trace"),
@@ -1031,18 +1048,20 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     uLShadow: lsd.statView, uLSMat: lsd.mat?.view, uLShadowDyn: lsd.dynView, uDynMask: mask.view, uDynShadow: ds.view, uDynSMat: ds.mat?.view,
   });
 
-  function drawSolids(pass, list, st) {
+  // vis (the tracer's see-through solids): each one's [sun, local] visibility (uRtOvVis)
+  function drawSolids(pass, list, st, vis = null) {
     const p = cur.solid;
     let clear = 0;
     p.dset("uAlpha", 1);
     for (const s of list) { if (s.alpha < 1) { clear++; continue; } drawSolid(pass, p, s, st); }
     if (!clear) return;
     const stb = { ...st, blend: true, depthWrite: false };
-    for (const s of list) {
-      if (!(s.alpha < 1)) continue;
+    list.forEach((s, i) => {
+      if (!(s.alpha < 1)) return;
       p.dset("uAlpha", Math.max(0, s.alpha));
+      if (vis) p.dset("uRtOvVis", vis[i] || [1, 1]);
       drawSolid(pass, p, s, stb);
-    }
+    });
   }
   function drawSolid(pass, p, s, st) {
     p.dset("uModel", s.m);
@@ -1078,6 +1097,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       p.set("uVP", vp);
       const { dims, cols, base } = kindUniforms(m.kinds);
       p.set("uKDim", dims); p.set("uKCol", cols); p.set("uKBase", base); p.set("uLift", lift ? 1 : 0);
+      p.set("uRtOv", PT && opts.ptOverlayShadows !== false ? 1 : 0); // the tracer's shadows at its pixel (rtoverlay.js)
       if (draw(pass, p, st, { vbufs: [prismB.pos, prismB.nrm, ringBuffer(rings.bits, m.bits)], count: prismMesh.n, instances: m.bits.count, res })) {
         markStats.bits = m.bits.count; markStats.draws++;
       }
@@ -1087,6 +1107,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       common(p, eye, time);
       p.set("uVP", vp);
       p.set("uCam", [eye[0], eye[1], eye[2], (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height)]);
+      p.set("uRtOv", PT && opts.ptOverlayShadows !== false ? 1 : 0);
       // blended, on the face (never z-fighting it): GL's polygonOffset(-1, -4)
       if (draw(pass, p, { ...st, blend: true, depthWrite: false, bias: [-4, -1] }, { vbufs: [decalCorners, ringBuffer(rings.decals, m.decals)], count: 6, instances: m.decals.count, res })) {
         markStats.decals = m.decals.count; markStats.draws++;

@@ -100,7 +100,12 @@ in vec3 vWorld; in vec3 vNrm;
 uniform vec3 uColor; uniform float uEmit; uniform float uAlpha;
 out vec4 outCol;
 ${SOLID_LIT}
-void main(){ outCol = vec4(solidLit(vWorld, vNrm, uColor, uEmit), uAlpha); }`;
+void main(){
+#ifdef RT_OVERLAY
+  rtOvBegin(0.0); // the tracer's see-through solids: uRtOvVis, the renderer's rays per solid
+#endif
+  outCol = vec4(solidLit(vWorld, vNrm, uColor, uEmit), uAlpha);
+}`;
 }
 
 // The ray tracer's shading library (engine/gpu/raytrace.js, translated with

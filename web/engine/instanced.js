@@ -88,6 +88,9 @@ void main(){
   float alpha = clamp(max(max(pit, burn * 0.8), chip * 0.85), 0.0, 1.0);
   vec3 n = normalize(vNrm);
   float ao = n.y > 0.5 ? 1.0 : mix(0.55, 1.0, smoothstep(0.0, 1.6, vWorld.y)); // as the map's faces
+#ifdef RT_OVERLAY
+  rtOvBegin(0.0); // the tracer's: the shadows its face got (gen/glsl/shadow.js)
+#endif
   vec3 lit = light(col, vWorld, n, ao * (1.0 - 0.6 * pit));
   outCol = vec4(fog(lit, vWorld), alpha);
 }`;
@@ -112,6 +115,9 @@ void main(){
   vWorld = w; vNrm = R * aNrm; vX = aPos.x + 0.5; vKind = k;
   gl_Position = uVP * vec4(w, 1.0);
 }`;
+// The ray tracer's overlay pass: a casing takes the brightest of the trace's visibility at
+// its pixel and CASING_TAP_M away on screen (gen/glsl/shadow.js rtOvBegin).
+export const CASING_TAP_M = 0.05;
 // A casing closer than this (m) to a light casts nothing into its shadow (BIT_DEPTH_VS uCull).
 export const CULL_NEAR = 0.15;
 // A lying casing is ~2 cm tall, less than the normal offset every shadow lookup lifts its
@@ -202,6 +208,10 @@ void main(){
   vec3 col = vX > 1.0 - uKBase[vKind] ? (uKBase[vKind] >= 1.0 ? uKCol[vKind] : brass) : uKCol[vKind];
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 lp = vWorld + (uSun * ${CASING_LIFT.sun.toFixed(2)} + vec3(0.0, ${CASING_LIFT.up.toFixed(2)}, 0.0)) * uLift;
+#ifdef RT_OVERLAY
+  // the tracer's: the shadows of the floor around it, the brightest of 5 cm off (past its own shadow)
+  rtOvBegin(clamp(${CASING_TAP_M.toFixed(2)} / max(length(fwidth(vWorld)), 1e-5), 1.5, 32.0));
+#endif
   vec3 c = light(col, lp, n, 1.0) + rim * 0.3 * col;
   outCol = vec4(fog(c, vWorld), 1.0);
 }`;
