@@ -1070,9 +1070,10 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
     let a = f32(i) * ${f(GOLDEN_ANGLE)} + rtRot;
     let dir = normalize(d + k * r * (cos(a) * b[0] + sin(a) * b[1]));
     let inv = 1.0 / safeDir(dir);
-    // the nearest static blocker (its distance sizes the penumbra), any dynamic one before it
-    var t = traceStat(o, dir, inv, 0.0, tmax, hardOnly).x;
-    if (rt.nDyn > 0u && !(hardOnly && t < tmax)) { let h = traceDyn(o, dir, inv, 0.0, min(t, tmax), true); if (h.y >= 0.0) { t = min(t, h.x); } }
+    // any blocker (its distance sizes the penumbra): the traversal goes near child first, so the
+    // first hit is mostly the nearest; nearest-hit cost 5% more on de_rackmount for the same image
+    var t = traceStat(o, dir, inv, 0.0, tmax, true).x;
+    if (rt.nDyn > 0u && t >= tmax) { let h = traceDyn(o, dir, inv, 0.0, tmax, true); if (h.y >= 0.0) { t = h.x; } }
     if (t < tmax) { tb += t; nb += 1.0; } else { lit += 1.0; }
   }
   if (!hardOnly && nb > 0.0) { // penumbraWidth at the rays' mean blocker distance

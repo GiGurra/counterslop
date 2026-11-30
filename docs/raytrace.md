@@ -214,8 +214,9 @@ plain pipelines are unchanged); a real GPU is the target. The lights have a size
   lintel) and at a crease, a seam and a vertex; the wedge SDF against a brute-force distance.
 - **denoise** (few rays + a spatial denoiser, no ML, no history): per light N rays over its disc
   (the Vogel spiral; per pixel turned by Roberts' R2 mask and its radii shifted within their rings
-  by interleaved gradient noise: a fixed seed, no clock), each the nearest static blocker's
-  distance (any dynamic one before it); their mean blocker distance gives the penumbra's width
+  by interleaved gradient noise: a fixed seed, no clock), each an any-hit ray keeping its
+  blocker's distance (the traversal goes near child first: mostly the nearest; nearest-hit cost 5%
+  more on de_rackmount for the same image); their mean blocker distance gives the penumbra's width
   there (`penumbraWidth`, as PCSS sizes its kernel). The trace writes the colour and, per light
   group (the sun; the local lights: lamps and muzzle lights together), its unshadowed term as it
   reaches the pixel (`RT_DENOISE`: `light()` records it, the emissive mix and fog scale it) and its
@@ -355,4 +356,16 @@ the order, not the ratios (on an RTX 5080 the tracer holds a vsync-capped 120 fp
   of the boxes near each cone (private memory, slow on SwiftShader) cost the rest. Knobs, if
   it matters on real GPUs: `CONE_DIRS`, `CONE_MERGE`, `CONE_LIST` in rtshadow.js.
 - `hybrid` is the cheapest in the sun: no sun rays at all, the shadow map is a raster pass.
+- `denoise` (trace ms including its three filter passes; interleaved A/B, 3 rounds x 6 frames,
+  medians, a shared machine: read the ratios):
+
+  | view | hard | cone | denoise 2 | denoise 4 | denoise 8 |
+  |---|---:|---:|---:|---:|---:|
+  | de_rackmount spawn (sun + many lamps) | 1799 | 4682 (2.6x) | 2629 (1.46x) | 3968 (2.2x) | 6047 (3.4x) |
+  | lab_lights spots (lamps) | 1075 | 2320 (2.2x) | 1340 (1.25x) | 1552 (1.44x) | 2024 (1.9x) |
+
+  Its cost is N any-hit rays per light (the filter: a few ms), so it grows with the lights a pixel
+  sees: the budget (`r_pt_shadow_lights`) bounds it on lamp-dense maps. 4 rays: under cone on both,
+  and at the audit spots as close to `rays 64` as cone (mean |diff| /255 at long-doors' corner 0.38
+  vs cone 0.21, lab_lights spot-crate 0.20 vs 0.09; no crease at the opening's corner).
 
