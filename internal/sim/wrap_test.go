@@ -196,3 +196,49 @@ func TestEdgeWrapParityWithJS(t *testing.T) {
 		t.Fatalf("%d wraps in %d runs", wraps, len(runs))
 	}
 }
+
+// pk_happy_path's staging lifts (docs/physics.md Edge wrap): a body standing
+// on the side of a lift (a gravity of its own, the hook's flip) walks up it
+// and over its top edge onto its top, in the world's gravity, and rides it,
+// as off a static box: rising, falling, and with the edge walked over at
+// either turnaround. It used to fall sideways off the edge (only static boxes
+// wrapped).
+func TestEdgeWrapOntoAMovingLift(t *testing.T) {
+	m := content.Map{Movers: []content.Mover{{Kind: content.MoverSlide, Mat: content.Metal, Min: [3]float64{0, 0, -2}, Max: [3]float64{5, 1, 2},
+		Move: [3]float64{0, 3, 0}, Period: 6}}}
+	for _, tc := range []struct {
+		name  string
+		start float64 // seconds into the cycle (0: bottom, rising; 3: top)
+	}{{"rising", 0.5}, {"falling", 3.5}, {"over the top turnaround", 2.9}, {"over the bottom turnaround", 5.9}, {"at the top", 2.98}, {"at the bottom", 5.98}} {
+		for _, side := range []float64{-1, 1} { // the lift's -x and +x faces
+			w := NewWorld(&m)
+			c := &clock{w: w, tick: int(tc.start*100 + 0.5)}
+			box := MoverBoxes(w.Movers, float64(c.tick+1)/100)[0]
+			b := NewBody(Vec3{box.Min[0], box.Min[1] + 0.5, 0})
+			b.Grav = GravPX
+			if side > 0 {
+				b.Pos[0], b.Grav = box.Max[0], GravNX
+			}
+			b.OnGround, b.Boots = true, true
+			b.Yaw = yawAlong(ToFrame(b.Grav, Vec3{0, 1, 0})) // up the face
+			wrapped := false
+			for range 100 {
+				ev := c.step(b, Input{F: 1})
+				if ev.Wrapped {
+					wrapped = true
+					break
+				}
+			}
+			if !wrapped || b.Grav != GravDown || !b.OnGround {
+				t.Fatalf("%s, side %v: no wrap onto the top: grav %d at %v (on ground %v)", tc.name, side, b.Grav, b.Pos, b.OnGround)
+			}
+			for range 30 { // stands on it and rides it
+				c.step(b, Input{})
+			}
+			box = MoverBoxes(w.Movers, float64(c.tick+1)/100)[0]
+			if b.Grav != GravDown || !b.OnGround || math.Abs(b.Pos[1]-box.Max[1]) > 1e-6 || b.Pos[0] < box.Min[0] || b.Pos[0] > box.Max[0] {
+				t.Fatalf("%s, side %v: not riding the lift's top %v: grav %d at %v (on ground %v)", tc.name, side, box, b.Grav, b.Pos, b.OnGround)
+			}
+		}
+	}
+}

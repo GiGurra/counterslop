@@ -231,67 +231,112 @@ func (w *World) stepRotated(s *Body, in Input, dt float64) Events {
 // walking off a ledge there is a drop.
 const wrapDrop = 1.0
 
-// standingOn notes the static boxes s (frame coordinates) stands on.
+// standingOn notes the static boxes s (frame coordinates) stands on, and the
+// movers (a lift, a sled: not an escalator's treads) whose box it stands on
+// as the command starts (w.T).
 func (w *World) standingOn(s *Body) {
 	w.sup = w.sup[:0]
 	for i := range w.Boxes {
 		b := &w.Boxes[i]
-		if math.Abs(b.Max[1]-s.Pos[1]) < 1e-6 && s.Pos[0]+R > b.Min[0]+eps && s.Pos[0]-R < b.Max[0]-eps && s.Pos[2]+R > b.Min[2]+eps && s.Pos[2]-R < b.Max[2]-eps {
+		if math.Abs(b.Max[1]-s.Pos[1]) < 1e-6 && under(s, b) {
 			w.sup = append(w.sup, i)
+		}
+	}
+	w.supM = w.supM[:0]
+	for i := range w.Movers {
+		m := &w.Movers[i]
+		if m.Kind == content.MoverEscalator || hidden(m, w.T) {
+			continue
+		}
+		var b content.Box
+		w.moverBox(i, w.T, &b)
+		if math.Abs(b.Max[1]-s.Pos[1]) <= restEps && under(s, &b) {
+			w.supM = append(w.supM, i)
 		}
 	}
 }
 
-// edgeWrap: s (frame coordinates, just walked off the boxes in w.sup) turned
-// onto the side face of the one whose edge it went over, and its new gravity
-// in the frame; -1: none (it falls).
+// moverBox: mover i's box at time t, in the frame.
+func (w *World) moverBox(i int, t float64, out *content.Box) {
+	m := &w.Movers[i]
+	var b content.Box
+	offsetBox(m, MoverOffset(m, t), &b)
+	BoxToFrame(w.fg, &b, out)
+}
+
+// edgeWrap: s (frame coordinates, just walked off the boxes in w.sup and
+// the movers in w.supM) turned onto the side face of the one whose edge it
+// went over, and its new gravity in the frame; -1: none (it falls). A
+// mover's edge is the one it stood on (its box as the step began: off it,
+// the body is no longer carried, and a lift rising after it would be back
+// under its hull by the step's end); the feet go onto the face where the
+// mover is at the step's end (w.st), so it stands on it there and rides on.
 func (w *World) edgeWrap(s *Body) int {
 	if !w.free(s.Pos[0], s.Pos[1]-wrapDrop, s.Pos[2], s.H+wrapDrop) {
 		return -1 // a floor close below: a step down, not an edge
 	}
 	for _, i := range w.sup {
-		b := &w.Boxes[i]
-		ax, side, past := -1, 0.0, 0.0
-		x, z := s.Pos[0], s.Pos[2]
-		inX, inZ := x > b.Min[0] && x < b.Max[0], z > b.Min[2] && z < b.Max[2]
-		switch {
-		case inZ && x-R >= b.Max[0]-eps:
-			ax, side, past = 0, 1, x-b.Max[0]
-		case inZ && x+R <= b.Min[0]+eps:
-			ax, side, past = 0, -1, b.Min[0]-x
-		case inX && z-R >= b.Max[2]-eps:
-			ax, side, past = 2, 1, z-b.Max[2]
-		case inX && z+R <= b.Min[2]+eps:
-			ax, side, past = 2, -1, b.Min[2]-z
+		if ng := w.wrapOver(s, &w.Boxes[i], &w.Boxes[i]); ng >= 0 {
+			return ng
 		}
-		if ax < 0 {
+	}
+	for _, i := range w.supM {
+		if hidden(&w.Movers[i], w.st) {
 			continue
 		}
-		// Round the edge: the feet on the face, as far down it as they were
-		// past the edge; along the face's normal what was up.
-		var p Vec3
-		p[0], p[1], p[2] = s.Pos[0], b.Max[1]-past, s.Pos[2]
-		if side > 0 {
-			p[ax] = b.Max[ax]
-		} else {
-			p[ax] = b.Min[ax]
+		var b0, b1 content.Box
+		w.moverBox(i, w.T, &b0)
+		w.moverBox(i, w.st, &b1)
+		if ng := w.wrapOver(s, &b0, &b1); ng >= 0 {
+			return ng
 		}
-		var d Vec3
-		d[ax] = -side // the new gravity: into the face
-		ng := GravOf(d)
-		var hull content.Box
-		HullBox(p, s.H, ng, &hull)
-		if !w.roomFor(&hull) {
-			continue
-		}
-		out := s.Vel[ax] * side // the speed over the edge: down the face now
-		s.Pos = p
-		s.Vel[ax] = 0
-		s.Vel[1] = -out
-		s.OnGround = true
-		return ng
 	}
 	return -1
+}
+
+// wrapOver turns s round the edge of b0 it is wholly past onto that side
+// face of b1 (b0 itself for a static box; a mover: where it is now), if
+// there is room; its new gravity in the frame, or -1.
+func (w *World) wrapOver(s *Body, b0, b1 *content.Box) int {
+	ax, side, past := -1, 0.0, 0.0
+	x, z := s.Pos[0], s.Pos[2]
+	inX, inZ := x > b0.Min[0] && x < b0.Max[0], z > b0.Min[2] && z < b0.Max[2]
+	switch {
+	case inZ && x-R >= b0.Max[0]-eps:
+		ax, side, past = 0, 1, x-b0.Max[0]
+	case inZ && x+R <= b0.Min[0]+eps:
+		ax, side, past = 0, -1, b0.Min[0]-x
+	case inX && z-R >= b0.Max[2]-eps:
+		ax, side, past = 2, 1, z-b0.Max[2]
+	case inX && z+R <= b0.Min[2]+eps:
+		ax, side, past = 2, -1, b0.Min[2]-z
+	}
+	if ax < 0 {
+		return -1
+	}
+	// Round the edge: the feet on the face, as far down it as they were
+	// past the edge; along the face's normal what was up.
+	var p Vec3
+	p[0], p[1], p[2] = s.Pos[0], b1.Max[1]-past, s.Pos[2]
+	if side > 0 {
+		p[ax] = b1.Max[ax]
+	} else {
+		p[ax] = b1.Min[ax]
+	}
+	var d Vec3
+	d[ax] = -side // the new gravity: into the face
+	ng := GravOf(d)
+	var hull content.Box
+	HullBox(p, s.H, ng, &hull)
+	if !w.roomFor(&hull) {
+		return -1
+	}
+	out := s.Vel[ax] * side // the speed over the edge: down the face now
+	s.Pos = p
+	s.Vel[ax] = 0
+	s.Vel[1] = -out
+	s.OnGround = true
+	return ng
 }
 
 // roomFor: no solid (static, mover, peer) overlaps box h.

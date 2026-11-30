@@ -137,7 +137,7 @@ export const spaceSpeed = 6;
 
 /** @typedef {{jumped: boolean, landed: number, steps: number, splash: number, launched: boolean, hook: number, wrapped: boolean, turn: number, crushed: number}} Events */
 
-/** @typedef {{boxes: ?Box[], movers: ?Mover[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
+/** @typedef {{boxes: ?Box[], movers: ?Mover[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
 
 /** @typedef {{b1: Box, d: number[], dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
 
@@ -340,7 +340,7 @@ export function LandOnBoat(b, s, y0, d) {
 // body in the map from here on, moving with the boat.
 // boat.go:218
 export function World_StepDeck(w, b, s, d, in_, dt) {
-  let dw = { boxes: deckBoxes(), movers: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, pushers: null, pushed: null };
+  let dw = { boxes: deckBoxes(), movers: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   let yaw = s.yaw;
   s.yaw = yaw - b.yaw;
   const $1 = d.pos.slice();
@@ -1227,7 +1227,7 @@ export function World_frame(w, g) {
   }
   let f = w.frames[g];
   if (f == null) {
-    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, pushers: null, pushed: null };
+    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, supM: null, pushers: null, pushed: null };
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
       BoxToFrame(g, w.boxes[i], f.boxes[i]);
     }
@@ -1283,90 +1283,145 @@ export function World_stepRotated(w, s, in_, dt) {
   return ev;
 }
 
-// standingOn notes the static boxes s (frame coordinates) stands on.
-// gravity.go:235
+// standingOn notes the static boxes s (frame coordinates) stands on, and the
+// movers (a lift, a sled: not an escalator's treads) whose box it stands on
+// as the command starts (w.T).
+// gravity.go:237
 export function World_standingOn(w, s) {
   w.sup = w.sup?.slice(0, 0) ?? null;
   for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
     let b = w.boxes[i];
-    if (Math.abs(b.max[1] - s.pos[1]) < 1e-6 && s.pos[0] + R > b.min[0] + eps && s.pos[0] - R < b.max[0] - eps && s.pos[2] + R > b.min[2] + eps && s.pos[2] - R < b.max[2] - eps) {
+    if (Math.abs(b.max[1] - s.pos[1]) < 1e-6 && under(s, b)) {
       (w.sup ??= []).push(i);
+    }
+  }
+  w.supM = w.supM?.slice(0, 0) ?? null;
+  for (let i$1 = 0, $2 = w.movers?.length ?? 0; i$1 < $2; i$1++) {
+    let m = w.movers[i$1];
+    if (m.kind === "escalator" /* content.MoverEscalator */ || hidden(m, w.t)) {
+      continue;
+    }
+    let b$1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    World_moverBox(w, i$1, w.t, b$1);
+    if (Math.abs(b$1.max[1] - s.pos[1]) <= restEps && under(s, b$1)) {
+      (w.supM ??= []).push(i$1);
     }
   }
 }
 
-// edgeWrap: s (frame coordinates, just walked off the boxes in w.sup) turned
-// onto the side face of the one whose edge it went over, and its new gravity
-// in the frame; -1: none (it falls).
-// gravity.go:248
+// moverBox: mover i's box at time t, in the frame.
+// gravity.go:260
+export function World_moverBox(w, i, t, out) {
+  let m = w.movers[i];
+  let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  offsetBox(m, MoverOffset(m, t), b);
+  BoxToFrame(w.fg, b, out);
+}
+
+// edgeWrap: s (frame coordinates, just walked off the boxes in w.sup and
+// the movers in w.supM) turned onto the side face of the one whose edge it
+// went over, and its new gravity in the frame; -1: none (it falls). A
+// mover's edge is the one it stood on (its box as the step began: off it,
+// the body is no longer carried, and a lift rising after it would be back
+// under its hull by the step's end); the feet go onto the face where the
+// mover is at the step's end (w.st), so it stands on it there and rides on.
+// gravity.go:274
 export function World_edgeWrap(w, s) {
   if (!World_free(w, s.pos[0], s.pos[1] - wrapDrop, s.pos[2], s.h + wrapDrop)) {
     return -1;
   }
   for (let $1 = 0, $2 = w.sup?.length ?? 0; $1 < $2; $1++) {
     const i = w.sup[$1];
-    let b = w.boxes[i];
-    let ax = -1;
-    let side = 0;
-    let past = 0;
-    let x = s.pos[0];
-    let z = s.pos[2];
-    let inX = x > b.min[0] && x < b.max[0];
-    let inZ = z > b.min[2] && z < b.max[2];
-    $sw3: {
-      if (inZ && x - R >= b.max[0] - eps) {
-        ax = 0;
-        side = 1;
-        past = x - b.max[0];
-      } else if (inZ && x + R <= b.min[0] + eps) {
-        ax = 0;
-        side = -1;
-        past = b.min[0] - x;
-      } else if (inX && z - R >= b.max[2] - eps) {
-        ax = 2;
-        side = 1;
-        past = z - b.max[2];
-      } else if (inX && z + R <= b.min[2] + eps) {
-        ax = 2;
-        side = -1;
-        past = b.min[2] - z;
+    {
+      let ng = World_wrapOver(w, s, w.boxes[i], w.boxes[i]);
+      if (ng >= 0) {
+        return ng;
       }
     }
-    if (ax < 0) {
+  }
+  for (let $3 = 0, $4 = w.supM?.length ?? 0; $3 < $4; $3++) {
+    const i$1 = w.supM[$3];
+    if (hidden(w.movers[i$1], w.st)) {
       continue;
     }
-    let p = [0, 0, 0];
-    const $4 = s.pos[0];
-    const $5 = b.max[1] - past;
-    const $6 = s.pos[2];
-    p[0] = $4;
-    p[1] = $5;
-    p[2] = $6;
-    if (side > 0) {
-      p[ax] = b.max[ax];
-    } else {
-      p[ax] = b.min[ax];
+    let b0 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    World_moverBox(w, i$1, w.t, b0);
+    World_moverBox(w, i$1, w.st, b1);
+    {
+      let ng$1 = World_wrapOver(w, s, b0, b1);
+      if (ng$1 >= 0) {
+        return ng$1;
+      }
     }
-    let d = [0, 0, 0];
-    d[ax] = -side;
-    let ng = GravOf(d);
-    let hull = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
-    HullBox(p, s.h, ng, hull);
-    if (!World_roomFor(w, hull)) {
-      continue;
-    }
-    let out = s.vel[ax] * side;
-    s.pos = p.slice();
-    s.vel[ax] = 0;
-    s.vel[1] = -out;
-    s.onGround = true;
-    return ng;
   }
   return -1;
 }
 
+// wrapOver turns s round the edge of b0 it is wholly past onto that side
+// face of b1 (b0 itself for a static box; a mover: where it is now), if
+// there is room; its new gravity in the frame, or -1.
+// gravity.go:300
+export function World_wrapOver(w, s, b0, b1) {
+  let ax = -1;
+  let side = 0;
+  let past = 0;
+  let x = s.pos[0];
+  let z = s.pos[2];
+  let inX = x > b0.min[0] && x < b0.max[0];
+  let inZ = z > b0.min[2] && z < b0.max[2];
+  $sw1: {
+    if (inZ && x - R >= b0.max[0] - eps) {
+      ax = 0;
+      side = 1;
+      past = x - b0.max[0];
+    } else if (inZ && x + R <= b0.min[0] + eps) {
+      ax = 0;
+      side = -1;
+      past = b0.min[0] - x;
+    } else if (inX && z - R >= b0.max[2] - eps) {
+      ax = 2;
+      side = 1;
+      past = z - b0.max[2];
+    } else if (inX && z + R <= b0.min[2] + eps) {
+      ax = 2;
+      side = -1;
+      past = b0.min[2] - z;
+    }
+  }
+  if (ax < 0) {
+    return -1;
+  }
+  let p = [0, 0, 0];
+  const $2 = s.pos[0];
+  const $3 = b1.max[1] - past;
+  const $4 = s.pos[2];
+  p[0] = $2;
+  p[1] = $3;
+  p[2] = $4;
+  if (side > 0) {
+    p[ax] = b1.max[ax];
+  } else {
+    p[ax] = b1.min[ax];
+  }
+  let d = [0, 0, 0];
+  d[ax] = -side;
+  let ng = GravOf(d);
+  let hull = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  HullBox(p, s.h, ng, hull);
+  if (!World_roomFor(w, hull)) {
+    return -1;
+  }
+  let out = s.vel[ax] * side;
+  s.pos = p.slice();
+  s.vel[ax] = 0;
+  s.vel[1] = -out;
+  s.onGround = true;
+  return ng;
+}
+
 // roomFor: no solid (static, mover, peer) overlaps box h.
-// gravity.go:298
+// gravity.go:343
 export function World_roomFor(w, h) {
   for (let i = 0, $1 = World_solids(w); i < $1; i++) {
     let b = World_box(w, i);
@@ -1382,7 +1437,7 @@ export function World_roomFor(w, h) {
 // turns with the body round the edge (a quarter-turn multiple). The edge's
 // axis is the same line in both frames; the yaw that looks along it in each
 // differs by the turn.
-// gravity.go:313
+// gravity.go:358
 export function wrapTurn(g, ng) {
   let gd = GravDir(g);
   let nd = GravDir(ng);
@@ -1403,7 +1458,7 @@ export function wrapTurn(g, ng) {
 
 // yawAlong: the yaw looking along horizontal unit axis v (frame
 // coordinates): the view looks along (-sin yaw, -cos yaw) in x, z.
-// gravity.go:332
+// gravity.go:377
 export function yawAlong(v) {
   $sw1: {
     if (v[0] < 0) {
@@ -2449,9 +2504,9 @@ export function NewBody(spawn) {
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
 // its escalators replace) and its movers.
-// physics.go:118
+// physics.go:119
 export function NewWorld(m) {
-  let w = { boxes: m.boxes, movers: m.movers, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, pushers: null, pushed: null };
+  let w = { boxes: m.boxes, movers: m.movers, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   if ((m.movers?.length ?? 0) === 0) {
     return w;
   }
@@ -2467,12 +2522,12 @@ export function NewWorld(m) {
 
 // box i of the solids collided with: the static boxes, the movers', then the
 // other players' hulls.
-// physics.go:135
+// physics.go:136
 export function World_solids(w) {
   return (w.boxes?.length ?? 0) + (w.cur?.length ?? 0) + (w.peer?.length ?? 0);
 }
 
-// physics.go:137
+// physics.go:138
 export function World_box(w, i) {
   if (i < (w.boxes?.length ?? 0)) {
     return w.boxes[i];
@@ -2483,12 +2538,12 @@ export function World_box(w, i) {
   return w.peer[i - (w.boxes?.length ?? 0) - (w.cur?.length ?? 0)];
 }
 
-// physics.go:147
+// physics.go:148
 export function World_overlaps(w, x, y, z, b, h) {
   return x + R > b.min[0] + eps && x - R < b.max[0] - eps && y + h > b.min[1] + eps && y < b.max[1] - eps && z + R > b.min[2] + eps && z - R < b.max[2] - eps && (!IsWedge(b) || slopeDepth(b, x, y, z, R) * SlopeNormal(b)[1] > eps);
 }
 
-// physics.go:154
+// physics.go:155
 export function World_free(w, x, y, z, h) {
   for (let i = 0, $1 = World_solids(w); i < $1; i++) {
     if (World_overlaps(w, x, y, z, World_box(w, i), h)) {
@@ -2498,7 +2553,7 @@ export function World_free(w, x, y, z, h) {
   return true;
 }
 
-// physics.go:163
+// physics.go:164
 export function World_setCrouch(w, s, want) {
   let x = s.pos[0];
   let y = s.pos[1];
@@ -2522,7 +2577,7 @@ export function World_setCrouch(w, s, want) {
   }
 }
 
-// physics.go:182
+// physics.go:183
 export function World_moveH(w, s, ax, d) {
   if (d === 0) {
     return;
@@ -2558,7 +2613,7 @@ export function World_moveH(w, s, ax, d) {
   }
 }
 
-// physics.go:217
+// physics.go:218
 export function World_moveV(w, s, d) {
   s.onGround = false;
   w.onRamp = false;
@@ -2595,7 +2650,7 @@ export function World_moveV(w, s, d) {
 
 // Step advances the body by dt (capped at 0.1 s, sub-stepped at 120 Hz).
 // A body with its own gravity steps in its frame (gravity.go).
-// physics.go:252
+// physics.go:253
 export function World_Step(w, s, in_, dt) {
   if (s.noclip) {
     World_noclip(w, s, in_, Math.min(dt, 0.1));
@@ -2629,7 +2684,7 @@ export function World_Step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:280
+// physics.go:281
 export function World_step(w, s, in_, dt) {
   let ev = { jumped: false, landed: 0, steps: 0, splash: 0, launched: false, hook: 0, wrapped: false, turn: 0, crushed: 0 };
   dt = Math.min(dt, 0.1);
@@ -2669,12 +2724,12 @@ export function World_step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:317
+// physics.go:318
 export function clampAbs(v, m) {
   return Math.max(-m, Math.min(m, v));
 }
 
-// physics.go:319
+// physics.go:320
 export function World_sub(w, s, in_, dt, ev) {
   let sy = detmath.Sin(s.yaw);
   let cy = detmath.Cos(s.yaw);

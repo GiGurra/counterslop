@@ -258,8 +258,8 @@ into it: up the outside of a ship's hull, over the top edge, and you are on
 the deck (or a rail's top, and a step later on the deck) instead of falling
 across the ship.
 
-- Where: the body was on the ground on a static box (in its frame: on its
-  top), walked off (no jump, the hook not on), and its hull is now wholly past
+- Where: the body was on the ground on a static box or a mover (a lift, a
+  sled: not an escalator's treads; in its frame: on its top), walked off (no jump, the hook not on), and its hull is now wholly past
   exactly one edge of that box. Not when a floor is within 1 m below (a step
   down) or the turned hull would overlap anything. Never in the world's
   gravity: there a ledge is a drop, as always.
@@ -278,6 +278,14 @@ across the ship.
   `TestEdgeWrapHullOntoDeck`, `TestEdgeWrapNot` (jump, step down, no room, the
   world's gravity); the twist's in `gravity.test.mjs`; case `grav-edge-wrap`
   (de_hostile_takeover: up the hull's side, over the deck rail, onto the deck).
+- A mover's edge: the edge is the one of its box as the command began (where
+  the body stood on it: off it the body is no longer carried, and a lift rising
+  after it would be back under its hull by the command's end); the feet go
+  onto that face where the mover is at the command's end, so the body stands
+  on it there and rides on. Tests: `TestEdgeWrapOntoAMovingLift` (rising,
+  falling, over either turnaround, both faces); cases `hook-lift-wrap` and
+  `hook-lift-wrap-falling` (pk_happy_path's staging lift: hook its side, walk
+  up and over onto its top, ride it). It used to fall sideways off the edge.
 
 ### Part 3: the hook (`internal/sim/hook.go`)
 

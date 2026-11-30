@@ -1,0 +1,21 @@
+{
+  "name": "Edge wrap off a moving lift (internal/sim gravity.go edgeWrap): on pk_happy_path, with the command clock at its start (go/js: tick base 0, so staging's first lift (x 177..182, 1 m thick, up 3 m and down in 6 s) is known to be rising from its bottom), alice stands on build's last island facing it, jumps and hooks its west face: her gravity flips into it (+x). Walking forward up the side she goes over its top edge onto its top in the world's gravity and rides it up, standing on it (it used to only wrap over static boxes: off a lift's edge she fell sideways across the map)",
+  "levels": ["go", "js"],
+  "map": "pk_happy_path",
+  "players": {
+    "alice": {"team": "vibe", "pos": [173, 21, 0], "yaw": -1.5707963, "pitch": -0.35, "boots": true}
+  },
+  "script": [
+    {"n": 50},
+    {"expect": {"alice": {"onGround": true, "grav": 0, "hooked": false}}},
+    {"n": 1, "alice": {"b": ["jump"]}},
+    {"n": 59, "alice": {"b": ["hook"]}},
+    {"expect": {"alice": {"hooked": false, "grav": 3, "onGround": true, "pos": [177, null, null]}}},
+    {"n": 25, "alice": {"f": 1}},
+    {"expect": {"alice": {"grav": 0, "onGround": true, "pos": [{"min": 177, "max": 182}, null, null]}}},
+    {"n": 50},
+    {"expect": {"alice": {"grav": 0, "onGround": true, "pos": [{"min": 177, "max": 182}, {"min": 22.8, "max": 22.9}, {"min": -2, "max": 2}]}}},
+    {"n": 100},
+    {"expect": {"alice": {"grav": 0, "onGround": true, "pos": [{"min": 177, "max": 182}, {"min": 23.8, "max": 23.9}, {"min": -2, "max": 2}]}}}
+  ]
+}
