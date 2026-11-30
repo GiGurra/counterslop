@@ -22,6 +22,7 @@ const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 export function prelude(pal, defines = []) {
   return `#version 300 es
 precision highp float;
+precision highp int; // a fragment shader's ints default to mediump: 16 bits on mobile GPUs (light-list offsets overflowed)
 ${defines.map((d) => `#define ${d}`).join("\n")}
 //@file assets/palette.js
 ${paletteGlsl(pal)}

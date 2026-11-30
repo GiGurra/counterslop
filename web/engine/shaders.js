@@ -176,6 +176,7 @@ void main(){
 // below 100%), through FXAA when that is on.
 export const POST_FS = `#version 300 es
 precision highp float;
+precision highp int;
 uniform sampler2D uSrc; uniform vec2 uTexel; uniform int uFxaa; uniform vec2 uOutTexel; uniform int uDown;
 in vec2 vNdc; out vec4 outCol;
 ${FXAA}
@@ -201,5 +202,6 @@ layout(location=0) in vec2 aPos;
 void main(){ gl_Position = vec4(aPos, 1.0, 1.0); }`;
 export const DEPTH_COPY_FS = `#version 300 es
 precision highp float;
+precision highp int;
 uniform highp sampler2D uDepthSrc; uniform vec2 uCopyOff;
 void main(){ gl_FragDepth = texelFetch(uDepthSrc, ivec2(gl_FragCoord.xy + uCopyOff), 0).r; }`;
