@@ -1,5 +1,5 @@
 {
-  "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone; spectating, the layer has NEXT, CAM and TEAM (which opens team select)",
+  "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone; spectating, the layer has NEXT, CAM and TEAM (which opens team select); team select has no key numbers and says tap outside (a tap there closes it), not Esc",
   "clients": ["alice", "bob"],
   "touch": true,
   "steps": [
@@ -13,8 +13,14 @@
     {"step": 5},
     {"client": "alice", "call": "ui", "args": ["teammenu"]},
     {"step": 2},
-    {"client": "alice", "call": "expectState", "args": [{"teamMenu": true, "touch.layer": false, "touch.overflow": ""}]},
+    {"client": "alice", "call": "expectState", "args": [{"teamMenu": true, "touch.layer": false, "touch.overflow": "", "touch.teamText": ["has", "tap outside to cancel"]}]},
+    {"client": "alice", "call": "expectState", "args": [{"touch.teamText": ["lacks", "Esc"]}]},
+    {"client": "alice", "call": "expectState", "args": [{"touch.teamText": ["lacks", "5 · AUTO"]}]},
     {"snapshot": "team-menu", "clients": ["alice"]},
+    {"client": "alice", "touch": [{"id": 5, "at": [40, 370]}]},
+    {"client": "alice", "touchUp": [5]},
+    {"step": 2},
+    {"client": "alice", "call": "expectState", "args": [{"teamMenu": false}]},
     {"client": "alice", "call": "ui", "args": ["play"]},
     {"step": 2},
     {"client": "alice", "touch": [{"id": 1, "on": ".t-score"}]},
@@ -59,6 +65,6 @@
     {"snapshot": "spectating", "clients": ["alice"]},
     {"client": "alice", "touchOn": ".t-team"},
     {"step": 3},
-    {"client": "alice", "call": "expectState", "args": [{"teamMenu": true, "touch.layer": false}]}
+    {"client": "alice", "call": "expectState", "args": [{"teamMenu": true, "touch.layer": false, "touch.teamText": ["has", "tap outside to keep watching"]}]}
   ]
 }

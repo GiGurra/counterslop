@@ -54,7 +54,7 @@ test("no timer stays no timer, even for a frame stamped before the snapshot", ()
 });
 
 // A rounds client with recording stubs: feed lines, HUD sets, sounds, lines said, music calls.
-function rig(meState = {}, take = { name: "" }) {
+function rig(meState = {}, take = { name: "" }, touch = false) {
   const log = { feed: [], hud: [], sfx: [], say: [], music: [], ann: [] };
   const hudState = { screen: "playing" };
   const rec = (k) => new Proxy({}, { get: (_, name) => (...a) => { log[k].push(name); return false; } });
@@ -63,7 +63,7 @@ function rig(meState = {}, take = { name: "" }) {
     hud: { set: (h) => { Object.assign(hudState, h); log.hud.push(h); }, get: () => hudState },
     sfx: rec("sfx"), say: (l) => log.say.push(l), announcer: rec("ann"), spatial: (p) => p,
     feed: (t) => log.feed.push(t), me: () => me, nameOf: (id) => `p${id}`, c4time: () => 40, music: rec("music"),
-    takeName: () => take.name,
+    takeName: () => take.name, touch: () => touch,
   });
   return { r, log, hud: hudState, me, take };
 }
@@ -207,4 +207,16 @@ test("planted HUD: the site and a beep-driven light, seconds only with mp_c4_sho
     if (show) { assert.equal(ci.left, 27); assert.ok(ci.frac > 0.3); assert.equal(roundLeft, 27); }
     else { assert.equal(ci.left, undefined); assert.equal(ci.frac, undefined); assert.equal(roundLeft, 0); }
   }
+});
+
+test("on a touch screen the hints name the touch buttons (USE, FIRE), not keys", () => {
+  const { r, hud, log } = rig({ pos: [0, 0, 0] }, { name: "" }, true);
+  const site = { name: "A", min: [-5, -1, -5], max: [5, 3, 5] };
+  r.event({ ev: "start", n: 1, by: 1, sc: {} }, 0);
+  assert.ok(log.feed.some((t) => t === "You carry The Big Diff. At site A or B: hold USE (or draw it and hold FIRE) to force-push."), log.feed.join(" | "));
+  r.ingest({ ph: "live", n: 1, left: 90, sc: {}, bomb: { st: "carried", by: 1 } }, 0);
+  r.update(0.01, 10, { sites: [site] });
+  assert.equal(hud.hint, "Site A: hold USE to force-push The Big Diff");
+  r.update(0.01, 20, { sites: [] });
+  assert.equal(hud.hint, "You carry The Big Diff: get it to site A or B");
 });

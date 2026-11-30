@@ -919,6 +919,7 @@ const rounds = createRounds({
   self: () => lastSelf, deployWant: () => deploy.want,
   hud, sfx, say: (id) => voice.say(id), announcer, spatial, music: musicDir,
   feed: (t) => hud.feed(t),
+  touch: () => input.touch, // hints name the touch buttons
   me: () => ({ id: myId, team: myTeam, pos: me && !spectating() ? me.pos : null, dead: !!me?.dead, held: arsenal.cur }),
   nameOf: (id) => (id === myId ? hud.get().name : known.get(id)?.name ?? `#${id}`),
   c4time: () => Number(serverCvars.mp_c4timer) || 40,

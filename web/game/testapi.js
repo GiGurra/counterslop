@@ -1886,6 +1886,7 @@ export function installTestApi(g) {
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
         touch: { on: !!g.input.touch, held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live"),
+          teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)
           rotateHint: (() => { const e = document.querySelector(".rotate-hint"); return !!e && getComputedStyle(e).display !== "none"; })(),
           // menus and panels that don't fit the screen (phone size): their first class each
           overflow: [...document.querySelectorAll("#hud .panel, #hud .scoreboard, #hud .map-vote, #hud .buy-menu, #hud .team-menu")].filter((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && (r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).map((e) => e.classList[0]).join(" ") },

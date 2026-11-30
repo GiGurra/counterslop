@@ -37,6 +37,9 @@ const NO_MUSIC = { update() {}, planted() {}, defused() {}, roundEnd: () => fals
 export function createRounds(deps) {
   const { hud, sfx, say, announcer, spatial, feed, me, nameOf, c4time } = deps;
   const showC4Timer = deps.showC4Timer || (() => false);
+  // On a touch screen (deps.touch) the hints name the touch buttons, not keys: USE for E, no "(5)".
+  const touch = deps.touch || (() => false);
+  const E = () => (touch() ? "USE" : "E"), slot5 = () => (touch() ? "" : " (5)"), fire = () => (touch() ? "FIRE" : "fire");
   const music = deps.music || NO_MUSIC;
   const gpus = createGpuDrop({ sfx, say, spatial, feed, nameOf, me, music }); // GPU Drop's sounds and lines (gpudrop.js)
   const raceSaid = []; // the race caller's lines in order (the last 30; the test API's state().raceSaid)
@@ -98,9 +101,9 @@ export function createRounds(deps) {
           blast = null;
           announcer.onRoundStart(st?.mode === "race"); // a race: the race caller has the grid (raceannouncer.js)
           feed(`Round ${m.n}. ${teamInfo("vibe").name} ${m.sc?.vibe ?? 0} : ${m.sc?.artisan ?? 0} ${teamInfo("artisan").name}`);
-          if (m.by && m.by === my.id) feed("You carry The Big Diff (5). At site A or B: hold E (or draw it and hold fire) to force-push.");
-          if (gpuMode() && my.team === "vibe") feed(`Scalp ${st.toWin || 2} RTX 9090s: hold E at the shelves, carry them out.`);
-          if (gpuMode() && my.team === "artisan") feed("Guard the stock: the scalpers want the RTX 9090s. Hold E on a dropped one to restock it.");
+          if (m.by && m.by === my.id) feed(`You carry The Big Diff${slot5()}. At site A or B: hold ${E()} (or draw it and hold ${fire()}) to force-push.`);
+          if (gpuMode() && my.team === "vibe") feed(`Scalp ${st.toWin || 2} RTX 9090s: hold ${E()} at the shelves, carry them out.`);
+          if (gpuMode() && my.team === "artisan") feed(`Guard the stock: the scalpers want the RTX 9090s. Hold ${E()} on a dropped one to restock it.`);
           if (st?.mode === "race" && st.p2p) feed("Every gate in order, start to finish, on foot: jump, hook, fly. Fall off and you're back on the last gate at once. Your splits race your best run.");
           else if (st?.mode === "race") feed("Every gate in order, lap after lap: the first over the line wins. Fall off the track and you're back on the last gate in 3 s.");
           if (st?.mode === "tickets") feed("Every respawn closes a ticket from your team's backlog. Hold more points than them to burn theirs down; a team at 0 has shipped everything and loses.");
@@ -209,12 +212,12 @@ export function createRounds(deps) {
       if (carrying && !work && my.pos && st.ph === "live") {
         const site = (map?.sites || []).find((s) => inSite(s, my.pos));
         const drawn = my.held === "bomb";
-        hint = site ? (drawn ? `Site ${site.name}: hold fire or E to force-push The Big Diff` : `Site ${site.name}: hold E to force-push The Big Diff`)
-          : drawn ? "Plant at site A or B" : "You carry The Big Diff (5): get it to site A or B";
+        hint = site ? (drawn ? `Site ${site.name}: hold ${fire()} or ${E()} to force-push The Big Diff` : `Site ${site.name}: hold ${E()} to force-push The Big Diff`)
+          : drawn ? "Plant at site A or B" : `You carry The Big Diff${slot5()}: get it to site A or B`;
       }
       // E: defuse > take a floor weapon > plant (server runCmd / roundUse).
       const defuse = st.ph === "planted" && my.team === "artisan" && !my.dead && my.pos && Math.hypot(my.pos[0] - b.p[0], my.pos[2] - b.p[2]) <= 1.8 && Math.abs(my.pos[1] - b.p[1]) <= 1.5;
-      if (defuse && !work) hint = "Hold E to git revert";
+      if (defuse && !work) hint = `Hold ${E()} to git revert`;
       const take = !defuse && !work && deps.takeName?.();
       let gpu = null;
       if (gpuMode()) { // GPU Drop: no Big Diff; the counter, the grab / restock bar and its hints
@@ -222,7 +225,7 @@ export function createRounds(deps) {
         gpu = g.gpu; hint = g.hint;
         work = g.work && { ...g.work, ...(g.work.other ? { other: nameOf(g.work.other) } : {}) };
       }
-      if (take) hint = `E: take ${take}`;
+      if (take) hint = `${E()}: take ${take}`;
       const tickets = ticketsHud(st, my, deps.self?.(), map, deps.deployWant?.()); // tickets mode (null otherwise)
       const clock = st.ph === "live" && rtAt ? Math.max(0, (latest - rtAt) / 1000) : st.rt || 0;
       const race = raceHud(st, my, map, nameOf, l, clock); // race mode (null otherwise)

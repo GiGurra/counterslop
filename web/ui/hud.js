@@ -1090,23 +1090,23 @@ export function mountHud(el, actions) {
       addEventListener("keydown", onKey);
       return () => removeEventListener("keydown", onKey);
     }, [open.vibe, open.artisan]);
-    return html`<div class="overlay"><div class="panel team-menu" onClick=${(e) => e.stopPropagation()}>
+    return html`<div class="overlay" onClick=${s.touch ? () => actions.closeTeamMenu() : undefined}><div class="panel team-menu" onClick=${(e) => e.stopPropagation()}>
       <h2>PICK A SIDE</h2>
       <div class="team-cards">
         ${TEAM_IDS.map((id, i) => {
           const t = TEAMS[id], full = !open[id];
           return html`<button type="button" class="team-card ${s.myTeam === id ? "current" : ""} ${full ? "full" : ""}" style=${{ "--tc": t.color }}
             disabled=${full} onClick=${() => actions.pickTeam(id)}>
-            <b>${i + 1}</b><span class="tn">${t.name}</span>
+            ${!s.touch && html`<b>${i + 1}</b>`}<span class="tn">${t.name}</span>
             <span class="tr">${t.role} · ${counts[id]}${cap ? `/${cap}` : ""} playing${s.myTeam === id ? " · you" : ""}</span>
             ${capped[id] ? html`<span class="tfull">FULL: ${cap} per team on ${s.map}</span>` : full ? html`<span class="tfull" data-limit=${limit}>FULL: would be ${teamOver(id, others)} bigger (Team limit ${limit})${s.admin ? html`<small>lift it: Server settings, Team limit 0</small>` : ""}</span>` : html`<i>"${t.taunts[0]}"</i>`}</button>`;
         })}
       </div>
       <div class="team-extra">
-        <button type="button" class="secondary" onClick=${() => actions.pickTeam("auto")}>5 · AUTO-ASSIGN</button>
-        <button type="button" class="secondary ${s.myTeam === SPECTATOR ? "current" : ""}" onClick=${() => actions.pickTeam(SPECTATOR)}>6 · SPECTATE${spectators ? ` (${spectators})` : ""}</button>
+        <button type="button" class="secondary" onClick=${() => actions.pickTeam("auto")}>${s.touch ? "" : "5 · "}AUTO-ASSIGN</button>
+        <button type="button" class="secondary ${s.myTeam === SPECTATOR ? "current" : ""}" onClick=${() => actions.pickTeam(SPECTATOR)}>${s.touch ? "" : "6 · "}SPECTATE${spectators ? ` (${spectators})` : ""}</button>
       </div>
-      <p class="team-hint">${s.myTeam === SPECTATOR ? "you are spectating · Esc to keep watching" : "switching sides respawns you · Esc to cancel"}</p>
+      <p class="team-hint">${s.myTeam === SPECTATOR ? `you are spectating · ${s.touch ? "tap outside" : "Esc"} to keep watching` : `switching sides respawns you · ${s.touch ? "tap outside" : "Esc"} to cancel`}</p>
     </div></div>`;
   }
 
