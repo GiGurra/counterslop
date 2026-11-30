@@ -303,7 +303,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_casing_shadows 0; r_shadow_cascades 1; r_muzzle_light 0"
+    "r_casing_shadows 1; r_shadow_cascades 2; r_muzzle_light 0"
    ]
   }
  ]

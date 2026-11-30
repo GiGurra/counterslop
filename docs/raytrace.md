@@ -13,7 +13,7 @@ renderers (engine/lightstate.js).
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
 | Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
-| `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`, `denoise`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
+| `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone` (the recommended soft one: listed first after hard in Options), `hybrid`, `denoise`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
 | `r_pt_denoise_rays` | `denoise`'s rays per light per pixel before its filter, 2..8 (default 4); its Options row ("rays before denoise") shows only with `denoise` |
 | `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
@@ -113,6 +113,11 @@ per-ray state so later bounce phases can grow it. `aaFw` (`r_pattern_sharpness`)
 these footprints as on the raster.
 
 ## Soft shadows (`r_pt_shadows`)
+
+The default stays `hard` (one ray per light: the cheapest, no noise). For soft shadows
+Options suggests `cone` ("Soft: cone (recommended soft)", right after Hard): one cone per
+light, no noise, and on a real GPU about as fast as `hard` under many lamps (0.93-0.98x;
+docs/profiling.md).
 
 Every light's shadow goes through one WGSL function, `rtShadowL(origin, dir, max, kind)`
 (kind 0 sun, 1 lamp, 2 muzzle), which the lighting chunks call under `RT_SHADOWS`

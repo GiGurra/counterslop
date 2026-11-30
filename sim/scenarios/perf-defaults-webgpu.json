@@ -1,0 +1,913 @@
+{
+ "description": "Cost of the default sun shadow cascades (2, was 1) and casing shadows (on, was off) on WebGPU: 512 casings lying round the player on de_slop (in the sun) and de_rackmount (spawn, lamps), 5 interleaved rounds of 30-frame profiles of c1/off, c2/off, c2/on (take medians per config), then flashBench (4 muzzle lights with cube shadows) casing shadows off/on twice. Run on a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-defaults-webgpu (docs/profiling.md 'Default graphics: what they cost'); headless SwiftShader only says it runs",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "profiles and benches under software rendering (SwiftShader): a frame can take ~1 s on a CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "webgpu",
+ "steps": [
+  {
+   "viewport": [
+    960,
+    540
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_quality 2; r_shadowmap_size 2048; r_shadow_filter tent; r_muzzle_light 1; r_fx_lights 1; r_lamp_shadows near; r_casings 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows off r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows off r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows off r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows off r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "snapshot": "de_slop",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.14.frames": 30,
+     "prof.log.14.map": "de_slop",
+     "debris.casings": 512
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "settleLights",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "debrisFill",
+   "args": [
+    0,
+    512
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows off r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows off r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows off r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows off r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "flashBench",
+   "args": [
+    4,
+    3
+   ]
+  },
+  {
+   "snapshot": "de_rackmount",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.29.frames": 30,
+     "prof.log.29.map": "de_rackmount",
+     "debris.casings": 512
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1; r_muzzle_light 0; r_lamp_shadows flagged"
+   ]
+  }
+ ]
+}

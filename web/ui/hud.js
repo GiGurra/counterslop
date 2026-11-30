@@ -776,9 +776,9 @@ export function mountHud(el, actions) {
           <select class="pt-aa" value=${String(v.r_pt_aa)} onChange=${(e) => set("r_pt_aa", e.target.value)}>
             <option value="1">Ray differentials</option><option value="0">Ray cone (cheaper)</option>
           </select></div>` : ""}
-        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_shadows ray tracer" title="How the ray tracer softens shadows (sun, lamps, muzzle lights), to compare looks and frame cost"><span>Ray tracer: shadows</span>
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_shadows ray tracer" title="How the ray tracer softens shadows (sun, lamps, muzzle lights), to compare looks and frame cost. Default hard; for soft shadows cone is recommended (one cone per light against the boxes, no noise)"><span>Ray tracer: shadows</span>
           <select class="pt-shadows" value=${v.r_pt_shadows} onChange=${(e) => set("r_pt_shadows", e.target.value)}>
-            <option value="hard">Hard (one ray)</option><option value="rays">Soft: rays over the light (reference)</option><option value="contact">Soft: contact-hardening blur (one ray)</option><option value="cone">Soft: cone vs box distance (one cone)</option><option value="hybrid">Hybrid: sun shadow map, lamps by rays</option><option value="denoise">Soft: few rays + denoise</option>
+            <option value="hard">Hard (one ray)</option><option value="cone">Soft: cone (recommended soft)</option><option value="rays">Soft: rays over the light (reference)</option><option value="contact">Soft: contact-hardening blur (one ray)</option><option value="hybrid">Hybrid: sun shadow map, lamps by rays</option><option value="denoise">Soft: few rays + denoise</option>
           </select></div>` : ""}
         ${v.r_renderer === "pathtrace" && v.r_pt_shadows === "rays" ? html`<div class="row" data-k="r_pt_shadow_rays ray tracer" title="Rays per light per pixel for the reference soft shadows: more is smoother and slower"><span>Ray tracer: shadow rays</span>
           <input type="range" class="pt-shadow-rays" min="1" max="64" step="1" value=${v.r_pt_shadow_rays} onInput=${(e) => set("r_pt_shadow_rays", e.target.value)} />

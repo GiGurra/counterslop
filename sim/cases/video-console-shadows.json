@@ -15,6 +15,6 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"r_shadow_filter\" = \"grid\"" } } } },
     { "n": 2, "alice": { "exec": "cl_showfps 1; cl_showfps" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"cl_showfps\" = \"1\"" } } } },
-    { "n": 1, "alice": { "exec": "r_shadow_quality 2; r_light_shadows 4; r_shadowmap_size 2048; r_shadow_cascades 1; r_shadow_filter tent; cl_showfps 0" } }
+    { "n": 1, "alice": { "exec": "r_shadow_quality 2; r_light_shadows 4; r_shadowmap_size 2048; r_shadow_cascades 2; r_shadow_filter tent; cl_showfps 0" } }
   ]
 }

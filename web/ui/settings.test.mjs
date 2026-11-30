@@ -34,10 +34,17 @@ test("muzzle lights: a player's own choice beats the machine's default", async (
   assert.equal(b.settings.get().r_muzzle_light, 0, "never set: the new default");
 });
 
+test("graphics defaults (operator's choice): 2 sun cascades, soft 2048² maps, casing shadows, dynamic lights on; the ray tracer's shadows hard", async () => {
+  const { settings } = await fresh({ _v: 4 });
+  const v = settings.get();
+  assert.deepEqual([v.r_shadow_cascades, v.r_shadow_quality, v.r_shadowmap_size, v.r_casing_shadows, v.r_muzzle_light, v.r_fx_lights, v.r_pt_shadows], [2, 2, 2048, 1, 1, 1, "hard"]);
+});
+
 test("phone defaults: valid values, lighter than the desktop's; a player's own choice stays", async () => {
   const { settings, CVARS, PHONE_DEFAULTS, coerce } = await fresh({ _v: 4, r_render_scale: 120 });
   for (const [k, v] of Object.entries(PHONE_DEFAULTS)) assert.equal(coerce(k, v), v, `${k} ${v} is a valid value`);
   assert.ok(PHONE_DEFAULTS.r_render_scale < CVARS.r_render_scale.def && PHONE_DEFAULTS.r_shadowmap_size < CVARS.r_shadowmap_size.def);
+  assert.ok(PHONE_DEFAULTS.r_shadow_cascades < CVARS.r_shadow_cascades.def && PHONE_DEFAULTS.r_casing_shadows < CVARS.r_casing_shadows.def);
   settings.setDefaults(PHONE_DEFAULTS);
   assert.equal(settings.get().r_render_scale, 120, "set by the player: kept");
   assert.equal(settings.get().r_shadow_quality, 1);

@@ -1352,7 +1352,7 @@
    "call": "uiField",
    "args": [
     ".shadow-cascades",
-    "1"
+    "2"
    ]
   },
   {
@@ -1368,7 +1368,7 @@
    "call": "expectState",
    "args": [
     {
-     "settings.r_shadow_cascades": 1,
+     "settings.r_shadow_cascades": 2,
      "settings.r_shadow_filter": "tent"
     }
    ]

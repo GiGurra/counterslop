@@ -1,5 +1,5 @@
 {
- "description": "Casing shadows (r_casing_shadows, default off): the same views off then on: a rifle spray onto de_slop's floor in the sun (3 cascades: a casing is ~2 cm) and a round's worth (512) from above; on gs_megabyte in the server room under bob's muzzle light (its cube) over his spray, then 512 under the narrow spot lamp at (0, 4.3, -6) (its static tile bakes again with the casings; the wide ceiling panels' tiles are ~40 cm a texel on the floor: too coarse for a casing), far and close; then Options → Video's checkbox",
+ "description": "Casing shadows (r_casing_shadows, default on): the same views off then on: a rifle spray onto de_slop's floor in the sun (3 cascades: a casing is ~2 cm) and a round's worth (512) from above; on gs_megabyte in the server room under bob's muzzle light (its cube) over his spray, then 512 under the narrow spot lamp at (0, 4.3, -6) (its static tile bakes again with the casings; the wide ceiling panels' tiles are ~40 cm a texel on the floor: too coarse for a casing), far and close; then Options → Video's checkbox",
  "clients": [
   "alice",
   "bob"
@@ -820,7 +820,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_muzzle_light 0"
+    "r_shadow_cascades 2; r_casing_shadows 1; r_muzzle_light 0"
    ]
   },
   {

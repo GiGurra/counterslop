@@ -340,6 +340,87 @@
    "client": "alice",
    "call": "exec",
    "args": [
+    "r_shadow_cascades 2; r_shadow_filter tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c2-tent",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    12,
+    {
+     "label": "rifle c2-tent"
+    }
+   ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 2,
+     "renderer.shadowFilter": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
     "r_shadow_cascades 3; r_shadow_filter grid"
    ]
   },
@@ -583,7 +664,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_shadow_filter tent"
+    "r_shadow_cascades 2; r_shadow_filter tent"
    ]
   }
  ],

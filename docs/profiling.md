@@ -152,9 +152,34 @@ What carries over from SwiftShader and what doesn't:
 - **Defaults that follow the GPU class** (`isSoftwareGpu`: `r_lamp_shadows`, `r_muzzle_light`)
   differ under `-gpu hw`: a scenario that counts lamp tiles pins `r_lamp_shadows`.
 
+## Default graphics: what they cost (`perf-defaults`, `perf-defaults-webgpu`)
+
+The defaults since 2026-11: 2 sun cascades (`r_shadow_cascades`, was 1), soft (`r_shadow_quality
+2`) 2048² maps, casing shadows on (`r_casing_shadows`, was off), muzzle and effect lights on
+(`r_muzzle_light`, `r_fx_lights`; off only on a software renderer). Phones keep 1 cascade and
+no casing shadows (`PHONE_DEFAULTS`, docs/touch.md). `go run ./cmd/sim -gpu hw -j 1
+perf-defaults perf-defaults-webgpu` on the Vega iGPU above (960×540): 512 casings lying around
+the player (de_slop in the sun, de_rackmount's spawn under its lamps), medians of 5 interleaved
+rounds of 30 frames each, GPU ms a frame (whole frame / its `gfx/shadow`):
+
+| map | renderer | c1, casings off | c2, casings off | c2, casings on |
+|---|---|---:|---:|---:|
+| de_slop | WebGL | 1.51 / 0.25 | 2.24 / 0.71 | 2.28 / 0.76 |
+| de_slop | WebGPU | 1.53 / 0.14 | 2.51 / 0.52 | 2.55 / 0.58 |
+| de_rackmount | WebGL | 2.34 / 0.40 | 3.27 / 0.79 | 3.25 / 0.78 |
+| de_rackmount | WebGPU | 2.43 / 0.22 | 3.70 / 0.59 | 3.70 / 0.63 |
+
+- The second cascade: +0.7-1.3 ms a frame (+40-65 %), about half in its depth pass and half
+  in the shading (picking and filtering a cascade per pixel). Still under 4 ms a frame on an iGPU.
+- Casing shadows in the sun: +0.00-0.06 ms (one instanced draw per cascade).
+- A firefight (`flashBench`: 4 muzzle lights starting at once, each rendering its cube shadow,
+  wall ms with a GPU sync, 2 rounds of 3): the frame they start in +~1 ms with casing shadows
+  (WebGL de_slop 3.9-4.0 -> 4.7-5.6, de_rackmount 5.1-5.4 -> 6.0-6.6; WebGPU de_slop 5.7-6.3 ->
+  6.8-6.9, de_rackmount 7.3-7.4 -> 8.5-8.8); lit frames after it and frames without a flash the same.
+
 ## Casing shadows (`r_casing_shadows`): what they cost
 
-Off by default. With it on, the casings (an instanced batch, `engine/instanced.js`) go into
+On by default (off on phones). With it on, the casings (an instanced batch, `engine/instanced.js`) go into
 every shadow: one instanced depth draw per sun cascade (`gfx/shadow`), into a lamp's static
 tiles when the casings in its reach change (`gfx/lamps`: none while they lie still; a spray
 under a lamp bakes its tiles again each frame a casing moves), into each face of a muzzle or

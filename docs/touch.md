@@ -65,7 +65,10 @@ rows), overlays scroll if they must. `body.touch`: no key help, "tap" texts,
 no F-keys on vote cards, the radar smaller and higher, the slot list becomes
 the strip, the ammo above it. Held upright: a "turn your phone" hint; fullscreen
 on Android also locks landscape. `PHONE_DEFAULTS` (ui/settings.js): lighter
-graphics on a coarse-pointer device, only for what the player hasn't set.
+graphics on a coarse-pointer device, only for what the player hasn't set:
+75 % render scale, hard 1024² sun shadows in one cascade (the desktop's second cascade
+costs +40-65 % GPU time on an iGPU: docs/profiling.md "Default graphics"), no casing
+shadows, lamp shadows only where the map flags them, no lamp shadows of players.
 
 ## Tests
 

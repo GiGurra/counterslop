@@ -1,14 +1,14 @@
 {
-  "name": "Casing shadows from the console: r_casing_shadows is off by default (today's look), 1 turns it on (casings cast into every shadow; Options → Video has the same checkbox, enabled with r_casings), and casings still eject and stay either way",
+  "name": "Casing shadows from the console: r_casing_shadows is on by default, 0 turns it off (casings cast into every shadow; Options → Video has the same checkbox, enabled with r_casings), and casings still eject and stay either way",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [22, 0, -22], "yaw": 1.5708, "slots": { "primary": { "id": "prompt", "ammo": 30, "reserve": 90 } } } },
   "script": [
     { "n": 2, "alice": { "exec": "r_casing_shadows" } },
-    { "expect": { "alice": { "consoleText": { "contains": "\"r_casing_shadows\" = \"0\"" } } } },
-    { "n": 2, "alice": { "exec": "r_casing_shadows 1; r_casing_shadows" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_casing_shadows\" = \"1\"" } } } },
+    { "n": 2, "alice": { "exec": "r_casing_shadows 0; r_casing_shadows" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_casing_shadows\" = \"0\"" } } } },
     { "n": 30, "alice": { "b": ["fire"] } },
     { "expect": { "alice": { "shots": 2, "casings": 2 } } },
-    { "n": 2, "alice": { "exec": "r_casing_shadows 0" } }
+    { "n": 2, "alice": { "exec": "r_casing_shadows 1" } }
   ]
 }

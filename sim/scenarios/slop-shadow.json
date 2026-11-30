@@ -137,7 +137,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_quality 2; r_shadow_cascades 1"
+    "r_shadow_quality 2; r_shadow_cascades 2"
    ]
   },
   {
