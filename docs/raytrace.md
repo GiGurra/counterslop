@@ -391,6 +391,22 @@ de_legacy's long doors, steps per pixel, primary / every ray): SAH 24.5 / 40.6, 
 there holds only the viewer's own body: about one test a pixel with either structure; a
 crowded round is where `r_pt_accel_dyn grid` would show.
 
+On a real GPU (the AMD Vega iGPU, `-gpu hw`: the same spawns at 480×270 rays, `hard`, trace
+GPU ms from timestamp queries, medians of 5 interleaved rounds of 30 frames) the grids win by
+far more than on SwiftShader, and the BVHs tie:
+
+| map | sah | median | lbvh | grid | grid2 |
+|---|---:|---:|---:|---:|---:|
+| de_legacy | 4.66 | 4.77 (1.02×) | 4.69 (1.01×) | 2.29 (0.49×) | 2.35 (0.50×) |
+| de_rackmount | 17.89 | 18.04 (1.01×) | 18.14 (1.01×) | 7.74 (0.43×) | 7.69 (0.43×) |
+| de_stack | 6.91 | 7.06 (1.02×) | 7.22 (1.04×) | 2.81 (0.41×) | 2.78 (0.40×) |
+
+SwiftShader's 0.80–0.90× becomes 0.40–0.50×: on a GPU the BVH's divergent, stack-deep walk
+costs about twice the grid's short DDA, and SAH's fewer steps buy nothing over median or LBVH.
+`grid` and `grid2` tie on these maps. So on hardware `grid` (or `grid2`) is the better default for
+the static part; the cone shadow still walks a BVH (`accelFor`), the one variant this doesn't
+speed up (cone on de_rackmount 17.5 ms vs `hard` + grid 7.7).
+
 What is not done (P3, if the RTX numbers ask for it): a kd-tree (SAH), an octree, tighter
 bounds for the dynamic part (OBBs, spheres, k-DOPs); the grids for the cone shadow's walk.
 
@@ -465,6 +481,10 @@ after; the shadowed decals' luminance is asserted (`lums`).
   (gs_megabyte: 20, cq_moonshot: 19), whatever the shadow variant (`hard` included): its
   GPU process dies in the compile. de_* maps (up to 9) compile; the bigger soft variants take
   ~2–3× `hard`'s compile time there.
+  It is SwiftShader's limit only: on a real GPU (the Vega, `-gpu hw`) every variant compiles and
+  draws on both (960×540 rays, trace GPU ms, 30 frames): gs_megabyte hard 18.8, contact 20.2,
+  cone 21.4, denoise 4 37.1, rays 16 101.9, hybrid 12.1 (+ its raster sun map); cq_moonshot
+  hard 37.1, contact 41.1, cone 44.5, denoise 4 91.9, rays 16 284.6, hybrid 32.4.
 
 ## Testing
 
@@ -573,4 +593,20 @@ the order, not the ratios (on an RTX 5080 the tracer holds a vsync-capped 120 fp
   sees: the budget (`r_pt_shadow_lights`) bounds it on lamp-dense maps. 4 rays: under cone on both,
   and at the audit spots as close to `rays 64` as cone (mean |diff| /255 at long-doors' corner 0.38
   vs cone 0.21, lab_lights spot-crate 0.20 vs 0.09; no crease at the opening's corner).
+- **On a real GPU** (an AMD Vega iGPU, Ryzen 5000 "Renoir" (RADV); `go run ./cmd/sim -gpu hw`;
+  the same views, trace GPU ms from timestamp queries, medians of 5 interleaved rounds of 30
+  frames; docs/profiling.md "On a real GPU"), the order changes:
+
+  | view (rays) | hard | cone | denoise 2 | denoise 4 |
+  |---|---:|---:|---:|---:|
+  | de_rackmount spawn, 480×270 | 17.9 | 17.5 (0.98x) | 31.7 (1.77x) | 56.9 (3.2x) |
+  | lab_lights spots, 480×270 | 5.0 | 7.8 (1.56x) | 7.8 (1.57x) | 11.4 (2.3x) |
+  | de_rackmount spawn, 960×540 | 65.4 | 60.8 (0.93x) | 115.1 (1.76x) | 209.2 (3.2x) |
+  | lab_lights spots, 960×540 | 18.9 | 29.4 (1.55x) | 29.5 (1.56x) | 43.7 (2.3x) |
+
+  SwiftShader had cone at 2.2–2.6× `hard` and `denoise 4` under it; on the Vega cone costs what
+  `hard` does under many lamps (de_rackmount: the culled, budgeted lamps leave few cones to
+  march) and 1.55× under lab_lights' wide spots, while `denoise` costs its N rays a light
+  (2 rays ≈ cone, 4 rays 2.3–3.2× `hard`). On real hardware cone is the cheaper soft shadow,
+  4 rays never. (The tracer is ~100–200× SwiftShader: de_rackmount hard 1799 -> 17.9 ms.)
 

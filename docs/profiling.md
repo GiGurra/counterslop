@@ -95,6 +95,63 @@ buffers (`engine/gpu/renderer.js`).
   GPU, not a CPU rasteriser, so the `gfx/*` GPU columns mean what they say. The log names the
   adapter per client, and the run fails if it came up on SwiftShader.
 
+## On a real GPU: an AMD Vega iGPU (`cmd/sim -gpu hw`)
+
+The questions SwiftShader's numbers left open, on real hardware: an AMD Radeon Vega iGPU
+(Ryzen 5000 "Renoir", Mesa RADV; WebGL through ANGLE on Vulkan, WebGPU's hardware adapter),
+headless Chrome, 960×540 unless said, GPU ms from the timer / timestamp queries (real on
+hardware), medians of 5 interleaved A/B rounds of 30 frames each (`profile`), on an otherwise
+idle machine. An iGPU sits well under a desktop card: read the ratios.
+
+What carries over from SwiftShader and what doesn't:
+
+- **Speed**: 100–200× SwiftShader for the tracer (de_rackmount's spawn `hard`, 480×270 rays:
+  1799 -> 17.9 ms; lab_lights 1075 -> 5.0 ms). The raster renderers draw the competitive maps in
+  1.2–2.8 GPU ms. The renderer + perf-profile* scenarios: 98 s -> 12 s for renderer-webgpu +
+  renderer-pathtrace.
+- **Ray tracer shadows** (docs/raytrace.md "Soft shadows"): cone ≈ `hard` under many lamps
+  (0.93–0.98×) and 1.55× under lab_lights' spots; `denoise 2` 1.56–1.77×, `denoise 4` 2.3–3.2×.
+  SwiftShader had it the other way round (cone 2.2–2.6×, denoise 4 1.4–2.2×).
+- **`r_pt_accel`** (docs/raytrace.md "Acceleration structures"): grid / grid2 0.40–0.50× SAH
+  (SwiftShader 0.80–0.90×); SAH, median and LBVH within 4% of each other.
+- **Lit tracer on gs_megabyte / cq_moonshot**: compiles and draws in every variant (SwiftShader's
+  GPU process dies compiling it).
+- **`r_lamp_shadows` flagged vs near (16)**, whole-frame GPU ms:
+
+  | map | WebGL flagged | WebGL near | WebGPU flagged | WebGPU near |
+  |---|---:|---:|---:|---:|
+  | de_rackmount | 1.80 | 2.46 (+0.66) | 1.91 | 2.68 (+0.77) |
+  | cq_moonshot | 2.25 | 2.53 (+0.28) | 2.57 | 2.82 (+0.25) |
+  | de_stack | 1.89 | 2.05 (+0.16) | 2.01 | 2.23 (+0.22) |
+  | he_merge_hell | 1.23 | 1.29 (+0.06) | 1.39 | 1.50 (+0.11) |
+  | gs_megabyte | 1.61 | 1.63 (+0.02) | – | – |
+
+  SwiftShader's +22–150% a frame (why software renderers default to `flagged`) is at most
+  +0.8 ms on the Vega, inside any frame budget: `near` stays the hardware default.
+  (WebGPU gs_megabyte: its lamp bake stalls after switching from `near` on another map to
+  `flagged`, on SwiftShader too; a bug of its own, not a cost.)
+- **WebGPU frames in flight** (`r_gpu_fence`; the default 2, engine/inflight.js), the live loop
+  on de_rackmount's spawn, 1280×720, 5 rounds of 3 s each (headless vsync: 60 Hz):
+
+  | renderer | fence | presented fps | GPU ms a frame | latch -> GPU done ms |
+  |---|---:|---:|---:|---:|
+  | webgpu | 1 | 60 | 4.8 | 7.4 |
+  | webgpu | 2 | 60 | 4.8 | 7.4 |
+  | pathtrace | 1 | 7.9 | 114.5 | 120 |
+  | pathtrace | 2 | 8.7 | 115.0 | 217 |
+
+  When the GPU keeps up (raster), 1 and 2 are the same frames. When it can't (the tracer at full
+  scale on an iGPU) a second frame in flight buys 10% fps for +97 ms (+80%) input-to-photon
+  latency. 2 is still a fair default against the queue running away (its reason), but a
+  GPU-bound tracer plays better at `r_gpu_fence 1`.
+- **Precision**: the GLSL hash (`gen/glsl/noise.js`: `fract(sin(dot(p, k)) * 43758.5453)`, the
+  sky's stars too) gives different values on RADV than on SwiftShader (each GPU's `sin` rounds
+  its own way), so wall damage, sand mottle and slime puddles land in other places per GPU. The
+  pattern is just as random, only placed elsewhere: cosmetic, but no two GPUs draw a map quite
+  alike, and luminance checks tuned on SwiftShader's pattern can sit at the edge (overlay-shadows).
+- **Defaults that follow the GPU class** (`isSoftwareGpu`: `r_lamp_shadows`, `r_muzzle_light`)
+  differ under `-gpu hw`: a scenario that counts lamp tiles pins `r_lamp_shadows`.
+
 ## Casing shadows (`r_casing_shadows`): what they cost
 
 Off by default. With it on, the casings (an instanced batch, `engine/instanced.js`) go into
