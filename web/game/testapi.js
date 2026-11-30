@@ -76,8 +76,17 @@ export function installTestApi(g) {
   // Let Preact render. A timer, not rAF: background headless tabs throttle rAF.
   // A live renderer switch under way (game/main.js swapRenderer: r_renderer or a canvas flag changed): done.
   // A swap a test holds (holdSwap) counts as settled: it waits on the test.
+  // A live renderer switch (swapRenderer) steps on the game's frames (stepSwap: map, compiles,
+  // handover when ready). A realtime page runs frames only while live (testCtl.live), so while a
+  // swap is under way the live loop runs, as it always does in a real browser; without it the
+  // swap never ended (latency-knobs hung at 'r_desynchronized 1'). A lockstep page settles the
+  // swap itself (settleSwap).
   const gfxSettled = async () => {
-    while (g.gfxSwap?.busy && !g.gfxSwap.held) await Promise.race([g.gfxSwap.busy, new Promise((r) => setTimeout(r, 30))]); // wall: polls for the hold (the swap awaits a device, not game time)
+    const drive = !globalThis.__vclock && !g.testCtl.live && !!g.gfxSwap?.busy;
+    if (drive) g.testCtl.live = true;
+    try {
+      while (g.gfxSwap?.busy && !g.gfxSwap.held) await Promise.race([g.gfxSwap.busy, new Promise((r) => setTimeout(r, 30))]); // wall: polls for the hold (the swap awaits a device, not game time)
+    } finally { if (drive) g.testCtl.live = false; }
   };
   const nextFrame = () => new Promise((r) => setTimeout(r, 30)).then(() => globalThis.__vclock?.settle()); // wall: the browser's own work (Preact renders), no game time
   const round = (v) => Math.round(v * 1000) / 1000;
