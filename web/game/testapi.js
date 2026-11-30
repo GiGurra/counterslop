@@ -396,13 +396,16 @@ export function installTestApi(g) {
     },
     // Frozen frames (dt 0) until expectState(want) holds, e.g. a renderer program that
     // compiles in the background ({"renderer.rt.shadows": "cone"}); throws after ms.
-    async drawUntil(want, ms = 60000) {
+    // Lockstep pages draw nothing unless asked: {gpu: true} draws each frame on the GPU
+    // (for state a frame's GPU work sets, e.g. the tracer's heatmap stats read back).
+    async drawUntil(want, ms = 60000, { gpu = false } = {}) {
       const t0 = wallNow(); // wall: hang guard (pipelines compile in real time)
       for (;;) {
         try { return api.expectState(want); } catch (e) {
           if (wallNow() - t0 > ms) throw e; // wall: hang guard
         }
-        g.frame(performance.now(), 0, true);
+        if (gpu) withGL(() => g.frame(performance.now(), 0, true));
+        else g.frame(performance.now(), 0, true);
         await g.gfx.sync?.();
         await new Promise((r) => setTimeout(r, 5)); // wall: polls browser work (no game time)
         await pumpPage();

@@ -303,6 +303,13 @@
     {"client": "alice", "call": "uiField", "args": [".pt-shadow-lights", "0"]},
     {"client": "alice", "call": "uiAbsent", "args": [".pt-shadow-rest"]},
     {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_shadow_lights": 0, "settings.r_pt_shadow_rest": "hard"}]},
+    {"client": "alice", "call": "uiField", "args": [".pt-accel", "lbvh"]},
+    {"client": "alice", "call": "draw"},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_accel": "lbvh", "renderer.rt.accel.static": "lbvh", "renderer.shaderErrors.length": 0}]},
+    {"client": "alice", "call": "uiField", "args": [".pt-accel", "sah"]},
+    {"client": "alice", "call": "uiField", "args": [".pt-accel-debug", "1"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.r_pt_accel_debug": 1}]},
+    {"client": "alice", "call": "uiField", "args": [".pt-accel-debug", "0"]},
     {"client": "alice", "call": "ui", "args": ["play"]},
     {
       "client": "*",

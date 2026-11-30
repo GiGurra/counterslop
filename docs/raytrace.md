@@ -19,6 +19,8 @@ renderers (engine/lightstate.js).
 | `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
 | `r_pt_shadow_lights` | the shadow budget: per pixel only the N (1..8) lights that light it most (their unshadowed contribution's luminance; the sun counts as one) cast the variant's shadow; 0 (default) every light. Any variant. The rest per `r_pt_shadow_rest`. Options row (Video) with the tracer. Where two lights' ranks swap, the variant's soft shadow cross-fades into the rest's (both pay there) |
 | `r_pt_shadow_rest` | the lights past the budget: `hard` (default) a hard ray each (no light through walls), `off` none (cheapest). Options row only with a budget |
+| `r_pt_accel` | the static acceleration structure (the map's boxes): `sah` (default: binned SAH BVH), `median`, `lbvh`; live (rebuilt). Below, "Acceleration structures" |
+| `r_pt_accel_debug` | the traversal heatmap: 0 off (default), 1 the primary ray's steps, 2 every ray's (shadow rays too), 3 the primary ray in the static structure only, 4 in the dynamic one only. Its own pipelines (`...+heat<N>`); Options → Renderer rows with the tracer |
 | render scale | `r_render_scale`, the one setting of every renderer (default 100%): switching renderers keeps it |
 
 Where WebGPU can't start, the page runs WebGL and says why (the WebGPU fallback chain).
@@ -258,6 +260,92 @@ All of them softening lamps as well show the bulbs' housings: a 10 cm bulb half 
 fixture lights the wall around it that the hard ray (from its centre) leaves in the
 housing's shadow (lab_lights).
 
+## Acceleration structures (`r_pt_accel`)
+
+The map's static structure is chosen by `r_pt_accel` (Options → Renderer, pathtrace only),
+to compare build time, memory and trace time. Every choice so far is a BVH in the one node
+layout (`bvh.js`: 2 vec4 a node, children in pairs), so they share one traversal (WGSL and
+its JS twin `trace`) and differ only in the build:
+
+| `r_pt_accel` | build | the tree |
+|---|---|---|
+| `sah` (default) | binned SAH: 12 bins on each axis, the cheapest split by surface area × count (or a leaf) | the tightest; unchanged by this option (its bytes are pinned by a hash in bvh.test.mjs) |
+| `median` | the median centroid on the widest centroid axis (a sort per node) | balanced (shallowest) but blind to empty space: more node tests per ray |
+| `lbvh` | 30-bit Morton codes of the centroids, sorted once; a node splits where its range's highest differing bit turns on | the cheapest build (one sort, no box sweeps), loosest boxes, deepest |
+
+All three: leaves of up to 4, deterministic, every box once (bvh.test.mjs, each build traced
+against internal/sim's raycast on whole maps). The dynamic structure (players, movers' parts,
+cars, casings: rebuilt every frame) stays SAH for now.
+
+**Seeing it** (`r_pt_accel_debug`): a heatmap of the steps per pixel, node box tests plus
+primitive tests, as the traversal counts them (bvh.js `trace`'s `steps` counts the same).
+Colour: dark blue (0) → blue → cyan → green → yellow → red → white at 127+ (mode 2: 1023+), on a log scale
+(`HEAT_RAMP`, `heatColor`), shaded by the hit's brightness so the scene still reads. Mode 2
+counts the shadow rays of the variant drawing (contact and denoise run as `hard` there: their
+output passes would overwrite the heat; the cone's debug view as `cone`). The counters exist
+only in the heatmap's pipelines (`rtWgsl(mode, budget, heat)`; at 0 the WGSL is byte for byte
+what it was, raytrace.test.mjs). The frame's sums go to `rtStats[2..3]`:
+`__cs.state().renderer.rt.accel` has `stepsPerPixel`, `nodeTestsPerPixel`, `primTestsPerPixel`
+(of the last heatmap frame read back, `heatOf` its mode) beside the static structure's
+`static`, `staticNodes`, `staticBytes`, `staticBuildMs` and the dynamic one's; the FPS
+overlay (`cl_showfps`) prints them as an `accel` line. Scenario
+`renderer-pathtrace-accel`: each structure's heatmaps at de_legacy's long doors and from above.
+
+### Per map
+
+`node web/engine/accel.bench.mjs -md` (the CPU: build ms of `buildStatic`, its nodes and
+bytes, and per primary ray, through the JS twin, the node and primitive tests and the twin's
+time; 160×90 rays from four eyes: each team's spawn towards the other's, two from above;
+medians of 5 interleaved rounds; a shared, noisy machine: read the ratios):
+
+| map | structure | prims | build ms | nodes | KB | depth | node tests / ray | prim tests / ray | steps / ray | JS trace ns / ray |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| de_slop | sah | 25 | 0.8 | 17 | 2 | 5 | 6.8 | 3.3 | 10.1 | 289 |
+| de_slop | median | 25 | 0.3 | 15 | 2 | 4 | 8.6 | 5.8 | 14.4 | 353 |
+| de_slop | lbvh | 25 | 0.3 | 19 | 2 | 5 | 10.1 | 7.0 | 17.1 | 442 |
+| de_legacy | sah | 88 | 0.5 | 61 | 7 | 9 | 12.1 | 4.9 | 17.1 | 438 |
+| de_legacy | median | 88 | 0.3 | 63 | 7 | 6 | 16.0 | 5.6 | 21.6 | 518 |
+| de_legacy | lbvh | 88 | 0.2 | 59 | 7 | 9 | 16.0 | 6.2 | 22.2 | 532 |
+| de_stack | sah | 217 | 0.6 | 149 | 18 | 10 | 16.3 | 4.1 | 20.4 | 509 |
+| de_stack | median | 217 | 0.4 | 127 | 18 | 7 | 19.1 | 6.4 | 25.5 | 595 |
+| de_stack | lbvh | 217 | 0.3 | 175 | 19 | 12 | 18.0 | 5.0 | 23.0 | 543 |
+| de_rackmount | sah | 68 | 0.3 | 45 | 6 | 7 | 11.9 | 6.3 | 18.2 | 450 |
+| de_rackmount | median | 68 | 0.1 | 39 | 5 | 6 | 11.9 | 8.8 | 20.7 | 496 |
+| de_rackmount | lbvh | 68 | 0.2 | 51 | 6 | 11 | 17.6 | 6.5 | 24.2 | 544 |
+| de_cloudfarm | sah | 89 | 0.2 | 53 | 7 | 8 | 11.7 | 6.0 | 17.7 | 462 |
+| de_cloudfarm | median | 89 | 0.2 | 63 | 8 | 6 | 17.3 | 5.7 | 23.0 | 555 |
+| de_cloudfarm | lbvh | 89 | 0.1 | 61 | 7 | 8 | 18.0 | 10.4 | 28.4 | 642 |
+| gs_megabyte | sah | 1868 | 4.5 | 1225 | 155 | 16 | 25.8 | 3.3 | 29.1 | 700 |
+| gs_megabyte | median | 1868 | 3.7 | 1023 | 149 | 10 | 43.2 | 8.2 | 51.4 | 1161 |
+| gs_megabyte | lbvh | 1868 | 1.6 | 1351 | 159 | 18 | 41.1 | 3.9 | 45.0 | 1041 |
+| cq_moonshot | sah | 532 | 1.3 | 357 | 44 | 12 | 14.2 | 3.8 | 18.0 | 441 |
+| cq_moonshot | median | 532 | 1.0 | 295 | 42 | 9 | 21.4 | 8.3 | 29.6 | 661 |
+| cq_moonshot | lbvh | 532 | 0.7 | 411 | 46 | 17 | 23.7 | 3.5 | 27.2 | 614 |
+| rc_hotfix_highway | sah | 161 | 0.4 | 109 | 13 | 10 | 14.6 | 2.2 | 16.8 | 425 |
+| rc_hotfix_highway | median | 161 | 0.3 | 127 | 14 | 7 | 22.1 | 6.6 | 28.7 | 642 |
+| rc_hotfix_highway | lbvh | 161 | 0.3 | 125 | 14 | 12 | 12.7 | 3.6 | 16.3 | 424 |
+
+What it says: the maps are small (25–1868 boxes, a few big ones), so every build takes a few
+ms at most and the trees fit in under 160 KB. SAH takes the fewest steps on nearly every map
+(median and LBVH 20–75% more; gs_megabyte, the largest, 1.5–1.8×); LBVH draws level with it on
+rc_hotfix_highway (a long road of similar boxes, where the Morton order is the road's). The
+trace time follows the steps.
+
+On the GPU (`perf-profile-pathtrace-accel`: the spawn view, 960×540 at 50%, trace (GPU) ms,
+medians of 3 interleaved rounds of 6 frames; SwiftShader on a loaded shared machine, load
+~15: read the ratios; the operator's RTX 5080 numbers belong here too):
+
+| map | sah | median | lbvh |
+|---|---:|---:|---:|
+| de_legacy | 801 | 813 (1.01×) | 842 (1.05×) |
+| de_rackmount | 1837 | 1888 (1.03×) | 2009 (1.09×) |
+| de_stack | 1166 | 1267 (1.09×) | 1321 (1.13×) |
+
+The order is the steps' (SAH < median < LBVH), the gaps smaller: SwiftShader's fixed cost per
+invocation and the shading dominate a frame (see "Frame time"). Heatmap (scenario
+`renderer-pathtrace-accel`, primary rays at de_legacy's long doors): SAH 24.5 steps per pixel,
+median 29.9, LBVH 47.5; every ray (shadow rays too): SAH 40.6, median 53.8.
+
 ## Not in phase 1
 
 - Bounces / GI, temporal accumulation (later phases, behind options of their own); `denoise` (above) filters only the shadow terms, spatially.
@@ -304,7 +392,11 @@ housing's shadow (lab_lights).
   0.088 -> 0.016, no bias), no bleed over a depth step or a crease, a grazing floor still blurred, the
   near ring; its WGSL (own defines, one call site per traversal, the passes' bindings), and no
   other variant's WGSL changed.
-- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
+- `bvh.test.mjs` (r_pt_accel): every build holds every box once, nests, is deterministic and
+  traces what internal/sim's raycast does; SAH's bytes pinned; Morton codes; SAH's steps the
+  fewest on de_legacy / de_rackmount; `raytrace.test.mjs`: each build's records trace the same
+  hits, the heatmap's WGSL (its counters, none without it), its ramp.
+- Case `video-renderer-console`: `r_pt_accel`, `r_pt_accel_debug`, `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)
 

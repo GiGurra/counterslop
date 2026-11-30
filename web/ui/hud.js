@@ -780,6 +780,14 @@ export function mountHud(el, actions) {
           <select class="pt-shadow-debug" value=${String(v.r_pt_shadow_debug)} onChange=${(e) => set("r_pt_shadow_debug", e.target.value)}>
             <option value="0">Off</option><option value="1">Every light</option><option value="2">Lamps and muzzle lights</option><option value="3">Sun</option>
           </select></div>` : ""}
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_accel ray tracer acceleration structure bvh" title="The map's acceleration structure the rays are traced through: compare build time, memory and frame time (the profiler shows them)"><span>Ray tracer: acceleration structure</span>
+          <select class="pt-accel" value=${v.r_pt_accel} onChange=${(e) => set("r_pt_accel", e.target.value)}>
+            <option value="sah">BVH: binned SAH</option><option value="median">BVH: median split</option><option value="lbvh">BVH: LBVH (Morton codes)</option>
+          </select></div>` : ""}
+        ${v.r_renderer === "pathtrace" ? html`<div class="row" data-k="r_pt_accel_debug ray tracer traversal heatmap debug" title="Debug: colour each pixel by the steps its rays took through the acceleration structures (blue few, red and white many)"><span>Ray tracer: traversal heatmap (debug)</span>
+          <select class="pt-accel-debug" value=${String(v.r_pt_accel_debug)} onChange=${(e) => set("r_pt_accel_debug", e.target.value)}>
+            <option value="0">Off</option><option value="1">Primary rays</option><option value="2">Every ray (shadows too)</option><option value="3">Primary rays: static only</option><option value="4">Primary rays: dynamic only</option>
+          </select></div>` : ""}
         <div class="row" data-k="r_power_preference"><span>GPU power</span>
           <select class="power-pref" value=${v.r_power_preference} onChange=${(e) => set("r_power_preference", e.target.value)}>
             <option value="default">Default</option>

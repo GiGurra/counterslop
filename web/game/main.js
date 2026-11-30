@@ -2,6 +2,7 @@ import { maxInFlightFor } from "../engine/inflight.js";
 import { createRendererFor } from "../engine/renderer.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
 import { lampShadowText } from "../engine/lightstate.js";
+import { accelText } from "../engine/bvh.js";
 import { chain, translate, scale, rotY } from "../engine/math.js";
 import { hexRgb } from "../gen/color.js";
 import { PALETTE } from "../assets/palette.js";
@@ -2188,6 +2189,7 @@ function latencyReadout() {
     `in flight ${r.inFlight}${r.maxInFlight ? `/${r.maxInFlight} (skipped ${r.skipped})` : ""} · latch→gpu ${ms(r.latchToGpuMs)} · est. input→present ${ms(est)}`,
     lamps,
     dyn,
+    ...(r.rt?.accel ? [accelText(r.rt.accel)] : []),
     `aa ${r.aa}${r.renderScale !== 1 ? ` · scale ${Math.round(r.renderScale * 100)}% (${r.target.join("×")})` : ""}`,
     `desync ${flag(ctxFlags.desynchronized, i.desynchronized)} · power ${i.powerPreference} · fence ${r.maxInFlight || "off"}${!s.r_gpu_fence && r.maxInFlight ? (gfxBackend !== "webgl" ? " (WebGPU default)" : " (unlocked default)") : ""} · late latch ${s.r_late_input ? "on" : "off"} · finish ${s.r_finish ? "on" : "off"}`,
   ];
@@ -2201,7 +2203,7 @@ const applyGfx = (s) => gfx.setOptions({
   // frames faster than the GPU drains them grows the driver queue without bound.
   maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, s.cl_loop, !!globalThis.__vclock), finish: !!s.r_finish,
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, dynShadows: s.r_dynlight_shadows,
-  dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest,
+  dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest, ptAccel: s.r_pt_accel, ptAccelDebug: s.r_pt_accel_debug,
 });
 applyGfx(settings.get());
 settings.subscribe(applyGfx);

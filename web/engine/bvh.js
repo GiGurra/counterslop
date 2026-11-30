@@ -8,8 +8,10 @@
 //          inner node, its children are nodes a and a + 1.
 //   prims: STRIDE vec4 per primitive, as the caller packs them (packBox, packSolid); the
 //          build only reorders whole records.
-// The build is binned SAH (BINS bins per axis, leaves of at most LEAF), deterministic:
-// the same boxes give the same arrays.
+// The build (r_pt_accel, ACCELS) is binned SAH by default (BINS bins per axis, leaves of at
+// most LEAF), or a median split, or an LBVH (Morton codes); every build is deterministic
+// (the same boxes give the same arrays) and writes the same node layout, so one traversal
+// (trace, and raytrace.js's WGSL) walks them all.
 //
 // The JS ray tests below (rayBox, rayWedge, trace) are the twins of the WGSL in
 // engine/gpu/raytrace.js, for the tests (bvh.test.mjs pins them against internal/sim's
@@ -19,9 +21,20 @@ import { SlopeNormal } from "./sim.gen.js";
 export const BINS = 12, LEAF = 4;
 export const NODE_VEC4 = 2;
 
-// bvhBuild(bounds, n): bounds a Float32Array/array of 6 floats per item (min xyz, max
-// xyz). Returns {nodes: Float32Array, order: Int32Array (item index per leaf slot), depth}.
-export function bvhBuild(bounds, n) {
+// The static structure's builds (r_pt_accel): sah (binned SAH: the default), median (split
+// at the median centroid on the widest axis: cheap, no cost model), lbvh (Morton codes of
+// the centroids sorted once, split at the highest differing bit: the cheapest, loosest).
+export const BVH_BUILDS = ["sah", "median", "lbvh"];
+
+// bvhBuild(bounds, n, method): bounds a Float32Array/array of 6 floats per item (min xyz,
+// max xyz). Returns {nodes: Float32Array, order: Int32Array (item index per leaf slot), depth}.
+export function bvhBuild(bounds, n, method = "sah") {
+  if (method === "median") return splitBuild(bounds, n, medianSplit);
+  if (method === "lbvh") return splitBuild(bounds, n, mortonSplit(bounds, n));
+  return sahBuild(bounds, n);
+}
+
+function sahBuild(bounds, n) {
   const order = new Int32Array(n);
   for (let i = 0; i < n; i++) order[i] = i;
   const cent = new Float32Array(n * 3);
@@ -112,6 +125,96 @@ export function bvhBuild(bounds, n) {
     stack.push([l + 1, mid, hi, depth + 1], [l, lo, mid, depth + 1]);
   }
   return { nodes: new Float32Array(nodes), order, depth: maxDepth };
+}
+
+// A top-down build whose split is split(order, cent, lo, hi, cmn, cmx) -> mid (it may
+// reorder order[lo, hi)); leaves of at most LEAF; children allocated in pairs, the left
+// one first (the layout sahBuild writes).
+function splitBuild(bounds, n, split) {
+  const order = new Int32Array(n);
+  for (let i = 0; i < n; i++) order[i] = i;
+  const cent = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) cent[i * 3 + a] = (bounds[i * 6 + a] + bounds[i * 6 + 3 + a]) * 0.5;
+  const nodes = [0, 0, 0, 0, 0, 0, 0, 0];
+  let maxDepth = 0;
+  const stack = [[0, 0, n, 1]];
+  while (stack.length) {
+    const [ni, lo, hi, depth] = stack.pop();
+    maxDepth = Math.max(maxDepth, depth);
+    const o = ni * 8;
+    if (hi === lo) continue; // an empty tree
+    const cmn = [Infinity, Infinity, Infinity], cmx = [-Infinity, -Infinity, -Infinity];
+    for (let a = 0; a < 3; a++) { nodes[o + a] = Infinity; nodes[o + 4 + a] = -Infinity; }
+    for (let k = lo; k < hi; k++) {
+      const i = order[k];
+      for (let a = 0; a < 3; a++) {
+        nodes[o + a] = Math.min(nodes[o + a], bounds[i * 6 + a]); nodes[o + 4 + a] = Math.max(nodes[o + 4 + a], bounds[i * 6 + 3 + a]);
+        cmn[a] = Math.min(cmn[a], cent[i * 3 + a]); cmx[a] = Math.max(cmx[a], cent[i * 3 + a]);
+      }
+    }
+    if (hi - lo <= LEAF) { nodes[o + 3] = lo; nodes[o + 7] = hi - lo; continue; }
+    let mid = split(order, cent, lo, hi, cmn, cmx);
+    if (!(mid > lo && mid < hi)) mid = (lo + hi) >> 1;
+    const l = nodes.length / 8;
+    nodes.push(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    nodes[o + 3] = l; nodes[o + 7] = 0;
+    stack.push([l + 1, mid, hi, depth + 1], [l, lo, mid, depth + 1]);
+  }
+  return { nodes: new Float32Array(nodes), order, depth: maxDepth };
+}
+
+// median: order[lo, hi) sorted by the centroid on the widest centroid axis (ties by item),
+// split in half.
+function medianSplit(order, cent, lo, hi, cmn, cmx) {
+  let a = 0;
+  for (let c = 1; c < 3; c++) if (cmx[c] - cmn[c] > cmx[a] - cmn[a]) a = c;
+  const part = Array.from(order.subarray(lo, hi)).sort((x, y) => cent[x * 3 + a] - cent[y * 3 + a] || x - y);
+  order.set(part, lo);
+  return (lo + hi) >> 1;
+}
+
+// lbvh: 30-bit Morton codes (10 bits an axis) of the centroids in the centroids' bounds,
+// sorted once (ties by item); a node splits where its range's highest differing bit turns
+// on (a binary search: the range is sorted), all-equal codes in half.
+export const MORTON_BITS = 10;
+export function mortonCode(x, y, z) { // x, y, z in [0, 1]
+  const q = (v) => Math.min((1 << MORTON_BITS) - 1, Math.max(0, Math.floor(v * (1 << MORTON_BITS))));
+  const spread = (v) => { let r = 0; for (let b = 0; b < MORTON_BITS; b++) r |= ((v >> b) & 1) << (3 * b); return r; };
+  return ((spread(q(x)) << 2) | (spread(q(y)) << 1) | spread(q(z))) >>> 0;
+}
+function mortonSplit(bounds, n) {
+  const code = new Uint32Array(n);
+  const mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  const c = (i, a) => (bounds[i * 6 + a] + bounds[i * 6 + 3 + a]) * 0.5;
+  for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], c(i, a)); mx[a] = Math.max(mx[a], c(i, a)); }
+  const u = (i, a) => (mx[a] > mn[a] ? (c(i, a) - mn[a]) / (mx[a] - mn[a]) : 0.5);
+  for (let i = 0; i < n; i++) code[i] = mortonCode(u(i, 0), u(i, 1), u(i, 2));
+  let sorted = false;
+  return (order, cent, lo, hi) => {
+    if (!sorted) { order.set(Array.from(order).sort((x, y) => code[x] - code[y] || x - y)); sorted = true; }
+    const a = code[order[lo]], b = code[order[hi - 1]];
+    if (a === b) return (lo + hi) >> 1;
+    const bit = 31 - Math.clz32((a ^ b) >>> 0);
+    let l = lo, h = hi - 1; // the first with the bit set: in (lo, hi - 1]
+    while (l + 1 < h) { const m = (l + h) >> 1; if ((code[order[m]] >>> bit) & 1) h = m; else l = m; }
+    return h;
+  };
+}
+
+// A structure's size: nodes, leaves, depth, bytes (its nodes' and, given, its records').
+export function bvhStats(bvh, primBytes = 0) {
+  const nodes = bvh.nodes.length / 8;
+  let leaves = 0;
+  for (let i = 0; i < nodes; i++) if (bvh.nodes[i * 8 + 7] > 0) leaves++;
+  return { nodes, leaves, depth: bvh.depth, bytes: bvh.nodes.byteLength + primBytes };
+}
+
+// The FPS overlay's line (cl_showfps) for the tracer's structures (renderer stats' rt.accel).
+export function accelText(a) {
+  const kb = (b) => `${(b / 1024).toFixed(0)} KB`;
+  const ms = (v) => (v == null ? "n/a" : `${v.toFixed(1)} ms`);
+  const heat = a.debug ? ` · heatmap ${a.debug}: ${a.stepsPerPixel == null || a.heatOf !== a.debug ? "…" : `${a.stepsPerPixel} steps/px (${a.nodeTestsPerPixel} node + ${a.primTestsPerPixel} prim tests)`}` : "";
+  return `accel static ${a.static} ${a.staticNodes} nodes ${kb(a.staticBytes)} built ${ms(a.staticBuildMs)} · dynamic ${a.dynamic} ${a.dynamicNodes} nodes ${kb(a.dynamicBytes)} built ${ms(a.dynamicBuildMs)}${heat}`;
 }
 
 function area(mn, mx) {
@@ -231,29 +334,53 @@ export function rayWedge(o, d, b, plane, tmin = 0, tmax = Infinity) {
 export const axisNormal = (axis, sign) => { const n = [0, 0, 0]; n[axis] = sign; return n; };
 
 // Nearest hit of o + t*d in (tmin, tmax) over a BVH of boxes (b: the reordered box list,
-// as packed): {t, n, i} or null. The WGSL traverses the same way (nearer child first).
-export function trace(bvh, boxes, o, d, tmin = 1e-4, tmax = Infinity) {
+// as packed): {t, n, i} or null. The WGSL's twin: the nearer child first, the farther one
+// on the stack with its entry t (popped only while it is nearer than the best hit). steps
+// (optional, {nodes, prims}): adds the node box tests and primitive tests made, as the
+// heatmap (r_pt_accel_debug) counts them.
+export function trace(bvh, boxes, o, d, tmin = 1e-4, tmax = Infinity, steps = null) {
   const N = bvh.nodes;
   if (!N.length || (N[7] === 0 && N[3] === 0)) return null; // empty: a root with neither children nor primitives
-  let best = null;
-  const stack = [0];
-  while (stack.length) {
-    const ni = stack.pop(), q = ni * 8;
-    const r = rayBox(o, d, [N[q], N[q + 1], N[q + 2]], [N[q + 4], N[q + 5], N[q + 6]], tmin, best ? best.t : tmax);
-    if (!r) continue;
-    const cnt = N[q + 7];
+  const inv = [1 / safe(d[0]), 1 / safe(d[1]), 1 / safe(d[2])];
+  let best = null, bt = tmax;
+  if (steps) steps.nodes++;
+  if (nodeT(N, 0, o, inv, bt) >= bt) return null;
+  const stack = []; // [node, entry t]
+  let ni = 0;
+  for (;;) {
+    const q = ni * 8, cnt = N[q + 7];
+    let next = -1;
     if (cnt > 0) {
       for (let k = N[q + 3]; k < N[q + 3] + cnt; k++) {
+        if (steps) steps.prims++;
         const b = boxes[k];
-        const h = b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, best ? best.t : tmax) : boxHit(o, d, b, tmin, best ? best.t : tmax);
-        if (h && (!best || h.t < best.t)) best = { ...h, i: k };
+        const h = b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, bt) : boxHit(o, d, b, tmin, bt);
+        if (h && h.t > tmin && h.t < bt) { best = { ...h, i: k }; bt = h.t; }
       }
-      continue;
+    } else {
+      const l = N[q + 3];
+      if (steps) steps.nodes += 2;
+      const tl = nodeT(N, l, o, inv, bt), tr = nodeT(N, l + 1, o, inv, bt);
+      if (tl < bt && tr < bt) { if (tl <= tr) { stack.push([l + 1, tr]); next = l; } else { stack.push([l, tl]); next = l + 1; } }
+      else if (tl < bt) next = l;
+      else if (tr < bt) next = l + 1;
     }
-    stack.push(N[q + 3] + 1, N[q + 3]);
+    while (next < 0 && stack.length) { const [s, t] = stack.pop(); if (t < bt) next = s; }
+    if (next < 0) return best;
+    ni = next;
   }
-  return best;
 }
+// a node's entry t (Infinity on a miss or at/after tmax): the WGSL's nodeT
+function nodeT(N, ni, o, inv, tmax) {
+  const q = ni * 8;
+  let tn = 0, tf = Infinity;
+  for (let a = 0; a < 3; a++) {
+    const t0 = (N[q + a] - o[a]) * inv[a], t1 = (N[q + 4 + a] - o[a]) * inv[a];
+    tn = Math.max(tn, Math.min(t0, t1)); tf = Math.min(tf, Math.max(t0, t1));
+  }
+  return tn <= tf && tn < tmax ? tn : Infinity;
+}
+const safe = (v) => (Math.abs(v) < 1e-20 ? (v >= 0 ? 1e-20 : -1e-20) : v);
 
 function boxHit(o, d, b, tmin, tmax) {
   const r = rayBox(o, d, b.min, b.max, tmin, tmax);

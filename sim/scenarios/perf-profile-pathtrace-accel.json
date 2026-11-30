@@ -1,0 +1,1428 @@
+{
+ "description": "perf-profile-pathtrace per static acceleration structure (r_pt_accel sah, median, lbvh; docs/raytrace.md 'Acceleration structures'): de_legacy's, de_rackmount's and de_stack's spawns, 3 interleaved rounds (sah median lbvh, then reversed, ...) of 6 frames each at 50% render scale (set here): read the medians. SwiftShader's Vulkan: compare the structures within a run, never across machines",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "each profile() draws 6 frames of the ray tracer on SwiftShader's compute, and the first drawUntil a map waits for its pipeline to compile: slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "pathtrace",
+ "steps": [
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_render_scale 50"
+   ]
+  },
+  {
+   "viewport": [
+    960,
+    540
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_showprof 2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_legacy"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "map": "de_legacy",
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.0.map": "de_legacy",
+     "prof.log.0.label": "sah r1",
+     "prof.log.0.frames": 6,
+     "prof.log.0.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.1.map": "de_legacy",
+     "prof.log.1.label": "median r1",
+     "prof.log.1.frames": 6,
+     "prof.log.1.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.2.map": "de_legacy",
+     "prof.log.2.label": "lbvh r1",
+     "prof.log.2.frames": 6,
+     "prof.log.2.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.3.map": "de_legacy",
+     "prof.log.3.label": "lbvh r2",
+     "prof.log.3.frames": 6,
+     "prof.log.3.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.4.map": "de_legacy",
+     "prof.log.4.label": "median r2",
+     "prof.log.4.frames": 6,
+     "prof.log.4.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.5.map": "de_legacy",
+     "prof.log.5.label": "sah r2",
+     "prof.log.5.frames": 6,
+     "prof.log.5.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.6.map": "de_legacy",
+     "prof.log.6.label": "sah r3",
+     "prof.log.6.frames": 6,
+     "prof.log.6.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.7.map": "de_legacy",
+     "prof.log.7.label": "median r3",
+     "prof.log.7.frames": 6,
+     "prof.log.7.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.8.map": "de_legacy",
+     "prof.log.8.label": "lbvh r3",
+     "prof.log.8.frames": 6,
+     "prof.log.8.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "de_legacy-prof",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "map": "de_rackmount",
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.9.map": "de_rackmount",
+     "prof.log.9.label": "sah r1",
+     "prof.log.9.frames": 6,
+     "prof.log.9.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.10.map": "de_rackmount",
+     "prof.log.10.label": "median r1",
+     "prof.log.10.frames": 6,
+     "prof.log.10.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.11.map": "de_rackmount",
+     "prof.log.11.label": "lbvh r1",
+     "prof.log.11.frames": 6,
+     "prof.log.11.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.12.map": "de_rackmount",
+     "prof.log.12.label": "lbvh r2",
+     "prof.log.12.frames": 6,
+     "prof.log.12.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.13.map": "de_rackmount",
+     "prof.log.13.label": "median r2",
+     "prof.log.13.frames": 6,
+     "prof.log.13.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.14.map": "de_rackmount",
+     "prof.log.14.label": "sah r2",
+     "prof.log.14.frames": 6,
+     "prof.log.14.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.15.map": "de_rackmount",
+     "prof.log.15.label": "sah r3",
+     "prof.log.15.frames": 6,
+     "prof.log.15.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.16.map": "de_rackmount",
+     "prof.log.16.label": "median r3",
+     "prof.log.16.frames": 6,
+     "prof.log.16.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.17.map": "de_rackmount",
+     "prof.log.17.label": "lbvh r3",
+     "prof.log.17.frames": 6,
+     "prof.log.17.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "de_rackmount-prof",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_stack"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "map": "de_stack",
+     "renderer.rt.shadows": "hard",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.18.map": "de_stack",
+     "prof.log.18.label": "sah r1",
+     "prof.log.18.frames": 6,
+     "prof.log.18.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.19.map": "de_stack",
+     "prof.log.19.label": "median r1",
+     "prof.log.19.frames": 6,
+     "prof.log.19.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r1"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.20.map": "de_stack",
+     "prof.log.20.label": "lbvh r1",
+     "prof.log.20.frames": 6,
+     "prof.log.20.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.21.map": "de_stack",
+     "prof.log.21.label": "lbvh r2",
+     "prof.log.21.frames": 6,
+     "prof.log.21.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.22.map": "de_stack",
+     "prof.log.22.label": "median r2",
+     "prof.log.22.frames": 6,
+     "prof.log.22.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.23.map": "de_stack",
+     "prof.log.23.label": "sah r2",
+     "prof.log.23.frames": 6,
+     "prof.log.23.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "sah"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "sah r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.24.map": "de_stack",
+     "prof.log.24.label": "sah r3",
+     "prof.log.24.frames": 6,
+     "prof.log.24.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel median"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "median"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "median r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.25.map": "de_stack",
+     "prof.log.25.label": "median r3",
+     "prof.log.25.frames": 6,
+     "prof.log.25.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.accel.static": "lbvh"
+    },
+    60000,
+    {
+     "gpu": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "lbvh r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.26.map": "de_stack",
+     "prof.log.26.label": "lbvh r3",
+     "prof.log.26.frames": 6,
+     "prof.log.26.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "de_stack-prof",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_accel sah"
+   ]
+  }
+ ]
+}

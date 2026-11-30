@@ -21,7 +21,7 @@
 // (FLAG_SHADOW_ONLY): they shadow the traced scene; their prisms are still the raster's.
 // Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, traced
 // decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
-import { bvhBuild, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
+import { bvhBuild, BVH_BUILDS, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
 import { bitMatrix } from "../instanced.js";
 import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
@@ -53,13 +53,16 @@ const RT_STRUCT = `struct RT {
 export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16 + 16;
 
 // A traversal of one BVH (nodes N, records P of `stride` vec4) as WGSL, named suffix:
-// trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1).
-function traversal(suffix, N, P, test) {
+// trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1). heat (the
+// heatmap's pipelines, r_pt_accel_debug): counts its node box tests and primitive tests
+// into rtHeat<suffix> (x nodes, y primitives), as bvh.js trace's steps.
+function traversal(suffix, N, P, test, heat = false) {
+  const c = (what) => (heat ? ` rtHeat${suffix}.${what};` : "");
   return `fn trace${suffix}(o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> vec2f {
   var best = tmax;
   var bi = -1.0;
   if (arrayLength(&${N}) < 2u || (${N}[1].w == 0.0 && ${N}[0].w == 0.0)) { return vec2f(best, bi); }
-  if (nodeT(${N}[0], ${N}[1], o, inv, best) >= best) { return vec2f(best, bi); }
+  ${heat ? `rtHeat${suffix}.x += 1u;\n  ` : ""}if (nodeT(${N}[0], ${N}[1], o, inv, best) >= best) { return vec2f(best, bi); }
   var stack: array<vec2f, ${STACK}>;
   var sp = 0u;
   var ni = 0u;
@@ -68,7 +71,7 @@ function traversal(suffix, N, P, test) {
     let cnt = u32(b.w);
     if (cnt > 0u) {
       let first = u32(${N}[ni * 2u].w);
-      for (var k = first; k < first + cnt; k++) {
+      for (var k = first; k < first + cnt; k++) {${c("y += 1u")}
         let t = ${test}(k, o, d, inv, tmin, best, anyHit);
         if (t < best) {
           best = t; bi = f32(k);
@@ -76,7 +79,7 @@ function traversal(suffix, N, P, test) {
         }
       }
     } else {
-      let l = u32(${N}[ni * 2u].w);
+      let l = u32(${N}[ni * 2u].w);${c("x += 2u")}
       let tl = nodeT(${N}[l * 2u], ${N}[l * 2u + 1u], o, inv, best);
       let tr = nodeT(${N}[l * 2u + 2u], ${N}[l * 2u + 3u], o, inv, best);
       if (tl < best && tr < best) {
@@ -102,7 +105,9 @@ function traversal(suffix, N, P, test) {
 }
 
 // The tracer's WGSL for a shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
-export const rtWgsl = (mode = "hard", budget = false) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+// heat: the traversal heatmap (r_pt_accel_debug 1..ACCEL_DEBUG_MAX: its own pipelines, HEAT_WGSL);
+// 0 leaves the WGSL as it was without it.
+export const rtWgsl = (mode = "hard", budget = false, heat = 0) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
 ${RT_STRUCT}
 @group(2) @binding(0) var<uniform> rt: RT;
 @group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
@@ -180,8 +185,8 @@ fn dynT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bo
   if (f.y == 0.0) { return boxHit(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], o, d, inv, tmin, tmax).t; }
   return solidHit(base, o, d, tmin, tmax).t;
 }
-${traversal("Stat", "sNodes", "sPrims", "statT")}
-${traversal("Dyn", "dNodes", "dPrims", "dynT")}
+${heat ? HEAT_STATE : ""}${traversal("Stat", "sNodes", "sPrims", "statT", !!heat)}
+${traversal("Dyn", "dNodes", "dPrims", "dynT", !!heat)}
 
 // A hard shadow ray: 1 lit, 0 blocked. The lighting (gen/glsl shadow.js, lights.js) calls
 // rtShadowL, the variant's (below), which casts these or its own.
@@ -194,7 +199,7 @@ fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
 }
 
 ${shadowWgsl(mode, budget)}
-${outWgsl(mode)}
+${heat ? heatOut(heat) : outWgsl(mode)}
 
 // The face of a box a hit is on, as engine/boxmesh.js lays its uv out: x faces u=z v=y,
 // y faces (and a wedge's slope, stretched along its rise) u=x v=z, z faces u=x v=y.
@@ -268,7 +273,7 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
 
   let hs = traceStat(rt.eye, d, inv, 0.0, ${FAR}.0, false);
   var hd = vec2f(INF, -1.0);
-  if (rt.nDyn > 0u) { hd = traceDyn(rt.eye, d, inv, 0.0, min(hs.x, ${FAR}.0), false); }
+  if (rt.nDyn > 0u) { hd = traceDyn(rt.eye, d, inv, 0.0, min(hs.x, ${FAR}.0), false); }${heat ? "\n  rtHeatPrimary = rtHeatStat + rtHeatDyn; rtHeatPrimaryS = rtHeatStat;" : ""}
   var col: vec3f;
   var depth = 1.0;
   var hn = vec3f(0.0); var hdist = 0.0; // the hit's normal and distance (0: none)
@@ -371,11 +376,62 @@ fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
 
 export const RT_WGSL = rtWgsl("hard");
 
+// ---- the acceleration structures (r_pt_accel) and the traversal heatmap (r_pt_accel_debug) ----
+// The static structure's choices (r_pt_accel): bvh.js's builds, one traversal.
+export const PT_ACCELS = BVH_BUILDS;
+// The shadow variant a heatmap pipeline runs: its own rays counted, but its output is the
+// heat: contact and denoise write their shadow terms for filter passes, so they count as
+// hard (one ray per light); the cone's debug view as the cone.
+export const heatShadowMode = (mode) => (mode === "contact" || mode === "denoise" ? "hard" : mode === "cone-debug" ? "cone" : mode);
+
+// Per pixel the steps its rays took through the acceleration structures (node box tests +
+// primitive tests, bvh.js trace's steps), by mode: 1 the primary ray (static + dynamic),
+// 2 every ray (primary, shadow rays: the shadow variant's), 3 the primary ray in the static
+// structure only, 4 in the dynamic one only. The pixel's colour is HEAT_RAMP at
+// log2(1 + steps) / log2(1 + the mode's heatMax: 127 for a primary ray, 1023 for every
+// ray), shaded by the hit's brightness so the scene still
+// reads; the sums go to rtStats[2] (node tests) and [3] (primitive tests): the frame's
+// steps per pixel (__cs.state().renderer.rt.accel). The viewmodel's pixels count nothing.
+export const ACCEL_DEBUG_MAX = 4;
+export const heatMax = (mode) => (mode === 2 ? 1023 : 127);
+export const HEAT_RAMP = [[0, 0, 0.25], [0, 0.25, 1], [0, 0.85, 0.85], [0.1, 0.85, 0.1], [1, 0.9, 0], [1, 0.15, 0], [1, 1, 1]];
+// the ramp at steps s, white from max on (the WGSL's heatColor)
+export function heatColor(s, max = 127) {
+  const t = Math.min(1, Math.log2(1 + Math.max(0, s)) / Math.log2(1 + max)) * (HEAT_RAMP.length - 1);
+  const i = Math.min(HEAT_RAMP.length - 2, Math.floor(t)), f = t - i;
+  return HEAT_RAMP[i].map((v, c) => v + (HEAT_RAMP[i + 1][c] - v) * f);
+}
+const HEAT_STATE = `var<private> rtHeatStat: vec2u;
+var<private> rtHeatDyn: vec2u;
+var<private> rtHeatPrimary: vec2u;
+var<private> rtHeatPrimaryS: vec2u;
+`;
+function heatOut(mode) {
+  const pick = { 1: "rtHeatPrimary", 2: "rtHeatStat + rtHeatDyn", 3: "rtHeatPrimaryS", 4: "rtHeatPrimary - rtHeatPrimaryS" }[mode] ?? "rtHeatPrimary";
+  const v = (c) => `vec3f(${c.map((x) => x.toFixed(2)).join(", ")})`;
+  return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); rtHeatStat = vec2u(0u); rtHeatDyn = vec2u(0u); rtHeatPrimary = vec2u(0u); rtHeatPrimaryS = vec2u(0u); }
+const HEAT_RAMP = array<vec3f, ${HEAT_RAMP.length}>(${HEAT_RAMP.map(v).join(", ")});
+fn heatColor(s: u32) -> vec3f {
+  let t = min(1.0, log2(1.0 + f32(s)) / ${Math.log2(1 + heatMax(mode)).toFixed(6)}) * ${HEAT_RAMP.length - 1}.0;
+  let i = min(${HEAT_RAMP.length - 2}u, u32(floor(t)));
+  return mix(HEAT_RAMP[i], HEAT_RAMP[i + 1u], t - f32(i));
+}
+fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
+  let h = ${pick};
+  atomicAdd(&rtStats[2], h.x);
+  atomicAdd(&rtStats[3], h.y);
+  let y = dot(col, vec3f(0.3, 0.59, 0.11));
+  textureStore(outCol, px, vec4f(heatColor(h.x + h.y) * (0.55 + 0.45 * min(y, 1.0)), 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+}`;
+}
+
 // ---- the scene on the CPU ----
 
 // The map's static primitives (boxes, wedges, water surfaces, the lid above the cut),
-// in BVH order: {nodes, prims, count, depth, kinds: Set of material indices}.
-export function buildStatic(map, kindIndex) {
+// in BVH order, built by method (r_pt_accel: bvh.js BVH_BUILDS): {nodes, prims, count,
+// depth, nodeCount, bytes (nodes + records)}.
+export function buildStatic(map, kindIndex, method = "sah") {
   const movers = map.movers || [];
   let solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;
   const { below, lid } = splitCut(solids, map.cut ?? null);
@@ -383,10 +439,11 @@ export function buildStatic(map, kindIndex) {
   const all = [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
   const bounds = new Float32Array(all.length * 6);
   all.forEach(([b], i) => bounds.set([...b.min, ...b.max], i * 6));
-  const bvh = bvhBuild(bounds, all.length);
+  const bvh = bvhBuild(bounds, all.length, method);
   const prims = new Float32Array(Math.max(1, all.length) * BOX_VEC4 * 4);
   bvh.order.forEach((i, k) => packBox(prims, k * BOX_VEC4 * 4, all[i][0], kindIndex[all[i][0].kind], all[i][1]));
-  return { nodes: bvh.nodes.length ? bvh.nodes : new Float32Array(8), prims, count: all.length, depth: bvh.depth };
+  const nodes = bvh.nodes.length ? bvh.nodes : new Float32Array(8);
+  return { nodes, prims, count: all.length, depth: bvh.depth, method, nodeCount: nodes.length / 8, bytes: nodes.byteLength + prims.byteLength };
 }
 
 // The frame's dynamic primitives: movers' moving parts (map materials), the opaque solids
@@ -475,7 +532,8 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
 
 // The shading library for a map's materials (lit: the light-grid variant) and a shadow
 // variant (r_pt_shadows), its fwidth record slots and the materials that need them.
-export function rtSource(look, used, lit, mode = "hard", budget = false) {
+// heat: the traversal heatmap's mode (r_pt_accel_debug; 0 none).
+export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 0) {
   const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode, budget)];
   const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
   const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
@@ -486,5 +544,5 @@ export function rtSource(look, used, lit, mode = "hard", budget = false) {
     if (c > 0) { kinds.add(i); max.push(c); }
   });
   const slots = Math.min(DERIV_SLOTS, Math.max(...max));
-  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget) };
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget, heat) };
 }

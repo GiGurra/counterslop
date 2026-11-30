@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WGSL } from "./raytrace.js";
+import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, rtWgsl, RT_UNIFORM_BYTES, RT_WGSL, PT_ACCELS, ACCEL_DEBUG_MAX, heatMax, HEAT_RAMP, heatColor, heatShadowMode } from "./raytrace.js";
 import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
 import { replacedByMover } from "../movers.js";
 import { createRing } from "../../game/marks.js";
@@ -150,4 +150,59 @@ test("dynamic scene with casings (r_casing_shadows): an oriented box each in the
   const c = cas.find((r) => Math.abs(r[0] * 1 + r[1] * 0.01 + r[2] * 2 + r[3]) < 1e-5 && Math.abs(r[8] * 1 + r[9] * 0.01 + r[10] * 2 + r[11]) < 1e-5);
   assert.ok(c, "a box centred on the casing");
   assert.ok(RT_WGSL.includes(`if (!anyHit && (u32(f.x) & ${FLAG_SHADOW_ONLY}u) != 0u) { return INF; }`), "primary rays pass through them");
+});
+
+test("r_pt_accel: buildStatic by each build traces the same hits; the size and the build it reports", () => {
+  const rack = mapOf("de_rackmount");
+  const sah = buildStatic(rack, kindIndex);
+  assert.deepEqual(sah.nodes, buildStatic(rack, kindIndex, "sah").nodes, "sah is the default");
+  const rays = Array.from({ length: 64 }, (_, i) => [[(i % 8) * 4 - 16, 3 + (i % 3), Math.floor(i / 8) * 4 - 16], [Math.cos(i), -0.3, Math.sin(i)]]);
+  const hitsOf = (st) => { const boxes = unpackBoxes(st.prims, st.count); return rays.map(([o, d]) => { const h = trace({ nodes: st.nodes }, boxes, o, d); return h ? [+h.t.toFixed(5), h.n.join()] : null; }); };
+  const want = hitsOf(sah);
+  assert.ok(want.filter(Boolean).length > 30);
+  for (const method of PT_ACCELS) {
+    const st = buildStatic(rack, kindIndex, method);
+    assert.equal(st.method, method);
+    assert.equal(st.nodeCount, st.nodes.length / 8);
+    assert.equal(st.bytes, st.nodes.byteLength + st.prims.byteLength);
+    assert.deepEqual(hitsOf(st), want, method);
+  }
+});
+
+test("the traversal heatmap (r_pt_accel_debug): its own WGSL counts node and primitive tests; off, the WGSL is as before", () => {
+  for (const mode of ["hard", "rays", "contact", "cone", "hybrid", "denoise", "cone-debug"]) for (const budget of [false, true]) {
+    assert.equal(rtWgsl(mode, budget, 0), rtWgsl(mode, budget), mode);
+    assert.ok(!/rtHeat/.test(rtWgsl(mode, budget)), `${mode}: no counters without the heatmap`);
+  }
+  for (let heat = 1; heat <= ACCEL_DEBUG_MAX; heat++) {
+    const w = rtWgsl(heatShadowMode("cone-debug"), false, heat);
+    for (const s of ["Stat", "Dyn"]) {
+      assert.equal(w.split(`rtHeat${s}.x += 1u`).length - 1, 1, `${s}: the root's test`);
+      assert.equal(w.split(`rtHeat${s}.x += 2u`).length - 1, 1, `${s}: an inner node's two`);
+      assert.equal(w.split(`rtHeat${s}.y += 1u`).length - 1, 1, `${s}: a primitive's`);
+    }
+    assert.match(w, /atomicAdd\(&rtStats\[2\], h\.x\)/);
+    assert.match(w, /atomicAdd\(&rtStats\[3\], h\.y\)/);
+    assert.equal(w.split("fn rtOut(").length - 1, 1, "one rtOut: the heat's");
+  }
+  assert.match(rtWgsl("hard", false, 1), /let h = rtHeatPrimary;/);
+  assert.match(rtWgsl("hard", false, 2), /let h = rtHeatStat \+ rtHeatDyn;/);
+  assert.match(rtWgsl("hard", false, 4), /let h = rtHeatPrimary - rtHeatPrimaryS;/);
+  // contact and denoise write their shadow terms for a filter: their heat runs as hard
+  assert.deepEqual(["hard", "rays", "contact", "cone", "hybrid", "denoise", "cone-debug"].map(heatShadowMode), ["hard", "rays", "hard", "cone", "hybrid", "hard", "cone"]);
+});
+
+test("the heatmap's ramp: dark blue at 0, its knots on a log scale, white at the mode's max and past it", () => {
+  assert.deepEqual([1, 2, 3, 4].map(heatMax), [127, 1023, 127, 127]);
+  for (const max of [127, 1023]) {
+    assert.deepEqual(heatColor(0, max), HEAT_RAMP[0]);
+    assert.deepEqual(heatColor(max, max), HEAT_RAMP.at(-1));
+    assert.deepEqual(heatColor(1e6, max), HEAT_RAMP.at(-1));
+    // the knots at 2^(k log2(1 + max) / 6) - 1 steps
+    const k3 = Math.pow(2, (3 * Math.log2(1 + max)) / (HEAT_RAMP.length - 1)) - 1;
+    heatColor(k3, max).forEach((v, c) => assert.ok(Math.abs(v - HEAT_RAMP[3][c]) < 1e-9));
+  }
+  const sum = (c) => c[0] + c[1] + c[2];
+  assert.ok(sum(heatColor(2)) > sum(heatColor(0)) && sum(heatColor(120)) > sum(heatColor(30)));
+  for (const mode of [1, 2]) assert.match(rtWgsl("hard", false, mode), new RegExp(`log2\\(1\\.0 \\+ f32\\(s\\)\\) / ${Math.log2(1 + heatMax(mode)).toFixed(6)}`));
 });

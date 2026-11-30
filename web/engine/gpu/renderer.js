@@ -31,7 +31,7 @@ import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
-import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG } from "./raytrace.js";
+import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG, PT_ACCELS, ACCEL_DEBUG_MAX, heatShadowMode } from "./raytrace.js";
 import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_SHADOW_LIGHTS, DENOISE, DN_PASSES, DN_WG, denoiseFilterWgsl, denoiseRays } from "./rtshadow.js";
 
 const FOG_DEFAULT = 0.014;
@@ -417,7 +417,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard" };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard", ptAccel: "sah", ptAccelDebug: 0 };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -748,6 +748,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     aux: null, filter: null, filterBg: null, filterKey: "", // contact: the trace's own colour + aux targets, the filter pass
     dn: null, dnFilters: null, dnBgs: [], dnKey: "", // denoise: its targets (colour, aux0, aux1, two work), the filter passes
     derivPixels: 0, fallbackPixels: 0, dyn: 0, ov: 0, casings: 0, lampsTraced: 0, buildMs: 0, dynMs: 0,
+    map: null, accel: null, statNodes: 0, statBytes: 0, dynNodes: 0, dynBytes: 0, // r_pt_accel: the static structure built, its size
+    heatNodes: 0, heatPrims: 0, heatPixels: 0, heatPending: 0, heatShown: 0, // r_pt_accel_debug: the heatmap frame's sums (rtStats[2], [3]) and pixels
   } : null;
   const G2 = [
     { buffer: { type: "uniform" } },
@@ -768,15 +770,19 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const shadowMode = () => (!PT_SHADOWS.includes(opts.ptShadows) ? "hard" : opts.ptShadows === "cone" && opts.ptShadowDebug ? CONE_DEBUG : opts.ptShadows);
   // The tracer's program for the map's materials, lit by the light grid or not, and the
   // shadow variant (r_pt_shadows: engine/gpu/rtshadow.js).
+  // r_pt_accel_debug: the traversal heatmap's mode (raytrace.js heatOut; 0 off): its own pipelines
+  const heatMode = () => Math.max(0, Math.min(ACCEL_DEBUG_MAX, opts.ptAccelDebug | 0));
+  const accelOf = () => (PT_ACCELS.includes(opts.ptAccel) ? opts.ptAccel : "sah"); // r_pt_accel
   function rtProgram(lit) {
-    const mode = shadowMode(), budget = shadowLights() > 0; // the budget: its own pipelines (RT_BUDGET)
-    const key = `${+lit}|${mode}|${+budget}|${usedKey}`;
+    const heat = heatMode(), mode = heat ? heatShadowMode(shadowMode()) : shadowMode(), budget = shadowLights() > 0; // the budget: its own pipelines (RT_BUDGET)
+    const key = `${+lit}|${mode}|${+budget}|${usedKey}${heat ? `|heat${heat}` : ""}`;
     if (!rt.progs[key]) {
       const t0 = performance.now();
-      const src = rtSource(look, usedKinds, lit, mode, budget);
-      rt.progs[key] = computeProgram(`pathtrace${+lit}-${mode}${budget ? "+budget" : ""}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: mode === "contact" ? G2_CONTACT : mode === DENOISE ? G2_DENOISE : G2, async: !ctx.syncLoad });
+      const src = rtSource(look, usedKinds, lit, mode, budget, heat);
+      rt.progs[key] = computeProgram(`pathtrace${+lit}-${mode}${budget ? "+budget" : ""}${heat ? `+heat${heat}` : ""}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: mode === "contact" ? G2_CONTACT : mode === DENOISE ? G2_DENOISE : G2, async: !ctx.syncLoad });
       rt.progs[key].mode = mode;
       rt.progs[key].budget = budget;
+      rt.progs[key].heat = heat;
       rt.progs[key].derivKinds = src.kinds.size;
       loadMs.compile += performance.now() - t0;
     }
@@ -793,16 +799,18 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     device.queue.writeBuffer(b, 0, data);
     return b;
   }
+  // The map's static structure, built by r_pt_accel (again when it changes: rtScene).
   function rtSetMap(map) {
     const t0 = performance.now();
-    const st = buildStatic(map, kindIndex);
+    const st = buildStatic(map, kindIndex, accelOf());
+    rt.buildMs = performance.now() - t0;
     rt.sNodes?.destroy(); rt.sPrims?.destroy(); rt.sNodes = rt.sPrims = null;
     rt.sNodes = storageFor(null, st.nodes);
     rt.sPrims = storageFor(null, st.prims);
     rt.statN = st.count; rt.statDepth = st.depth;
+    rt.map = map; rt.accel = st.method; rt.statNodes = st.nodeCount; rt.statBytes = st.bytes;
     rt.boxes = map.boxes; rt.movers = map.movers || [];
     rt.prog = null; rt.bg2 = null;
-    rt.buildMs = performance.now() - t0;
   }
   // The lamps the tracer shadows: every one whose light isn't inside a box (a fixture it
   // sits in would shadow it whole); their row's texel 3 .y >= 0 says so (gen/glsl/lights.js).
@@ -886,6 +894,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // The traced scene into tg.color (+ its depth into tg.depth), then the raster's marks and see-through solids over it.
   function rtScene(f, pl, w, h, fc) {
     prof.begin("trace");
+    if (rt.map && rt.accel !== accelOf()) { const keep = rt.prog; rtSetMap(rt.map); rt.prog = keep; } // r_pt_accel changed
     const p = mapB ? rtProgram(opts.lights && lg.lights().length > 0) : null;
     const P = p?.ready ? p : rt.prog;
     rtTargets(w, h, P?.mode === "contact", P?.mode === DENOISE);
@@ -894,6 +903,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rt.dNodes = storageFor(rt.dNodes, dyn.nodes.length ? dyn.nodes : new Float32Array(8));
     rt.dPrims = storageFor(rt.dPrims, dyn.prims.subarray(0, Math.max(4, dyn.floats)));
     rt.dynMs = performance.now() - t0;
+    rt.dynNodes = dyn.nodes.length / 8; rt.dynBytes = dyn.nodes.byteLength + dyn.floats * 4;
     const rect = dyn.ovN ? overlayRect(f.overlay, vp, w, h) : null;
     rt.dyn = dyn.n; rt.ov = rect ? dyn.ovN : 0; rt.casings = dyn.casings;
     const b = basis(f.yaw, f.pitch, f.frame), ty = Math.tan(fov / 2), tx = ty * aspect;
@@ -912,6 +922,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       P.set("uSkyMode", fm >= 0 ? fm : skyMode);
       const cp = beginCompute();
       traced = dispatch(cp, P, res, rtGroup(P), w, h);
+      rt.heatPending = traced ? P.heat : 0; rt.heatPx = w * h;
       if (traced && P.mode === "contact") rtFilter(cp, w, h);
       if (traced && P.mode === DENOISE) rtDenoise(cp, w, h);
       cp.end();
@@ -944,12 +955,15 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     return true;
   }
   function rtStatsRead() {
+    const heat = rt.heatPending, px = rt.heatPx, accel = rt.accel;
     rt.read.mapAsync(GPUMapMode.READ).then(() => {
       const v = new Uint32Array(rt.read.getMappedRange(0, 16));
       rt.fallbackPixels = v[0]; rt.derivPixels = v[1];
+      if (heat) { rt.heatNodes = v[2]; rt.heatPrims = v[3]; rt.heatPixels = px; rt.heatShown = heat; rt.heatAccel = accel; }
       rt.read.unmap();
     }).catch(() => {}).finally(() => { rt.reading = false; });
   }
+  const perPx = (v) => (rt.heatPixels ? +(v / rt.heatPixels).toFixed(2) : null);
   const rtStatsOf = () => ({
     rt: {
       program: rt.prog?.name ?? null, compileMs: rt.prog?.compileMs ?? null, derivMaterials: rt.prog?.derivKinds ?? 0, aa: opts.ptAa ?? 1,
@@ -957,6 +971,16 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       lampsTraced: rt.lampsTraced, derivPixels: rt.derivPixels, derivFallbackPixels: rt.fallbackPixels,
       shadows: rt.prog?.mode ?? null, shadowRays: shadowRays(rt.prog?.mode), shadowLights: shadowLights(), shadowRest: opts.ptShadowRest === "off" ? "off" : "hard", budget: rt.prog?.budget ?? false,
       traceCpuMs: cpuOf("trace"), traceGpuMs: gpuOf("trace"),
+      // r_pt_accel: the static structure (its build, nodes, bytes: nodes + records) and the
+      // frame's dynamic one; r_pt_accel_debug: the heatmap's mode and, from the last frame it
+      // drew (null before), its steps per pixel (node box tests + primitive tests); heat: the
+      // mode of the pipeline drawing (0 while the heatmap's compiles), heatOf / heatAccel: the
+      // mode and the static structure of the frame the steps are from
+      accel: {
+        static: rt.accel, staticNodes: rt.statNodes, staticBytes: rt.statBytes, staticBuildMs: rt.buildMs,
+        dynamic: "sah", dynamicNodes: rt.dynNodes, dynamicBytes: rt.dynBytes, dynamicBuildMs: rt.dynMs,
+        debug: heatMode(), heat: rt.prog?.heat ?? 0, heatOf: rt.heatShown, heatAccel: rt.heatAccel ?? null, nodeTestsPerPixel: perPx(rt.heatNodes), primTestsPerPixel: perPx(rt.heatPrims), stepsPerPixel: perPx(rt.heatNodes + rt.heatPrims),
+      },
     },
   });
 

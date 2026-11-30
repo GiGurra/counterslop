@@ -4,9 +4,24 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bvhBuild, trace, rayBox, rayWedge, slopePlane, packBox, BOX_VEC4, hitDifferential, pixelSpread, coneWidth, LEAF } from "./bvh.js";
+import { bvhBuild, BVH_BUILDS, bvhStats, mortonCode, accelText, trace, rayBox, rayWedge, slopePlane, packBox, BOX_VEC4, hitDifferential, pixelSpread, coneWidth, LEAF } from "./bvh.js";
 import { createPhysics } from "./physics.js";
 import { mulberry32 as createRng } from "../gen/rng.js";
+import { createHash } from "node:crypto";
+
+const SAH_GS_MEGABYTE = "884dc5844147c86ff83408ca5ecf111181a735bf";
+// n seeded rays from points in the boxes' bounds, outside every box
+const raysIn = (boxes, n, seed) => {
+  const rng = createRng(seed), out = [];
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const b of boxes) for (let a = 0; a < 3; a++) { lo[a] = Math.min(lo[a], b.min[a]); hi[a] = Math.max(hi[a], b.max[a]); }
+  while (out.length < n) {
+    const o = [0, 1, 2].map((a) => lo[a] + rng() * (hi[a] - lo[a]));
+    if (boxes.some((b) => o.every((v, a) => v > b.min[a] && v < b.max[a]))) continue;
+    out.push([o, norm([rng() - 0.5, rng() - 0.6, rng() - 0.5])]);
+  }
+  return out;
+};
 
 const mapOf = (name) => JSON.parse(readFileSync(new URL(`../../internal/content/maps/testdata/${name}.json`, import.meta.url)));
 const boundsOf = (boxes) => {
@@ -15,9 +30,10 @@ const boundsOf = (boxes) => {
   return b;
 };
 
-test("the build holds every box once, each node's bounds hold its children", () => {
-  for (const name of ["de_slop", "gs_megabyte", "rc_hotfix_highway"]) {
-    const boxes = mapOf(name).boxes, bvh = bvhBuild(boundsOf(boxes), boxes.length);
+test("every build (r_pt_accel) holds every box once, each node's bounds hold its children", () => {
+  for (const method of BVH_BUILDS) for (const map of ["de_slop", "gs_megabyte", "rc_hotfix_highway"]) {
+    const name = `${map} ${method}`;
+    const boxes = mapOf(map).boxes, bvh = bvhBuild(boundsOf(boxes), boxes.length, method);
     assert.deepEqual([...bvh.order].sort((a, b) => a - b), boxes.map((_, i) => i), name);
     const N = bvh.nodes, seen = new Set();
     const walk = (ni, lo, hi) => {
@@ -51,11 +67,43 @@ test("an empty or one-box tree", () => {
   assert.deepEqual([h.t, h.n], [1, [-1, 0, 0]]);
 });
 
-test("the build is deterministic", () => {
+test("every build is deterministic; the default is binned SAH, as before r_pt_accel", () => {
   const boxes = mapOf("gs_megabyte").boxes;
-  const a = bvhBuild(boundsOf(boxes), boxes.length), b = bvhBuild(boundsOf(boxes), boxes.length);
-  assert.deepEqual(a.nodes, b.nodes);
-  assert.deepEqual(a.order, b.order);
+  for (const method of BVH_BUILDS) {
+    const a = bvhBuild(boundsOf(boxes), boxes.length, method), b = bvhBuild(boundsOf(boxes), boxes.length, method);
+    assert.deepEqual(a.nodes, b.nodes, method);
+    assert.deepEqual(a.order, b.order, method);
+  }
+  const d = bvhBuild(boundsOf(boxes), boxes.length), s = bvhBuild(boundsOf(boxes), boxes.length, "sah");
+  assert.deepEqual(d.nodes, s.nodes);
+  // the SAH build's bytes as they were before the other builds came (sha1 of nodes + order)
+  const h = createHash("sha1").update(Buffer.from(d.nodes.buffer)).update(Buffer.from(d.order.buffer)).digest("hex");
+  assert.equal(h, SAH_GS_MEGABYTE);
+});
+
+test("Morton codes interleave x, y, z from the top bit; the LBVH's leaves run in code order", () => {
+  assert.equal(mortonCode(0, 0, 0), 0);
+  assert.equal(mortonCode(1, 1, 1), 2 ** 30 - 1);
+  assert.equal(mortonCode(0.5, 0, 0), 1 << 29);
+  assert.equal(mortonCode(0, 0.5, 0), 1 << 28);
+  assert.equal(mortonCode(0, 0, 0.5), 1 << 27);
+  assert.equal(mortonCode(0, 0, 1 / 1024), 1);
+});
+
+test("the builds' trees: SAH's cost is the lowest of them on real maps (steps per ray)", () => {
+  for (const name of ["de_legacy", "de_rackmount"]) {
+    const boxes = mapOf(name).boxes, rays = raysIn(boxes, 300, 11);
+    const cost = {};
+    for (const method of BVH_BUILDS) {
+      const bvh = bvhBuild(boundsOf(boxes), boxes.length, method), sorted = [...bvh.order].map((i) => boxes[i]);
+      const steps = { nodes: 0, prims: 0 };
+      for (const [o, d] of rays) trace(bvh, sorted, o, d, 1e-9, 300, steps);
+      cost[method] = steps.nodes + steps.prims;
+      const st = bvhStats(bvh);
+      assert.ok(st.leaves * 2 - 1 === st.nodes || boxes.length === 0, `${name} ${method}: a binary tree`);
+    }
+    assert.ok(cost.sah < cost.median && cost.sah < cost.lbvh, `${name}: ${JSON.stringify(cost)}`);
+  }
 });
 
 test("slab test: entry face and its outward normal, misses, a ray from inside", () => {
@@ -93,11 +141,12 @@ test("wedge: the slope, its sides as triangles, no low end face; agrees with int
   }
 });
 
-test("tracing through the BVH finds what the sim's raycast finds (whole maps)", () => {
-  for (const name of ["de_legacy", "rc_hotfix_highway", "cq_moonshot", "surf_scope_creep"]) {
-    const map = mapOf(name), phys = createPhysics();
-    phys.setMap({ ...map, movers: [] });
-    const boxes = map.boxes, bvh = bvhBuild(boundsOf(boxes), boxes.length);
+test("tracing through every build finds what the sim's raycast finds (whole maps)", () => {
+  for (const method of BVH_BUILDS) for (const map of ["de_legacy", "rc_hotfix_highway", "cq_moonshot", "surf_scope_creep"]) {
+    const name = `${map} ${method}`;
+    const m = mapOf(map), phys = createPhysics();
+    phys.setMap({ ...m, movers: [] });
+    const boxes = m.boxes, bvh = bvhBuild(boundsOf(boxes), boxes.length, method);
     const sorted = [...bvh.order].map((i) => boxes[i]);
     const rng = createRng(7);
     const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
@@ -162,3 +211,10 @@ test("ray differentials match a raster's neighbouring-pixel differences; the con
 function norm(v) { const l = Math.hypot(...v); return v.map((x) => x / l); }
 const dotv = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const lenv = (v) => Math.hypot(...v);
+
+test("accelText: the readout line for the tracer's structures, the heatmap's steps once its frame is read", () => {
+  const a = { static: "lbvh", staticNodes: 999, staticBytes: 4096, staticBuildMs: 2.25, dynamic: "sah", dynamicNodes: 7, dynamicBytes: 2048, dynamicBuildMs: 0.1, debug: 0 };
+  assert.equal(accelText(a), "accel static lbvh 999 nodes 4 KB built 2.3 ms · dynamic sah 7 nodes 2 KB built 0.1 ms");
+  assert.match(accelText({ ...a, debug: 2, heatOf: 1, stepsPerPixel: 3 }), /heatmap 2: …$/);
+  assert.match(accelText({ ...a, debug: 2, heatOf: 2, stepsPerPixel: 30.5, nodeTestsPerPixel: 20, primTestsPerPixel: 10.5 }), /heatmap 2: 30\.5 steps\/px \(20 node \+ 10\.5 prim tests\)$/);
+});

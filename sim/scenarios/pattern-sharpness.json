@@ -31,6 +31,8 @@
     {"client": "alice", "call": "ui", "args": ["options"]},
     {"client": "alice", "call": "uiAbsent", "args": [".pt-aa"]},
     {"client": "alice", "call": "uiAbsent", "args": [".pt-shadows"]},
+    {"client": "alice", "call": "uiAbsent", "args": [".pt-accel"]},
+    {"client": "alice", "call": "uiAbsent", "args": [".pt-accel-debug"]},
     {"client": "alice", "call": "uiAbsent", "args": [".pt-shadow-rays"]},
     {"client": "alice", "call": "uiField", "args": [".pattern-sharpness", 40]},
     {"client": "alice", "call": "uiField", "args": [".render-scale", 150]},
