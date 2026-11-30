@@ -232,7 +232,7 @@ export const CONE_DBG_TINT = [[1, [0.1, 0.9, 0.1]], [2, [0.9, 0.1, 0.1]], [4, [0
 export function coneShadow(o, d, tmax, k, boxes, rot = 0) {
   const tc = Math.min(tmax, CONE_FAR), R = k * tc;
   const live = boxes.filter((b) => sdWedge(o, b, b.plane) >= 0);
-  const near = live.filter((b) => slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax));
+  const near = live.filter((b) => slab(o, d, b.min.map((v) => v - R), b.max.map((v) => v + R), CONE_TMIN, tmax) && coneHull(o, d, b.min, b.max, k, tmax));
   const hits = live.filter((b) => hardHit(o, d, b, tmax) !== null);
   // any box the ray goes through alone deeper than the disc (its outline at its far end): umbra
   if (hits.some((b) => silhouetteDepth(o, d, b) / Math.max(hardExit(o, d, b), CONE_TMIN) >= k)) return 0;
@@ -395,6 +395,25 @@ function slab(o, d, min, max, tmin, tmax) {
   }
   return tn <= tf ? [tn, tf] : null;
 }
+// Whether the cone of rays from o along d whose radius at t is k t (t in [CONE_TMIN, tmax])
+// can reach the box [min, max]: the box grown by k t per axis (a cube around the cone's disc
+// at t, so a superset) holds o + t d, per axis two linear bounds on t,
+// t (d + k) >= min - o and t (k - d) >= o - max. The walks' test besides the box grown by the
+// constant radius at CONE_FAR (slab): near the receiver the cone is thin, so the receiver's own
+// box and its neighbours drop out. A little slack (CONE_HULL_EPS) keeps it conservative in f32.
+export const CONE_HULL_EPS = 1e-4;
+export function coneHull(o, d, min, max, k, tmax) {
+  const kk = k * (1 + CONE_HULL_EPS) + 1e-6;
+  let tn = CONE_TMIN, tf = tmax;
+  for (let a = 0; a < 3; a++) {
+    for (const [s, b] of [[d[a] + kk, min[a] - CONE_HULL_EPS - o[a]], [kk - d[a], o[a] - max[a] - CONE_HULL_EPS]]) {
+      if (s > 0) tn = Math.max(tn, b / s);
+      else if (s < 0) tf = Math.min(tf, b / s);
+      else if (b > 0) return false;
+    }
+  }
+  return tn <= tf;
+}
 
 // A unit basis (u, v) across d.
 export function across(d) {
@@ -517,17 +536,17 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 // one per call site); the centre test, the lit half (the SDF) and the blocked half (the polar
 // march) then run on that list, analytically: no traversal per marching step.
 function coneWalk(suffix, N, kind) {
-  return `fn coneCollect${suffix}(o: vec3f, d: vec3f, inv: vec3f, tmax: f32, R: f32) {
+  return `fn coneCollect${suffix}(o: vec3f, d: vec3f, inv: vec3f, tmax: f32, R: f32, k: f32) {
   if (arrayLength(&${N}) < 2u || (${N}[1].w == 0.0 && ${N}[0].w == 0.0)) { return; }
   var sp = 0u;
   var ni = 0u;
   loop {
     let a = ${N}[ni * 2u]; let b = ${N}[ni * 2u + 1u];
-    if (coneSlab(a.xyz - R, b.xyz + R, o, inv, tmax).x <= tmax) {
+    if (coneSlab(a.xyz - R, b.xyz + R, o, inv, tmax).x <= tmax && coneHull(a.xyz, b.xyz, o, d, k, tmax)) {
       let cnt = u32(b.w);
       if (cnt > 0u) {
         let first = u32(a.w);
-        for (var j = first; j < first + cnt; j++) { coneAdd(${kind}u, j, o, d, tmax, R); }
+        for (var j = first; j < first + cnt; j++) { coneAdd(${kind}u, j, o, d, tmax, R, k); }
       } else if (sp < ${CONE_STACK - 1}u) {
         let l = u32(a.w);
         coneStack[sp] = l + 1u; sp++;
@@ -557,6 +576,19 @@ fn coneSlab(lo: vec3f, hi: vec3f, o: vec3f, inv: vec3f, tmax: f32) -> vec2f {
   let tn = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), max(min(t0.z, t1.z), ${f(CONE_TMIN)}));
   let tf = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), min(max(t0.z, t1.z), tmax));
   return select(vec2f(INF, 0.0), vec2f(tn, tf), tn <= tf);
+}
+// coneHull (rtshadow.js): the cone (radius k t) can reach [lo, hi]
+fn coneHull(lo: vec3f, hi: vec3f, o: vec3f, d: vec3f, k: f32, tmax: f32) -> bool {
+  let kk = k * ${f(1 + CONE_HULL_EPS)} + 1.0e-6;
+  let a1 = d + kk; let a2 = vec3f(kk) - d;
+  let b1 = lo - ${f(CONE_HULL_EPS)} - o; let b2 = o - hi - ${f(CONE_HULL_EPS)};
+  let q1 = b1 / select(a1, vec3f(1.0), a1 == vec3f(0.0)); let q2 = b2 / select(a2, vec3f(1.0), a2 == vec3f(0.0));
+  let n1 = select(vec3f(-INF), q1, a1 > vec3f(0.0)); let n2 = select(vec3f(-INF), q2, a2 > vec3f(0.0));
+  let f1 = select(vec3f(INF), q1, a1 < vec3f(0.0)); let f2 = select(vec3f(INF), q2, a2 < vec3f(0.0));
+  let tn = max(max(max(n1.x, n1.y), max(n1.z, n2.x)), max(max(n2.y, n2.z), ${f(CONE_TMIN)}));
+  let tf = min(min(min(f1.x, f1.y), min(f1.z, f2.x)), min(min(f2.y, f2.z), tmax));
+  let bad = any((a1 == vec3f(0.0)) & (b1 > vec3f(0.0))) || any((a2 == vec3f(0.0)) & (b2 > vec3f(0.0)));
+  return !bad && tn <= tf;
 }
 fn sdAabb(p: vec3f, lo: vec3f, hi: vec3f) -> f32 {
   let q = abs(p - (lo + hi) * 0.5) - (hi - lo) * 0.5;
@@ -628,7 +660,7 @@ fn coneHitOf(q: Cand, o: vec3f, d: vec3f, tmax: f32) -> vec2f {
   return vec2f(h, min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z)));
 }
 // The walks' leaves: a primitive that casts shadows, the ray not starting inside it, near the cone.
-fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32) {
+fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32, k: f32) {
   if (kind == 0u) {
     if (rt.cut != 0u && (u32(sPrims[j * ${BOX_VEC4}u + 3u].w) & ${FLAG_LID}u) != 0u) { return; }
   } else {
@@ -643,6 +675,8 @@ fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32) {
   }
   let c = j | (kind << 31u);
   let q = coneCand(c);
+  // a box or wedge (its box) out of the cone's reach (coneHull; a solid: its node's test only)
+  if (!q.solid && !(coneSlab(q.a.xyz - R, q.b.xyz + R, o, 1.0 / safeDir(d), tmax).x <= tmax && coneHull(q.a.xyz, q.b.xyz, o, d, k, tmax))) { return; }
   if (coneSd(q, o) < 0.0) { return; }
   if (coneN >= ${CONE_LIST}u) { coneOver = true; coneHard = coneHard || coneHitOf(q, o, d, tmax).x < INF; return; }
   coneList[coneN] = c; coneN++;
@@ -840,8 +874,8 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
   let R = k * min(tmax, CONE_FAR);
   let inv = 1.0 / safeDir(d);
   coneN = 0u; coneOver = false; coneHard = false;
-  coneCollectStat(o, d, inv, tmax, R);
-  if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R); }
+  coneCollectStat(o, d, inv, tmax, R, k);
+  if (rt.nDyn > 0u) { coneCollectDyn(o, d, inv, tmax, R, k); }
   let h0 = coneAny(o, d, tmax);
   if (hardOnly) { return select(1.0, 0.0, h0.x >= 0.0 || coneHard); }
   if (coneOver) { ${D(CONE_DBG.over)}return select(1.0, 0.0, h0.x >= 0.0 || coneHard); } // too crowded: hard (no extra traversal: shader size)

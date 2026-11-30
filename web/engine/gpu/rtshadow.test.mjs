@@ -6,7 +6,7 @@ import {
   PT_SHADOWS, SUN_TAN, LAMP_RADIUS, LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE, CONE_FAR, CONTACT_MAX_PX,
   lightTan, discSample, pixelRotation, penumbraWidth, penumbraPixels, sdBox, sdWedge, coneVisibility,
   minRatio, coneShadow, shadowBudget, MAX_SHADOW_LIGHTS, BUDGET_BAND, SHADOW_CULL, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
-  CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT,
+  CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT, coneHull, CONE_TMIN,
 } from "./rtshadow.js";
 import { rayBox, rayWedge, slopePlane } from "../bvh.js";
 import { rtSource, rtWgsl } from "./raytrace.js";
@@ -235,6 +235,39 @@ test("cone shadow of a long ramp under a low sun: lit and blocked sides meet the
       close(coneShadow(o, d, 1e4, SUN_TAN, [floor, ramp], 0.3), raysShadow(o, d, 1e4, SUN_TAN, 2048, [floor, ramp]), 0.05, `x ${x} z ${z.toFixed(2)}`);
     }
   }
+});
+
+test("coneHull: every box a point of the cone reaches passes; the receiver's own box and boxes beside the thin end don't", () => {
+  // a seeded LCG: the same boxes and rays every run
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const inBox = (p, b) => p.every((v, i) => v >= b.min[i] && v <= b.max[i]);
+  let reached = 0, culled = 0;
+  for (let n = 0; n < 400; n++) {
+    const d = norm([rnd() - 0.5, rnd() - 0.2, rnd() - 0.5]), o = [rnd() * 4 - 2, rnd() * 2, rnd() * 4 - 2];
+    const k = [0.0175, 0.05, 0.2][n % 3], tmax = 2 + rnd() * 10;
+    const tc = rnd() * tmax * 1.2, c = [0, 1, 2].map((i) => o[i] + tc * d[i] + (rnd() - 0.5) * 1.5), h = [rnd(), rnd(), rnd()].map((v) => 0.02 + v * 0.4);
+    const b = { min: c.map((v, i) => v - h[i]), max: c.map((v, i) => v + h[i]) };
+    if (inBox(o, b)) continue;
+    const [u, v] = across(d);
+    let hit = false;
+    for (let i = 0; i <= 200 && !hit; i++) {
+      const t = CONE_TMIN + ((tmax - CONE_TMIN) * i) / 200;
+      for (let j = 0; j < 24 && !hit; j++) for (const r of [0.25, 0.5, 0.75, 1]) {
+        const a = (2 * Math.PI * j) / 24, s = k * t * r;
+        const p = [0, 1, 2].map((q) => o[q] + t * d[q] + s * (Math.cos(a) * u[q] + Math.sin(a) * v[q]));
+        if (inBox(p, b)) { hit = true; break; }
+      }
+    }
+    const pass = coneHull(o, d, b.min, b.max, k, tmax);
+    if (hit) { reached++; assert.ok(pass, `box ${JSON.stringify(b)} reached by the cone from ${o} along ${d} (k ${k})`); } else if (!pass) culled++;
+  }
+  assert.ok(reached > 20 && culled > 20, `both kinds seen: ${reached} reached, ${culled} culled`);
+  // the receiver on a floor box's top, a lamp above at a slant: the floor is out of the cone,
+  // though the ray starts on it (the constant-radius slab took it)
+  const floor = { min: [-5, -1, -5], max: [5, 0, 5] }, d = norm([0.3, 1, 0.2]);
+  assert.equal(coneHull([0, 0, 0], d, floor.min, floor.max, 0.05, 3), false);
+  assert.equal(coneHull([0, 0, 0], norm([1, 0.01, 0]), floor.min, floor.max, 0.05, 3), true, "grazing: the cone dips into it");
 });
 
 test("octahedral normals round-trip", () => {
