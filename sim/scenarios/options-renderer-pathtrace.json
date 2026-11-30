@@ -1,5 +1,5 @@
 {
-  "description": "Options on the ray tracer (r_renderer pathtrace): every row whose cvar it doesn't read (settings.js rendererGate: the sun's shadow map, cascades and filter, lamp shadows and their count, players' lamp shadows, the flood's shadowed flashes, WebGL's desynchronized canvas and gl.finish) is disabled with its why as the title, on every tab, and everything it reads stays enabled (uiRendererGates); a click on a disabled row opens its why below it ('Not used by the ray tracer: ...'); with r_pt_shadows hybrid the sun's shadow-map rows apply again (enabled), the lamps' stay disabled; the console still sets a disabled one and notes it",
+  "description": "Options on the ray tracer (r_renderer pathtrace): every row whose cvar it doesn't read (settings.js rendererGate: the sun's shadow map, cascades and filter, lamp shadows and their count, players' lamp shadows, the flood's shadowed flashes, WebGL's desynchronized canvas and gl.finish) is disabled with its why as the title, on every tab, and everything it reads stays enabled (uiRendererGates); a click on a disabled row opens its why below it ('Not used by the ray tracer: ...'); with r_pt_shadows hybrid the sun's shadow-map rows apply again (enabled), the lamps' stay disabled; the console still sets a disabled one and notes it; r_lamp_shadows is pinned to near first (a software renderer defaults it to flagged), so the check after the click shows the disabled row left it alone",
   "renderer": "pathtrace",
   "clients": ["alice"],
   "steps": [
@@ -8,6 +8,7 @@
     {"wait": 400},
     {"step": 10},
     {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "pathtrace"}]},
+    {"client": "alice", "call": "exec", "args": ["r_lamp_shadows near"]},
     {"client": "alice", "call": "ui", "args": ["options"]},
     {"client": "alice", "call": "optionsTab", "args": ["video"]},
     {"client": "alice", "call": "uiRendererGates", "args": []},
