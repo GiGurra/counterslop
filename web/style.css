@@ -683,6 +683,23 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 .sb-round-no { font-size: 0.7em; opacity: 0.75; font-weight: 500; }
 
 /* server link (hud.js LinkStatus): a blip banner, the connection-lost overlay */
+/* A renderer being made (hud.js RendererLoad): a small panel over the running game. */
+.renderer-load {
+  position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 7; pointer-events: none;
+  max-width: calc(100vw - 32px); box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 16px;
+  background: #111418e6; border: 1px solid #fff3; border-radius: 6px; box-shadow: 0 4px 14px #0009;
+  font: 14px system-ui, sans-serif; color: #e8e8e8; animation: link-in 150ms ease-out;
+}
+.renderer-load .spinner { flex: none; width: 20px; height: 20px; border-width: 3px; }
+.renderer-load .rl-lines { min-width: 0; }
+.renderer-load .rl-name { font-weight: bold; letter-spacing: 0.5px; }
+.renderer-load .rl-what { font-variant-numeric: tabular-nums; }
+.renderer-load .rl-why { color: #aaa; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.renderer-load .ls-bar { flex: none; width: 90px; }
+@media (max-width: 640px), (max-height: 480px) {
+  .renderer-load { top: 48px; padding: 6px 10px; gap: 8px; font-size: 12px; }
+  .renderer-load .ls-bar { width: 56px; }
+}
 .link-blip {
   position: absolute; top: 64px; left: 50%; transform: translateX(-50%); z-index: 8; max-width: calc(100vw - 32px); box-sizing: border-box;
   display: flex; align-items: center; gap: 14px; padding: 8px 22px; white-space: nowrap;

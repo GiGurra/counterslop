@@ -105,16 +105,30 @@ MSAA; `r_desynchronized`; `r_power_preference`), apply without a reload: `swapRe
    (`cloneNode`: the same id and class), put next to the old one. `createRendererFor` makes the
    renderer on it with the new flags (a WebGPU that can't start falls back to WebGL as at load,
    with its message). Meanwhile the old renderer keeps drawing: the game loop never waits.
-2. Then the handover, in one go: `gfx`, `canvas` and what was asked for change; the input's
+   The fresh canvas stays hidden until the handover.
+2. Swap when ready: the new renderer gets the options and the map (one frame after the
+   indicator says "building the map": the mesh, the ray tracer's BVH and the light grid block
+   or run in a worker) and is framed without drawing every frame (`noGL`, the last frame's
+   camera: its compiles for this view start) until `loading()` ends (`stepSwap`). A change asked
+   for meanwhile drops it for the newer one. A lockstep page (syncLoad) does these steps at once.
+3. Then the handover, in one go: `gfx`, `canvas` and what was asked for change; the input's
    click-to-aim and pointer lock move to the new canvas (`input.setCanvas`; the old canvas
    leaving drops the lock, which does not open the menu; the lock is asked of the new canvas at once, and a browser that wants a gesture for it gets the next click or key);
    the old canvas leaves the page and the old renderer is destroyed (`destroy()`, in
    `RENDERER_API`: the light grid's worker ends (`lightstate.js dispose`); WebGL loses its
    context on purpose (`WEBGL_lose_context`), WebGPU unconfigures the canvas and destroys the
    device, which frees every buffer and texture at once (its `lost` is then not an error)).
-3. The new renderer gets the options (`applyGfx`) and the map, rebuilt as a new map would be
-   (mesh, light grid, shaders: compiled in the background, the map shows once it is ready).
-   Decals, casings, solids and dynamic lights are handed to `frame()` every frame anyway.
+   Decals, casings, solids and dynamic lights are handed to `frame()` every frame anyway (a map
+   that came during the build is set on it now). Lamp shadow maps bake over the first frames
+   on it, as after any map load (`noGL` frames bake nothing).
+
+The loading indicator (`game/rendererload.js`, the HUD's `RendererLoad`, top centre over the
+running game): the renderer's name, what it does ("asking for a WebGPU device", "building the
+map and its BVH", "building the lights 42%", "compiling shaders 3/7": `loadStep()`'s `done` /
+`total`, the background pipelines / programs since `setMap`; "drawing the first frame") and why
+("switching from WebGL 2 (legacy)", "WebGPU didn't start: ...", "WebGPU device lost (...):
+restarting", "WebGL context lost: restarting", "starting" on the first load). It hides on the
+new renderer's first real frame; a map's loading screen, while up, says it instead.
 
 Nothing else is touched: the socket, prediction, the HUD and all game state run on. Flags that
 only mean something to WebGL (`antialias`, `desynchronized`) swap nothing while WebGPU runs.
@@ -127,6 +141,9 @@ pathtrace → webgl (Options and console) and back the other way, then the canva
 after each switch the same socket and player id, team, weapons, ammo, money, HP and position
 (`markState` / `expectMarked`), the backend asked for, one game canvas, no GPU or shader
 errors and a drawn frame (`renderer.swaps`, `renderer.swap`, `renderer.canvases` in `__cs.state()`).
+The switch to pathtrace is held before its map (`holdSwap`): the WebGPU renderer still draws,
+two canvases with one shown, the indicator up (`renderer.load`, `renderer.loadShown`; shot
+`pathtrace-loading`); released: the handover, "drawing the first frame", then no indicator.
 
 ## A lost device
 

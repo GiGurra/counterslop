@@ -1,5 +1,5 @@
 {
-  "description": "The default renderer on a phone (touch, 844x390) where WebGPU starts: nothing pinned (\"renderer\": \"default\"), the page picks WebGPU by itself, no fallback, the phone defaults on top (render scale 75); Options → Renderer shows WebGPU and no legacy hint; picking WebGL 2 (legacy) there switches live and says it is for browsers without WebGPU; back to WebGPU",
+  "description": "The default renderer on a phone (touch, 844x390) where WebGPU starts: nothing pinned (\"renderer\": \"default\"), the page picks WebGPU by itself, no fallback, the phone defaults on top (render scale 75); Options → Renderer shows WebGPU and no legacy hint; picking WebGL 2 (legacy) there switches live and says it is for browsers without WebGPU; back to WebGPU; then, in play, a switch to WebGL held before its map: the loading indicator at phone size over the running game (WebGL 2 (legacy) · building the map · switching from WebGPU), gone after the first frame",
   "clients": ["alice"],
   "touch": true,
   "renderer": "default",
@@ -23,6 +23,14 @@
     {"snapshot": "options-webgl-legacy", "clients": ["alice"]},
     {"client": "alice", "call": "uiField", "args": [".options select.renderer", "webgpu"]},
     {"step": 3},
-    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgpu", "settings.r_renderer": "webgpu", "hud.rendererHints": "", "renderer.gpuErrors.length": 0}]}
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgpu", "settings.r_renderer": "webgpu", "hud.rendererHints": "", "renderer.gpuErrors.length": 0}]},
+    {"client": "alice", "call": "ui", "args": ["play"]},
+    {"client": "alice", "call": "holdSwap", "args": [true]},
+    {"client": "alice", "call": "exec", "args": ["r_renderer webgl"]},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgpu", "renderer.held": true, "renderer.visibleCanvases": 1, "renderer.load.name": "WebGL 2 (legacy)", "renderer.load.text": "building the map", "renderer.load.why": "switching from WebGPU", "renderer.loadShown": ["has", "WebGL 2 (legacy)"]}]},
+    {"snapshot": "renderer-loading", "clients": ["alice"]},
+    {"client": "alice", "call": "holdSwap", "args": [false]},
+    {"draw": true},
+    {"client": "alice", "call": "expectState", "args": [{"renderer.backend": "webgl", "renderer.held": false, "renderer.canvases": 1, "renderer.load": null, "renderer.loadShown": null}]}
   ]
 }

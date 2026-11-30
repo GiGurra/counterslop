@@ -1,5 +1,5 @@
 {
- "description": "Switching the renderer live (game/main.js swapRenderer, docs/webgpu.md 'Switching live'): alice joins, buys a Copy-Paste, walks and sprays (money, ammo, position changed), then switches webgl -> webgpu (Options) -> pathtrace (console) -> webgl (Options) and back webgl -> pathtrace -> webgpu -> webgl (console); after each: the same page and connection (one socket, the same player id), the same team, weapons, ammo, money, HP and position (markState/expectMarked), the backend asked for, one game canvas, no GPU or shader errors, a frame drawn, every renderer swapped out really ended (its WebGL context lost, its WebGPU device destroyed: renderer.retiredLive). Then the canvas flags apply live too on WebGL: r_aa auto <-> fxaa (the context's antialias flag; msaa4 <-> fxaa needs no new renderer), r_desynchronized, r_power_preference; and the player shoots on",
+ "description": "Switching the renderer live (game/main.js swapRenderer, docs/webgpu.md 'Switching live'): alice joins, buys a Copy-Paste, walks and sprays (money, ammo, position changed), then switches webgl -> webgpu (Options) -> pathtrace (console: held before its map, the WebGPU renderer still drawing under the loading indicator 'Ray tracer ... building the map and its BVH', two canvases, one shown; released: the handover, the indicator at 'drawing the first frame', gone after it) -> webgl (Options) and back webgl -> pathtrace -> webgpu -> webgl (console); after each: the same page and connection (one socket, the same player id), the same team, weapons, ammo, money, HP and position (markState/expectMarked), the backend asked for, one game canvas, no GPU or shader errors, a frame drawn, every renderer swapped out really ended (its WebGL context lost, its WebGPU device destroyed: renderer.retiredLive). Then the canvas flags apply live too on WebGL: r_aa auto <-> fxaa (the context's antialias flag; msaa4 <-> fxaa needs no new renderer), r_desynchronized, r_power_preference; and the player shoots on",
  "renderer": "webgpu",
  "clients": [
   "alice"
@@ -274,9 +274,74 @@
   },
   {
    "client": "alice",
+   "call": "holdSwap",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
    "call": "exec",
    "args": [
     "r_renderer pathtrace"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.held": true,
+     "renderer.swaps": 2,
+     "renderer.canvases": 2,
+     "renderer.visibleCanvases": 1,
+     "renderer.load.name": "Ray tracer (WebGPU, experimental)",
+     "renderer.load.text": "building the map and its BVH",
+     "renderer.load.why": "switching from WebGPU",
+     "renderer.loadShown": [
+      "has",
+      "building the map and its BVH"
+     ]
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.held": true,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "pathtrace-loading"
+  },
+  {
+   "client": "alice",
+   "call": "holdSwap",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.held": false,
+     "renderer.canvases": 1,
+     "renderer.visibleCanvases": 1,
+     "renderer.load.text": "drawing the first frame",
+     "renderer.load.name": "Ray tracer (WebGPU, experimental)"
+    }
    ]
   },
   {
@@ -307,6 +372,16 @@
       ">",
       0
      ],
+     "renderer.load": null,
+     "renderer.loadShown": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
      "renderer.retiredLive": 0
     }
    ]

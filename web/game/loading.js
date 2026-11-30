@@ -69,5 +69,5 @@ export function ownProgress({ have, due, gfxStep }) {
   if (due) return { step: "geometry", pct: 0 };
   if (!gfxStep) return { step: "ready", pct: 100 };
   if (gfxStep.step === "lights") return { step: "lights", pct: Math.floor(gfxStep.frac * 100) };
-  return { step: gfxStep.step, pct: 0 };
+  return { step: gfxStep.step, pct: Math.floor((gfxStep.frac || 0) * 100) }; // shaders: the share compiled
 }

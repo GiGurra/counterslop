@@ -129,7 +129,23 @@ export function mountHud(el, actions) {
       ${s.scoreboard && s.screen !== "menu" && html`<${Scoreboard} s=${s} />`}
       ${s.vote && s.screen !== "menu" && !s.loadScreen?.server && html`<${MapVote} s=${s} />`}
       ${!s.replay && html`<${LinkStatus} v=${s.link} inMatch=${s.screen === "playing"} />`}
+      ${s.rendererLoad && !(s.loadScreen && s.screen !== "menu") && html`<${RendererLoad} v=${s.rendererLoad} />`}
     `;
+  }
+
+  // A renderer being made (game/rendererload.js: the first load, a live switch, a fallback,
+  // a lost device): its name, what it is doing, why; over the running game (the old
+  // renderer draws meanwhile). The map's loading screen says the same while it is up.
+  function RendererLoad({ v }) {
+    return html`<div class="renderer-load" role="status">
+      <div class="spinner"></div>
+      <div class="rl-lines">
+        <div class="rl-name">${v.name}</div>
+        <div class="rl-what">${v.text}</div>
+        ${v.why && html`<div class="rl-why">${v.why}</div>`}
+      </div>
+      ${v.pct != null && html`<span class="ls-bar"><i style=${{ width: `${v.pct}%` }}></i></span>`}
+    </div>`;
   }
 
   // Browsers without keyboard lock (Firefox, Safari) keep Ctrl+W/T/N even in

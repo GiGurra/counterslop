@@ -74,7 +74,10 @@ export function installTestApi(g) {
   addEventListener("contextmenu", (e) => { contextMenu = `${e.target?.className || e.target?.tagName}:${e.defaultPrevented ? "prevented" : "allowed"}`; });
   // Let Preact render. A timer, not rAF: background headless tabs throttle rAF.
   // A live renderer switch under way (game/main.js swapRenderer: r_renderer or a canvas flag changed): done.
-  const gfxSettled = async () => { while (g.gfxSwap?.busy) await g.gfxSwap.busy; };
+  // A swap a test holds (holdSwap) counts as settled: it waits on the test.
+  const gfxSettled = async () => {
+    while (g.gfxSwap?.busy && !g.gfxSwap.held) await Promise.race([g.gfxSwap.busy, new Promise((r) => setTimeout(r, 30))]); // wall: polls for the hold (the swap awaits a device, not game time)
+  };
   const nextFrame = () => new Promise((r) => setTimeout(r, 30)).then(() => globalThis.__vclock?.settle()); // wall: the browser's own work (Preact renders), no game time
   const round = (v) => Math.round(v * 1000) / 1000;
 
@@ -1258,6 +1261,13 @@ export function installTestApi(g) {
     // A map load (game/loading.js): this client stays at a step ({step, pct}) as
     // a slow machine would, or goes on (null): the others' loading screens wait for it.
     holdLoad(at = null) { g.testCtl.holdLoad = at; return true; },
+    // A live renderer switch stays at "building the map" (the old renderer drawing, the
+    // indicator up) while on; off: it goes on (a lockstep page: at once) and hands over.
+    async holdSwap(on = true) {
+      g.testCtl.holdSwap = !!on;
+      if (!on) { g.gfxSwap.held = false; if (globalThis.__vclock) g.settleSwap(); await gfxSettled(); }
+      return true;
+    },
     // Stand `dist` metres from the first bot and aim at its head/body/legs (zero spread aside).
     aimAtBot(part = "body", dist = 8) {
       const bot = g.remotes.sample(performance.now()).find((r) => /\(bot/.test(r.name));
@@ -1885,6 +1895,8 @@ export function installTestApi(g) {
         renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0, lampShadowProgram = false }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, lampShadowProgram, ...(rt ? { rt } : {}),
           // live switches (game/main.js swapRenderer): how many, the last one, the game canvases in the page (always 1)
           swaps: g.gfxSwap?.count ?? 0, swap: g.gfxSwap?.last ?? null, canvases: document.querySelectorAll("canvas#gl").length,
+          // the loading indicator (game/rendererload.js): its view (null: none), the HUD's element text, a swap held (holdSwap)
+          load: g.hud.get().rendererLoad ?? null, loadShown: document.querySelector(".renderer-load")?.textContent ?? null, held: !!g.gfxSwap?.held, visibleCanvases: [...document.querySelectorAll("canvas#gl")].filter((c) => c.style.visibility !== "hidden").length,
           lost: { ...(g.gfxLost ?? {}) }, gpuLost: (({ count = 0, recovered = 0, last = null, fallback = null, times = [] } = {}) => ({ count, recovered, last, fallback, times: times.map((t) => Math.round(t)) }))(g.gpuLost), contextLost: !!g.gfx.stats().contextLost, glErrors: g.gfx.stats().glErrors ?? [], limits: g.gfx.stats().limits ?? [], caps: g.gfx.info().caps ?? null, readout: (g.latencyReadout?.() ?? []).filter((l) => /^(WebGL 2|WebGPU|ray traced|webgl max|gl limits)/.test(l)), // the overlay's renderer lines (no timings); WebGL: context losses (count, restored, last reason), GL errors at allocations, limits worked around, the GPU's limits (engine/glcaps.js); gpuLost: WebGPU device losses (count, recovered, last reason, the WebGL fallback after too many)
           retiredLive: (g.gfxSwap?.retired ?? []).filter((r) => !r.destroyed?.()).length }))(g.gfx.stats()), // swapped-out renderers whose context/device hasn't ended (a leak)
         garageGfx: (({ backend, draws, gpuErrors = [], shaderErrors = [] } = {}) => ({ backend: backend ?? null, draws, gpuErrors, shaderErrors }))(g.garageGfx?.() ?? undefined), // the garage's own renderer (null backend: not made yet)

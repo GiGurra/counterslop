@@ -202,6 +202,13 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // buffers: the vertex buffers, [{stride, step, attrs: {name: offset}}] (default: one
   // per attribute, tightly packed).
   const progs = [];
+  // The background compiles since the last setMap (loadStep: "compiling shaders n/m").
+  const compiles = { gen: 0, total: 0, done: 0 };
+  function compileStarted() {
+    const gen = compiles.gen;
+    compiles.total++;
+    return () => { if (gen === compiles.gen) compiles.done++; };
+  }
   function program(name, vs, fs, { draw = [], flipY = true, async = false, buffers = null } = {}) {
     const t0 = performance.now();
     const t = translateProgram({ vs, fs, draw, flipY, name });
@@ -255,9 +262,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (p.async && !p.pipes.size) {
       e = { pipe: null };
       p.pipes.set(key, e);
-      const t0 = performance.now();
+      const t0 = performance.now(), fin = compileStarted();
       device.createRenderPipelineAsync(desc).then((pipe) => { e.pipe = pipe; p.ready = true; loadMs.compile += performance.now() - t0; })
-        .catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${p.name}:`, p.failed); });
+        .catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${p.name}:`, p.failed); }).finally(fin);
       return null;
     }
     e = { pipe: device.createRenderPipeline(desc) };
@@ -339,7 +346,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     p.D = { f32: new Float32Array(Db), i32: new Int32Array(Db), u8: new Uint8Array(Db) };
     const desc = { label: name, layout: device.createPipelineLayout({ bindGroupLayouts: [p.bgl0, p.bgl1, p.bgl2] }), compute: { module, entryPoint: "_cs" } };
     const done = (pipe) => { p.pipe = pipe; p.ready = true; p.compileMs = performance.now() - t0; loadMs.compile += p.compileMs; };
-    if (async) device.createComputePipelineAsync(desc).then(done).catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${name}:`, p.failed); });
+    if (async) { const fin = compileStarted(); device.createComputePipelineAsync(desc).then(done).catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${name}:`, p.failed); }).finally(fin); }
     else done(device.createComputePipeline(desc));
     progs.push(p);
     return p;
@@ -684,6 +691,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const unknown = new Set(), t0 = performance.now();
     if (!preview) Object.assign(loadMs, { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 });
     loading = true; loadStart = t0;
+    if (!preview) Object.assign(compiles, { gen: compiles.gen + 1, total: 0, done: 0 });
     const movers = preview ? [] : map.movers || [];
     belts.floor = lowestFloor(map.boxes);
     waterVols = preview ? [] : map.water || [];
@@ -744,7 +752,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const GRID_STEPS = { grid: [0, 0.15], sky: [0.15, 0.2], lights: [0.35, 0.55], zones: [0.9, 0.1] };
   function loadStep() {
     if (gridStep) { const [a, w] = GRID_STEPS[gridStep.step] || [0, 0]; return { step: "lights", frac: Math.min(1, a + w * gridStep.frac) }; }
-    return isLoading() && !ctx.syncLoad ? { step: "shaders", frac: 0 } : null;
+    if (!isLoading() || ctx.syncLoad) return null;
+    const total = Math.max(compiles.total, 1), done = Math.min(compiles.done, compiles.total);
+    return { step: "shaders", frac: done / total, done, total: compiles.total };
   }
 
   // ---- the ray tracer (PT: engine/gpu/raytrace.js) ----

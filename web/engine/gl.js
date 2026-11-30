@@ -69,16 +69,19 @@ export function createRenderer(canvas, look, ctx = {}) {
     samplers(p); p.samplersSet = true;
     return true;
   };
+  // The background compiles since the last setMap (loadStep: "compiling shaders n/m").
+  let compiling = [];
+  const compiled = (p) => { if (p.pending) compiling.push(p); return p; };
   function variant(lights, shadows, async = true) {
     const key = `${+lights}${+shadows}`;
     if (!variants[key]) {
       const defs = [...(lights ? ["HAS_LIGHTS"] : []), ...(shadows ? ["HAS_LIGHT_SHADOWS"] : [])];
-      variants[key] = { defs, maps: {}, solid: program(gl, SOLID_VS, solidFS(pal, defs), async ? par : null) };
+      variants[key] = { defs, maps: {}, solid: compiled(program(gl, SOLID_VS, solidFS(pal, defs), async ? par : null)) };
     }
     const v = variants[key];
     if (usedKinds && !v.maps[usedKey]) {
       const t0 = performance.now();
-      v.maps[usedKey] = program(gl, MAP_VS, mapFS(pal, look.materials, v.defs, usedKinds), async ? par : null);
+      v.maps[usedKey] = compiled(program(gl, MAP_VS, mapFS(pal, look.materials, v.defs, usedKinds), async ? par : null));
       loadMs.compile += performance.now() - t0;
     }
     return { map: v.maps[usedKey] || null, solid: v.solid, defs: v.defs, key: usedKey };
@@ -604,6 +607,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     const unknown = new Set(), t0 = performance.now();
     if (!preview) Object.assign(loadMs, { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 });
     loading = true; loadStart = t0;
+    if (!preview) compiling = [];
     // The static treads the movers replace aren't drawn: the movers are (drawBelts).
     const movers = preview ? [] : map.movers || [];
     belts.floor = lowestFloor(map.boxes);
@@ -686,7 +690,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     if (gridStep) { const [a, w] = GRID_STEPS[gridStep.step] || [0, 0]; return { step: "lights", frac: Math.min(1, a + w * gridStep.frac) }; }
     // A lockstep test page draws only for a snapshot, which waits for the
     // compile itself (testapi mapReady): its load is done without it.
-    return loading && !ctx.syncLoad ? { step: "shaders", frac: 0 } : null;
+    if (!loading || ctx.syncLoad) return null;
+    const done = compiling.filter((p) => !p.pending || gl.getProgramParameter(p, p.pending.par.COMPLETION_STATUS_KHR)).length;
+    return { step: "shaders", frac: done / Math.max(compiling.length, 1), done, total: compiling.length };
   }
 
   function resize() {

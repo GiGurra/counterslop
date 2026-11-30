@@ -67,5 +67,6 @@ test("own progress from the renderer", () => {
   assert.deepEqual(ownProgress({ have: true, due: true }), { step: "geometry", pct: 0 });
   assert.deepEqual(ownProgress({ have: true, gfxStep: { step: "lights", frac: 0.426 } }), { step: "lights", pct: 42 });
   assert.deepEqual(ownProgress({ have: true, gfxStep: { step: "shaders", frac: 0 } }), { step: "shaders", pct: 0 });
+  assert.deepEqual(ownProgress({ have: true, gfxStep: { step: "shaders", frac: 0.5, done: 2, total: 4 } }), { step: "shaders", pct: 50 }); // the share compiled
   assert.deepEqual(ownProgress({ have: true, gfxStep: null }), { step: "ready", pct: 100 });
 });

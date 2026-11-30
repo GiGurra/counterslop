@@ -1,5 +1,6 @@
 import { maxInFlightFor } from "../engine/inflight.js";
 import { createRendererFor } from "../engine/renderer.js";
+import { rendererLoadView, rendererLoadWhy } from "./rendererload.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
 import { capsText } from "../engine/glcaps.js";
 import { lampShadowText } from "../engine/lightstate.js";
@@ -112,6 +113,8 @@ let gfxWanted = settings.get().r_renderer;
 // why the page runs WebGL now (fallback: until r_renderer is changed).
 const GPU_LOSS_MAX = 3, GPU_LOSS_WINDOW_MS = 60000;
 const gpuLost = { count: 0, recovered: 0, last: null, fallback: null, times: [], pending: false };
+// A lost WebGL context (watchContext below): count, restored, last reason; pending: a restore's renderer not made yet.
+const gfxLost = { count: 0, restored: 0, last: null, pending: false };
 let recoverGpu = null; // set with the live switch below (a loss before then waits for it)
 function onGpuLost(device, reason) {
   if (device !== gfx?.device) return; // a renderer already swapped out (or not adopted yet: the swap checks lost())
@@ -1405,7 +1408,7 @@ const roll = createRoll();
 const TEST = document.querySelector('meta[name="cs-test"]')?.content === "1" && new URLSearchParams(location.search).has("test");
 // noGL: frames do everything but the GPU work (cmd/sim lockstep pages set __csNoGL before
 // boot; a draw the harness asks for lifts it, testapi.js withGL).
-const testCtl = { holdLoad: null, pinnedTime: null, camera: null, noSpread: false, lastHit: null, shots: 0, lastShout: "", noGL: !!globalThis.__csNoGL }; // lastShout: the last centre caption shown (cases: what was said, whatever the wall clock did since)
+const testCtl = { holdLoad: null, holdSwap: false, pinnedTime: null, camera: null, noSpread: false, lastHit: null, shots: 0, lastShout: "", noGL: !!globalThis.__csNoGL }; // lastShout: the last centre caption shown (cases: what was said, whatever the wall clock did since)
 
 // ---- fixed-step simulation + interpolated rendering ----
 // The sim (movement, physics, weapons, recoil, remote animation state) advances
@@ -1812,6 +1815,7 @@ function frameSteps(now, fixedDt, draw) {
   prof.end();
   prof.begin("mapload");
   loadGfxMap(); // also on frames not drawn (tests step without drawing)
+  stepSwap(); // a renderer being made: its map, its compiles, the handover once it is ready
   updateLoad();
   prof.end();
   sinceDrawn += dt; // the crosshair eases over the time since it was last drawn (frames may skip drawing)
@@ -1883,8 +1887,9 @@ function applyRules() {
   phys.setMovement(mr);
   hud.set({ mapRules: map?.rules ?? null, rules, energyMax: mr.hook.energy });
 }
+const gfxMapOf = (m) => (m.signs?.length ? { ...m, boxes: [...m.boxes, ...signBoxes(m.signs)] } : m); // still signs: part of the map's mesh (assets/models/signs.js)
 function loadGfxMap() {
-  if (gfxMapDue && gfxMapWait-- <= 0) { gfx.setMap(gfxMapDue.signs?.length ? { ...gfxMapDue, boxes: [...gfxMapDue.boxes, ...signBoxes(gfxMapDue.signs)] } : gfxMapDue); gfxMapDue = null; } // still signs: part of the map's mesh (assets/models/signs.js)
+  if (gfxMapDue && gfxMapWait-- <= 0) { gfx.setMap(gfxMapOf(gfxMapDue)); gfxMapDue = null; }
   if (!gfxMapDue && hud.get().loadingMap && !gfx.loading()) hud.set({ loadingMap: null });
 }
 
@@ -2080,6 +2085,8 @@ function render(now, alpha, latch, dt = 0) {
   prof.end();
   gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: scope ? scope.fov : undefined, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
     moverTime: moverTime(now, alpha), noGL: TEST && testCtl.noGL });
+  gfxCam = { eye, yaw, pitch, frame, fov: scope ? scope.fov : undefined };
+  if (!(TEST && testCtl.noGL)) gfxDrawn();
   prof.begin("hud"); // radar, screen effects, name tags (the Preact HUD renders on its own: section ui)
   const hs = hud.get(), cfg = settings.get();
   prof.begin("radar");
@@ -2268,7 +2275,7 @@ function latencyReadout() {
 }
 sfx.setVolume(settings.get().volume);
 settings.subscribe((s) => sfx.setVolume(s.volume));
-const applyGfx = (s) => gfx.setOptions({
+const gfxOptions = (s, gfxBackend) => ({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,
   // Unlocked mode always limits the GPU queue (2 unless set lower): submitting
@@ -2277,6 +2284,7 @@ const applyGfx = (s) => gfx.setOptions({
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest, ptAccel: s.r_pt_accel, ptAccelDyn: s.r_pt_accel_dyn, ptAccelDebug: s.r_pt_accel_debug,
 });
+const applyGfx = (s) => gfx.setOptions(gfxOptions(s, gfxBackend));
 applyGfx(settings.get());
 settings.subscribe(applyGfx);
 settings.subscribe(applyTouch);
@@ -2299,15 +2307,35 @@ const gfxKeyOf = (s) => {
   return `${s.r_renderer}|${f.powerPreference}${gl ? `|${f.desynchronized}|${f.antialias}` : ""}`;
 };
 // retired: the last few renderers swapped out (tests: each one's context or device really ended).
-const gfxSwap = { key: gfxKeyOf(settings.get()), busy: null, count: 0, last: null, retired: [] };
+// next: the renderer being made ({r, key, map, phase, ...}: stepSwap); held: a test holds it (testCtl.holdSwap).
+const gfxSwap = { key: gfxKeyOf(settings.get()), busy: null, count: 0, last: null, retired: [], next: null, held: false };
+// The loading indicator (game/rendererload.js): what is being made and how far, until its first
+// real frame (gfxDrawn). The first load counts: from the boot to the first frame.
+let gfxLoad = { phase: "frame", backend: gfxBackend, why: rendererLoadWhy({ boot: true, fallback: gfxStart.fallback }), step: null };
+let gfxLoadKey = "";
+function showGfxLoad() {
+  const v = rendererLoadView(gfxLoad), key = v ? JSON.stringify(v) : "";
+  if (key !== gfxLoadKey) { gfxLoadKey = key; hud.set({ rendererLoad: v }); }
+}
+showGfxLoad();
+function gfxDrawn() { if (gfxLoad?.phase === "frame") { gfxLoad = null; showGfxLoad(); } }
+let gfxCam = null; // the last frame's camera: the renderer being made frames it too (noGL), so it compiles what this view needs
+// The old renderer draws until the new one is ready (swap when ready): it is made on a hidden
+// canvas next to the old one, gets the options and the map, and is framed without drawing
+// (noGL: its compiles start) every frame until loading() ends; then the handover. The
+// indicator says what it is doing meanwhile; it hides on the new one's first real frame.
 async function swapRenderer() {
   while (gfxKeyOf(settings.get()) !== gfxSwap.key) {
-    const s = settings.get(), flags = ctxFlagsOf(s), t0 = performance.now();
+    const s = settings.get(), flags = ctxFlagsOf(s), t0 = performance.now(), key = gfxKeyOf(s), from = gfxBackend;
     const forced = gpuLost.fallback && s.r_renderer !== "webgl" ? gpuLost.fallback : null; // WebGPU lost too often: WebGL
     const want = forced ? "webgl" : s.r_renderer;
-    const recovering = gpuLost.pending;
-    gpuLost.pending = false;
+    const recovering = gpuLost.pending, lostWhy = recovering ? gpuLost.last : "", restored = gfxLost.pending;
+    gpuLost.pending = false; gfxLost.pending = false;
+    const why = rendererLoadWhy({ from, lost: lostWhy, restored });
+    gfxLoad = { phase: "start", backend: want, why, step: null };
+    showGfxLoad();
     const fresh = canvas.cloneNode(false);
+    fresh.style.visibility = "hidden"; // shown at the handover
     canvas.after(fresh);
     let r;
     try {
@@ -2318,10 +2346,26 @@ async function swapRenderer() {
       gfxSwap.key = gfxKeyOf(s);
       con.print(`r_renderer ${want}: ${e?.message || e}; kept the ${gfxBackend} renderer`, "warn");
       gfxSwap.last = { want, backend: gfxBackend, failed: String(e?.message || e) };
+      gfxLoad = null; showGfxLoad();
       continue;
     }
-    const old = gfx, oldCanvas = canvas, relock = input.locked;
+    r.canvas.style.visibility = "hidden"; // (a failed WebGPU attempt's replacement too)
+    r.gfx.setOptions(gfxOptions(s, r.backend));
+    const ready = await new Promise((done) => {
+      gfxSwap.next = { r, key, map: null, phase: "map", why: rendererLoadWhy({ from, lost: lostWhy, restored, fallback: r.fallback }), done };
+      stepSwap();
+      if (globalThis.__vclock) settleSwap(); // a lockstep page: no frames meanwhile (it loads at once)
+    });
+    gfxSwap.next = null;
+    if (!ready) { // asked for something else meanwhile: this one goes, the loop makes that
+      r.canvas.remove();
+      r.gfx.destroy?.();
+      gfxLoad = null; showGfxLoad();
+      continue;
+    }
+    const old = gfx, oldCanvas = canvas, relock = input.locked, built = gfxSwap.built;
     gfx = r.gfx; canvas = r.canvas; gfxStart = r; gfxBackend = r.backend; gfxWanted = s.r_renderer; ctxFlags = flags;
+    canvas.style.visibility = "";
     lockingUntil = performance.now() + 500; // the old canvas leaving drops the pointer lock: not a reason to open the menu
     input.setCanvas(canvas);
     watchContext(canvas);
@@ -2329,7 +2373,8 @@ async function swapRenderer() {
     old.destroy?.();
     if (TEST) gfxSwap.retired = [...gfxSwap.retired.slice(-3), old];
     applyGfx(settings.get());
-    if (map) { gfxMapDue = map; gfxMapWait = 0; loadGfxMap(); }
+    if (map && built !== map) { gfxMapDue = map; gfxMapWait = 0; loadGfxMap(); } // (a map that came meanwhile)
+    else if (built === map) gfxMapDue = null;
     if (relock) input.lock();
     gfxSwap.key = gfxKeyOf(s); // with the backend that runs now
     gfxSwap.count++;
@@ -2337,9 +2382,44 @@ async function swapRenderer() {
     if (recovering) gpuLost.recovered++;
     if (gfx.lost?.()) gpuLost.pending = true; // lost while it was being made: once more
     if (gpuLost.pending) gfxSwap.key = null;
+    gfxLoad = { phase: "frame", backend: r.backend, why: gfxSwap.lastWhy, step: null };
+    showGfxLoad();
     announceRenderer(true);
     hud.set({ gfxSwaps: gfxSwap.count }); // the Options readouts (gfxInfo) again
   }
+}
+// One step of the renderer being made (every frame, and at once on a lockstep page): the map
+// on it (a frame after the indicator said "building the map": the BVH blocks), a noGL frame
+// (its compiles start), the indicator; ready: done(true). Asked for something else: done(false).
+function stepSwap() {
+  const n = gfxSwap.next;
+  if (!n) return;
+  if (gfxKeyOf(settings.get()) !== n.key) return n.done(false);
+  if (TEST && testCtl.holdSwap) { // a test holds it before its map: "building the map", the old one drawing
+    gfxSwap.held = true;
+    gfxLoad = { phase: "map", backend: n.r.backend, why: n.why, step: null };
+    return showGfxLoad();
+  }
+  gfxSwap.held = false;
+  const g = n.r.gfx;
+  if (g.lost?.()) return n.done(true); // the handover makes it once more
+  if (map && n.map !== map) {
+    if (n.phase === "map" && n.shown) { g.setMap(gfxMapOf(map)); n.map = map; n.phase = "step"; }
+    else { n.phase = "map"; n.shown = true; }
+  }
+  if (n.phase === "step" || !map) {
+    n.phase = "step";
+    g.frame({ ...(gfxCam ?? { eye: [0, 2, 0], yaw: 0, pitch: 0 }), noGL: true });
+  }
+  gfxLoad = { phase: n.phase, backend: n.r.backend, why: n.why, step: n.phase === "step" ? g.loadStep() : null };
+  showGfxLoad();
+  if (n.phase === "step" && !g.loading()) { gfxSwap.built = n.map; gfxSwap.lastWhy = n.why; n.done(true); }
+}
+// A lockstep page: the steps at once (its map and shaders load synchronously), unless held.
+function settleSwap() {
+  for (let i = 0; i < 4 && gfxSwap.next && !gfxSwap.held; i++) stepSwap();
+  const n = gfxSwap.next;
+  if (n && !gfxSwap.held) { gfxSwap.built = n.map; gfxSwap.lastWhy = n.why; n.done(true); }
 }
 const kickSwap = () => {
   if (gfxSwap.busy || gfxKeyOf(settings.get()) === gfxSwap.key) return;
@@ -2363,7 +2443,6 @@ if (gpuLost.pending) recoverGpu();
 // restore it (preventDefault), and when it is back the renderer is made anew on a fresh
 // canvas (swapRenderer, as a live switch: the match and the player carry on). The deliberate
 // loss of a renderer swapped out (destroy) is on a canvas no longer in play: ignored.
-const gfxLost = { count: 0, restored: 0, last: null };
 function watchContext(c) {
   c.addEventListener("webglcontextlost", (e) => {
     if (c !== canvas || gfxBackend !== "webgl") return;
@@ -2376,6 +2455,7 @@ function watchContext(c) {
     if (c !== canvas) return;
     gfxLost.restored++;
     con.print("WebGL context restored: a new renderer", "dim");
+    gfxLost.pending = true;
     gfxSwap.key = null; // whatever is asked for, made anew
     kickSwap();
   });
@@ -2409,7 +2489,7 @@ window.cs = { get me() { return me; }, remotes, net };
 if (TEST) {
   installTestApi({
     frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
-    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, gfxLost, gpuLost, announcer, music, musicDir,
+    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
