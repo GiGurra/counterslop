@@ -2271,7 +2271,7 @@ function latencyReadout() {
     ...(i.caps ? [`webgl ${capsText(i.caps)}`] : []),
     ...(gpuLost.count ? [`WebGPU device lost ${gpuLost.count}x (last: ${gpuLost.last}), recovered ${gpuLost.recovered}x${gpuLost.fallback ? " · now WebGL: lost too often" : ""}`] : []),
     ...(r.limits?.length || r.glErrors?.length || gfxLost.count ? [`gl limits: ${r.limits?.join("; ") || "none"} · gl errors: ${r.glErrors?.join("; ") || "none"} · context lost ${gfxLost.count}x${gfxLost.last ? ` (last: ${gfxLost.last})` : ""}, restored ${gfxLost.restored}x`] : []),
-    `desync ${flag(ctxFlags.desynchronized, i.desynchronized)} · power ${i.powerPreference} · fence ${r.maxInFlight || "off"}${!s.r_gpu_fence && r.maxInFlight ? (gfxBackend !== "webgl" ? " (WebGPU default)" : " (unlocked default)") : ""} · late latch ${s.r_late_input ? "on" : "off"} · finish ${s.r_finish ? "on" : "off"}`,
+    `desync ${flag(ctxFlags.desynchronized, i.desynchronized)} · power ${i.powerPreference} · fence ${r.maxInFlight || "off"}${!s.r_gpu_fence && r.maxInFlight ? " (late latch default)" : ""} · late latch ${s.r_late_input ? "on" : "off"} · finish ${s.r_finish ? "on" : "off"}`,
   ];
 }
 sfx.setVolume(settings.get().volume);
@@ -2279,9 +2279,8 @@ settings.subscribe((s) => sfx.setVolume(s.volume));
 const gfxOptions = (s, gfxBackend) => ({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,
-  // Unlocked mode always limits the GPU queue (2 unless set lower): submitting
-  // frames faster than the GPU drains them grows the driver queue without bound.
-  maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, s.cl_loop, !!globalThis.__vclock), finish: !!s.r_finish,
+  // The driver's queue by default; 1 with late latch on WebGPU (engine/inflight.js).
+  maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, !!s.r_late_input, !!globalThis.__vclock), finish: !!s.r_finish,
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest, ptAccel: s.r_pt_accel, ptAccelDyn: s.r_pt_accel_dyn, ptAccelDebug: s.r_pt_accel_debug,
 });

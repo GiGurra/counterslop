@@ -130,8 +130,13 @@ What carries over from SwiftShader and what doesn't:
   +0.8 ms on the Vega, inside any frame budget: `near` stays the hardware default.
   (WebGPU gs_megabyte: its lamp bake stalls after switching from `near` on another map to
   `flagged`, on SwiftShader too; a bug of its own, not a cost.)
-- **WebGPU frames in flight** (`r_gpu_fence`; the default 2, engine/inflight.js), the live loop
-  on de_rackmount's spawn, 1280×720, 5 rounds of 3 s each (headless vsync: 60 Hz):
+- **Frames in flight** (`r_gpu_fence`, engine/inflight.js). The default is the driver's own queue
+  (no fence) on every renderer, `cl_loop unlocked` included; the one exception is `r_late_input` on
+  WebGPU and the ray tracer, which keeps 1 (late latch submits off rAF's pacing, and that is where
+  the tracer's queue once ran away on de_rackmount until the page stalled: tk_e3d15604). An
+  explicit `r_gpu_fence` 1 or 2 always wins.
+
+  Earlier, the live loop on de_rackmount's spawn, 1280×720, 5 rounds of 3 s each (headless vsync: 60 Hz):
 
   | renderer | fence | presented fps | GPU ms a frame | latch -> GPU done ms |
   |---|---:|---:|---:|---:|
@@ -140,10 +145,28 @@ What carries over from SwiftShader and what doesn't:
   | pathtrace | 1 | 7.9 | 114.5 | 120 |
   | pathtrace | 2 | 8.7 | 115.0 | 217 |
 
-  When the GPU keeps up (raster), 1 and 2 are the same frames. When it can't (the tracer at full
-  scale on an iGPU) a second frame in flight buys 10% fps for +97 ms (+80%) input-to-photon
-  latency. 2 is still a fair default against the queue running away (its reason), but a
-  GPU-bound tracer plays better at `r_gpu_fence 1`.
+  GPU-bound for 60 s with no fence (`-gpu hw`, a Vega iGPU, de_rackmount, `r_pt_shadows cone`,
+  1920×1080, sampled every 10 s): the queue settles a few frames deep and **stays flat**, with or
+  without late latch and unlocked; it never grew on this machine:
+
+  | renderer, scale | mode | in flight | latch -> GPU done ms | presented fps |
+  |---|---|---:|---:|---:|
+  | pathtrace 100% (223 ms a frame) | no fence | 6–7 | 1134–1439 | 4–6 |
+  | pathtrace 100% | no fence, late latch | 6–8 | 1152–1513 | 3–4.5 |
+  | pathtrace 100% | fence 1 | 1 | 227 | 4.3 |
+  | pathtrace 100% | no fence, unlocked | 2 | 1342–1739 | 0.6–0.8 |
+  | pathtrace 200% (880 ms) | no fence | 3 | 3336–4592 | 0.3–0.6 |
+  | pathtrace 200% | no fence, late latch | 2–7 | 3675–5377 | 0.2–1.4 |
+  | webgpu 200% (52 ms) | no fence | 4–7 | 252–275 | 18–21 |
+  | webgpu 200% | no fence, late latch | 6–8 | 265–311 | 17–20 |
+  | webgpu 200% | fence 1 | 1 | 56 | 15 |
+  | webgpu 200% | no fence, unlocked | 2 | 240–302 | 8–10 |
+  | webgl 200% (46 ms) | no fence, unlocked | 2 | 210–275 | 9–11 |
+
+  When the GPU keeps up, every setting gives the same frames. When it can't, the driver's queue
+  costs about 5 frames of input-to-photon latency (4–5× fence 1's) for up to 20% more fps on
+  raster and none on the tracer: a GPU-bound player is better off at `r_gpu_fence 1`, which
+  stays a choice in Options (Performance: GPU queue limit).
 - **Precision**: the GLSL hash (`gen/glsl/noise.js`: `fract(sin(dot(p, k)) * 43758.5453)`, the
   sky's stars too) gives different values on RADV than on SwiftShader (each GPU's `sin` rounds
   its own way), so wall damage, sand mottle and slime puddles land in other places per GPU. The
