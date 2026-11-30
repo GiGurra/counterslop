@@ -87,9 +87,13 @@ type Car struct {
 	// For the looks only (web/assets/models/car.js): the yaw rate (a tank's
 	// tracks run apart in a turn, the body leans) and what its driver does this
 	// tick (carFx: throttle, boost, slipping, braking: the flames, the fans).
-	YawVel Angle        `json:"yv" net:"hot,angle"`
-	Fx     int          `json:"fx,omitempty" net:"hot"`
-	Shield bool         `json:"sh,omitempty" net:"hot"` // a Code Freeze on it (pickups.go): no damage
+	YawVel Angle `json:"yv" net:"hot,angle"`
+	Fx     int   `json:"fx,omitempty" net:"hot"`
+	Shield bool  `json:"sh,omitempty" net:"hot"` // a Code Freeze on it (pickups.go): no damage
+	// The orientation (w, x, y, z) of a car in the stunt model (a map with
+	// roads, sim carstunt.go): drawn by it instead of Yaw, Pitch, Roll (it
+	// can be upside down); none elsewhere.
+	Q      []Angle      `json:"q,omitempty" net:"hot,angle"`
 	sim    sim.Car      `net:"-"`
 	spec   *sim.CarSpec `net:"-"`
 	spawn  int          `net:"-"` // its start in Map.Cars (-1: spawned by car_set)
@@ -126,6 +130,12 @@ type carExact struct {
 	Engine   int        `json:"en,omitempty" net:"hot,self"`
 	Tyres    int        `json:"ty,omitempty" net:"hot,self"`
 	MaxHP    int        `json:"mhp,omitempty" net:"hot,self"`
+	// The stunt model's (sim carstunt.go; none elsewhere): orientation, air
+	// turn rates, what holds it to the road, how long it has lain on its roof.
+	Q    []float64 `json:"q,omitempty" net:"hot,self,exact"`
+	W    []float64 `json:"w,omitempty" net:"hot,self,exact"`
+	Hold float64   `json:"ho,omitempty" net:"hot,self,exact"`
+	Flip float64   `json:"fl,omitempty" net:"hot,self,exact"`
 	// The equipment and its charges left this lap (carcombat.go): server
 	// only, shown on the HUD.
 	Front string `json:"fi,omitempty" net:"hot,self"`
@@ -169,6 +179,10 @@ func (c *Car) sync() {
 	c.Pos, c.Yaw, c.Pitch, c.Roll, c.Vel = Vec3(sc.Pos), Angle(sc.Yaw), Angle(sc.Pitch), Angle(sc.Roll), Vec3(sc.Vel)
 	c.Fwd, c.Steer, c.Contact, c.Comp, c.HP, c.Wet = Angle(sim.CarForward(sc)), Angle(sc.Steer), sc.Contact, CarComp(sc.Comp), sc.HP, sc.Wet
 	c.YawVel = Angle(sc.YawVel)
+	c.Q = nil
+	if sc.Q != [4]float64{} {
+		c.Q = []Angle{Angle(sc.Q[0]), Angle(sc.Q[1]), Angle(sc.Q[2]), Angle(sc.Q[3])}
+	}
 }
 
 // The snapshot's fx bits (web/assets/models/car.js FX_*): looks only.
@@ -238,6 +252,9 @@ func (s *Server) tickCars(dt float64) {
 		if s.outOfWorld(c.sim.Pos) {
 			s.carHome(c)
 		}
+		if c.sim.Flip >= sim.CarFlipWreck && c.sim.HP > 0 { // on its roof or side (the stunt model)
+			s.carFlipped(c)
+		}
 		c.sync()
 	}
 	now := s.clock()
@@ -249,6 +266,22 @@ func (s *Server) tickCars(dt float64) {
 	for _, c := range s.cars {
 		c.sync()
 	}
+}
+
+// carFlipped: car c lies on its roof or side (sim Car.Flip, the stunt
+// model). In a race with a driver it is a wreck (the driver back on the last
+// gate: race.go); otherwise it is put back on its wheels where it lies.
+// Callers hold s.mu.
+func (s *Server) carFlipped(c *Car) {
+	if s.raceMode() && c.Driver != 0 {
+		s.wreckCar(c, nil, "wreck")
+		return
+	}
+	sc := &c.sim
+	sc.Q = [4]float64{} // upright again, from its heading
+	sc.Pitch, sc.Roll, sc.Flip, sc.Vel, sc.W = 0, 0, 0, sim.Vec3{}, sim.Vec3{}
+	sc.Pos[1] += 1
+	sc.OnGround = false
 }
 
 // carHome puts car c back at its start (a spawned one: where it is, over
@@ -309,8 +342,13 @@ func (s *Server) carExactOf(p *Player) *carExact {
 		return nil
 	}
 	sc := &c.sim
-	return &carExact{Type: c.Type, Pos: sc.Pos, Vel: sc.Vel, Yaw: sc.Yaw, YawVel: sc.YawVel, Pitch: sc.Pitch, Roll: sc.Roll, Steer: sc.Steer, OnGround: sc.OnGround, Contact: sc.Contact, Comp: sc.Comp[:], HP: sc.HP, Wet: sc.Wet,
-		Boost: sc.Boost, Slip: sc.Slip, Engine: sc.Engine, Tyres: sc.Tyres, MaxHP: c.MaxHP, Front: c.cs.front, Rear: c.cs.rear, FN: c.cs.fn, RN: c.cs.rn}
+	ce := &carExact{Type: c.Type, Pos: sc.Pos, Vel: sc.Vel, Yaw: sc.Yaw, YawVel: sc.YawVel, Pitch: sc.Pitch, Roll: sc.Roll, Steer: sc.Steer, OnGround: sc.OnGround, Contact: sc.Contact, Comp: sc.Comp[:], HP: sc.HP, Wet: sc.Wet,
+		Boost: sc.Boost, Slip: sc.Slip, Engine: sc.Engine, Tyres: sc.Tyres, MaxHP: c.MaxHP, Front: c.cs.front, Rear: c.cs.rear, FN: c.cs.fn, RN: c.cs.rn,
+		Q: nil, W: nil, Hold: sc.Hold, Flip: sc.Flip}
+	if sc.Q != [4]float64{} {
+		ce.Q, ce.W = []float64{sc.Q[0], sc.Q[1], sc.Q[2], sc.Q[3]}, []float64{sc.W[0], sc.W[1], sc.W[2]}
+	}
+	return ce
 }
 
 // carTaken: someone alive drives car id.

@@ -43,7 +43,8 @@ type RoadProfile struct {
 
 // RoadPiece is one piece: Len m of centre line over which the frame turns by
 // Yaw, Pitch and Roll (radians, body frame: + left, + nose up, + right side
-// down) and the centre line moves Shift m to the right. The turn rates follow
+// down); the centre line always runs along the frame's forward (a loop that
+// comes out beside its entry is a helix: prefabs.RoadLoop). The turn rates follow
 // a trapezoid: they ramp up from 0 over the first Ease share of the piece and
 // down to 0 over the last (0 <= Ease <= 0.5; 0: constant), the totals exact
 // either way (eased pieces join without a kink in curvature). Profile is the
@@ -56,7 +57,6 @@ type RoadPiece struct {
 	Yaw      float64 `json:"yaw"`
 	Pitch    float64 `json:"pitch"`
 	Roll     float64 `json:"roll"`
-	Shift    float64 `json:"shift"`
 	Ease     float64 `json:"ease"`
 	Profile  int     `json:"profile"`
 	MinSpeed float64 `json:"minSpeed"`

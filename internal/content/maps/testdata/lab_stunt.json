@@ -1,0 +1,715 @@
+{
+ "name": "lab_stunt",
+ "boxes": [
+  {
+   "min": [
+    -260,
+    -1,
+    -260
+   ],
+   "max": [
+    340,
+    0,
+    200
+   ],
+   "kind": "concrete"
+  }
+ ],
+ "spawns": [
+  [
+   -30,
+   0,
+   175
+  ],
+  [
+   -20,
+   0,
+   175
+  ],
+  [
+   20,
+   0,
+   175
+  ],
+  [
+   30,
+   0,
+   175
+  ]
+ ],
+ "teamSpawns": {
+  "artisan": [
+   [
+    20,
+    0,
+    175
+   ],
+   [
+    30,
+    0,
+    175
+   ]
+  ],
+  "vibe": [
+   [
+    -30,
+    0,
+    175
+   ],
+   [
+    -20,
+    0,
+    175
+   ]
+  ]
+ },
+ "buyZones": {
+  "artisan": [
+   {
+    "name": "artisan",
+    "min": [
+     18,
+     -0.5,
+     173
+    ],
+    "max": [
+     32,
+     3,
+     177
+    ]
+   }
+  ],
+  "vibe": [
+   {
+    "name": "vibe",
+    "min": [
+     -32,
+     -0.5,
+     173
+    ],
+    "max": [
+     -18,
+     3,
+     177
+    ]
+   }
+  ]
+ },
+ "roads": [
+  {
+   "name": "loop",
+   "pos": [
+    230,
+    0.6,
+    150
+   ],
+   "yaw": -0.33994735911561624,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 160,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "loop",
+     "len": 59.9812622904266,
+     "yaw": 0,
+     "pitch": 5.9236125561819994,
+     "roll": 2.0950493761724065,
+     "ease": 0.2,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 60,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "wall",
+   "pos": [
+    50,
+    0.6,
+    150
+   ],
+   "yaw": 0,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 120,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": 0.3536711939025877,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": -0.3536711939025877,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 15,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": -1.4,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 40,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 15,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 1.4,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": -0.3536711939025877,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": 0.3536711939025877,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 40,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "roll",
+   "pos": [
+    110,
+    0.6,
+    150
+   ],
+   "yaw": 0,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 160,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "roll",
+     "len": 12,
+     "yaw": 0.35,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "roll",
+     "len": 128.26648696484068,
+     "yaw": 0,
+     "pitch": 2.1544904656681867,
+     "roll": 5.90225282732808,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "roll",
+     "len": 12,
+     "yaw": -0.35,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 60,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "jump",
+   "pos": [
+    170,
+    0.6,
+    150
+   ],
+   "yaw": 0,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 120,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": 0.30229503355993126,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "ramp",
+     "len": 20,
+     "yaw": 0,
+     "pitch": -0.30229503355993126,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 20,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "kicker",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0.3,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "landing",
+   "pos": [
+    170,
+    7.485436446132315,
+    -53.22208895152627
+   ],
+   "yaw": 0,
+   "pitch": -0.3,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "landing",
+     "len": 24,
+     "yaw": 0,
+     "pitch": 0.3,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 40,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "spiral",
+   "pos": [
+    -60,
+    0.6,
+    150
+   ],
+   "yaw": 0,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 120,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "spiral",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0.05677995348715806,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "spiral",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": -0.15,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "spiral",
+     "len": 176.21316466659414,
+     "yaw": 6.202619951263813,
+     "pitch": 0.9374343188669878,
+     "roll": 0.3565673040982919,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "spiral",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0.15,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "spiral",
+     "len": 10,
+     "yaw": 0,
+     "pitch": -0.05677995348715806,
+     "roll": 0,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 40,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  },
+  {
+   "name": "banked",
+   "pos": [
+    -120,
+    0.6,
+    150
+   ],
+   "yaw": 0,
+   "pitch": 0,
+   "roll": 0,
+   "profiles": [
+    {
+     "width": 12,
+     "thick": 0.6,
+     "curbW": 0.8,
+     "curbH": 0.3,
+     "wallL": 0,
+     "wallR": 0,
+     "wallT": 0.4,
+     "deck": "concrete",
+     "curb": "metal",
+     "wall": "metal"
+    }
+   ],
+   "pieces": [
+    {
+     "kind": "straight",
+     "len": 100,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "bank",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": -0.35,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "turn",
+     "len": 47.12388980384689,
+     "yaw": 1.47556320683202,
+     "pitch": 0.5386226164170467,
+     "roll": 0,
+     "ease": 0.15,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "bank",
+     "len": 10,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0.35,
+     "ease": 0.5,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 40,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    }
+   ],
+   "closed": false
+  }
+ ],
+ "cars": [
+  {
+   "pos": [
+    232.00062478543657,
+    0.6,
+    144.3433666843345
+   ],
+   "yaw": -0.33994735911561624,
+   "type": "buggy"
+  },
+  {
+   "pos": [
+    50,
+    0.6,
+    144
+   ],
+   "yaw": 0,
+   "type": "racecar"
+  },
+  {
+   "pos": [
+    110,
+    0.6,
+    144
+   ],
+   "yaw": 0,
+   "type": "tank"
+  },
+  {
+   "pos": [
+    170,
+    0.6,
+    144
+   ],
+   "yaw": 0,
+   "type": "hovercraft"
+  },
+  {
+   "pos": [
+    -60,
+    0.6,
+    144
+   ],
+   "yaw": 0,
+   "type": "buggy"
+  },
+  {
+   "pos": [
+    -120,
+    0.6,
+    144
+   ],
+   "yaw": 0,
+   "type": "racecar"
+  }
+ ],
+ "desc": "Stunt lab: one lane per stunt (loop, wall ride, barrel roll, jump, spiral, banked corner), a car at each start (E to drive).",
+ "maxPlayers": 4,
+ "category": "training"
+}

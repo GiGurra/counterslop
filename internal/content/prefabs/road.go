@@ -11,7 +11,7 @@ import (
 // comes in and, unless it says otherwise, leaves it as level as it found it
 // (a Turn turns, a Ramp climbs and levels out, a Loop comes back round). Signs:
 // a positive angle turns left (yaw), noses up (pitch) and lowers the right
-// side (roll); a positive shift moves right. Angles in radians.
+// side (roll). Angles in radians.
 
 // Piece kinds (RoadPiece.Kind): what the drawing and the bots make of it.
 const (
@@ -87,10 +87,37 @@ func RoadRamp(l, rise float64) []c.RoadPiece {
 	return []c.RoadPiece{{Kind: KindRamp, Len: half, Pitch: p}, {Kind: KindRamp, Len: half, Pitch: -p}}
 }
 
-// RoadLoop is a vertical loop of mean radius r (eased: tighter at the top, as a
-// clothoid loop) that comes out shift m to the side of where it went in.
-func RoadLoop(r, shift float64) []c.RoadPiece {
-	return []c.RoadPiece{{Kind: KindLoop, Len: 2 * math.Pi * r, Pitch: 2 * math.Pi, Shift: shift, Ease: 0.2}}
+// RoadLoop is a vertical loop of mean radius r (eased: tighter at the top, as
+// a clothoid loop) that comes out about shift m to the right of where it went
+// in (< 0: the left): a helix round a level axis across the road. It turns
+// right by the helix's angle over l m to wind in and back over l m after;
+// with l = 0 it doesn't: the road must come in at RoadLoopAngle already (a
+// car driving straight then goes round it without steering).
+func RoadLoop(r, shift, l float64) []c.RoadPiece {
+	b := RoadLoopAngle(r, shift, l)
+	s, co := math.Sin(b), math.Cos(b)
+	helix := c.RoadPiece{Kind: KindLoop, Len: 2 * math.Pi * r / co, Pitch: 2 * math.Pi * co, Roll: 2 * math.Pi * s, Ease: 0.2}
+	if l <= 0 {
+		return []c.RoadPiece{helix}
+	}
+	return []c.RoadPiece{{Kind: KindLoop, Len: l, Yaw: -b, Ease: 0.5}, helix, {Kind: KindLoop, Len: l, Yaw: b, Ease: 0.5}}
+}
+
+// RoadLoopAngle is the angle (rad, + to the right) a RoadLoop(r, shift, l)
+// runs at to its entry's line while it winds.
+func RoadLoopAngle(r, shift, l float64) float64 {
+	// The helix moves 2πr·tan(b) along its axis, the two turns about l·b
+	// more: solve for b.
+	lo, hi := -1.2, 1.2
+	for range 60 {
+		m := (lo + hi) / 2
+		if 2*math.Pi*r*math.Tan(m)+l*m < shift {
+			lo = m
+		} else {
+			hi = m
+		}
+	}
+	return (lo + hi) / 2
 }
 
 // RoadSpiral is a helix round a vertical axis: turns full turns (+ left) of radius

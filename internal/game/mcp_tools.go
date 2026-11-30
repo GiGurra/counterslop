@@ -870,7 +870,7 @@ func (s *Server) mcpDebugTools(m *mcp.Server) {
 						c.sim.Vel = sim.Vec3{a.Vel[0], a.Vel[1], a.Vel[2]}
 					}
 					if a.Yaw != nil {
-						c.sim.Yaw, c.sim.YawVel = *a.Yaw, 0
+						c.sim.Yaw, c.sim.YawVel, c.sim.Q = *a.Yaw, 0, [4]float64{} // (Q: the stunt model's orientation, from the yaw again)
 					}
 					if a.HP != nil {
 						c.sim.HP = *a.HP

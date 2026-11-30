@@ -31,13 +31,12 @@ previous piece's (`Ease`):
 | `Yaw` | total turn about the deck's up (rad; + left), the classic flat corner |
 | `Pitch` | total turn about the deck's right (+ nose up): climbs, crests, loops |
 | `Roll` | total twist about forward (+ right side down): banking, barrel rolls, wall rides |
-| `Shift` | m the centre line moves sideways over the piece (along `R`): a loop's exit beside its entry |
 | `Ease` | the rates ramp in from the previous piece's over this share of the piece (0: a step) |
 | `Profile` | the cross-section from here on (below); omitted: the previous one |
 
 Rates in the body frame compose everything with one rule: a constant body angular
 rate is a rotation about a fixed axis, so a flat turn (yaw), a banked turn (roll in,
-then yaw), a loop (pitch 2π with a shift), a vertical-axis helix (a rate vector equal
+then yaw), a loop (a helix about a level axis across the road), a vertical-axis helix (a rate vector equal
 to world up in the body frame: yaw plus a little roll because the deck is pitched), a
 barrel roll / corkscrew (roll 2π, see 1.4) and an easing transition (ramped rates)
 are all the same integrator. Diagonal roads are just a yaw that isn't a multiple of
@@ -363,3 +362,50 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   consecutive deck hulls sharing their corners bit for bit; `RayHull` against marching;
   the grid against brute force; `TestRoadParityWithJS` (hulls and frames, Go vs the
   generated JS, equal values).
+
+### Changes to the note from P1/P2
+
+- No `Shift` on a piece: a centre line moved sideways without turning the deck sends a car
+  straight off it. A loop that comes out beside its entry is a helix about a level axis
+  across the road (`RoadLoop`: body pitch and roll rates, a short wind-in turn either
+  side, or none with the lane already at `RoadLoopAngle`).
+- A rolling piece's deck is cut into 1.5 m strips across (`roadStrip`): a twisted
+  section's top is two triangles tilted along the road by the roll rate times their
+  width; full width that was a 39° step the body hit.
+- `Hull.K`: the deck's curvature along the road per hull, for `Car.Hold`.
+- The stunt model is chosen by the map having roads (`len(World.Hulls) > 0`), no rule.
+
+## P2a: the car on roads (internal/sim carstunt.go)
+
+- `Car` gains `Q` (orientation), `W` (air turn rates), `Hold`, `Flip`; `CarSpec` gains
+  `downforce` (0.03 /m) and `mu` (1) in cars.json. The classic drive was split into
+  `carControl`, `carTurn`, `carLong` (same arithmetic: every classic trace identical) and
+  the stunt model drives with them in the surface's plane.
+- Probes, `Hold = g·N_y + Downforce·v² + K·v²` (attached while ≥ 0), the velocity turned
+  into the road's plane keeping its speed while attached, the normal part taken on a
+  landing; grip and the engine's push both capped by `Mu·Hold` (the engine can't push
+  a car up a loop's ceiling or a wall it barely holds).
+- In the air the nose follows the flight path (an arrow: nose-first onto a landing's
+  slope); steering yaws a little; handbrake + throttle pitches, handbrake + steering
+  rolls. Holding W through a jump changes nothing.
+- Body: three spheres vs hull planes, box/wedge planes (`boxDist`), the other cars'
+  discs. `Flip` counts while it lies on its roof or side; the server
+  (`carFlipped`, cars.go) wrecks it in a race with a driver (back on the last gate) and
+  rights it in place otherwise.
+- Wire: `q` (angle precision) on every car of a stunt map; the driver's `cb` carries
+  `q`, `w`, `ho`, `fl` exact (cars.js `simCar`).
+- Measured thresholds (lab_stunt, all four cars flat out on every lane): the 9 m loop
+  (7.2 m top radius) holds at about 11 m/s through its top under throttle; held at
+  10 m/s, or lifting off at its entry, the car drops off the ceiling. The 14 m jump: the
+  hovercraft lands it at 28.5 m/s, a buggy at 14 m/s falls short. The wall ride at 12 m/s
+  slides off. A 16 m radius spiral is a hairpin at 24 m/s (the lab uses 28 m).
+- `lab_stunt` (changelevel lab_stunt): lanes for the loop (at its angle: hold W), wall
+  ride, barrel roll, jump, spiral and banked corner, one car each.
+- Tests: `internal/sim/carstunt_test.go` (flat drive, the loop per type and its slow
+  failures, every lane per type with a Stanley driver in the road's frame, slow jump and
+  wall ride, air control, roof landing, `TestCarStuntParityWithJS` bit for bit),
+  `internal/game/carstunt_test.go` (q on the wire, cb exact, flipped: righted / wrecked
+  in a race), sim/cases `car-stunt-loop`, `car-stunt-jump` (go, js, e2e).
+- Learned for the bots (P4): steer with the road's frame (heading error + lateral offset,
+  plus the road's own turn as feed-forward), not at a point ahead: on a curved surface a
+  chord to a point ahead points sideways.

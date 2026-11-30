@@ -116,7 +116,7 @@ test("a seated remote is drawn exactly in its car's seat as drawn, at any moment
   remotes.pinDelay(30);
   const cars = createCars({ clock: (now) => remotes.drawTick(now) });
   // the car round a 40 m circle at 28 m/s, banked; a full snapshot (cars) every 3 ticks, the players every tick
-  const pose = (tick) => { const a = tick * 0.007; return { pos: [40 * Math.sin(a), 0.2 + 0.1 * Math.sin(a * 3), 40 * Math.cos(a)], yaw: a - Math.PI / 2, pitch: 0.05 * Math.sin(a * 2), roll: 0.08 }; };
+  const pose = (tick) => { const a = tick * 0.007; return { pos: [40 * Math.sin(a), 0.2 + 0.1 * Math.sin(a * 3), 40 * Math.cos(a)], yaw: a - Math.PI / 2, pitch: 0.05 * Math.sin(a * 2), roll: 0.08, q: [0, 0, 0, 0] }; };
   const wire = (tick) => { const q = pose(tick); return snapCar(1, "racecar", q.pos, { y: q.yaw, pt: q.pitch, rl: q.roll, v: [28 * Math.cos(tick * 0.007), 0, -28 * Math.sin(tick * 0.007)], d: id }); };
   let worst = 0, worstOld = 0, n = 0;
   for (let tick = 0; tick <= 120; tick++) {

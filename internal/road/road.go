@@ -19,7 +19,8 @@ type Vec3 = [3]float64
 // (RoadPiece.Ease), integrated in steps of at most roadStep by exact
 // axis-angle rotations. Every meshStep (finer where the frame turns faster
 // than roadSecAngle) a section is taken; between two sections each part of the
-// cross-section (deck, curbs, walls) becomes one hull: the convex hull of its
+// cross-section (deck, curbs, walls; a rolling piece's deck in strips across
+// it) becomes one hull: the convex hull of its
 // eight corners. Where the part's faces are planar (straights, turns, loops,
 // constant banks) that is a hexahedron; twisted (a bank changing, a helix, a
 // roll) its top and bottom split into two triangles each. Neighbouring hulls
@@ -29,6 +30,7 @@ const (
 	roadStep     = 0.25 // m: the integration step at most
 	roadMeshStep = 1.0  // m between sections at most
 	roadSecAngle = 0.1  // rad the frame turns between sections at most
+	roadStrip    = 1.5  // m: a rolling piece's deck is cut into strips this wide at most
 	hullEps      = 1e-6 // m: points this close to a plane are on it
 	hullCell     = 8.0  // m: the hulls' broadphase cells (x, z)
 )
@@ -61,6 +63,7 @@ type Hull struct {
 	Mat      string       `json:"mat"`   // material
 	Kind     string       `json:"kind"`  // the piece's kind
 	MinSpeed float64      `json:"minSpeed"`
+	K        float64      `json:"k"` // the deck's curvature along the road (rad/m; + concave: a loop's inside, a ramp's foot; - a crest)
 }
 
 // Grid is a broadphase over hulls: the indices of the hulls whose
@@ -148,8 +151,7 @@ func vnorm(a Vec3) Vec3 {
 // roadAdvance moves frame fr along piece pc from t0 to t1 (shares of the
 // piece), in steps of at most roadStep: each step turns half its rotation,
 // moves along the chord (for a circular arc exactly: ds * sinc(half angle)
-// along the half-turned forward) with the step's share of the shift along the
-// half-turned right, then turns the other half.
+// along the half-turned forward), then turns the other half.
 func roadAdvance(from Frame, pc *content.RoadPiece, t0, t1 float64) Frame {
 	fr := from
 	n := int(math.Ceil(float64(pc.Len*(t1-t0)) / roadStep))
@@ -172,12 +174,7 @@ func roadAdvance(from Frame, pc *content.RoadPiece, t0, t1 float64) Frame {
 			sinc = detmath.Sin(h) / h
 		}
 		c := float64(ds * sinc)
-		sh := float64(pc.Shift * k)
-		mid.P = Vec3{
-			fr.P[0] + float64(mid.F[0]*c) + float64(mid.R[0]*sh),
-			fr.P[1] + float64(mid.F[1]*c) + float64(mid.R[1]*sh),
-			fr.P[2] + float64(mid.F[2]*c) + float64(mid.R[2]*sh),
-		}
+		mid.P = Vec3{fr.P[0] + float64(mid.F[0]*c), fr.P[1] + float64(mid.F[1]*c), fr.P[2] + float64(mid.F[2]*c)}
 		mid.S = fr.S + ds
 		fr = roadTurn(mid, hp, hy, hr)
 	}
@@ -284,33 +281,49 @@ func Compile(roads []content.Road) []Hull {
 			}
 			n := roadSections(pc)
 			for i := range n {
-				nx := roadAdvance(fr, pc, float64(i)/float64(n), float64(i+1)/float64(n))
+				t0, t1 := float64(i)/float64(n), float64(i+1)/float64(n)
+				nx := roadAdvance(fr, pc, t0, t1)
+				k := float64(pc.Pitch*(roadEase(t1, pc.Ease)-roadEase(t0, pc.Ease))) / float64(pc.Len*(t1-t0))
 				for p := content.RoadDeck; p <= content.RoadWallR; p++ {
 					x0, x1, y0, y1, ok := roadPart(pf, p)
 					if !ok {
 						continue
 					}
-					// The corners: at this section, then the next one.
-					xs := [4]float64{x0, x1, x1, x0}
-					ys := [4]float64{y1, y1, y0, y0}
-					var pts, tex []Vec3
-					for e := range 2 {
-						f := &fr
-						if e == 1 {
-							f = &nx
-						}
-						for c := range 4 {
-							pts = append(pts, roadAt(f, xs[c], ys[c]))
-							tex = append(tex, Vec3{f.S, xs[c], ys[c]})
-						}
+					// A rolling piece twists the deck: each hull's top is two
+					// triangles tilted along the road by the roll rate times
+					// their width, so the deck is cut into strips across it.
+					strips := 1
+					if p == content.RoadDeck && pc.Roll != 0 {
+						strips = int(math.Ceil((x1 - x0) / roadStrip))
 					}
-					h, ok := convexHull(pts, tex)
-					if !ok {
-						continue
+					for st := range strips {
+						a := x0 + float64((x1-x0)*float64(st))/float64(strips)
+						b := x0 + float64((x1-x0)*float64(st+1))/float64(strips)
+						if st == strips-1 {
+							b = x1
+						}
+						// The corners: at this section, then the next one.
+						xs := [4]float64{a, b, b, a}
+						ys := [4]float64{y1, y1, y0, y0}
+						var pts, tex []Vec3
+						for e := range 2 {
+							f := &fr
+							if e == 1 {
+								f = &nx
+							}
+							for c := range 4 {
+								pts = append(pts, roadAt(f, xs[c], ys[c]))
+								tex = append(tex, Vec3{f.S, xs[c], ys[c]})
+							}
+						}
+						h, ok := convexHull(pts, tex)
+						if !ok {
+							continue
+						}
+						h.Part, h.Road, h.Piece = p, ri, pi
+						h.Mat, h.Kind, h.MinSpeed, h.K = roadMat(pf, p), pc.Kind, pc.MinSpeed, k
+						out = append(out, h)
 					}
-					h.Part, h.Road, h.Piece = p, ri, pi
-					h.Mat, h.Kind, h.MinSpeed = roadMat(pf, p), pc.Kind, pc.MinSpeed
-					out = append(out, h)
 				}
 				fr = nx
 			}
@@ -323,7 +336,7 @@ func Compile(roads []content.Road) []Hull {
 // planes from every triple of points with no point outside (duplicates within
 // hullEps merged), its faces, its bounds. ok false: degenerate (flat).
 func convexHull(pts, tex []Vec3) (Hull, bool) {
-	h := Hull{Min: Vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, Max: Vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}, V: nil, T: nil, P: nil, F: nil, Part: 0, Road: 0, Piece: 0, Mat: "", Kind: "", MinSpeed: 0}
+	h := Hull{Min: Vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, Max: Vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}, V: nil, T: nil, P: nil, F: nil, Part: 0, Road: 0, Piece: 0, Mat: "", Kind: "", MinSpeed: 0, K: 0}
 	// Distinct points only.
 	for i := range pts {
 		dup := false
@@ -535,4 +548,46 @@ func (g *Grid) Near(lo, hi Vec3) []int {
 		}
 	}
 	return out
+}
+
+// Ray is the nearest of hulls hs (g's) that the ray o + t·d meets within
+// maxT: t, the hull's index and the plane it enters through (index -1:
+// none, t = maxT). It walks g's cells along the ray's x, z (a 2D DDA) and
+// stops after the cell that holds a hit nearer than the next cell's entry.
+func (g *Grid) Ray(hs []Hull, o, d Vec3, maxT float64) (float64, int, int) {
+	best, bi, bf := maxT, -1, -1
+	ix, iz := hullCellOf(o[0]), hullCellOf(o[2])
+	sx, sz := 0, 0
+	tx, tz := math.Inf(1), math.Inf(1) // the ray's t at the next x, z cell boundary
+	dx, dz := math.Inf(1), math.Inf(1) // t across one cell
+	if d[0] > 1e-12 {
+		sx, tx, dx = 1, (float64(float64(ix+1)*hullCell)-o[0])/d[0], hullCell/d[0]
+	} else if d[0] < -1e-12 {
+		sx, tx, dx = -1, (float64(float64(ix)*hullCell)-o[0])/d[0], -hullCell/d[0]
+	}
+	if d[2] > 1e-12 {
+		sz, tz, dz = 1, (float64(float64(iz+1)*hullCell)-o[2])/d[2], hullCell/d[2]
+	} else if d[2] < -1e-12 {
+		sz, tz, dz = -1, (float64(float64(iz)*hullCell)-o[2])/d[2], -hullCell/d[2]
+	}
+	t := 0.0
+	for range 4096 {
+		for _, i := range g.Cells[hullKey(ix, iz)] {
+			if th, f, ok := RayHull(&hs[i], o, d, best); ok && (bi < 0 || th < best || th == best && i < bi) {
+				best, bi, bf = th, i, f
+			}
+		}
+		t = math.Min(tx, tz)
+		if t >= best || t >= maxT || (sx == 0 && sz == 0) {
+			break
+		}
+		if tx < tz {
+			ix += sx
+			tx += dx
+		} else {
+			iz += sz
+			tz += dz
+		}
+	}
+	return best, bi, bf
 }

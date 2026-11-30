@@ -95,6 +95,8 @@ type CarSpec struct {
 	SlideGrip float64    `json:"slideGrip"` // the same with the handbrake on
 	Thrust    float64    `json:"thrust"`    // m/s²: side thrusters push against the sideways slide (the hover's grip; off with the handbrake)
 	TurnRate  float64    `json:"turnRate"`  // rad/s, full lock at speed
+	Downforce float64    `json:"downforce"` // per m: on a road (carstunt.go) it is pressed into the surface by Downforce·v² m/s²
+	Mu        float64    `json:"mu"`        // on a road: the sideways grip is at most Mu times the acceleration holding it to the surface
 	TurnFull  float64    `json:"turnFull"`  // m/s: wheels turn fully from this speed up
 	TurnK     float64    `json:"turnK"`     // per second: the turn rate follows the steering
 	HP        int        `json:"hp"`        // the car's own health
@@ -126,6 +128,11 @@ type Car struct {
 	Slip     float64    // seconds of lost grip left (spikes, oil: set by the server)
 	Engine   int        // engine upgrade tier (0 stock)
 	Tyres    int        // tyre upgrade tier (0 stock; the hover ignores it)
+	// The stunt model (carstunt.go, maps with roads) only; zero elsewhere.
+	Q    [4]float64 // orientation (w, x, y, z): body x right, y up, z aft; all zero: not set yet (from Yaw, Pitch, Roll)
+	W    Vec3       // body turn rates in the air (rad/s: pitch, yaw, roll)
+	Hold float64    // m/s²: what holds it to the road on the ground (gravity's share, downforce, the road's curve)
+	Flip float64    // seconds it has lain on its roof or side (the server wrecks it: CarFlipWreck)
 }
 
 // CarInput is the driver's: Throttle -1 (brake, reverse) .. 1, Steer -1 left
@@ -149,7 +156,7 @@ type CarDisc struct {
 
 // NewCar is a car of type sp standing at pos facing yaw.
 func NewCar(sp *CarSpec, pos Vec3, yaw float64) *Car {
-	return &Car{Pos: pos, Vel: Vec3{0, 0, 0}, Yaw: yaw, YawVel: 0, Pitch: 0, Roll: 0, Steer: 0, OnGround: true, Contact: 15, Comp: [4]float64{0.5, 0.5, 0.5, 0.5}, HP: sp.HP, Wet: false, Boost: 0, Slip: 0, Engine: 0, Tyres: 0}
+	return &Car{Pos: pos, Vel: Vec3{0, 0, 0}, Yaw: yaw, YawVel: 0, Pitch: 0, Roll: 0, Steer: 0, OnGround: true, Contact: 15, Comp: [4]float64{0.5, 0.5, 0.5, 0.5}, HP: sp.HP, Wet: false, Boost: 0, Slip: 0, Engine: 0, Tyres: 0, Q: [4]float64{0, 0, 0, 0}, W: Vec3{0, 0, 0}, Hold: 0, Flip: 0}
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
@@ -175,6 +182,10 @@ func CarDiscs(sp *CarSpec, c *Car, out []CarDisc) []CarDisc {
 
 // StepCar moves car c of type sp by one step of dt with the driver's input.
 func (w *World) StepCar(sp *CarSpec, c *Car, in CarInput, dt float64) {
+	if len(w.Hulls) > 0 { // a map with roads: the stunt model
+		w.stepCarStunt(sp, c, in, dt)
+		return
+	}
 	n := 1 + int(CarSpeed(c)*dt/0.25) // sub-steps: no more than 25 cm each (thin walls)
 	if n > 4 {
 		n = 4
@@ -186,11 +197,12 @@ func (w *World) StepCar(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	}
 }
 
-// carDrive applies the steering, then the engine, the brakes and the grip.
-// The heading turns first and the velocity stays: the tyres' grip then takes
-// the sideways part away (turned into speed along the heading: it carves) or,
-// sliding, mostly lets it be (it drifts).
-func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
+// carControl applies the driver's input to car c's own state (the boost
+// tank, the slip timer, the steering as it follows the input) and is what
+// the engine and tyres make of it this step: the throttle, the top speed and
+// acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
+// whether it slips. Both car models (car.go, carstunt.go) drive with it.
+func carControl(sp *CarSpec, c *Car, in CarInput, dt float64) (float64, float64, float64, float64, float64, bool) {
 	thr, st := clampAbs(in.Throttle, 1), clampAbs(in.Steer, 1)
 	hover := sp.Drive == DriveHover
 	top := float64(sp.TopSpeed * float64(1+float64(CarEngineTop*float64(c.Engine))))
@@ -213,26 +225,20 @@ func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
 		st = clampAbs(st+float64(carSlipSteer*detmath.Sin(float64(c.Slip*carSlipWobble))), 1)
 	}
 	c.Steer += float64((st - c.Steer) * math.Min(1, carSteerK*dt))
-	tracks := sp.Drive == DriveTracks
+	return thr, top, acc, turnRate, tyres, slipping
+}
+
+// carDrive applies the steering, then the engine, the brakes and the grip.
+// The heading turns first and the velocity stays: the tyres' grip then takes
+// the sideways part away (turned into speed along the heading: it carves) or,
+// sliding, mostly lets it be (it drifts).
+func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
+	thr, top, acc, turnRate, tyres, slipping := carControl(sp, c, in, dt)
+	hover := sp.Drive == DriveHover
 	grounded := c.OnGround || (hover && c.Wet)
 	slide := in.Handbrake && !hover
 	fwd := CarForward(c)
-	// The steering: right (Steer > 0) turns right (yaw falls).
-	turn := -float64(c.Steer * turnRate * carAirTurn)
-	if grounded {
-		k := 1.0
-		if !tracks && !hover { // wheels: no turning standing, less at a crawl and at speed
-			k = math.Min(1, math.Abs(fwd)/math.Max(0.1, sp.TurnFull))
-			k *= 1 - float64(0.4*math.Min(1, math.Abs(fwd)/top))
-		}
-		if fwd < -carCrawl && !hover {
-			k = -k // reversing: the wheels (or the tracks) swap it
-		}
-		turn = -float64(c.Steer * turnRate * k)
-		if slide {
-			turn *= 1.4 // the rear lets go: it swings round
-		}
-	}
+	turn := carTurn(sp, c, turnRate, fwd, top, grounded, slide)
 	c.YawVel += float64((turn - c.YawVel) * math.Min(1, sp.TurnK*dt))
 	c.Yaw += float64(c.YawVel * dt)
 	hx, hz := BoatHeading(c.Yaw)
@@ -244,32 +250,7 @@ func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
 		if c.Wet && !hover {
 			eng = 0.3
 		}
-		switch {
-		case slide:
-			fwd = towards(fwd, 0, float64(sp.Brake*0.6)*dt)
-		case thr > 0 && fwd < -carCrawl && !hover:
-			fwd = towards(fwd, 0, float64(sp.Brake*thr)*dt)
-		case thr < 0 && fwd > carCrawl && !hover:
-			fwd = towards(fwd, 0, float64(-sp.Brake*thr)*dt)
-		case thr > 0:
-			if fwd < top {
-				fwd = math.Min(top, fwd+float64(float64(acc*thr*eng)*dt))
-			}
-		case thr < 0:
-			if fwd > -sp.Reverse {
-				fwd = math.Max(-sp.Reverse, fwd+float64(float64(acc*thr*eng)*dt))
-			}
-		}
-		if thr == 0 { // coasting: rolling resistance and engine braking (under throttle the engine holds TopSpeed)
-			roll := 1.5 // m/s²
-			if hover {
-				roll = 0.8
-			}
-			fwd = towards(fwd, 0, float64(float64(sp.Drag*math.Abs(fwd))+roll)*dt)
-		}
-		if fwd > top { // downhill over the top (or the boost spent): the engine holds it back
-			fwd = towards(fwd, top, float64(sp.Brake*0.25)*dt)
-		}
+		fwd = carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt)
 		// The slope pulls it down (it rolls back off a ramp; a banked turn holds it in).
 		fwd -= float64(float64(CarGrav*0.5*detmath.Sin(c.Pitch)) * dt)
 		lat += float64(float64(CarGrav*0.5*detmath.Sin(c.Roll)) * dt)
@@ -300,6 +281,60 @@ func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	}
 	c.Vel[0] = float64(fwd*hx) + float64(lat*rx)
 	c.Vel[2] = float64(fwd*hz) + float64(lat*rz)
+}
+
+// carTurn is the yaw rate the steering asks for (rad/s; right, Steer > 0,
+// turns right: yaw falls) at speed fwd along the heading.
+func carTurn(sp *CarSpec, c *Car, turnRate, fwd, top float64, grounded, slide bool) float64 {
+	tracks, hover := sp.Drive == DriveTracks, sp.Drive == DriveHover
+	turn := -float64(c.Steer * turnRate * carAirTurn)
+	if grounded {
+		k := 1.0
+		if !tracks && !hover { // wheels: no turning standing, less at a crawl and at speed
+			k = math.Min(1, math.Abs(fwd)/math.Max(0.1, sp.TurnFull))
+			k *= 1 - float64(0.4*math.Min(1, math.Abs(fwd)/top))
+		}
+		if fwd < -carCrawl && !hover {
+			k = -k // reversing: the wheels (or the tracks) swap it
+		}
+		turn = -float64(c.Steer * turnRate * k)
+		if slide {
+			turn *= 1.4 // the rear lets go: it swings round
+		}
+	}
+	return turn
+}
+
+// carLong is the speed along the heading after the engine, the brakes and
+// coasting (eng: the engine's share, 1 on dry ground).
+func carLong(sp *CarSpec, fwd, thr, top, acc, eng float64, slide, hover bool, dt float64) float64 {
+	switch {
+	case slide:
+		fwd = towards(fwd, 0, float64(sp.Brake*0.6)*dt)
+	case thr > 0 && fwd < -carCrawl && !hover:
+		fwd = towards(fwd, 0, float64(sp.Brake*thr)*dt)
+	case thr < 0 && fwd > carCrawl && !hover:
+		fwd = towards(fwd, 0, float64(-sp.Brake*thr)*dt)
+	case thr > 0:
+		if fwd < top {
+			fwd = math.Min(top, fwd+float64(float64(acc*thr*eng)*dt))
+		}
+	case thr < 0:
+		if fwd > -sp.Reverse {
+			fwd = math.Max(-sp.Reverse, fwd+float64(float64(acc*thr*eng)*dt))
+		}
+	}
+	if thr == 0 { // coasting: rolling resistance and engine braking (under throttle the engine holds TopSpeed)
+		roll := 1.5 // m/s²
+		if hover {
+			roll = 0.8
+		}
+		fwd = towards(fwd, 0, float64(float64(sp.Drag*math.Abs(fwd))+roll)*dt)
+	}
+	if fwd > top { // downhill over the top (or the boost spent): the engine holds it back
+		fwd = towards(fwd, top, float64(sp.Brake*0.25)*dt)
+	}
+	return fwd
 }
 
 // towards is v moved by up to d (>= 0) towards to.
@@ -584,6 +619,9 @@ func carAtan(x float64) float64 {
 // CarSeatWorld is where the driver's feet are in car c of type sp: its seat
 // (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
 func CarSeatWorld(sp *CarSpec, c *Car) Vec3 {
+	if c.Q[0] != 0 || c.Q[1] != 0 || c.Q[2] != 0 || c.Q[3] != 0 { // the stunt model: turned by its orientation
+		return carSeatStunt(sp, c)
+	}
 	hx, hz := BoatHeading(c.Yaw)
 	x, y, z := sp.Seat[0], sp.Seat[1], sp.Seat[2]
 	lift := -float64(detmath.Sin(c.Pitch)*z) - float64(detmath.Sin(c.Roll)*x)

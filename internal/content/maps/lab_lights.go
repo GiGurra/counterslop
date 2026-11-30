@@ -22,6 +22,7 @@ var Labs = map[string]func() c.Map{
 	"lab_moon":     LabMoon,
 	"lab_parkour":  LabParkour,
 	"lab_store":    LabStore,
+	"lab_stunt":    LabStunt,
 	"lab_slopes":   LabSlopes,
 }
 

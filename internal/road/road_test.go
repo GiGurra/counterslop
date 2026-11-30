@@ -79,12 +79,12 @@ func TestStraightAndTurn(t *testing.T) {
 }
 
 func TestLoopComesBackRound(t *testing.T) {
-	rd := road(prefabs.RoadLoop(9, 14))
+	rd := road(prefabs.RoadLoop(9, 14, 8))
 	e := End(&rd)
 	if !near(e.F, Vec3{0, 0, -1}, 1e-9) || !near(e.U, Vec3{0, 1, 0}, 1e-9) {
 		t.Fatalf("loop frame %+v", e)
 	}
-	if math.Abs(e.P[1]-10) > 1e-6 || math.Abs(e.P[0]-14) > 1e-6 {
+	if math.Abs(e.P[1]-10) > 1e-6 || math.Abs(e.P[0]-14) > 0.2 {
 		t.Fatalf("loop end %v: want height 10, 14 m to the right", e.P)
 	}
 	// The top: about two radii up, upside down.
@@ -169,7 +169,7 @@ func TestRampRises(t *testing.T) {
 // every test road: a bit of everything.
 func testRoads() []content.Road {
 	pf2 := prefabs.RoadProfile(10, 3, 3, "concrete", "metal", "metal")
-	a := road(prefabs.RoadStraight(10), prefabs.RoadBanked(25, 1.2, 0.25, 8), prefabs.RoadRamp(30, 5), prefabs.RoadLoop(9, 14),
+	a := road(prefabs.RoadStraight(10), prefabs.RoadBanked(25, 1.2, 0.25, 8), prefabs.RoadRamp(30, 5), prefabs.RoadLoop(9, 14, 8),
 		prefabs.RoadSpiral(14, 1, -8, 0.15, 8), prefabs.RoadBarrelRoll(7, 0.35, 10), prefabs.RoadWallRide(1.4, 10, 15), prefabs.RoadKicker(0.3, 8))
 	a.Profiles = append(a.Profiles, pf2)
 	a.Pieces[1].Profile = 1
@@ -211,28 +211,40 @@ func TestHullsConvexAndWatertight(t *testing.T) {
 	if hexa == 0 || split == 0 {
 		t.Fatalf("hexahedra %d, split %d: want both", hexa, split)
 	}
-	// Watertight deck: consecutive deck hulls of a piece share their section's
-	// top corners exactly.
-	prev := -1
+	// Watertight deck: every deck corner inside a piece (not at its two ends,
+	// where the profile may change) is a corner of another deck hull too, bit
+	// for bit (the next section's, the strip beside it).
+	type pk struct{ r, p int }
+	lo, hi := map[pk]float64{}, map[pk]float64{}
+	for i := range hs {
+		k := pk{hs[i].Road, hs[i].Piece}
+		for _, tv := range hs[i].T {
+			if v, ok := lo[k]; !ok || tv[0] < v {
+				lo[k] = tv[0]
+			}
+			if v, ok := hi[k]; !ok || tv[0] > v {
+				hi[k] = tv[0]
+			}
+		}
+	}
+	uses := map[Vec3]int{}
+	for i := range hs {
+		if hs[i].Part == content.RoadDeck {
+			for _, v := range hs[i].V {
+				uses[v]++
+			}
+		}
+	}
 	for i := range hs {
 		h := &hs[i]
 		if h.Part != content.RoadDeck {
 			continue
 		}
-		if prev >= 0 && hs[prev].Road == h.Road && hs[prev].Piece == h.Piece {
-			shared := 0
-			for _, a := range hs[prev].V {
-				for _, b := range h.V {
-					if a == b {
-						shared++
-					}
-				}
-			}
-			if shared != 4 {
-				t.Fatalf("deck hulls %d and %d share %d corners", prev, i, shared)
+		for k, v := range h.V {
+			if k2 := (pk{h.Road, h.Piece}); uses[v] < 2 && h.T[k][0] != lo[k2] && h.T[k][0] != hi[k2] {
+				t.Fatalf("deck hull %d: corner %v (road coords %v) in no other hull", i, v, h.T[k])
 			}
 		}
-		prev = i
 	}
 }
 
@@ -352,5 +364,41 @@ func TestRoadParityWithJS(t *testing.T) {
 		if !reflect.DeepEqual(Frames(&rs[ri]), js.Frames[ri]) {
 			t.Fatalf("road %d frames differ", ri)
 		}
+	}
+}
+
+func TestGridRay(t *testing.T) {
+	hs := Compile(testRoads())
+	g := NewGrid(hs)
+	r := rand.New(rand.NewPCG(11, 17))
+	hits := 0
+	for n := 0; n < 3000; n++ {
+		h := &hs[r.IntN(len(hs))]
+		tg := Vec3{(h.Min[0] + h.Max[0]) / 2, (h.Min[1] + h.Max[1]) / 2, (h.Min[2] + h.Max[2]) / 2}
+		o := Vec3{tg[0] + (r.Float64()-0.5)*120, tg[1] + (r.Float64()-0.5)*40, tg[2] + (r.Float64()-0.5)*120}
+		if n%10 == 0 { // straight down, along an axis
+			o = Vec3{tg[0], tg[1] + 30, tg[2]}
+		}
+		d := vnorm(Vec3{tg[0] - o[0], tg[1] - o[1], tg[2] - o[2]})
+		tt, i, f := g.Ray(hs, o, d, 200)
+		// Brute force over every hull.
+		bt, bi := 200.0, -1
+		for j := range hs {
+			if th, _, ok := RayHull(&hs[j], o, d, bt); ok && (bi < 0 || th < bt) {
+				bt, bi = th, j
+			}
+		}
+		if (i < 0) != (bi < 0) || math.Abs(tt-bt) > 1e-9 {
+			t.Fatalf("ray %d: grid %v (hull %d), brute %v (hull %d)", n, tt, i, bt, bi)
+		}
+		if i >= 0 {
+			hits++
+			if f < 0 {
+				t.Fatal("hit without a face")
+			}
+		}
+	}
+	if hits < 2000 {
+		t.Fatalf("%d hits", hits)
 	}
 }

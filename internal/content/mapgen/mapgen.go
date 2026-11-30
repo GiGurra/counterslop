@@ -37,6 +37,9 @@ func (b *Builder) Car(typ string, x, y, z, yaw float64) *Builder {
 	return b
 }
 
+// Road adds roads (stunt racing: content.Road, docs/stunt-racing.md).
+func (b *Builder) Road(r ...c.Road) *Builder { b.m.Roads = append(b.m.Roads, r...); return b }
+
 // Mover adds moving solids (escalator treads: prefabs.EscalatorMover).
 func (b *Builder) Mover(mv ...c.Mover) *Builder {
 	b.m.Movers = append(b.m.Movers, mv...)

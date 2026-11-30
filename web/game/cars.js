@@ -26,7 +26,8 @@ export const carItem = (id) => CAR_ITEMS.find((it) => it.id === id) || null;
 
 // Our own car from a self-snapshot's "cb" (cars.go carExact) as sim.Car.
 export const simCar = (cb) => ({ pos: [...cb.p], vel: [...cb.v], yaw: cb.y, yawVel: cb.yv, pitch: cb.pt, roll: cb.rl, steer: cb.st, onGround: !!cb.g, contact: cb.wc | 0, comp: [...cb.wz], hp: cb.hp | 0, wet: !!cb.wet,
-  boost: cb.bo || 0, slip: cb.sl || 0, engine: cb.en | 0, tyres: cb.ty | 0 });
+  boost: cb.bo || 0, slip: cb.sl || 0, engine: cb.en | 0, tyres: cb.ty | 0,
+  q: cb.q ? [...cb.q] : [0, 0, 0, 0], w: cb.w ? [...cb.w] : [0, 0, 0], hold: cb.ho || 0, flip: cb.fl || 0 });
 
 // A car's parts with its damage on them: smoke, fire; a wreck charred and burning.
 function withDamage(parts, d) {
@@ -126,7 +127,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
     seat(players, now) {
       for (const c of cars.drawnAt(now)) {
         const spec = carSpec(c.k), r = c.d && !c.boarding && players.find((x) => x.id === c.d);
-        if (spec && r && !r.dead) r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0 });
+        if (spec && r && !r.dead) r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || [0, 0, 0, 0] });
       }
       return players;
     },
@@ -257,7 +258,7 @@ export function seatGaps(drawn, players) {
   for (const c of drawn || []) {
     const spec = carSpec(c.k), r = c.d && players.find((x) => x.id === c.d);
     if (!spec || !r) continue;
-    const s = CarSeatWorld(spec, c);
+    const s = CarSeatWorld(spec, { q: [0, 0, 0, 0], ...c });
     out.push({ id: r.id, car: c.id, gap: Math.hypot(r.p[0] - s[0], r.p[1] - s[1], r.p[2] - s[2]), speed: c.speed });
   }
   return out;
