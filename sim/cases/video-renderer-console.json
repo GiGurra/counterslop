@@ -1,5 +1,5 @@
 {
-  "name": "Renderer from the console: r_renderer takes webgl, webgpu and pathtrace (an unknown one is refused); each change switches the renderer live, the match and the player carry on (Options → Renderer has the same choice; scenario renderer-hotswap checks the player across switches; scenarios renderer-webgpu and renderer-pathtrace draw with them). r_pt_aa (the ray tracer's pattern antialiasing: 1 ray differentials, 0 the cone width) takes 0 and 1. r_pt_shadows (the tracer's shadow variant: hard, rays, contact, cone, hybrid; an unknown one is refused) and r_pt_shadow_rays (the rays variant's count, 1..64) take their values and are restored; r_pt_shadow_debug (cone's debug view: 0 off, 1 every light, 2 lamps, 3 the sun) too; r_pt_shadow_lights (the shadow budget, 0 all .. 8) and r_pt_shadow_rest (hard, off; an unknown one is refused) too",
+  "name": "Renderer from the console: r_renderer takes webgl, webgpu and pathtrace (an unknown one is refused); each change switches the renderer live, the match and the player carry on (Options → Renderer has the same choice; scenario renderer-hotswap checks the player across switches; scenarios renderer-webgpu and renderer-pathtrace draw with them). r_pt_aa (the ray tracer's pattern antialiasing: 1 ray differentials, 0 the cone width) takes 0 and 1. r_pt_shadows (the tracer's shadow variant: hard, rays, contact, cone, hybrid, denoise; an unknown one is refused), r_pt_shadow_rays (the rays variant's count, 1..64) and r_pt_denoise_rays (denoise's rays before its filter, 2..8) take their values and are restored; r_pt_shadow_debug (cone's debug view: 0 off, 1 every light, 2 lamps, 3 the sun) too; r_pt_shadow_lights (the shadow budget, 0 all .. 8) and r_pt_shadow_rest (hard, off; an unknown one is refused) too",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -27,6 +27,11 @@
     { "n": 2, "alice": { "exec": "r_pt_shadow_lights 0; r_pt_shadow_rest hard" } },
     { "n": 2, "alice": { "exec": "r_pt_shadow_rays 4; r_pt_shadow_rays" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadow_rays\" = \"4\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_shadows denoise; r_pt_shadows" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadows\" = \"denoise\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_denoise_rays 7; r_pt_denoise_rays" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_denoise_rays\" = \"7\"" } } } },
+    { "n": 2, "alice": { "exec": "r_pt_denoise_rays 4" } },
     { "n": 2, "alice": { "exec": "r_pt_shadow_rays 16; r_pt_shadows hard; r_pt_shadows" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_pt_shadows\" = \"hard\"" } } } },
     { "n": 2, "alice": { "exec": "r_pt_aa 1; r_renderer webgl; r_renderer" } },

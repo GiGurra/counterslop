@@ -447,3 +447,120 @@ test("cone's umbra: any box the ray goes through that alone covers the disc is u
   assert.equal((w.match(/[^n] coneDepth\(q, o, d\)/g) || []).length, 1, "one depth test (coneUmbra's)");
   assert.match(w, /if \(blocked\) \{\n[^]*?if \(coneUmbra\(o, d, tmax, k\)\)/);
 });
+
+// ---- denoise ----
+import {
+  DENOISE, DENOISE_RAYS_MIN, DENOISE_RAYS_MAX, DN_MAX_PX, DN_MIN_PX, DN_PASSES, DN_NEAR, denoiseJitter, jitteredDiscSample,
+  denoiseRays, dnStep, dnRadius, denoiseFilter, denoiseFilterWgsl, DENOISE_OUT,
+} from "./rtshadow.js";
+
+test("denoise: the pixel's samples are fixed (seeded, no clock), spread, and stratified within their rings", () => {
+  const seen = new Set();
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+    const [rot, jit] = denoiseJitter(x, y);
+    assert.ok(rot >= 0 && rot < 2 * Math.PI && jit >= 0 && jit < 1);
+    assert.deepEqual(denoiseJitter(x, y), [rot, jit], "deterministic");
+    seen.add(Math.floor(rot / (Math.PI / 4)) * 8 + Math.floor(jit * 8));
+  }
+  assert.ok(seen.size >= 32, `64 pixels cover the (rotation, shift) cells: ${seen.size}`);
+  for (const n of [2, 4, 8]) for (const jit of [0, 0.37, 0.999]) for (let i = 0; i < n; i++) {
+    const [x, y] = jitteredDiscSample(i, n, 1.1, jit), r2 = x * x + y * y;
+    assert.ok(r2 >= i / n - 1e-12 && r2 <= (i + 1) / n + 1e-12, "sample i in ring i (equal area)");
+  }
+  assert.equal(denoiseRays(0), 4); assert.equal(denoiseRays(1), DENOISE_RAYS_MIN); assert.equal(denoiseRays(99), DENOISE_RAYS_MAX);
+});
+
+test("denoise: the a-trous steps span the kernel's radius; small radii leave passes out; a blocked pixel's radius has a floor", () => {
+  assert.deepEqual([0, 1, 2].map((p) => dnStep(0, p)), [0, 0, 0]);
+  assert.deepEqual([0, 1, 2].map((p) => dnStep(DN_MIN_PX, p)), [0, 0, 1], "the floor: one 5x5 pass at 1 px");
+  for (const rr of [4, 8, 16, DN_MAX_PX]) {
+    const ext = 2 * [0, 1, 2].reduce((a, p) => a + dnStep(rr, p), 0);
+    assert.ok(Math.abs(ext - rr) <= 3, `radius ${rr}: extent ${ext}`);
+  }
+  assert.equal(dnRadius(0), 0); assert.equal(dnRadius(0.5), DN_MIN_PX); assert.ok(dnRadius(40) > DN_MIN_PX);
+});
+
+// A plane facing the camera (normal +z) at distance dist, W x H pixels, one group: visibility per pixel.
+function plane(W, H, vis, px, { dist = () => 10, n = () => [0, 0, 1], u = () => 1 } = {}) {
+  const N = W * H, img = { W, H, dist: new Float32Array(N), n: new Float32Array(3 * N), groups: [{ vis: new Float32Array(N), px: new Float32Array(N), u: new Float32Array(N) }] };
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = y * W + x;
+    img.dist[i] = dist(x, y); img.n.set(n(x, y), 3 * i);
+    img.groups[0].vis[i] = vis(x, y); img.groups[0].px[i] = px(x, y); img.groups[0].u[i] = u(x, y);
+  }
+  return img;
+}
+
+test("denoise filter (the WGSL's twin): no penumbra, no change; a noisy penumbra comes out near the exact one", () => {
+  const W = 64, H = 24;
+  const flat = plane(W, H, (x) => (x < 32 ? 0 : 1), () => 0);
+  assert.deepEqual(Array.from(denoiseFilter(flat)[0].vis), Array.from(flat.groups[0].vis), "a hard edge with no ray blocked near: kept");
+  // a straight edge at x = 32 whose penumbra is 16 px wide: the exact share (the disc past the
+  // edge) vs 4 jittered rays per pixel (the trace's samples); the filter cuts the error
+  const pw = 16, exact = (x) => coneVisibility((x + 0.5 - 32) / (pw / 2));
+  const rays = (x, y) => {
+    const [rot, jit] = denoiseJitter(x, y);
+    let lit = 0;
+    for (let i = 0; i < 4; i++) { const [sx] = jitteredDiscSample(i, 4, rot, jit); if (x + 0.5 - 32 + sx * (pw / 2) > 0) lit++; }
+    return lit / 4;
+  };
+  const img = plane(W, H, rays, (x, y) => (rays(x, y) < 1 ? pw : 0));
+  const out = denoiseFilter(img)[0].vis;
+  let raw = 0, filt = 0, bias = 0, n = 0;
+  for (let y = 4; y < H - 4; y++) for (let x = 16; x < 48; x++) {
+    const i = y * W + x, e = exact(x);
+    raw += (img.groups[0].vis[i] - e) ** 2; filt += (out[i] - e) ** 2; bias += out[i] - e; n++;
+  }
+  raw = Math.sqrt(raw / n); filt = Math.sqrt(filt / n);
+  assert.ok(filt < raw * 0.4, `rms ${raw.toFixed(3)} -> ${filt.toFixed(3)}`);
+  assert.ok(filt < 0.06, `rms vs the exact penumbra ${filt.toFixed(3)}`);
+  assert.ok(Math.abs(bias / n) < 0.02, `no bias ${bias / n}`);
+});
+
+test("denoise filter: never across a depth step or a crease; a group that doesn't light a pixel isn't filtered there", () => {
+  const W = 48, H = 16;
+  // left: near and lit, right: far and blocked, both in a wide penumbra record
+  const depth = plane(W, H, (x) => (x < 24 ? 1 : 0), () => 40, { dist: (x) => (x < 24 ? 5 : 15) });
+  const d = denoiseFilter(depth)[0].vis;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) assert.ok(Math.abs(d[y * W + x] - (x < 24 ? 1 : 0)) < 0.01, `depth step bled at ${x},${y}: ${d[y * W + x]}`);
+  // a floor at a grazing angle (depth growing 0.5 per row) still blurs along itself
+  const graze = plane(W, H, (x, y) => ((x + y) % 2 ? 1 : 0), () => 20, { dist: (x, y) => 5 + 0.5 * y });
+  const g = denoiseFilter(graze)[0].vis;
+  assert.ok(Math.abs(g[8 * W + 20] - 0.5) < 0.15, `a sloped plane's checkerboard averages: ${g[8 * W + 20]}`);
+  // a crease: the normal turns at x = 24
+  const crease = plane(W, H, (x) => (x < 24 ? 1 : 0), () => 40, { n: (x) => (x < 24 ? [0, 0, 1] : [1, 0, 0]) });
+  const c = denoiseFilter(crease)[0].vis;
+  assert.ok(c.every((v, i) => Math.abs(v - ((i % W) < 24 ? 1 : 0)) < 0.01), "no bleed over the crease");
+  // the group doesn't light the right half: its pixels there keep their value, radius 0
+  const unlit = plane(W, H, (x, y) => (x + y) % 2, () => 20, { u: (x) => (x < 24 ? 1 : 0) });
+  const [r] = denoiseFilter(unlit);
+  for (let y = 0; y < H; y++) for (let x = 24; x < W; x++) { assert.equal(r.vis[y * W + x], (x + y) % 2); assert.equal(r.rr[y * W + x], 0); }
+  // a pixel all of whose rays passed beside a thin (sub-pixel) penumbra: the near ring finds it
+  const thin = plane(W, H, (x) => (x === 24 ? 0.5 : 1), (x) => (x === 24 ? 0.5 : 0));
+  assert.equal(denoiseFilter(thin)[0].rr[8 * W + 25], DN_MIN_PX);
+  assert.ok(DN_NEAR.every(([x, y]) => Math.hypot(x, y) <= DN_MIN_PX));
+});
+
+test("denoise's WGSL: its own pipeline (RT_DENOISE, packed aux targets), one call site of each traversal, the filter's passes", () => {
+  assert.deepEqual(shadowDefines(DENOISE), ["RT_DENOISE"]);
+  assert.deepEqual(shadowDefines(DENOISE, true), ["RT_DENOISE", "RT_BUDGET"]);
+  const w = shadowWgsl(DENOISE);
+  assert.match(w, /fn rtShadowL\([^{]*\{ dnW = w;/, "the light's weight for the local group's width");
+  assert.equal((w.match(/traceStat\(/g) || []).length, 1); assert.equal((w.match(/traceDyn\(/g) || []).length, 1);
+  assert.match(w, /rt\.shadowRays, 2u, 8u/);
+  for (const m of PT_SHADOWS.filter((m) => m !== DENOISE)) assert.ok(!/dnW|RT_DENOISE|gDn/.test(rtWgsl(m)), `${m} unchanged`);
+  const t = rtWgsl(DENOISE);
+  assert.match(t, /outAux0: texture_storage_2d<rgba32uint, write>/); assert.match(t, /outAux1: texture_storage_2d<rgba32uint, write>/);
+  assert.ok(t.includes(DENOISE_OUT));
+  const src = rtSource({ palette: PALETTE, materials: MATERIALS, sky: SKY }, new Set([0, 1, 2]), true, DENOISE);
+  const code = translateProgram({ fs: src.src, name: DENOISE, compute: { roots: src.roots, wgsl: src.wgsl, slots: src.slots } }).code;
+  for (const v of ["gDnSun", "gDnSunV", "gDnLocU", "gDnLocV", "gDnLoc", "gDnLocS"]) assert.match(code, new RegExp(`var<private> ${v}:`), v);
+  assert.match(code, /rtDnBegin\(/);
+  for (let p = 0; p < DN_PASSES; p++) {
+    const f = denoiseFilterWgsl(p);
+    assert.match(f, /fn main\(/);
+    assert.equal(/workIn/.test(f), p > 0, `pass ${p} reads the work target`);
+    assert.equal(/outCol/.test(f), p === DN_PASSES - 1, `pass ${p}: the last writes the colour`);
+    assert.equal(/workOut/.test(f), p < DN_PASSES - 1);
+  }
+});

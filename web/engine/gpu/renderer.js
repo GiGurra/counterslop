@@ -32,7 +32,7 @@ import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
 import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG } from "./raytrace.js";
-import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_SHADOW_LIGHTS } from "./rtshadow.js";
+import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_SHADOW_LIGHTS, DENOISE, DN_PASSES, DN_WG, denoiseFilterWgsl, denoiseRays } from "./rtshadow.js";
 
 const FOG_DEFAULT = 0.014;
 const WATER_FOG = [0.08, 0.3, 0.34];
@@ -417,7 +417,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard" };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard" };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -746,6 +746,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     read: device.createBuffer({ size: 16, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }), reading: false,
     progs: {}, prog: null, depth: null, depthView: null, dw: 0, dh: 0, bg2: null, bg2Key: "",
     aux: null, filter: null, filterBg: null, filterKey: "", // contact: the trace's own colour + aux targets, the filter pass
+    dn: null, dnFilters: null, dnBgs: [], dnKey: "", // denoise: its targets (colour, aux0, aux1, two work), the filter passes
     derivPixels: 0, fallbackPixels: 0, dyn: 0, ov: 0, casings: 0, lampsTraced: 0, buildMs: 0, dynMs: 0,
   } : null;
   const G2 = [
@@ -757,8 +758,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   ];
   // contact (r_pt_shadows): the sun's term + visibility, normal + distance + penumbra width
   const G2_CONTACT = [...G2, { storageTexture: { access: "write-only", format: "rgba16float" } }, { storageTexture: { access: "write-only", format: "rgba16float" } }];
+  // denoise: the shadow terms + visibilities, normal + distance + penumbra widths (packed)
+  const G2_DENOISE = [...G2, { storageTexture: { access: "write-only", format: "rgba32uint" } }, { storageTexture: { access: "write-only", format: "rgba32uint" } }];
   const ZERO16 = new Uint32Array(4);
   // r_pt_shadow_debug: cone's own pipeline, tinted by the branch that set each shadow
+  // the rays per light of the variant drawing: rays' r_pt_shadow_rays, denoise's r_pt_denoise_rays
+  const shadowRays = (mode) => (mode === DENOISE ? denoiseRays(opts.ptDenoiseRays) : Math.max(1, Math.min(64, opts.ptShadowRays | 0)));
   const shadowLights = () => Math.max(0, Math.min(MAX_SHADOW_LIGHTS, opts.ptShadowLights | 0)); // r_pt_shadow_lights (0: all)
   const shadowMode = () => (!PT_SHADOWS.includes(opts.ptShadows) ? "hard" : opts.ptShadows === "cone" && opts.ptShadowDebug ? CONE_DEBUG : opts.ptShadows);
   // The tracer's program for the map's materials, lit by the light grid or not, and the
@@ -769,7 +774,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (!rt.progs[key]) {
       const t0 = performance.now();
       const src = rtSource(look, usedKinds, lit, mode, budget);
-      rt.progs[key] = computeProgram(`pathtrace${+lit}-${mode}${budget ? "+budget" : ""}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: mode === "contact" ? G2_CONTACT : G2, async: !ctx.syncLoad });
+      rt.progs[key] = computeProgram(`pathtrace${+lit}-${mode}${budget ? "+budget" : ""}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: mode === "contact" ? G2_CONTACT : mode === DENOISE ? G2_DENOISE : G2, async: !ctx.syncLoad });
       rt.progs[key].mode = mode;
       rt.progs[key].budget = budget;
       rt.progs[key].derivKinds = src.kinds.size;
@@ -805,7 +810,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rt.lampsTraced = 0;
     lg.lights().forEach((l, i) => { if (!insideBox(rt.boxes, l.pos)) { lg.setShadow(i, 0, -1, 0); rt.lampsTraced++; } });
   }
-  function rtTargets(w, h, contact) {
+  function rtTargets(w, h, contact, denoise) {
     if (!(rt.dw === w && rt.dh === h && rt.depth)) {
       rt.depth?.destroy();
       rt.depth = device.createTexture({ size: [w, h], format: "r32float", usage: GPUTextureUsage.STORAGE_BINDING | TB });
@@ -813,6 +818,11 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       rt.dw = w; rt.dh = h;
       rt.bg2 = null;
       if (rt.aux) { for (const t of rt.aux.tex) t.destroy(); rt.aux = null; }
+      if (rt.dn) { for (const t of rt.dn.tex) t.destroy(); rt.dn = null; }
+    }
+    if (denoise && !rt.dn) {
+      const tex = [COLOR, "rgba32uint", "rgba32uint", "rgba16float", "rgba16float"].map((format) => device.createTexture({ size: [w, h], format, usage: GPUTextureUsage.STORAGE_BINDING | TB }));
+      rt.dn = { tex, views: tex.map((t) => t.createView()) };
     }
     if (contact && !rt.aux) {
       const tex = [COLOR, "rgba16float", "rgba16float"].map((format) => device.createTexture({ size: [w, h], format, usage: GPUTextureUsage.STORAGE_BINDING | TB }));
@@ -820,8 +830,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     }
   }
   function rtGroup(p) {
-    const contact = p.mode === "contact";
-    const res = [rt.uni, rt.sNodes, rt.sPrims, rt.dNodes, rt.dPrims, contact ? rt.aux.views[0] : tg.colorView, rt.depthView, rt.stats, ...(contact ? rt.aux.views.slice(1) : [])];
+    const contact = p.mode === "contact", dn = p.mode === DENOISE;
+    const aux = contact ? rt.aux.views : dn ? rt.dn.views.slice(0, 3) : null;
+    const res = [rt.uni, rt.sNodes, rt.sPrims, rt.dNodes, rt.dPrims, aux ? aux[0] : tg.colorView, rt.depthView, rt.stats, ...(aux ? aux.slice(1) : [])];
     const key = [p.bgl2, ...res].map(idOf).join(",");
     if (rt.bg2 && rt.bg2Key === key) return rt.bg2;
     rt.bg2 = device.createBindGroup({ layout: p.bgl2, entries: res.map((r, i) => ({ binding: i, resource: r instanceof GPUBuffer ? { buffer: r } : r })) });
@@ -845,13 +856,39 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     cp.dispatchWorkgroups(Math.ceil(w / CONTACT_WG), Math.ceil(h / CONTACT_WG));
     draws++;
   }
+  // denoise: the filter's passes (rtshadow.js denoiseFilterWgsl) from the trace's targets
+  // (colour, aux0, aux1) through the work targets into tg.color.
+  function rtDenoise(cp, w, h) {
+    if (!rt.dnFilters) {
+      rt.dnFilters = Array.from({ length: DN_PASSES }, (_, i) => {
+        const module = device.createShaderModule({ code: denoiseFilterWgsl(i), label: `pt-denoise-${i}` });
+        return device.createComputePipeline({ label: `pt-denoise-${i}`, layout: "auto", compute: { module, entryPoint: "main" } });
+      });
+    }
+    const [col, aux0, aux1, wa, wb] = rt.dn.views;
+    const passes = rt.dnFilters.map((_, i) => {
+      const last = i === DN_PASSES - 1, src = i % 2 ? wa : wb, dst = i % 2 ? wb : wa;
+      return [aux0, aux1, ...(i ? [src] : []), ...(last ? [col, tg.colorView] : [dst])];
+    });
+    const key = passes.flat().map(idOf).join(",");
+    if (rt.dnKey !== key) {
+      rt.dnBgs = passes.map((res, i) => device.createBindGroup({ layout: rt.dnFilters[i].getBindGroupLayout(0), entries: res.map((r, j) => ({ binding: j, resource: r })) }));
+      rt.dnKey = key;
+    }
+    for (let i = 0; i < DN_PASSES; i++) {
+      cp.setPipeline(rt.dnFilters[i]);
+      cp.setBindGroup(0, rt.dnBgs[i]);
+      cp.dispatchWorkgroups(Math.ceil(w / DN_WG), Math.ceil(h / DN_WG));
+      draws++;
+    }
+  }
   const PT_DEPTH_ST = { color: null, samples: 1, depth: DEPTH, depthWrite: true, depthCompare: "always", fragDepth: true };
   // The traced scene into tg.color (+ its depth into tg.depth), then the raster's marks and see-through solids over it.
   function rtScene(f, pl, w, h, fc) {
     prof.begin("trace");
     const p = mapB ? rtProgram(opts.lights && lg.lights().length > 0) : null;
     const P = p?.ready ? p : rt.prog;
-    rtTargets(w, h, P?.mode === "contact");
+    rtTargets(w, h, P?.mode === "contact", P?.mode === DENOISE);
     const t0 = performance.now();
     const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch, opts.casingShadows ? f.marks : null);
     rt.dNodes = storageFor(rt.dNodes, dyn.nodes.length ? dyn.nodes : new Float32Array(8));
@@ -863,7 +900,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rtUniforms(rt.ubuf, {
       cam: { eye: f.eye, fwd: b.fwd, right: b.right.map((v) => v * tx), up: b.up.map((v) => v * ty) }, W: w, H: h, spread: (2 * ty) / h, aa: opts.ptAa ?? 1, vp,
       cut: !!(mapCutCount && f.eye[1] > mapCut), ovN: rt.ov, ovBase: dyn.ovBase, underwater, ovRect: rect, fog: fc, nDyn: dyn.n,
-      shadowRays: Math.max(1, Math.min(64, opts.ptShadowRays | 0)), dbgKinds: CONE_DBG_KINDS[opts.ptShadowDebug | 0] ?? 0,
+      shadowRays: shadowRays(P?.mode), dbgKinds: CONE_DBG_KINDS[opts.ptShadowDebug | 0] ?? 0,
       shadowLights: shadowLights(), shadowRest: opts.ptShadowRest === "off" ? 0 : 1,
     });
     device.queue.writeBuffer(rt.uni, 0, rt.ubuf);
@@ -876,6 +913,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       const cp = beginCompute();
       traced = dispatch(cp, P, res, rtGroup(P), w, h);
       if (traced && P.mode === "contact") rtFilter(cp, w, h);
+      if (traced && P.mode === DENOISE) rtDenoise(cp, w, h);
       cp.end();
     }
     prof.end();
@@ -917,7 +955,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       program: rt.prog?.name ?? null, compileMs: rt.prog?.compileMs ?? null, derivMaterials: rt.prog?.derivKinds ?? 0, aa: opts.ptAa ?? 1,
       staticPrims: rt.statN, bvhDepth: rt.statDepth, bvhBuildMs: rt.buildMs, dynamicPrims: rt.dyn, overlayPrims: rt.ov, casingPrims: rt.casings, dynamicBuildMs: rt.dynMs,
       lampsTraced: rt.lampsTraced, derivPixels: rt.derivPixels, derivFallbackPixels: rt.fallbackPixels,
-      shadows: rt.prog?.mode ?? null, shadowRays: Math.max(1, Math.min(64, opts.ptShadowRays | 0)), shadowLights: shadowLights(), shadowRest: opts.ptShadowRest === "off" ? "off" : "hard", budget: rt.prog?.budget ?? false,
+      shadows: rt.prog?.mode ?? null, shadowRays: shadowRays(rt.prog?.mode), shadowLights: shadowLights(), shadowRest: opts.ptShadowRest === "off" ? "off" : "hard", budget: rt.prog?.budget ?? false,
       traceCpuMs: cpuOf("trace"), traceGpuMs: gpuOf("trace"),
     },
   });

@@ -40,6 +40,7 @@ float contact(vec3 world, vec3 n){
 #ifdef RT_CONTACT
 vec3 gSun;
 #endif
+
 // Ambient (sky/ground hemisphere x sky visibility) + sun diffuse x shadow + local
 // lights; world is the shaded point.
 vec3 light(vec3 col, vec3 world, vec3 n, float ao){
@@ -54,6 +55,9 @@ vec3 light(vec3 col, vec3 world, vec3 n, float ao){
     dynLightW(world, n);
   }
 #endif
+#ifdef RT_DENOISE
+  rtDnBegin(n); gDnLoc = vec3(0.0); gDnLocS = vec3(0.0);
+#endif
   vec3 local = localLight(world, n) + dynLight(world, n);
   if (uLightDebug == 1) return col * local * cs;
   float diff = max(dot(n, uSun), 0.0);
@@ -67,6 +71,12 @@ vec3 light(vec3 col, vec3 world, vec3 n, float ao){
 #ifdef RT_CONTACT
   gSun = col * PAL_SUN_LIGHT*diff*0.95 * mix(1.0, ao, 0.35);
 #endif
+#ifdef RT_DENOISE
+  gDnSun = col * PAL_SUN_LIGHT*diff*0.95 * mix(1.0, ao, 0.35); gDnSunV = sh;
+  gDnLocU = col * gDnLoc * mix(1.0, ao, 0.5) * cs;
+  float dnU = dot(gDnLoc, vec3(0.2126, 0.7152, 0.0722));
+  gDnLocV = dnU > 0.0 ? dot(gDnLocS, vec3(0.2126, 0.7152, 0.0722)) / dnU : 1.0;
+#endif
   float sky = mix(uIndoor, 1.0, skyVis(world, n));
   return col * (hemi*0.6*ao*sky*cs + PAL_SUN_LIGHT*diff*sh*0.95 * mix(1.0, ao, 0.35)
     + local * mix(1.0, ao, 0.5) * cs);
@@ -76,6 +86,9 @@ vec3 fog(vec3 col, vec3 world){
   float f = (1.0 - exp(-d*uFogK)) * 0.85;
 #ifdef RT_CONTACT
   gSun *= 1.0 - f;
+#endif
+#ifdef RT_DENOISE
+  gDnSun *= 1.0 - f; gDnLocU *= 1.0 - f;
 #endif
   return mix(col, uFog, f);
 }

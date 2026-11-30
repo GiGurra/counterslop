@@ -31,6 +31,15 @@ float rtShadowL(vec3 o, vec3 d, float tmax, int kind, float w);
 bool rtShadowBegin();
 void rtShadowWeight(float w);
 #endif
+#ifdef RT_DENOISE
+// the tracer's denoise variant (engine/gpu/rtshadow.js): per light group its unshadowed term
+// as it reaches the pixel (light() sets them, the emissive mix and fog scale them) and its
+// visibility, for the filter that denoises only the shadows: the sun's (gDnSun, gDnSunV), the
+// traced local lights' (gDnLoc, gDnLocS: their unshadowed and shadowed sums, lights.js; gDnLocU,
+// gDnLocV: the term, and the shadowed sum's luminance over the unshadowed's)
+void rtDnBegin(vec3 n); // the shaded normal (the penumbra's width), the tracer's records reset
+vec3 gDnSun; float gDnSunV; vec3 gDnLoc; vec3 gDnLocS; vec3 gDnLocU; float gDnLocV;
+#endif
 #ifndef RT_SUN_MAP
 #define RT_SUN_RAY
 #endif

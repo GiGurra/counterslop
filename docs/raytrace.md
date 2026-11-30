@@ -13,8 +13,9 @@ renderers (engine/lightstate.js).
 | `r_pt_aa` | 1 (default): pattern antialiasing from ray differentials; 0: the ray cone's width |
 | Options → Video | the tracer's own settings (`r_pt_*`) show only while `r_renderer` is `pathtrace`: it is an experiment, not a player setting |
 | `r_pt_antialias` | the tracer's own AA: `off` (default) or `fxaa`, live; no MSAA (one ray per pixel). `r_aa` stays the raster renderers' setting, so switching back restores it. Options → Video's Anti-aliasing row edits whichever applies to the renderer running |
-| `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
+| `r_pt_shadows` | the shadow variant (below): `hard` (default), `rays`, `contact`, `cone`, `hybrid`, `denoise`; live (a variant's pipeline compiles on first use, the last one draws meanwhile) |
 | `r_pt_shadow_rays` | `rays`' rays per light per pixel, 1..64 (default 16); its Options row shows only with `rays` |
+| `r_pt_denoise_rays` | `denoise`'s rays per light per pixel before its filter, 2..8 (default 4); its Options row ("rays before denoise") shows only with `denoise` |
 | `r_pt_shadow_debug` | `cone`'s debug view: 0 off (default), 1 every light, 2 lamps and muzzle lights, 3 the sun; each pixel tinted by the branch that set those lights' shadows (green: a lit centre's penumbra, red: a blocked centre's, teal: umbra at once, blue: too many boxes near the cone, hard; grey: lit), brightness the shaded colour's. Its own pipeline (`cone-debug`); Options row only with `cone`. On SwiftShader gs_megabyte's lit `cone` doesn't compile, nor its debug view |
 | `r_pt_shadow_lights` | the shadow budget: per pixel only the N (1..8) lights that light it most (their unshadowed contribution's luminance; the sun counts as one) cast the variant's shadow; 0 (default) every light. Any variant. The rest per `r_pt_shadow_rest`. Options row (Video) with the tracer. Where two lights' ranks swap, the variant's soft shadow cross-fades into the rest's (both pay there) |
 | `r_pt_shadow_rest` | the lights past the budget: `hard` (default) a hard ray each (no light through walls), `off` none (cheapest). Options row only with a budget |
@@ -144,6 +145,7 @@ plain pipelines are unchanged); a real GPU is the target. The lights have a size
 | `contact` | ray + filter | ray | ray | one ray; the sun's blocker distance sets a screen-space blur of its shadow |
 | `cone` | cone | cone | cone | one cone per light against the boxes' distance fields, through the BVH |
 | `hybrid` | shadow map | ray | ray | the raster's sun shadow map with its PCF (`r_shadow_quality`) |
+| `denoise` | N rays + filter | N rays + filter | N rays + filter | 2..8 (`r_pt_denoise_rays`) jittered rays per light, then an edge-aware screen filter of the shadow terms only, sized by the penumbra |
 
 - **rays** (reference): the disc samples are a Vogel (golden-angle) spiral, area-uniform and
   stratified at any N, rotated per pixel by interleaved gradient noise (so the noise is fine
@@ -210,6 +212,28 @@ plain pipelines are unchanged); a real GPU is the target. The lights have a size
   near and far: within 0.04), a wedge's slope (0.04), a long ramp under a low sun across its
   silhouette (0.05), a wall of two boxes (equal to one box), an opening's corner (jamb +
   lintel) and at a crease, a seam and a vertex; the wedge SDF against a brute-force distance.
+- **denoise** (few rays + a spatial denoiser, no ML, no history): per light N rays over its disc
+  (the Vogel spiral; per pixel turned by Roberts' R2 mask and its radii shifted within their rings
+  by interleaved gradient noise: a fixed seed, no clock), each the nearest static blocker's
+  distance (any dynamic one before it); their mean blocker distance gives the penumbra's width
+  there (`penumbraWidth`, as PCSS sizes its kernel). The trace writes the colour and, per light
+  group (the sun; the local lights: lamps and muzzle lights together), its unshadowed term as it
+  reaches the pixel (`RT_DENOISE`: `light()` records it, the emissive mix and fog scale it) and its
+  noisy visibility (one channel; the local group's is its shadowed sum's luminance over its
+  unshadowed's), plus the normal, the distance and each group's penumbra width in pixels (the
+  local group's: the lights' widths weighted by their weight), packed into two `rgba32uint`
+  targets (WebGPU's four storage textures per stage: colour, depth, these two). Three filter
+  passes (`denoiseFilterWgsl`, twin `denoiseFilter`): the first finds per pixel and group the
+  kernel's radius (0.3 × the widest penumbra among its own and its neighbours' whose kernel reaches
+  it: a 12-tap spiral out to 24 px plus the 12 nearest pixels; at least 2 px where a ray was
+  blocked, 24 at most) and runs the first à-trous step; each pass is the 5×5 B3 spline at a step
+  of radius × 2^i / 14 (under half a pixel: the pass leaves the pixel), each tap weighted by the
+  normals' agreement (cos^32) and the depth's along the plane (the pixel's own depth gradient: a
+  floor at a grazing angle still blurs, a depth step never); the last adds each group's
+  term × (filtered − noisy visibility) to the colour. Limits: the group's colour is one ratio (two
+  lamps of different colours overlapping in one penumbra share it); a penumbra past the screen's
+  edge or behind a foreground object isn't seen by the search (as `contact`); pixels with no hit
+  or the viewmodel are kept as traced.
 - **hybrid**: the sun's term is the raster's `shadow()` (shadow map + PCF, `r_shadow_quality`;
   0: unshadowed, as on the raster), so the tracer renders the sun's shadow map again in this
   variant only; lamps and muzzle lights keep their hard rays. It is as soft as the raster
@@ -232,7 +256,7 @@ housing's shadow (lab_lights).
 
 ## Not in phase 1
 
-- Bounces / GI, temporal accumulation, denoising (later phases, behind options of their own).
+- Bounces / GI, temporal accumulation (later phases, behind options of their own); `denoise` (above) filters only the shadow terms, spatially.
 - Decals, casings and see-through solids are rastered over the traced image: lit by the light
   grid and lamps but without sun or lamp shadows (no shadow maps are rendered).
   With `r_casing_shadows 1` the casings do cast: each is an oriented box in the frame's
@@ -271,7 +295,12 @@ housing's shadow (lab_lights).
   pathtrace; the ray count only with `rays`). `renderer-pathtrace` (in the smoke set) checks the
   rows too; `pattern-sharpness` checks they're absent on WebGL. `perf-profile-pathtrace-shadows`:
   the per-variant frame-time table below.
-- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
+- `rtshadow.test.mjs`, denoise: the pixel's samples (fixed, spread, one per ring), the à-trous steps, the
+  filter's twin: no penumbra no change, a 4-ray straight-edge penumbra filtered to the exact one (RMS
+  0.088 -> 0.016, no bias), no bleed over a depth step or a crease, a grazing floor still blurred, the
+  near ring; its WGSL (own defines, one call site per traversal, the passes' bindings), and no
+  other variant's WGSL changed.
+- Case `video-renderer-console`: `r_renderer pathtrace`, `r_pt_aa`, `r_pt_shadows`, `r_pt_shadow_rays`, `r_pt_denoise_rays`, `r_pt_shadow_debug`, `r_pt_shadow_lights`, `r_pt_shadow_rest`.
 
 ## Frame time (SwiftShader: for comparison on real hardware)
 

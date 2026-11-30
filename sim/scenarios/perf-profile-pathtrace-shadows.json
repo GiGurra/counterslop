@@ -1,5 +1,5 @@
 {
- "description": "perf-profile-pathtrace per shadow variant (r_pt_shadows hard, rays 4 and 16, contact, cone, hybrid; docs/raytrace.md 'Soft shadows: frame time'): de_slop's and de_legacy's spawns (sun), lab_lights' spots (lamps), 6 frames each at 50% render scale (set here). SwiftShader's Vulkan: compare the variants within a run, never across machines (a real GPU is far faster and differently balanced)",
+ "description": "perf-profile-pathtrace per shadow variant (r_pt_shadows hard, rays 4 and 16, contact, cone, hybrid, denoise 4; docs/raytrace.md 'Soft shadows: frame time'): de_slop's and de_legacy's spawns (sun), lab_lights' spots (lamps), 6 frames each at 50% render scale (set here). SwiftShader's Vulkan: compare the variants within a run, never across machines (a real GPU is far faster and differently balanced)",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "each profile() draws 6 frames of the ray tracer on SwiftShader's compute (the rays variant several times slower), and drawUntil waits for a variant's pipeline to compile: slow, not stuck",
@@ -7,7 +7,13 @@
   "alice"
  ],
  "steps": [
-  {"client": "*", "call": "exec", "args": ["r_render_scale 50"]},
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_render_scale 50"
+   ]
+  },
   {
    "viewport": [
     960,
@@ -309,6 +315,49 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows denoise; r_pt_denoise_rays 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "denoise",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "denoise4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.6.map": "de_slop",
+     "prof.log.6.label": "denoise4",
+     "prof.log.6.frames": 6,
+     "prof.log.6.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
    "snapshot": "de_slop-prof",
    "clients": [
     "alice"
@@ -381,10 +430,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.6.map": "de_legacy",
-     "prof.log.6.label": "hard",
-     "prof.log.6.frames": 6,
-     "prof.log.6.frameMs": [
+     "prof.log.7.map": "de_legacy",
+     "prof.log.7.label": "hard",
+     "prof.log.7.frames": 6,
+     "prof.log.7.frameMs": [
       ">",
       0
      ]
@@ -424,10 +473,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.7.map": "de_legacy",
-     "prof.log.7.label": "rays4",
-     "prof.log.7.frames": 6,
-     "prof.log.7.frameMs": [
+     "prof.log.8.map": "de_legacy",
+     "prof.log.8.label": "rays4",
+     "prof.log.8.frames": 6,
+     "prof.log.8.frameMs": [
       ">",
       0
      ]
@@ -467,10 +516,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.8.map": "de_legacy",
-     "prof.log.8.label": "rays16",
-     "prof.log.8.frames": 6,
-     "prof.log.8.frameMs": [
+     "prof.log.9.map": "de_legacy",
+     "prof.log.9.label": "rays16",
+     "prof.log.9.frames": 6,
+     "prof.log.9.frameMs": [
       ">",
       0
      ]
@@ -510,10 +559,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.9.map": "de_legacy",
-     "prof.log.9.label": "contact",
-     "prof.log.9.frames": 6,
-     "prof.log.9.frameMs": [
+     "prof.log.10.map": "de_legacy",
+     "prof.log.10.label": "contact",
+     "prof.log.10.frames": 6,
+     "prof.log.10.frameMs": [
       ">",
       0
      ]
@@ -553,10 +602,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.10.map": "de_legacy",
-     "prof.log.10.label": "cone",
-     "prof.log.10.frames": 6,
-     "prof.log.10.frameMs": [
+     "prof.log.11.map": "de_legacy",
+     "prof.log.11.label": "cone",
+     "prof.log.11.frames": 6,
+     "prof.log.11.frameMs": [
       ">",
       0
      ]
@@ -596,10 +645,53 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.11.map": "de_legacy",
-     "prof.log.11.label": "hybrid",
-     "prof.log.11.frames": 6,
-     "prof.log.11.frameMs": [
+     "prof.log.12.map": "de_legacy",
+     "prof.log.12.label": "hybrid",
+     "prof.log.12.frames": 6,
+     "prof.log.12.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows denoise; r_pt_denoise_rays 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "denoise",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "denoise4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.13.map": "de_legacy",
+     "prof.log.13.label": "denoise4",
+     "prof.log.13.frames": 6,
+     "prof.log.13.frameMs": [
       ">",
       0
      ]
@@ -697,10 +789,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.12.map": "lab_lights",
-     "prof.log.12.label": "hard",
-     "prof.log.12.frames": 6,
-     "prof.log.12.frameMs": [
+     "prof.log.14.map": "lab_lights",
+     "prof.log.14.label": "hard",
+     "prof.log.14.frames": 6,
+     "prof.log.14.frameMs": [
       ">",
       0
      ]
@@ -740,10 +832,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.13.map": "lab_lights",
-     "prof.log.13.label": "rays4",
-     "prof.log.13.frames": 6,
-     "prof.log.13.frameMs": [
+     "prof.log.15.map": "lab_lights",
+     "prof.log.15.label": "rays4",
+     "prof.log.15.frames": 6,
+     "prof.log.15.frameMs": [
       ">",
       0
      ]
@@ -783,10 +875,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.14.map": "lab_lights",
-     "prof.log.14.label": "rays16",
-     "prof.log.14.frames": 6,
-     "prof.log.14.frameMs": [
+     "prof.log.16.map": "lab_lights",
+     "prof.log.16.label": "rays16",
+     "prof.log.16.frames": 6,
+     "prof.log.16.frameMs": [
       ">",
       0
      ]
@@ -826,10 +918,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.15.map": "lab_lights",
-     "prof.log.15.label": "contact",
-     "prof.log.15.frames": 6,
-     "prof.log.15.frameMs": [
+     "prof.log.17.map": "lab_lights",
+     "prof.log.17.label": "contact",
+     "prof.log.17.frames": 6,
+     "prof.log.17.frameMs": [
       ">",
       0
      ]
@@ -869,10 +961,10 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.16.map": "lab_lights",
-     "prof.log.16.label": "cone",
-     "prof.log.16.frames": 6,
-     "prof.log.16.frameMs": [
+     "prof.log.18.map": "lab_lights",
+     "prof.log.18.label": "cone",
+     "prof.log.18.frames": 6,
+     "prof.log.18.frameMs": [
       ">",
       0
      ]
@@ -912,10 +1004,53 @@
    "call": "expectState",
    "args": [
     {
-     "prof.log.17.map": "lab_lights",
-     "prof.log.17.label": "hybrid",
-     "prof.log.17.frames": 6,
-     "prof.log.17.frameMs": [
+     "prof.log.19.map": "lab_lights",
+     "prof.log.19.label": "hybrid",
+     "prof.log.19.frames": 6,
+     "prof.log.19.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows denoise; r_pt_denoise_rays 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "denoise",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    6,
+    {
+     "label": "denoise4"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.20.map": "lab_lights",
+     "prof.log.20.label": "denoise4",
+     "prof.log.20.frames": 6,
+     "prof.log.20.frameMs": [
       ">",
       0
      ]

@@ -19,7 +19,7 @@
 //
 // Casings (r_casing_shadows) are in the dynamic BVH as oriented boxes only shadow rays hit
 // (FLAG_SHADOW_ONLY): they shadow the traced scene; their prisms are still the raster's.
-// Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, denoising, traced
+// Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, traced
 // decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
 import { bvhBuild, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
 import { bitMatrix } from "../instanced.js";
@@ -27,7 +27,7 @@ import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
 import { drawnMoverParts, replacedByMover } from "../movers.js";
 import { splitCut } from "../boxmesh.js";
-import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX, CONE_DEBUG, CONE_DBG_TINT } from "./rtshadow.js";
+import { shadowWgsl, shadowDefines, SUN_TAN, CONTACT_MAX_PX, CONE_DEBUG, CONE_DBG_TINT, DENOISE, DENOISE_OUT } from "./rtshadow.js";
 
 export const RT_WG = 8; // workgroup side
 const STACK = 48;
@@ -114,6 +114,8 @@ ${RT_STRUCT}
 @group(2) @binding(7) var<storage, read_write> rtStats: array<atomic<u32>, 4>;
 ${mode === "contact" ? `@group(2) @binding(8) var outAux0: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(9) var outAux1: texture_storage_2d<rgba16float, write>;` : ""}
+${mode === DENOISE ? `@group(2) @binding(8) var outAux0: texture_storage_2d<rgba32uint, write>;
+@group(2) @binding(9) var outAux1: texture_storage_2d<rgba32uint, write>;` : ""}
 
 const INF = 1.0e30;
 
@@ -339,6 +341,7 @@ ${CONE_DBG_TINT.map(([bit, c]) => `    if ((coneDbg & ${bit}u) != 0u) { tint += 
   textureStore(outDepth, px, vec4f(depth));
 }`;
   }
+  if (mode === DENOISE) return DENOISE_OUT; // rtshadow.js: the shadow terms, normal, distance, penumbra widths
   if (mode !== "contact") {
     return `fn rtPixelBegin(p: vec2u) { rtRot = rtPixelRot(f32(p.x), f32(p.y)); }
 fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {

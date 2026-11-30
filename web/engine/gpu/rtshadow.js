@@ -13,11 +13,14 @@
 //            signed distance / cone radius (the distance-field soft shadow, analytic on boxes)
 //   hybrid   the sun from the raster's own shadow map + PCF (r_shadow_quality); lamps and
 //            muzzle lights keep their hard rays
+//   denoise  a few jittered rays per light (r_pt_denoise_rays, 2..8), then an edge-aware
+//            filter of the shadow terms only (the sun's, the local lights'): a-trous passes on
+//            depth + normal, sized per pixel by the penumbra the blockers' distance implies
 //
 // Every variant sees the same light sizes (below), so they compare.
 import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW } from "../bvh.js";
 
-export const PT_SHADOWS = ["hard", "rays", "contact", "cone", "hybrid"];
+export const PT_SHADOWS = ["hard", "rays", "contact", "cone", "hybrid", "denoise"];
 export const LIGHT_SUN = 0, LIGHT_LAMP = 1, LIGHT_MUZZLE = 2;
 // The sun's angular radius: 1° (the real one is 0.27°; this makes a 1.7 cm penumbra per
 // metre from the blocker, visible at gameplay distances). Lamps: a 10 cm sphere (a bulb in
@@ -873,14 +876,19 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 // traversal, safeDir, INF are defined there).
 export function shadowWgsl(mode, budget = false) {
   const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG)
+    : mode === DENOISE ? DENOISE_TRACE
     : `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
-  return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n${budget ? BUDGET : NO_BUDGET}\n`;
+  let wrap = budget ? BUDGET : NO_BUDGET;
+  // denoise: the light's weight for its penumbra record (the local lights' width is their weighted mean)
+  if (mode === DENOISE) wrap = wrap.replace(/(fn rtShadowL\([^{]*\{)/, "$1 dnW = w;");
+  return `//@ engine/gpu/rtshadow.js (r_pt_shadows ${mode})\n${COMMON}\n${body}\n${wrap}\n`;
 }
 // The GLSL defines a variant compiles the shading library with: hybrid keeps the sun's
-// shadow map (RT_SUN_MAP), contact records the sun's term (RT_CONTACT); the budget
+// shadow map (RT_SUN_MAP), contact records the sun's term (RT_CONTACT), denoise the sun's and
+// the local lights' terms and visibilities (RT_DENOISE); the budget
 // (r_pt_shadow_lights > 0: its own pipelines) RT_BUDGET.
 export function shadowDefines(mode, budget = false) {
-  return [...(mode === "hybrid" ? ["RT_SUN_MAP"] : mode === "contact" ? ["RT_CONTACT"] : []), ...(budget ? ["RT_BUDGET"] : [])];
+  return [...(mode === "hybrid" ? ["RT_SUN_MAP"] : mode === "contact" ? ["RT_CONTACT"] : mode === DENOISE ? ["RT_DENOISE"] : []), ...(budget ? ["RT_BUDGET"] : [])];
 }
 
 // ---- contact: the filter pass ----
@@ -935,3 +943,275 @@ fn main(@builtin(global_invocation_id) gid: vec3u) {
   textureStore(outCol, px, vec4f(c.rgb + a0.rgb * (sum / wsum - a0.w), c.a));
 }
 `;
+
+// ---- denoise: a few rays per light, then an edge-aware filter of the shadow terms ----
+// The trace casts r_pt_denoise_rays (2..8) rays per light over its disc (the Vogel spiral,
+// each pixel's turned by Roberts' R2 mask and its radii shifted by interleaved gradient noise:
+// a fixed seed, no clock, no history), and keeps the rays' mean blocker distance: the penumbra's
+// width there (penumbraWidth, as PCSS sizes its kernel). It writes, besides the colour, per
+// light group (the sun; the local lights: lamps + muzzle lights together) the unshadowed term
+// as it reaches the pixel (rgb, after the emissive mix and fog) and its noisy visibility
+// (single channel: the local group's is its shadowed sum's luminance over its unshadowed's),
+// and per pixel the normal, the distance and each group's penumbra width in pixels.
+// The filter then (DN_PASSES compute passes): per pixel and group the kernel's radius, the
+// widest of its own and its neighbours' whose kernel reaches it (DN_KERNEL x the width, at
+// most DN_MAX_PX); then a-trous passes of the 5x5 B3 spline at steps radius x 2^i / 14 (a
+// pass whose step is under half a pixel leaves the pixel), each tap weighted by the normals'
+// agreement and the depth's along the plane (the depth's own gradient: a floor at a grazing
+// angle still blurs), never across a depth step; the last pass adds each group's
+// term x (filtered - noisy visibility) to the colour. Not temporal (tk_54b5e9ea).
+export const DENOISE = "denoise";
+export const DENOISE_RAYS_MIN = 2, DENOISE_RAYS_MAX = 8, DENOISE_RAYS_DEF = 4;
+export const DN_MAX_PX = 24, DN_KERNEL = 0.3, DN_MIN_PX = 2, DN_SEARCH = 12, DN_PASSES = 3, DN_WG = 8;
+// the search's near ring (besides its spiral out to DN_MAX_PX): the 8 neighbours and 4 at 2 px,
+// so a pixel all of whose rays happened to pass, beside one in a thin penumbra, is filtered too
+export const DN_NEAR = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [0, 2], [0, -2]];
+// a pixel's kernel radius from its penumbra width (pixels; 0: no ray blocked there): at least
+// DN_MIN_PX (a sub-pixel penumbra far away is still noisy on its edge pixels)
+export const dnRadius = (px) => (px > 0 ? Math.max(px * DN_KERNEL, DN_MIN_PX) : 0);
+export const DN_SEED = 0.5; // the R2 mask's offset (the pattern is fixed: no clock)
+export const DN_NORMAL_POW = 32, DN_DEPTH_REL = 0.01;
+const R2A = 0.7548776662466927, R2B = 0.5698402909980532;
+const B3 = [1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16];
+// A pixel's samples: [rotation 0..2π (R2), radial shift 0..1 (interleaved gradient noise)].
+export function denoiseJitter(x, y) {
+  const fr = (v) => v - Math.floor(v);
+  return [2 * Math.PI * fr(DN_SEED + R2A * x + R2B * y), fr(52.9829189 * fr(0.06711056 * x + 0.00583715 * y))];
+}
+// Sample i of n: the Vogel spiral with every radius shifted by jit (0..1) within its ring.
+export function jitteredDiscSample(i, n, rot, jit) {
+  const r = Math.sqrt((i + jit) / n), a = i * GOLDEN_ANGLE + rot;
+  return [r * Math.cos(a), r * Math.sin(a)];
+}
+export const denoiseRays = (n) => Math.max(DENOISE_RAYS_MIN, Math.min(DENOISE_RAYS_MAX, n | 0 || DENOISE_RAYS_DEF));
+// a pass's step (pixels; 0: the pass leaves the pixel) for a kernel radius rr
+export function dnStep(rr, pass) {
+  const s = rr * (1 << pass) / 14;
+  return s < 0.5 ? 0 : Math.max(1, Math.round(s));
+}
+
+// The filter's twin (the WGSL below, pass for pass). img: {W, H, dist (0: no hit: kept),
+// n (3 per pixel, unit), groups: [{vis, px, u}]: per group the noisy visibility, the penumbra
+// width in pixels, the unshadowed term's strength (0: the group doesn't light the pixel)}.
+// Returns per group the filtered visibility (and the radii, for the tests).
+export function denoiseFilter(img) {
+  const { W, H, dist, n } = img, N = W * H;
+  const valid = (x, y) => x >= 0 && y >= 0 && x < W && y < H && dist[y * W + x] > 0;
+  const grad = (x, y) => { // the depth's slope per pixel along x and y: the smaller one-sided
+    const d = dist[y * W + x], g = [0, 0];
+    for (const [ax, dx, dy] of [[0, 1, 0], [1, 0, 1]]) {
+      let best = Infinity;
+      for (const s of [1, -1]) if (valid(x + dx * s, y + dy * s)) best = Math.min(best, Math.abs(dist[(y + dy * s) * W + x + dx * s] - d));
+      g[ax] = best === Infinity ? 0 : best;
+    }
+    return g;
+  };
+  return img.groups.map((g) => {
+    const rr = new Float32Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x;
+      if (!(dist[i] > 0) || !(g.u[i] > 0)) continue;
+      const rot = pixelRotation(x, y);
+      let r = dnRadius(g.px[i]);
+      for (let k = 0; k < DN_SEARCH + DN_NEAR.length; k++) {
+        let ox, oy;
+        if (k < DN_SEARCH) {
+          const s = Math.sqrt((k + 0.5) / DN_SEARCH), a = k * GOLDEN_ANGLE + rot;
+          ox = Math.cos(a) * s * DN_MAX_PX; oy = Math.sin(a) * s * DN_MAX_PX;
+        } else [ox, oy] = DN_NEAR[k - DN_SEARCH];
+        const qx = Math.min(W - 1, Math.max(0, x + Math.round(ox))), qy = Math.min(H - 1, Math.max(0, y + Math.round(oy)));
+        const rq = dnRadius(g.px[qy * W + qx]);
+        if (rq >= Math.hypot(ox, oy)) r = Math.max(r, rq);
+      }
+      rr[i] = Math.min(r, DN_MAX_PX);
+    }
+    let v = Float32Array.from(g.vis);
+    for (let pass = 0; pass < DN_PASSES; pass++) {
+      const out = Float32Array.from(v);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const i = y * W + x, st = dnStep(rr[i], pass);
+        if (!st || !(dist[i] > 0)) continue;
+        const d = dist[i], gr = grad(x, y), ni = [n[3 * i], n[3 * i + 1], n[3 * i + 2]];
+        let sum = 0, ws = 0;
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+          const qx = x + dx * st, qy = y + dy * st;
+          if (!valid(qx, qy)) continue;
+          const q = qy * W + qx;
+          const nd = Math.max(0, ni[0] * n[3 * q] + ni[1] * n[3 * q + 1] + ni[2] * n[3 * q + 2]);
+          const wz = Math.exp(-Math.abs(dist[q] - d) / (gr[0] * Math.abs(dx * st) + gr[1] * Math.abs(dy * st) + DN_DEPTH_REL * d));
+          const w = B3[dx + 2] * B3[dy + 2] * nd ** DN_NORMAL_POW * wz;
+          sum += w * v[q]; ws += w;
+        }
+        out[i] = ws > 0 ? sum / ws : v[i];
+      }
+      v = out;
+    }
+    return { vis: v, rr };
+  });
+}
+
+// The trace's half (after the tracer's RT_WGSL: rtShadow, traceStat/traceDyn, safeDir, INF):
+// rtShadowV casts the rays, records the penumbra width per group.
+const DENOISE_TRACE = `var<private> dnJit: f32; // the pixel's radial shift (rtPixelBegin)
+var<private> dnN: vec3f; // the shaded normal (rtDnBegin: light())
+var<private> dnW: f32; // the light's weight (rtShadowL)
+var<private> dnSunWidth: f32; // the sun's penumbra width (m); 0: no ray blocked
+var<private> dnLocA: f32; var<private> dnLocB: f32; // the local lights': sum of weight x width, of weight
+fn rtDnBegin(n: vec3f) { dnN = n; dnSunWidth = 0.0; dnLocA = 0.0; dnLocB = 0.0; }
+fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
+  if (tmax <= 0.0) { return 1.0; }
+  let hardOnly = kind < 0; // kind -1 (rtShadowL): one hard ray, any hit
+  let k = select(rtLightTan(kind, tmax), 0.0, hardOnly);
+  let n = select(clamp(rt.shadowRays, ${DENOISE_RAYS_MIN}u, ${DENOISE_RAYS_MAX}u), 1u, hardOnly);
+  let b = rtAcross(d);
+  var lit = 0.0; var tb = 0.0; var nb = 0.0;
+  for (var i = 0u; i < n; i++) {
+    let r = sqrt((f32(i) + dnJit) / f32(n));
+    let a = f32(i) * ${f(GOLDEN_ANGLE)} + rtRot;
+    let dir = normalize(d + k * r * (cos(a) * b[0] + sin(a) * b[1]));
+    let inv = 1.0 / safeDir(dir);
+    // the nearest static blocker (its distance sizes the penumbra), any dynamic one before it
+    var t = traceStat(o, dir, inv, 0.0, tmax, hardOnly).x;
+    if (rt.nDyn > 0u && !(hardOnly && t < tmax)) { let h = traceDyn(o, dir, inv, 0.0, min(t, tmax), true); if (h.y >= 0.0) { t = min(t, h.x); } }
+    if (t < tmax) { tb += t; nb += 1.0; } else { lit += 1.0; }
+  }
+  if (!hardOnly && nb > 0.0) { // penumbraWidth at the rays' mean blocker distance
+    let t = tb / nb;
+    let ndl = max(dot(dnN, d), 0.1);
+    if (kind == ${LIGHT_SUN}) { dnSunWidth = 2.0 * SUN_TAN * t / ndl; }
+    else {
+      let w = 2.0 * select(${f(MUZZLE_RADIUS)}, ${f(LAMP_RADIUS)}, kind == ${LIGHT_LAMP}) * t / max(tmax - t, 0.05) / ndl;
+      dnLocA += dnW * w; dnLocB += dnW;
+    }
+  }
+  return lit / f32(n);
+}`;
+
+// The entry's half (raytrace.js outWgsl): the pixel's samples and records reset, and its
+// writes: colour, depth, aux0 (rgba32uint: the sun's term rgb + visibility, the local lights'
+// term rgb + visibility, as f16 pairs), aux1 (rgba32uint: octahedral normal snorm16 x2, the
+// distance (f32 bits; 0: no hit, or the viewmodel: kept), the penumbra widths in pixels (f16 x2)).
+export const DENOISE_OUT = `fn rtPixelBegin(p: vec2u) {
+  let x = f32(p.x); let y = f32(p.y);
+  rtRot = 6.2831853 * fract(${f(DN_SEED)} + ${f(R2A)} * x + ${f(R2B)} * y);
+  dnJit = fract(52.9829189 * fract(0.06711056 * x + 0.00583715 * y));
+  gDnSun = vec3f(0.0); gDnSunV = 1.0; gDnLocU = vec3f(0.0); gDnLocV = 1.0;
+  dnSunWidth = 0.0; dnLocA = 0.0; dnLocB = 0.0;
+}
+fn rtOctEncode(n: vec3f) -> vec2f {
+  let s = abs(n.x) + abs(n.y) + abs(n.z);
+  var e = vec2f(n.x, n.z) / s;
+  if (n.y < 0.0) { e = (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)); }
+  return e;
+}
+fn rtOut(px: vec2i, col: vec3f, depth: f32, n: vec3f, dist: f32) {
+  textureStore(outCol, px, vec4f(col, 1.0));
+  textureStore(outDepth, px, vec4f(depth));
+  let fp = max(dist * rt.spread, 1.0e-6);
+  let ws = min(${f(4 * DN_MAX_PX)}, dnSunWidth / fp);
+  let wl = min(${f(4 * DN_MAX_PX)}, select(0.0, dnLocA / max(dnLocB, 1.0e-20), dnLocB > 0.0) / fp);
+  textureStore(outAux0, px, vec4u(pack2x16float(gDnSun.rg), pack2x16float(vec2f(gDnSun.b, gDnSunV)), pack2x16float(gDnLocU.rg), pack2x16float(vec2f(gDnLocU.b, gDnLocV))));
+  textureStore(outAux1, px, vec4u(pack2x16snorm(rtOctEncode(n)), bitcast<u32>(select(0.0, dist, dist > 0.0 && dot(n, n) > 0.0)), pack2x16float(vec2f(ws, wl)), 0u));
+}`;
+
+// The filter's passes (denoiseFilter's twin). Pass 0: the radii (search) and the first a-trous
+// step from the noisy visibilities (aux0) into work (rgba16float: sun vis, local vis, sun radius,
+// local radius); pass 1: work -> work; the last: work -> the colour, plus each group's
+// term x (filtered - noisy).
+export function denoiseFilterWgsl(pass) {
+  const last = pass === DN_PASSES - 1, first = pass === 0;
+  const binds = [["aux0", "texture_2d<u32>"], ["aux1", "texture_2d<u32>"], ...(first ? [] : [["workIn", "texture_2d<f32>"]]), ...(last ? [["colIn", "texture_2d<f32>"], ["outCol", "texture_storage_2d<rgba8unorm, write>"]] : [["workOut", "texture_storage_2d<rgba16float, write>"]])];
+  return `//@ engine/gpu/rtshadow.js (denoise filter, pass ${pass})
+${binds.map(([n, t], i) => `@group(0) @binding(${i}) var ${n}: ${t};`).join("\n")}
+const B3 = array<f32, 5>(${B3.map(f).join(", ")});
+const DN_NEAR = array<vec2f, ${DN_NEAR.length}>(${DN_NEAR.map(([x, y]) => `vec2f(${f(x)}, ${f(y)})`).join(", ")});
+fn dnRadius(px: vec2f) -> vec2f { return select(vec2f(0.0), max(px * ${f(DN_KERNEL)}, vec2f(${f(DN_MIN_PX)})), px > vec2f(0.0)); }
+fn octDecode(e: vec2f) -> vec3f {
+  var n = vec3f(e.x, 1.0 - abs(e.x) - abs(e.y), e.y);
+  let t = max(-n.y, 0.0);
+  n.x += select(t, -t, n.x >= 0.0); n.z += select(t, -t, n.z >= 0.0);
+  return normalize(n);
+}
+fn distAt(q: vec2i) -> f32 { return bitcast<f32>(textureLoad(aux1, q, 0).y); }
+// the depth's slope per pixel along x and y: the smaller one-sided difference to a hit
+fn gradAt(p: vec2i, d: f32, dims: vec2i) -> vec2f {
+  var g = vec2f(0.0);
+  for (var ax = 0; ax < 2; ax++) {
+    var best = ${f(1e30)};
+    for (var s = -1; s <= 1; s += 2) {
+      let q = p + select(vec2i(0, s), vec2i(s, 0), ax == 0);
+      if (all(q >= vec2i(0)) && all(q < dims)) { let dq = distAt(q); if (dq > 0.0) { best = min(best, abs(dq - d)); } }
+    }
+    g[ax] = select(best, 0.0, best >= ${f(1e29)});
+  }
+  return g;
+}
+${first ? `fn visAt(q: vec2i, grp: i32) -> f32 { let a = textureLoad(aux0, q, 0); return unpack2x16float(select(a.w, a.y, grp == 0)).y; }`
+    : `fn visAt(q: vec2i, grp: i32) -> f32 { let w = textureLoad(workIn, q, 0); return select(w.y, w.x, grp == 0); }`}
+// one a-trous step (5x5 B3 at st pixels) of group grp's visibility around p
+fn atrous(p: vec2i, grp: i32, st: i32, n: vec3f, d: f32, g: vec2f, dims: vec2i) -> f32 {
+  var sum = 0.0; var ws = 0.0;
+  for (var dy = -2; dy <= 2; dy++) {
+    for (var dx = -2; dx <= 2; dx++) {
+      let q = p + vec2i(dx, dy) * st;
+      if (any(q < vec2i(0)) || any(q >= dims)) { continue; }
+      let a1 = textureLoad(aux1, q, 0);
+      let dq = bitcast<f32>(a1.y);
+      if (dq <= 0.0) { continue; }
+      let nd = max(dot(n, octDecode(unpack2x16snorm(a1.x))), 0.0);
+      let wz = exp(-abs(dq - d) / (g.x * f32(abs(dx * st)) + g.y * f32(abs(dy * st)) + ${f(DN_DEPTH_REL)} * d));
+      let w = B3[dx + 2] * B3[dy + 2] * pow(nd, ${f(DN_NORMAL_POW)}) * wz;
+      sum += w * visAt(q, grp); ws += w;
+    }
+  }
+  return select(visAt(p, grp), sum / ws, ws > 0.0);
+}
+fn dnStep(rr: f32) -> i32 {
+  let s = rr * ${f(1 << pass)} / 14.0;
+  return select(max(1, i32(round(s))), 0, s < 0.5);
+}
+@compute @workgroup_size(${DN_WG}, ${DN_WG})
+fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let dims = vec2i(textureDimensions(aux1));
+  let p = vec2i(gid.xy);
+  if (p.x >= dims.x || p.y >= dims.y) { return; }
+  let a0 = textureLoad(aux0, p, 0);
+  let a1 = textureLoad(aux1, p, 0);
+  let d = bitcast<f32>(a1.y);
+${first ? `  var rr = vec2f(0.0);
+  if (d > 0.0) { // the radii: the widest kernel (own, or a neighbour's reaching here) of a group lighting the pixel
+    let rot = 6.2831853 * fract(52.9829189 * fract(0.06711056 * f32(p.x) + 0.00583715 * f32(p.y)));
+    let lit = vec2<bool>(dot(unpack2x16float(a0.x), vec2f(1.0)) + unpack2x16float(a0.y).x > 0.0, dot(unpack2x16float(a0.z), vec2f(1.0)) + unpack2x16float(a0.w).x > 0.0);
+    rr = dnRadius(unpack2x16float(a1.z));
+    for (var i = 0; i < ${DN_SEARCH + DN_NEAR.length}; i++) {
+      var off: vec2f;
+      if (i < ${DN_SEARCH}) {
+        let s = sqrt((f32(i) + 0.5) / ${f(DN_SEARCH)}); let an = f32(i) * ${f(GOLDEN_ANGLE)} + rot;
+        off = vec2f(cos(an), sin(an)) * s * ${f(DN_MAX_PX)};
+      } else { off = DN_NEAR[i - ${DN_SEARCH}]; }
+      let q = clamp(p + vec2i(round(off)), vec2i(0), dims - 1);
+      let rq = dnRadius(unpack2x16float(textureLoad(aux1, q, 0).z));
+      let l = length(off);
+      rr = select(rr, max(rr, rq), rq >= vec2f(l));
+    }
+    rr = select(vec2f(0.0), min(rr, vec2f(${f(DN_MAX_PX)})), lit);
+  }` : `  let w0 = textureLoad(workIn, p, 0);
+  let rr = w0.zw;`}
+  var v = vec2f(visAt(p, 0), visAt(p, 1));
+  if (d > 0.0 && max(rr.x, rr.y) * ${f(1 << pass)} / 14.0 >= 0.5) {
+    let n = octDecode(unpack2x16snorm(a1.x));
+    let g = gradAt(p, d, dims);
+    for (var grp = 0; grp < 2; grp++) {
+      let st = dnStep(rr[grp]);
+      if (st > 0) { v[grp] = atrous(p, grp, st, n, d, g, dims); }
+    }
+  }
+${last ? `  let c = textureLoad(colIn, p, 0);
+  let s0 = unpack2x16float(a0.x); let s1 = unpack2x16float(a0.y);
+  let l0 = unpack2x16float(a0.z); let l1 = unpack2x16float(a0.w);
+  let fix = vec3f(s0, s1.x) * (v.x - s1.y) + vec3f(l0, l1.x) * (v.y - l1.y);
+  textureStore(outCol, p, vec4f(c.rgb + select(vec3f(0.0), fix, d > 0.0), c.a));`
+    : `  textureStore(workOut, p, vec4f(v, rr));`}
+}
+`;
+}

@@ -1,5 +1,5 @@
 {
- "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>; hybrid also on 3 sun cascades with the tent filter: <view>-hybrid-c3-tent), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays, the cone's debug view only for cone)",
+ "description": "The ray tracer's shadow variants (r_pt_shadows: hard, rays, contact, cone, hybrid, denoise; docs/raytrace.md 'Soft shadows') at the same views: de_legacy in the sun (penumbras near and far) and lab_lights' lamps, one snapshot per view and variant (<view>-<variant>; hybrid also on 3 sun cascades with the tent filter: <view>-hybrid-c3-tent), so they compare side by side; Options \u2192 Video's shadow rows (pathtrace only; the ray count only for rays, denoise's own ray count only for denoise, the cone's debug view only for cone)",
  "renderer": "pathtrace",
  "callTimeout": 240,
  "callTimeoutReason": "drawUntil waits for a variant's tracer pipeline, compiled on SwiftShader: tens of seconds on a CI runner; slow, not stuck",
@@ -627,6 +627,99 @@
   },
   {
    "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows denoise"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "denoise",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -51.5,
+      0,
+      0
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "long-doors-denoise",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "mid-denoise",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "orbit": 0.7,
+     "radius": 95,
+     "height": 65
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "orbit-denoise",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
    "call": "camera",
    "args": [
     null
@@ -776,6 +869,62 @@
    "call": "uiAbsent",
    "args": [
     ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-denoise-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "denoise"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "denoise"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-denoise-rays",
+    "6"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_denoise_rays": 6
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-denoise-rays",
+    "4"
    ]
   },
   {
@@ -1449,6 +1598,117 @@
   },
   {
    "snapshot": "west-room-hybrid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_pt_shadows denoise"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadows": "denoise",
+     "renderer.shaderErrors.length": 0
+    },
+    180000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      10,
+      2.2,
+      0.8
+     ],
+     "yaw": 0.3,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spots-player-denoise",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      6.5,
+      3.6,
+      -12.5
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.9
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "spot-crate-denoise",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -2,
+      1.7,
+      -1
+     ],
+     "yaw": 1.2,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "west-room-denoise",
    "clients": [
     "alice"
    ]
