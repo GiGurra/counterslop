@@ -90,6 +90,8 @@ export function installTestApi(g) {
   };
 
   const api = {
+    // The renderer that runs and the adapter under it (cmd/sim -gpu: hw must not be SwiftShader).
+    gpuInfo() { return { ...g.gfx.info(), renderer: g.gfx.info().backend || "webgl" }; },
     // Play recorded rounds (cmd/sim "replay" step: the server's newest files),
     // as if dropped on the page: [{name, b64}] (base64 of the .cstv.gz).
     async playReplay(files) {

@@ -82,10 +82,47 @@ func launchBrowser(width, height int, softCompositing bool, flags ...string) (*b
 	return nil, err
 }
 
-// webgpuFlags: WebGPU on SwiftShader's Vulkan, for scenarios with "renderer": "webgpu".
-// Without the Vulkan pair a WebGPU canvas can't be presented headless (the GPU
-// process finds no shared-image backing for its swap chain and drops the device).
-var webgpuFlags = []string{"--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader"}
+// gpuFlags: how Chrome gets its GPU (-gpu). "swiftshader" (the default, CI's):
+// software rendering, the same pixels on every machine. "hw": the machine's own
+// GPU through ANGLE on Vulkan (needs /dev/dri; the blocklist would refuse a
+// headless GPU); WebGPU scenarios get the hardware adapter too.
+func gpuFlags(mode string, webgpu bool) []string {
+	if mode == "hw" {
+		f := []string{"--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist"}
+		if webgpu {
+			f = append(f, "--enable-unsafe-webgpu")
+		}
+		return f
+	}
+	f := []string{"--enable-unsafe-swiftshader", "--use-angle=swiftshader"}
+	if webgpu {
+		// WebGPU on SwiftShader's Vulkan. Without the Vulkan pair a WebGPU canvas
+		// can't be presented headless (the GPU process finds no shared-image
+		// backing for its swap chain and drops the device).
+		f = append(f, "--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan", "--use-vulkan=swiftshader")
+	}
+	return f
+}
+
+// softwareGPU: an adapter name that is not a hardware GPU (SwiftShader, Mesa's llvmpipe).
+var softwareGPU = regexp.MustCompile(`(?i)swiftshader|llvmpipe|softpipe|software`)
+
+// checkGPU: what the page's renderer runs on, as one line for the log; with
+// -gpu hw an error if it is software (the flags didn't take: no /dev/dri, a
+// blocklisted driver), so a "hardware" number is never SwiftShader's.
+func checkGPU(mode string, info gpuInfo) (string, error) {
+	line := fmt.Sprintf("%s on %s (timer queries: %v)", info.Renderer, info.GPU, info.TimerQuery)
+	if mode == "hw" && (info.GPU == "" || softwareGPU.MatchString(info.GPU)) {
+		return line, fmt.Errorf("-gpu hw, but the page got a software adapter: %s", line)
+	}
+	return line, nil
+}
+
+type gpuInfo struct {
+	Renderer   string `json:"renderer"`
+	GPU        string `json:"gpu"`
+	TimerQuery bool   `json:"timerQuery"`
+}
 
 func launchBrowserOnce(width, height int, softCompositing bool, flags []string) (*browser, error) {
 	bin, err := findChrome()
@@ -98,7 +135,6 @@ func launchBrowserOnce(width, height int, softCompositing bool, flags []string) 
 	}
 	cmd := exec.Command(bin,
 		"--headless=new", "--no-sandbox", "--mute-audio", "--no-first-run",
-		"--enable-unsafe-swiftshader", "--use-angle=swiftshader",
 		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
 		fmt.Sprintf("--window-size=%d,%d", width, height),
 		"--host-resolver-rules=MAP "+insecureHost+" 127.0.0.1", // scenario "insecure": a non-secure origin on loopback

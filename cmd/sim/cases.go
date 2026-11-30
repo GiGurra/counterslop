@@ -170,7 +170,7 @@ func runCases(names []string, jobs int) ([]caseResult, registry, map[string]ecas
 			}
 			defer stop()
 			srv := a.Server
-			b, err := launchBrowser(320, 200, true)
+			b, err := launchBrowser(320, 200, true, gpuFlags(*gpuMode, false)...)
 			if err != nil {
 				log.Fatal(err)
 			}
@@ -191,7 +191,7 @@ func runCases(names []string, jobs int) ([]caseResult, registry, map[string]ecas
 				fails := withDeadline(caseDeadline, caseDrain, func() []string { return runECase(base, srv, cb, j.name, j.c) }, cb.kill)
 				if len(fails) > 0 { // a failed case may leave the browser in any state: the next one gets a new one
 					b.close()
-					if b, err = launchBrowser(320, 200, true); err != nil {
+					if b, err = launchBrowser(320, 200, true, gpuFlags(*gpuMode, false)...); err != nil {
 						log.Fatal(err)
 					}
 				}

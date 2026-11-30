@@ -90,6 +90,10 @@ buffers (`engine/gpu/renderer.js`).
   and the CI job summary, plus snapshots of the overlay at `cl_showprof 2` and `1` on de_slop.
   Headless Chrome renders with SwiftShader (software GL): the GPU is the CPU, so compare
   sections within a run, never across machines.
+- `go run ./cmd/sim -gpu hw -j 1 perf-profile` profiles on the machine's real GPU instead
+  (ANGLE on Vulkan / the WebGPU hardware adapter; TESTING.md): GPU timer queries measure the
+  GPU, not a CPU rasteriser, so the `gfx/*` GPU columns mean what they say. The log names the
+  adapter per client, and the run fails if it came up on SwiftShader.
 
 ## Casing shadows (`r_casing_shadows`): what they cost
 

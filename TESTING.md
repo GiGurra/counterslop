@@ -89,6 +89,15 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
    WebGPU on SwiftShader's Vulkan and GPU compositing (`renderer-webgpu`; docs/webgpu.md);
    `"renderer": "pathtrace"` the same with the ray tracer (`renderer-pathtrace`; docs/raytrace.md); every
    other scenario keeps the default flags.
+   **Real GPU (`-gpu hw`):** every browser renders on SwiftShader by default (CI, golden images:
+   the same pixels on every machine). `go run ./cmd/sim -gpu hw -j 1 <scenario...>` launches Chrome
+   on the machine's own GPU instead (ANGLE on Vulkan, `--ignore-gpu-blocklist`; WebGPU scenarios
+   the hardware adapter): it needs a render node (`/dev/dri/renderD*` the user can open). Each
+   client logs what it got (`alice: webgl on ANGLE (AMD, ... RADV RENOIR ...) (timer queries:
+   true)`), and a page that comes up on a software adapter fails the scenario, so a "hardware"
+   number is never SwiftShader's. Use it for perf numbers (docs/profiling.md) and for what a real
+   driver does differently (compile limits, precision); not for goldens (`-update-golden`/`-diff`
+   are SwiftShader's). One GPU: `-j 1`, and not while someone else benchmarks on it.
 
 ## Rules
 

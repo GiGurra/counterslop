@@ -87,7 +87,7 @@ type Scenario struct {
 	Insecure bool `json:"insecure,omitempty"`
 	// Renderer: "webgpu" runs the pages with r_renderer webgpu (engine/gpu,
 	// docs/webgpu.md) in a browser launched with WebGPU on SwiftShader Vulkan
-	// (webgpuFlags); "pathtrace" the same with the ray tracer (docs/raytrace.md).
+	// (gpuFlags; -gpu hw: the machine's GPU); "pathtrace" the same with the ray tracer (docs/raytrace.md).
 	// Such scenarios run on their own browser, one at a time; every other
 	// scenario keeps the default flags. Default "": WebGL.
 	Renderer string `json:"renderer,omitempty"`
@@ -189,12 +189,16 @@ var (
 	traceDir    = flag.String("trace", "", "with -cases: write each case's per-tick server state to DIR/<case>.jsonl (compare runs: lockstep must repeat bit for bit)")
 	matrixOut   = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
 	caseOut     = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
+	gpuMode     = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
 	casesMerge  = flag.Bool("cases-merge", false, "check the action registry over the -case-results files given as args (every e2e case must be in exactly one), as a whole -cases run does at its end")
 )
 
 func main() {
 	flag.Parse()
 	log.SetFlags(0)
+	if *gpuMode != "swiftshader" && *gpuMode != "hw" {
+		log.Fatalf("-gpu %q: want swiftshader or hw", *gpuMode)
+	}
 	names, err := scenarioNames()
 	if err != nil {
 		log.Fatal(err)
@@ -454,10 +458,10 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 		close(next)
 		wg.Wait()
 	}
-	work(lock, j, true)                 // nothing drawn unless asked: software compositing (launchBrowser)
-	work(alone, 1, true)                // heavy (callTimeout): one at a time
-	work(real, 1, false)                // drawing every frame: GPU compositing
-	work(gpu, 1, false, webgpuFlags...) // renderer "webgpu": a browser of their own, GPU compositing (software compositing shows no WebGPU canvas)
+	work(lock, j, true, gpuFlags(*gpuMode, false)...)  // nothing drawn unless asked: software compositing (launchBrowser)
+	work(alone, 1, true, gpuFlags(*gpuMode, false)...) // heavy (callTimeout): one at a time
+	work(real, 1, false, gpuFlags(*gpuMode, false)...) // drawing every frame: GPU compositing
+	work(gpu, 1, false, gpuFlags(*gpuMode, true)...)   // renderer "webgpu": a browser of their own, GPU compositing (software compositing shows no WebGPU canvas)
 	return failed, took
 }
 
@@ -543,6 +547,15 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		defer p.dispose()
 		if err := waitFor(p, "!!window.__cs && !!window.cs && window.cs.net?.open"); err != nil {
 			return fmt.Errorf("%s: client didn't start: %w (logs: %v)", c, err, b.takeLogs(p.session))
+		}
+		var gi gpuInfo
+		if err := p.eval("__cs.gpuInfo()", &gi); err != nil {
+			return fmt.Errorf("%s: gpuInfo: %w", c, err)
+		}
+		line, err := checkGPU(*gpuMode, gi)
+		log.Printf("   %s: %s", c, line)
+		if err != nil {
+			return fmt.Errorf("%s: %w", c, err)
 		}
 	}
 	targets := func(who string, list []string) []string {

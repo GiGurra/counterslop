@@ -41,7 +41,7 @@ func TestRectIsWhereTheElementComesToRest(t *testing.T) {
 	if _, err := findChrome(); err != nil {
 		t.Skip("no Chrome:", err)
 	}
-	b, err := launchBrowser(800, 600, false)
+	b, err := launchBrowser(800, 600, false, gpuFlags("swiftshader", false)...)
 	if err != nil {
 		t.Fatal(err)
 	}
