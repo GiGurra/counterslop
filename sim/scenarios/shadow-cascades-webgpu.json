@@ -151,6 +151,12 @@
    "step": 60
   },
   {
+   "wait": 600
+  },
+  {
+   "step": 5
+  },
+  {
    "client": "alice",
    "call": "waitState",
    "args": [

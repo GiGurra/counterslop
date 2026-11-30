@@ -1,5 +1,5 @@
 {
- "description": "Lamp shadows on gs_megabyte (before/after for tk_0ce3498c): bob under the gaming section's ceiling panels and in the checkouts, seen by alice's free camera, with player lamp shadows on (r_light_shadows 4) and off",
+ "description": "Lamp shadows on gs_megabyte (before/after for tk_0ce3498c): bob under the gaming section's ceiling panels and in the checkouts, seen by alice's free camera, with player lamp shadows on (r_light_shadows 4) and off (r_lamp_shadows flagged pinned: the software renderer's default; the counts are flagged's, -gpu hw defaults to near)",
  "clients": [
   "alice",
   "bob"
@@ -10,6 +10,13 @@
    "call": "time",
    "args": [
     40
+   ]
+  },
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
    ]
   },
   {

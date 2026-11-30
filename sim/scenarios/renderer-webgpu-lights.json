@@ -1,5 +1,5 @@
 {
-  "description": "lights-lab's views on WebGPU (map lights, lamp shadows, sky visibility indoors): compare its PNGs with lights-lab's",
+  "description": "lights-lab's views on WebGPU (map lights, lamp shadows, sky visibility indoors): compare its PNGs with lights-lab's (r_lamp_shadows flagged pinned: the software renderer's default; the counts are flagged's, -gpu hw defaults to near)",
   "clients": [
     "alice",
     "bob"
@@ -10,6 +10,13 @@
       "call": "time",
       "args": [
         40
+      ]
+    },
+    {
+      "client": "*",
+      "call": "exec",
+      "args": [
+        "r_lamp_shadows flagged"
       ]
     },
     {

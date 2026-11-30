@@ -1,5 +1,5 @@
 {
- "description": "lab_lights (lighting test map, changelevel): coloured lamps and fluorescent panels in the closed west room, the skylight, window band and shadowed spots in the east room, the yard at noon, and a view from outside; every shadowed lamp's map shadow is baked after load, and bob gets a live shadow from the spot he stands in (r_light_shadows 0 drops those, the baked ones stay).",
+ "description": "lab_lights (lighting test map, changelevel): coloured lamps and fluorescent panels in the closed west room, the skylight, window band and shadowed spots in the east room, the yard at noon, and a view from outside; every shadowed lamp's map shadow is baked after load, and bob gets a live shadow from the spot he stands in (r_light_shadows 0 drops those, the baked ones stay). (r_lamp_shadows flagged pinned: the software renderer's default; the counts are flagged's, -gpu hw defaults to near)",
  "clients": [
   "alice",
   "bob"
@@ -10,6 +10,13 @@
    "call": "time",
    "args": [
     40
+   ]
+  },
+  {
+   "client": "*",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
    ]
   },
   {
