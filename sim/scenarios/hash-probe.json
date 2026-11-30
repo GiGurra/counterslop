@@ -1,0 +1,9 @@
+{
+  "description": "The shader hash (gen/glsl/noise.js: integer PCG, no sin) read back from the GPU through WebGL 2 equals its JS reference bit for bit (engine/hashprobe.js), so wall damage, puddles and stars sit in the same place on every GPU; run it with -gpu hw on a real GPU too",
+  "clients": ["alice"],
+  "steps": [
+    {"join": true},
+    {"wait": 100},
+    {"client": "alice", "call": "expectHashBits"}
+  ]
+}

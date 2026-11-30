@@ -1,0 +1,10 @@
+{
+  "description": "The hash-probe check on WebGPU as well: the shader hash through the GLSL -> WGSL translator, read back from the GPU, equals the JS reference bit for bit, as WebGL's does (engine/hashprobe.js); run it with -gpu hw on a real GPU too",
+  "renderer": "webgpu",
+  "clients": ["alice"],
+  "steps": [
+    {"join": true},
+    {"wait": 100},
+    {"client": "alice", "call": "expectHashBits", "args": [{"webgpu": true}]}
+  ]
+}

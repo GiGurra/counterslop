@@ -13,6 +13,7 @@ import { INTERP_DELAY } from "../engine/net.js";
 import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 import { statusText } from "../engine/loop.js";
+import { probeWebGL, probeWebGPU } from "../engine/hashprobe.js";
 
 // The harness's own waits run on real timers: in a lockstep run the page's
 // clocks and timers are virtual (cmd/sim/vclock.js) and only move when the
@@ -998,6 +999,16 @@ export function installTestApi(g) {
       }
       if (bad.length) throw new Error("expectMarked failed: " + bad.join("; "));
       return true;
+    },
+    // The shader hash read back from this GPU, WebGL 2 and (webgpu: true) WebGPU, must
+    // equal the JS reference bit for bit (engine/hashprobe.js): the procedural details
+    // land in the same place on every GPU. Returns what each backend ran on.
+    async expectHashBits({ webgpu = false } = {}) {
+      const res = { webgl: probeWebGL() };
+      if (webgpu) res.webgpu = await probeWebGPU();
+      const bad = Object.entries(res).filter(([, r]) => r.error || r.mismatches);
+      if (bad.length) throw new Error("expectHashBits failed: " + JSON.stringify(Object.fromEntries(bad)));
+      return res;
     },
     expectState(want) {
       const st = api.state(), bad = [];

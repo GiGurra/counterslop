@@ -64,7 +64,7 @@ vec3 spaceSky(vec3 d, float earth, float moon){
   vec3 q = d*160.0;
   vec3 cell = floor(q);
   vec3 f = fract(q) - 0.5;
-  float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719)))*43758.5453);
+  float h = hash3(cell);
   float star = step(0.986, h) * smoothstep(0.32, 0.05, length(f));
   col += mix(vec3(1.0, 0.85, 0.7), vec3(0.75, 0.85, 1.0), fract(h*53.1)) * star * (0.35 + 0.9*fract(h*91.7));
   float s = max(dot(d, uSun), 0.0);
@@ -95,7 +95,7 @@ vec3 duskSky(vec3 d){
   col = mix(col, vec3(0.16, 0.08, 0.12), smoothstep(0.0, -0.3, d.y)); // the haze over the city
   vec3 q = d*150.0;
   vec3 cell = floor(q);
-  float h = fract(sin(dot(cell, vec3(12.9898, 78.233, 37.719)))*43758.5453);
+  float h = hash3(cell);
   col += vec3(0.9, 0.9, 1.0) * step(0.992, h) * smoothstep(0.3, 0.05, length(fract(q) - 0.5)) * smoothstep(0.25, 0.7, d.y) * 0.8;
   vec3 mc = normalize(vec3(0.7, 0.35, -0.2));
   float md = length(d - mc), lit = length(d - normalize(mc + vec3(0.012, 0.004, 0.0)));
