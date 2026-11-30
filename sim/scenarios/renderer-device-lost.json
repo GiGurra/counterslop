@@ -1,0 +1,374 @@
+{
+ "description": "A lost WebGPU device (a driver reset, the GPU process crashing, a phone reclaiming a backgrounded tab's GPU; forced with the live device's destroy() outside a swap: testapi loseDevice) recovers: alice plays on WebGPU; the device is lost, the console says so, and a new adapter and device are asked for on a fresh canvas (game/main.js onGpuLost -> swapRenderer, as a live switch): the same player (id, team, money, weapons, position), one game canvas, the lost renderer ended, no GPU or shader errors, frames drawn again; the same on the ray tracer (r_renderer pathtrace). A third loss within a minute falls back to WebGL with the notice (r_renderer still says pathtrace; the overlay says why); asking for a renderer again (r_renderer webgpu) gives WebGPU another chance. The overlay's renderer lines count the losses (docs/webgpu.md 'A lost device')",
+ "renderer": "webgpu",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.swaps": 0,
+     "renderer.gpuLost.count": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "markState",
+   "args": [
+    [
+     "id",
+     "team",
+     "sockets",
+     "arsenal",
+     "me.pos",
+     "me.yaw",
+     "hud.money",
+     "hud.ammo",
+     "hud.weapon",
+     "hud.hp"
+    ]
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "loseDevice",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.gpuLost.count": 1,
+     "renderer.gpuLost.recovered": 1,
+     "renderer.backend": "webgpu",
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.canvases": 1,
+     "renderer.retiredLive": 0,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null,
+     "renderer.backend": "webgpu",
+     "renderer.gpuLost.fallback": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.draws": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.swaps": 1,
+     "renderer.readout": [
+      "has",
+      "WebGPU device lost 1x (last: "
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "webgpu-recovered"
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer pathtrace"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.swaps": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "loseDevice",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.gpuLost.count": 2,
+     "renderer.gpuLost.recovered": 2,
+     "renderer.backend": "pathtrace",
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.canvases": 1,
+     "renderer.retiredLive": 0,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null,
+     "renderer.backend": "pathtrace",
+     "renderer.gpuLost.fallback": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.draws": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.swaps": 3,
+     "renderer.readout": [
+      "has",
+      "recovered 2x"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "pathtrace-recovered"
+  },
+  {
+   "client": "alice",
+   "call": "loseDevice",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.gpuLost.count": 3,
+     "renderer.gpuLost.recovered": 3,
+     "renderer.backend": "webgl"
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.canvases": 1,
+     "renderer.retiredLive": 0,
+     "renderer.glErrors.length": 0,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuLost.fallback": [
+      "has",
+      "lost 3x in 60 s"
+     ],
+     "renderer.swap.fallback": [
+      "has",
+      "lost 3x"
+     ],
+     "settings.r_renderer": "pathtrace"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "gfx.probe.fog": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.readout": [
+      "has",
+      "now WebGL: lost too often"
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.readout": [
+      "has",
+      "WebGPU didn't start: WebGPU device lost 3x"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "webgl-fallback"
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_renderer webgpu"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "webgpu",
+     "renderer.gpuLost.fallback": null,
+     "renderer.swap.fallback": null
+    }
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.canvases": 1,
+     "renderer.retiredLive": 0,
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectMarked",
+   "args": []
+  }
+ ]
+}

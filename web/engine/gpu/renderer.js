@@ -78,7 +78,16 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   });
   let lost = null;
   let destroyed = false, gone = false; // destroy(): the device ends on purpose, not a loss; gone: it has ended
-  device.lost?.then((i) => { gone = true; if (destroyed) return; lost = i.message || i.reason || "lost"; console.error("WebGPU device lost:", lost); });
+  // A loss that isn't our own destroy() (a driver reset, the GPU process crashing, a phone
+  // reclaiming a backgrounded tab's GPU) tells the owner, which makes a new renderer
+  // (ctx.onLost(device, reason): game/main.js, docs/webgpu.md "A lost device").
+  device.lost?.then((i) => {
+    gone = true;
+    if (destroyed) return;
+    lost = i.message || i.reason || "lost";
+    console.error("WebGPU device lost:", lost);
+    ctx.onLost?.(device, lost);
+  });
 
   const pal = look.palette, sun = norm(look.sun), fogCol = pal.fog;
   const kindIndex = Object.fromEntries(look.materials.map((m, i) => [m.name, i]));
@@ -1289,7 +1298,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     device.destroy();
   }
   // destroyed(): destroy() ran and the context / device really has ended (tests: no leak).
-  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: BACKEND, device, destroy, destroyed: () => destroyed && gone };
+  return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: isLoading, loadStep, pollGpu: () => gt?.pending ?? 0, backend: BACKEND, device, destroy, destroyed: () => destroyed && gone, lost: () => lost };
 }
 
 const dimOf = (t) => (t === "float" ? 1 : +t.slice(-1));

@@ -107,7 +107,24 @@ const look = { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, s
 // arrives, so when it is ready (and says so to the server) never depends on the wall clock.
 // r_renderer: WebGPU by default where it starts (else WebGL, legacy, and the console and Options say why), or WebGL 2 by choice.
 let gfxWanted = settings.get().r_renderer;
-let gfxStart = await createRendererFor(canvas, look, { ...ctxFlags, syncLoad: !!globalThis.__vclock }, gfxWanted);
+// A lost WebGPU device (docs/webgpu.md "A lost device"): count, last reason, recoveries,
+// the times of the recent losses and, after GPU_LOSS_MAX of them within GPU_LOSS_WINDOW_MS,
+// why the page runs WebGL now (fallback: until r_renderer is changed).
+const GPU_LOSS_MAX = 3, GPU_LOSS_WINDOW_MS = 60000;
+const gpuLost = { count: 0, recovered: 0, last: null, fallback: null, times: [], pending: false };
+let recoverGpu = null; // set with the live switch below (a loss before then waits for it)
+function onGpuLost(device, reason) {
+  if (device !== gfx?.device) return; // a renderer already swapped out (or not adopted yet: the swap checks lost())
+  gpuLost.count++;
+  gpuLost.last = reason;
+  const now = performance.now();
+  gpuLost.times = [...gpuLost.times.filter((t) => now - t < GPU_LOSS_WINDOW_MS), now];
+  if (gpuLost.times.length >= GPU_LOSS_MAX) gpuLost.fallback = `WebGPU device lost ${gpuLost.times.length}x in ${GPU_LOSS_WINDOW_MS / 1000} s (last: ${reason})`;
+  gpuLost.pending = true;
+  recoverGpu?.();
+}
+const gfxCtx = () => ({ ...ctxFlags, syncLoad: !!globalThis.__vclock, onLost: onGpuLost });
+let gfxStart = await createRendererFor(canvas, look, gfxCtx(), gfxWanted);
 let gfx = gfxStart.gfx;
 canvas = gfxStart.canvas;
 let gfxBackend = gfxStart.backend; // what runs (r_renderer says what was asked for)
@@ -2244,6 +2261,7 @@ function latencyReadout() {
     `aa ${r.aa}${r.renderScale !== 1 ? ` · scale ${Math.round(r.renderScale * 100)}% (${r.target.join("×")})` : ""}`,
     `${gfxBackend === "webgl" ? "WebGL 2 (legacy)" : gfxBackend === "webgpu" ? "WebGPU" : "ray traced (WebGPU)"} on ${i.gpu}${gfxStart.fallback ? ` · WebGPU didn't start: ${gfxStart.fallback}` : ""}`,
     ...(i.caps ? [`webgl ${capsText(i.caps)}`] : []),
+    ...(gpuLost.count ? [`WebGPU device lost ${gpuLost.count}x (last: ${gpuLost.last}), recovered ${gpuLost.recovered}x${gpuLost.fallback ? " · now WebGL: lost too often" : ""}`] : []),
     ...(r.limits?.length || r.glErrors?.length || gfxLost.count ? [`gl limits: ${r.limits?.join("; ") || "none"} · gl errors: ${r.glErrors?.join("; ") || "none"} · context lost ${gfxLost.count}x${gfxLost.last ? ` (last: ${gfxLost.last})` : ""}, restored ${gfxLost.restored}x`] : []),
     `desync ${flag(ctxFlags.desynchronized, i.desynchronized)} · power ${i.powerPreference} · fence ${r.maxInFlight || "off"}${!s.r_gpu_fence && r.maxInFlight ? (gfxBackend !== "webgl" ? " (WebGPU default)" : " (unlocked default)") : ""} · late latch ${s.r_late_input ? "on" : "off"} · finish ${s.r_finish ? "on" : "off"}`,
   ];
@@ -2284,12 +2302,17 @@ const gfxKeyOf = (s) => {
 const gfxSwap = { key: gfxKeyOf(settings.get()), busy: null, count: 0, last: null, retired: [] };
 async function swapRenderer() {
   while (gfxKeyOf(settings.get()) !== gfxSwap.key) {
-    const s = settings.get(), want = s.r_renderer, flags = ctxFlagsOf(s), t0 = performance.now();
+    const s = settings.get(), flags = ctxFlagsOf(s), t0 = performance.now();
+    const forced = gpuLost.fallback && s.r_renderer !== "webgl" ? gpuLost.fallback : null; // WebGPU lost too often: WebGL
+    const want = forced ? "webgl" : s.r_renderer;
+    const recovering = gpuLost.pending;
+    gpuLost.pending = false;
     const fresh = canvas.cloneNode(false);
     canvas.after(fresh);
     let r;
     try {
-      r = await createRendererFor(fresh, look, { ...flags, syncLoad: !!globalThis.__vclock }, want);
+      r = await createRendererFor(fresh, look, { ...flags, syncLoad: !!globalThis.__vclock, onLost: onGpuLost }, want);
+      if (forced) r = { ...r, fallback: forced };
     } catch (e) { // even WebGL wouldn't start on a fresh canvas: keep the one that runs
       fresh.remove();
       gfxSwap.key = gfxKeyOf(s);
@@ -2298,7 +2321,7 @@ async function swapRenderer() {
       continue;
     }
     const old = gfx, oldCanvas = canvas, relock = input.locked;
-    gfx = r.gfx; canvas = r.canvas; gfxStart = r; gfxBackend = r.backend; gfxWanted = want; ctxFlags = flags;
+    gfx = r.gfx; canvas = r.canvas; gfxStart = r; gfxBackend = r.backend; gfxWanted = s.r_renderer; ctxFlags = flags;
     lockingUntil = performance.now() + 500; // the old canvas leaving drops the pointer lock: not a reason to open the menu
     input.setCanvas(canvas);
     watchContext(canvas);
@@ -2311,6 +2334,9 @@ async function swapRenderer() {
     gfxSwap.key = gfxKeyOf(s); // with the backend that runs now
     gfxSwap.count++;
     gfxSwap.last = { want, backend: r.backend, fallback: r.fallback, ms: Math.round(performance.now() - t0) };
+    if (recovering) gpuLost.recovered++;
+    if (gfx.lost?.()) gpuLost.pending = true; // lost while it was being made: once more
+    if (gpuLost.pending) gfxSwap.key = null;
     announceRenderer(true);
     hud.set({ gfxSwaps: gfxSwap.count }); // the Options readouts (gfxInfo) again
   }
@@ -2319,7 +2345,19 @@ const kickSwap = () => {
   if (gfxSwap.busy || gfxKeyOf(settings.get()) === gfxSwap.key) return;
   gfxSwap.busy = swapRenderer().finally(() => { gfxSwap.busy = null; kickSwap(); });
 };
+// Asking for a renderer again (any change of r_renderer) gives WebGPU another chance after a fallback.
+let rendererAsked = settings.get().r_renderer;
+settings.subscribe((s) => { if (s.r_renderer !== rendererAsked) { rendererAsked = s.r_renderer; gpuLost.fallback = null; } });
 settings.subscribe(kickSwap);
+// A lost WebGPU device (onGpuLost): the console says so, and a new adapter and device are asked
+// for on a fresh canvas (swapRenderer, as a live switch: the match and the player carry on); after
+// GPU_LOSS_MAX losses within GPU_LOSS_WINDOW_MS it is WebGL instead, with the notice.
+recoverGpu = () => {
+  con.print(`WebGPU device lost (${gpuLost.last}): ${gpuLost.fallback ? "falling back to WebGL (legacy)" : "the renderer restarts on a new device"}`, "warn");
+  gfxSwap.key = null;
+  kickSwap();
+};
+if (gpuLost.pending) recoverGpu();
 // A lost WebGL context (the GPU process crashed or reset, a driver timeout, the browser
 // reclaiming memory: mobile GPUs do it most) left a dead canvas: now the browser is asked to
 // restore it (preventDefault), and when it is back the renderer is made anew on a fresh
@@ -2371,7 +2409,7 @@ window.cs = { get me() { return me; }, remotes, net };
 if (TEST) {
   installTestApi({
     frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
-    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, gfxLost, announcer, music, musicDir,
+    resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, gfxLost, gpuLost, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },

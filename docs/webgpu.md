@@ -128,6 +128,29 @@ after each switch the same socket and player id, team, weapons, ammo, money, HP 
 (`markState` / `expectMarked`), the backend asked for, one game canvas, no GPU or shader
 errors and a drawn frame (`renderer.swaps`, `renderer.swap`, `renderer.canvases` in `__cs.state()`).
 
+## A lost device
+
+A WebGPU device can be lost under the page: a driver reset or timeout, the GPU process crashing,
+a phone reclaiming a backgrounded tab's GPU. Its `lost` promise resolves and the canvas would
+stay dead. The renderer tells its owner (`ctx.onLost(device, reason)`, `engine/gpu/renderer.js`)
+unless the loss is its own `destroy()` (a live switch retiring it: not a loss); `game/main.js`
+(`onGpuLost`) then makes the renderer anew as a live switch (`swapRenderer`): a fresh canvas, a
+new adapter and device, the options and the map rebuilt; the socket, prediction and the player
+carry on. The console says so and why. A renderer lost while it was still being made is made
+once more.
+
+A GPU that keeps losing it: the third loss within a minute (`GPU_LOSS_MAX`, `GPU_LOSS_WINDOW_MS`)
+falls back to WebGL instead, with the same notice as a WebGPU that can't start (console, Options,
+the overlay's "WebGPU didn't start: WebGPU device lost 3x in 60 s ..."); `r_renderer` keeps what
+was asked for. Asking again (changing `r_renderer`) gives WebGPU another chance. The overlay's
+renderer lines count the losses: "WebGPU device lost Nx (last: ...), recovered Mx".
+
+Scenario `renderer-device-lost`: alice plays on WebGPU; `loseDevice` (testapi: `destroy()` on the
+live device outside a swap, as a crash would end it) -> a new renderer on WebGPU, the same player
+(`markState` / `expectMarked`), one canvas, the lost renderer ended, no GPU or shader errors,
+frames drawn; the same on `pathtrace`; the third loss -> WebGL with the notice; `r_renderer webgpu`
+-> WebGPU again.
+
 ## WebGL (legacy) on phones: precision, limits, a lost context
 
 What made WebGL dark on de_rackmount and crash now and then on an Android phone (a Pixel 10,
