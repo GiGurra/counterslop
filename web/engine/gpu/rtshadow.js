@@ -542,7 +542,7 @@ function coneWalk(suffix, N, kind) {
   var ni = 0u;
   loop {
     let a = ${N}[ni * 2u]; let b = ${N}[ni * 2u + 1u];
-    if (coneSlab(a.xyz - R, b.xyz + R, o, inv, tmax).x <= tmax && coneHull(a.xyz, b.xyz, o, d, k, tmax)) {
+    if (coneHull(a.xyz, b.xyz, o, d, k, tmax) && (tmax <= CONE_FAR || coneSlab(a.xyz - R, b.xyz + R, o, inv, tmax).x <= tmax)) {
       let cnt = u32(b.w);
       if (cnt > 0u) {
         let first = u32(a.w);
@@ -676,7 +676,7 @@ fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32, k: f32) {
   let c = j | (kind << 31u);
   let q = coneCand(c);
   // a box or wedge (its box) out of the cone's reach (coneHull; a solid: its node's test only)
-  if (!q.solid && !(coneSlab(q.a.xyz - R, q.b.xyz + R, o, 1.0 / safeDir(d), tmax).x <= tmax && coneHull(q.a.xyz, q.b.xyz, o, d, k, tmax))) { return; }
+  if (!q.solid && !(coneHull(q.a.xyz, q.b.xyz, o, d, k, tmax) && (tmax <= CONE_FAR || coneSlab(q.a.xyz - R, q.b.xyz + R, o, 1.0 / safeDir(d), tmax).x <= tmax))) { return; }
   if (coneSd(q, o) < 0.0) { return; }
   if (coneN >= ${CONE_LIST}u) { coneOver = true; coneHard = coneHard || coneHitOf(q, o, d, tmax).x < INF; return; }
   coneList[coneN] = c; coneN++;

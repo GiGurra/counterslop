@@ -170,7 +170,7 @@ plain pipelines are unchanged); a real GPU is the target. The lights have a size
   every light shares; more: that light's shadow is hard there): and, node and box alike, that the cone itself can reach
   (`coneHull`: the box grown by k·t per axis holds o + t·d for some t, two linear bounds on t per
   axis; near the receiver the cone is thin, so its own box and the ones beside it drop out; the
-  same image, lab_lights' cone ~3% faster). Everything after runs on the
+  same image; the constant-radius slab only past CONE_FAR, where the cone outgrows it: lab_lights' cone ~4% faster, de_rackmount's ~3–9%). Everything after runs on the
   list, analytically: the centre ray's test, then:
   - **gate**: a blocked centre whose box alone is deeper than the disc (its outline at its far
     end) is umbra at once; a lit centre is lit if the least `sd(o + t·d) / (t · k)` over the
