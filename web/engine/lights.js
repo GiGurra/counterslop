@@ -478,16 +478,12 @@ export function reachZones(g, z, eye, steps) {
 // Whether a sphere is at least partly inside the frustum of the view-projection vp
 // (column-major, as math.js builds it).
 export function sphereInFrustum(vp, c, r) {
-  const row = (k) => [vp[k], vp[4 + k], vp[8 + k], vp[12 + k]];
-  const r0 = row(0), r1 = row(1), r2 = row(2), r3 = row(3);
-  const planes = [
-    r3.map((v, i) => v + r0[i]), r3.map((v, i) => v - r0[i]),
-    r3.map((v, i) => v + r1[i]), r3.map((v, i) => v - r1[i]),
-    r3.map((v, i) => v + r2[i]), r3.map((v, i) => v - r2[i]),
-  ];
-  for (const p of planes) {
-    const l = Math.hypot(p[0], p[1], p[2]);
-    if ((p[0] * c[0] + p[1] * c[1] + p[2] * c[2] + p[3]) / l < -r) return false;
+  // The planes row3 ± row0..2 (no allocation: per caster per shadow tile, every frame).
+  for (let k = 0; k < 3; k++) {
+    for (let sg = -1; sg <= 1; sg += 2) {
+      const a = vp[3] + sg * vp[k], b = vp[7] + sg * vp[4 + k], cc = vp[11] + sg * vp[8 + k], d = vp[15] + sg * vp[12 + k];
+      if ((a * c[0] + b * c[1] + cc * c[2] + d) / Math.hypot(a, b, cc) < -r) return false;
+    }
   }
   return true;
 }

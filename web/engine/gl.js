@@ -10,7 +10,7 @@ import { readCaps, gridFits } from "./glcaps.js";
 import { createInstanced, sunPull, pointPull } from "./instanced.js";
 import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
-import { drawnMoverParts, replacedByMover } from "./movers.js";
+import { drawnMoverParts, replacedByMover, moverCasters } from "./movers.js";
 import { splitCut, boxMesh, lowestFloor } from "./boxmesh.js";
 import { LIST_W, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "./meshchunks.js";
@@ -801,9 +801,11 @@ export function createRenderer(canvas, look, ctx = {}) {
     passEnd();
     const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
     inst.resetDepth();
-    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
-    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings); passEnd(); }
-    pass("dynshadow"); dynShadowPass(f.solids || [], casings); passEnd();
+    // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
+    const mvc = mapVao ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
+    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
+    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc); passEnd(); }
+    pass("dynshadow"); dynShadowPass(solids, casings); passEnd();
     pass("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);

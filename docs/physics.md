@@ -689,6 +689,30 @@ Tests:
   frame rate with fake lag, jitter and loss, watched frame by frame
   (`__cs.rideStart`/`expectRide`).
 
+## Movers' shadows (raster: `web/engine/movers.js` `moverCasters`, `lightstate.js`)
+
+The map's mesh holds no mover (its static boxes are what the movers replace), so
+neither do the lamps' baked shadow tiles: baking a mover where it stood at load
+would leave its shadow there for good. Each frame the renderer (WebGL and WebGPU
+alike) turns the movers' drawn boxes at the time they are drawn
+(`moverCasters(movers, moverTime)`) into solids that cast like any other:
+- into the sun's cascades and the dynamic lights' cubes, as the players do;
+- into the lamps: a baked lamp **on screen** with a mover within its range is
+  live every frame, outside the `r_light_shadows` players' budget and without a
+  fade: its baked tiles copied to the live pool and only its own movers in range
+  drawn on top, per tile (a point lamp's cube face) only where a caster is or
+  was last frame (the rest keep their copy). Off screen a lamp's shadow lands nowhere seen, so it isn't
+  redrawn. The nearest lamps first, up to `MOVER_TEXELS` (4 M texels, 8 MB of
+  live tiles; de_rackmount at 256² tiles: up to 64 spot tiles or 10 point lamps).
+  The overlay's lamp line says how many (`movers: N lamps live`).
+
+Cost (de_rackmount, 1920x1080, AMD Renoir iGPU, `-gpu hw`; 11 lamps live in the sled view):
+lamps +0.3-0.4 ms GPU, +0.2-0.7 ms CPU (WebGL / WebGPU); the sun's cascades about the same.
+
+The tracer has always traced them (`docs/raytrace.md`: the dynamic BVH). Scenario:
+`mover-shadows` / `-webgpu` (lab_crusher's pusher in the sun, de_rackmount's sled
+under its lamps, each at two times: the shadow follows).
+
 ## Movers push and crush (`internal/sim/push.go`, `internal/game/crush.go`)
 
 A mover's box used to shove a body only along x or z (its main horizontal

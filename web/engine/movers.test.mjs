@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { drawnMoverBoxes, drawnMoverParts, moverBoxes, replacedByMover } from "./movers.js";
+import { drawnMoverBoxes, drawnMoverParts, moverBoxes, moverCasters, replacedByMover } from "./movers.js";
 import { MoverOffset } from "./sim.gen.js";
 import { boxMesh } from "./boxmesh.js";
 
@@ -94,4 +94,17 @@ test("a moving box carries its texture origin: its faces are patterned in its ow
   assert.equal(m.org.length, m.pos.length);
   for (let i = 0; i < m.org.length; i += 3) assert.deepEqual([...m.org.slice(i, i + 3)], [...new Float32Array(MoverOffset(ship, 2.5))]);
   assert.ok(boxMesh([{ min: [0, 0, 0], max: [1, 1, 1], kind: "x" }], () => 0, -Infinity).org.every((v) => v === 0), "map boxes: no origin");
+});
+
+test("moverCasters: a unit-cube solid per drawn box, where the mover is at t (the shadows follow it)", () => {
+  for (const t of [0, 1, 2]) {
+    const [c] = moverCasters([slide], t), [b] = drawnMoverBoxes([slide], t);
+    assert.ok(c.mover);
+    assert.deepEqual([c.m[0], c.m[5], c.m[10], c.m[15]], [1, 1, 1, 1], "scaled to the box");
+    assert.deepEqual([...c.m.slice(12, 15)], [(b.min[0] + b.max[0]) / 2, 0.5, 0.5], `centred on it at t ${t}`);
+  }
+  assert.equal(moverCasters([slide], 2)[0].m[12], 2.5, "half a period: moved 2 m");
+  assert.equal(moverCasters([up], 0).length, drawnMoverBoxes([up], 0).length, "an escalator: its drawn treads");
+  assert.deepEqual(moverCasters([], 0), []);
+  assert.deepEqual(moverCasters(null, 0), []);
 });

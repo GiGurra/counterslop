@@ -30,3 +30,20 @@ export function drawnMoverParts(movers, t) {
 // A static map box the movers stand in for (an escalator's static treads):
 // not drawn (bullets and sight lines still use it).
 export const replacedByMover = (b, movers) => !!movers?.length && Replaced(b, movers);
+
+// drawnMoverBoxes as shadow casters: a solid ({m}: the unit cube's model matrix,
+// column-major, as the renderer's solids) per box. The map's mesh (and the lamps'
+// baked tiles drawn from it) holds no mover, so these are what casts the movers'
+// shadows: into the sun's cascades, the dynamic lights' cubes and the live tiles of
+// the lamps they are within range of (lightstate.js createLampShadows), each frame
+// at the time they are drawn at.
+export function moverCasters(movers, t) {
+  const bs = drawnMoverBoxes(movers, t), out = new Array(bs.length);
+  for (let i = 0; i < bs.length; i++) {
+    const { min, max } = bs[i], m = new Float32Array(16);
+    m[0] = max[0] - min[0]; m[5] = max[1] - min[1]; m[10] = max[2] - min[2]; m[15] = 1;
+    m[12] = (min[0] + max[0]) / 2; m[13] = (min[1] + max[1]) / 2; m[14] = (min[2] + max[2]) / 2;
+    out[i] = { m, mover: true };
+  }
+  return out;
+}

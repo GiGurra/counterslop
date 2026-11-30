@@ -28,7 +28,7 @@ import { createLightGridState, createDynLightState, createLampShadows, dynCaster
 import { MAX_DYN_LIGHTS, MASK, LIST_W } from "../../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "../meshchunks.js";
 import { prof } from "../prof.js";
-import { drawnMoverParts, replacedByMover } from "../movers.js";
+import { drawnMoverParts, replacedByMover, moverCasters } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
@@ -1150,15 +1150,17 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     prof.end();
     const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
     bitDepth.draws = bitDepth.casings = 0;
-    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(f.solids || [], shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
+    // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
+    const mvc = mapB ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
+    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
     if (mapB && !PT) {
       prof.begin("lamps");
-      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings);
+      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc);
       endTiles();
       prof.end();
     }
     if (PT) fl.plan(MAX_DYN_LIGHTS, () => true); // every lit one gets a slot: the tracer shadows them all
-    else { prof.begin("dynshadow"); dynShadowPass(f.solids || [], casings); prof.end(); }
+    else { prof.begin("dynshadow"); dynShadowPass(solids, casings); prof.end(); }
     prof.begin("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);

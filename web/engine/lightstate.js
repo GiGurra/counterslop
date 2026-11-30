@@ -240,6 +240,8 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
 // r_light_shadows) copy their tiles into a small pool and draw the players on top,
 // fading in and out over FADE_S. Only visibility is cached: the lights themselves
 // stay live (on/off, flicker, colour).
+// Movers (Map.Movers) never bake (the map's mesh has none): a baked lamp on screen with
+// one in range is live every frame, its movers drawn on its copied tiles (moverLamps).
 // Casings (r_casing_shadows) lie still for the round, so they go into the static tiles: a
 // lamp whose casings in reach changed (one landed, one flew through, the option toggled)
 // bakes again that frame, outside the bake budget (casingSig decides).
@@ -254,6 +256,12 @@ export function createDynLightState(lg, enabled, flood, uploadMask) {
 //   casters(vp, x, y, size, solids): solids drawn into a live tile (on what was copied in)
 //   mats(mats, base, count): rows base.. of the matrices changed (20 floats a row)
 export const BAKE_TILES = 6, FADE_S = 0.3;
+// A bound on a unit-cube solid's reach from its centre (the sum of its axes' lengths).
+// Its bounding sphere's (half the diagonal: the unit cube is centred).
+const boundRadius = ({ m }) => 0.5 * Math.sqrt(m[0] * m[0] + m[1] * m[1] + m[2] * m[2] + m[4] * m[4] + m[5] * m[5] + m[6] * m[6] + m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
+const casterRadius = ({ m }) => Math.hypot(m[0], m[1], m[2]) + Math.hypot(m[4], m[5], m[6]) + Math.hypot(m[8], m[9], m[10]);
+// The live tiles the lamps with a mover in range may take: 4 M texels (8 MB; 64 tiles of 256²).
+export const MOVER_TEXELS = 4096 * 1024;
 const selKey = (sel) => `${LAMP_MODES.includes(sel?.mode) ? sel.mode : "flagged"}:${sel?.mode === "near" ? sel.n | 0 : 0}`;
 export function createLampShadows(dev, lg) {
   const ls = {
@@ -261,13 +269,14 @@ export function createLampShadows(dev, lg) {
     slot: null, base: null, // per light: its tiles in the atlas / baked there (-1: none)
     pool: null, pq: [], framed: false, // "near": {start, used, want, n, count}; its lamps to bake; a frame has picked
     sel: "flagged:0", setupSel: null, lamps: 0, bakes: 0, evictions: 0,
-    dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had}
-    t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, bytes: 0,
+    dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had, mv}
+    moverPeak: 0, moverLamps: 0, moverRenders: 0, // the pool's tiles for lamps with a mover in range (most this map), those lamps now, their redraws
+    t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, tileRenders: 0, bytes: 0,
     sig: null, casingVer: -1, casingOn: false, casingRebakes: 0, // per light: the casings baked into it (casingSig)
   };
   function free() {
     dev.free();
-    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, slot: null, base: null, pool: null, pq: [], framed: false, lamps: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null, sig: null, casingVer: -1, casingOn: false });
+    Object.assign(ls, { lay: null, mats: null, queue: [], baked: 0, slot: null, base: null, pool: null, pq: [], framed: false, lamps: 0, dynUsed: null, dynCap: 0, live: new Map(), bytes: 0, bakeMs: 0, t: null, sig: null, casingVer: -1, casingOn: false, moverPeak: 0, moverLamps: 0 });
   }
   // A new map (or a new r_lamp_shadows): lay out the static atlas and queue its lamps for baking.
   function setup(lights) {
@@ -297,9 +306,10 @@ export function createLampShadows(dev, lg) {
     ls.queue = lights.map((l, i) => i).filter((i) => lay.base[i] >= 0);
     ls.bytes = lay.width * lay.height * 2 + lay.tiles * 80;
   }
-  // The live pool: room for r_light_shadows lights of up to 6 tiles, plus one fading out.
-  function ensurePool(n) {
-    const cap = n ? (n + 1) * 6 : 0;
+  // The live pool: room for r_light_shadows lights of up to 6 tiles, plus one fading out,
+  // plus the most tiles the lamps with a mover at once had (moverTiles: they never fade).
+  function ensurePool(n, moverTiles = 0) {
+    const cap = (n ? (n + 1) * 6 : 0) + moverTiles;
     if (ls.dynCap === cap) return;
     for (const [li] of ls.live) lg.setShadow(li, ls.base[li], -1, 0);
     ls.live = new Map();
@@ -315,11 +325,32 @@ export function createLampShadows(dev, lg) {
     const out = [];
     for (const sd of solids) {
       if (sd.emit >= 1 || sd.alpha < 1) continue;
-      const m = sd.m, r = Math.hypot(m[0], m[1], m[2]) + Math.hypot(m[4], m[5], m[6]) + Math.hypot(m[8], m[9], m[10]);
+      const m = sd.m, r = casterRadius(sd);
       const dx = m[12] - l.pos[0], dy = m[13] - l.pos[1], dz = m[14] - l.pos[2];
       if (dx * dx + dy * dy + dz * dz < (l.range + r) ** 2) out.push(sd);
     }
     return out;
+  }
+  // The lamps a mover's shadow is drawn into this frame (frame): light -> its movers in range.
+  function moverLamps(eye, vp, movers, T) {
+    const mv = new Map();
+    if (!movers?.length) return mv;
+    const lights = lg.lights(), cand = [];
+    for (let li = 0; li < lights.length; li++) {
+      const l = lights[li];
+      if (ls.base[li] < 0 || (vp && !sphereInFrustum(vp, l.pos, l.range))) continue;
+      const c = castersFor(l, movers);
+      if (c.length) cand.push([li, c, (l.pos[0] - eye[0]) ** 2 + (l.pos[1] - eye[1]) ** 2 + (l.pos[2] - eye[2]) ** 2]);
+    }
+    cand.sort((a, b) => a[2] - b[2] || a[0] - b[0]);
+    let left = Math.max(6, Math.floor(MOVER_TEXELS / (T * T)));
+    for (const [li, c] of cand) {
+      const k = tilesOf(lights[li]);
+      if (k > left) continue;
+      left -= k;
+      mv.set(li, c);
+    }
+    return mv;
   }
   // A light's static tiles: its views baked (map + casings) at its slot, its matrices uploaded.
   function bakeLight(li, casings) {
@@ -388,7 +419,11 @@ export function createLampShadows(dev, lg) {
   }
   // count: r_light_shadows; vp: the camera's (null: none yet), for which players are on screen.
   // casings: the marks ({bits, kinds}) with r_casing_shadows on, else null.
-  function frame(eye, solids, players, vp, count, casings = null) {
+  // movers: the map's moving solids as drawn now (movers.js moverCasters). The baked
+  // tiles never hold them (the map's mesh has none), so every baked lamp with one in
+  // range is live each frame, the r_light_shadows budget aside, its movers drawn in
+  // (only those within its range; the lamps without one are not touched).
+  function frame(eye, solids, players, vp, count, casings = null, movers = null) {
     const lights = lg.lights(), lay = ls.lay;
     if (!lay) return;
     const now = performance.now(), dt = ls.t == null ? 0 : Math.min(0.1, (now - ls.t) / 1000);
@@ -428,37 +463,55 @@ export function createLampShadows(dev, lg) {
       });
     }
     if (bakedNow.length) ls.bakeMs += performance.now() - t0;
+    // Movers: the baked lamps on screen (a lamp's shadow falls within its range: one
+    // off screen changes nothing seen) with one in range, and those in range of each;
+    // nearest the eye first, up to MOVER_TEXELS of tiles.
+    const mv = moverLamps(eye, vp, movers, T);
+    ls.moverLamps = mv.size;
+    let mt = 0;
+    for (const li of mv.keys()) mt += tilesOf(lights[li]);
+    ls.moverPeak = Math.max(ls.moverPeak, Math.ceil(mt / 6) * 6); // in whole lamps' worth: fewer pool regrowths
     // Live: score the baked lights by the players near them, keep the top n.
     const n = Math.min(MAX_SHADOW_SLOTS, count | 0);
-    ensurePool(n);
-    if (n) {
+    ensurePool(n, ls.moverPeak);
+    if (n || ls.moverPeak) {
       const onScreen = (p) => !vp || sphereInFrustum(vp, [p[0], p[1] + 0.9, p[2]], 1);
       const scores = lights.map((l, i) => (ls.base[i] >= 0 ? dynamicScore(l, players, eye, onScreen) : 0));
-      const picks = new Set(pickDynamic(scores, n, new Set([...ls.live].filter(([, e]) => e.target).map(([i]) => i))));
-      for (const [li, e] of ls.live) e.target = picks.has(li) ? 1 : 0;
-      for (const li of picks) {
+      const picks = new Set(pickDynamic(scores, n, new Set([...ls.live].filter(([, e]) => e.target && !e.mv).map(([i]) => i))));
+      for (const [li, e] of ls.live) {
+        e.target = picks.has(li) || mv.has(li) ? 1 : 0;
+        if (e.mv && !mv.has(li) && !picks.has(li)) e.w = 0; // its mover went out of range: no fade (its slot is for the next one)
+        e.mv = mv.has(li);
+      }
+      for (const li of [...mv.keys(), ...picks]) {
         if (ls.live.has(li)) continue;
         const k = tilesOf(lights[li]), base = allocTiles(ls.dynUsed, k);
         if (base < 0) continue; // the pool is full of fading lights: next frame
-        ls.live.set(li, { base, n: k, w: 0, target: 1, had: -1 });
+        // A mover's shadow is there at once (it came into range, nothing to fade from); players' fade in.
+        ls.live.set(li, { base, n: k, w: mv.has(li) ? 1 : 0, target: 1, had: -1, mv: mv.has(li), faces: new Uint8Array(k) });
       }
       for (const [li, e] of ls.live) {
-        e.w = fadeToward(e.w, e.target, dt, FADE_S);
+        e.w = e.mv ? 1 : fadeToward(e.w, e.target, dt, FADE_S);
         if (!e.w && !e.target) { ls.dynUsed.fill(0, e.base, e.base + e.n); ls.live.delete(li); lg.setShadow(li, ls.base[li], -1, 0); continue; }
-        const casters = castersFor(lights[li], solids);
+        const casters = castersFor(lights[li], solids), mc = mv.get(li);
+        if (mc) { for (const c of mc) casters.push(c); ls.moverRenders++; }
         if (e.had === 0 && !casters.length) { lg.setShadow(li, ls.base[li], e.base, e.w); continue; } // still clean
-        // Copy the static tiles in, draw the players on top.
+        // Per tile (a point lamp's cube face): copy the static tile in and draw the casters
+        // in its view on top, where one is now or was drawn last time (to clear it); a
+        // tile clean then and now keeps its copy. A fresh entry copies every tile.
+        const fresh = e.had < 0;
+        let drew = false;
         for (let f = 0; f < e.n; f++) {
+          const vpf = ls.mats.subarray((ls.base[li] + f) * 20, (ls.base[li] + f) * 20 + 16);
+          const inView = casters.filter((c) => sphereInFrustum(vpf, [c.m[12], c.m[13], c.m[14]], boundRadius(c)));
+          if (!fresh && !inView.length && !e.faces[f]) continue;
           const [sx, sy] = tileXY(ls.base[li] + f, lay.cols), [dx, dy] = tileXY(e.base + f, ls.dynCols);
           dev.copy(sx * T, sy * T, dx * T, dy * T, T);
+          if (inView.length) { dev.casters(vpf, dx * T, dy * T, T, inView); drew = true; }
+          e.faces[f] = inView.length ? 1 : 0;
+          ls.tileRenders++;
         }
-        if (casters.length) {
-          for (let f = 0; f < e.n; f++) {
-            const [dx, dy] = tileXY(e.base + f, ls.dynCols);
-            dev.casters(ls.mats.subarray((ls.base[li] + f) * 20, (ls.base[li] + f) * 20 + 16), dx * T, dy * T, T, casters);
-          }
-          ls.solidRenders++;
-        }
+        if (drew) ls.solidRenders++;
         e.had = casters.length;
         lg.setShadow(li, ls.base[li], e.base, e.w);
       }
@@ -481,9 +534,10 @@ export function createLampShadows(dev, lg) {
     lightShadowTiles: ls.lay?.tiles ?? 0, lightShadowBaked: ls.baked, lightShadowQueued: queued(), lightShadowSize: ls.lay?.tile ?? 0,
     lightShadowMode: ls.sel.split(":")[0], lightShadowLamps: ls.lamps, lightShadowPool: ls.pool?.n ?? 0, lightShadowBakes: ls.bakes, lightShadowEvictions: ls.evictions,
     lightShadowBakeMs: ls.bakeMs, lightShadowKB: Math.round((ls.bytes + (ls.dynCap ? ls.dynCols * ls.lay.tile * Math.ceil(ls.dynCap / ls.dynCols) * ls.lay.tile * 2 : 0)) / 1024),
-    lightShadows: [...ls.live.values()].filter((e) => e.target).length, lightShadowBudget: ls.dynCap ? ls.dynCap / 6 - 1 : 0,
+    lightShadows: [...ls.live.values()].filter((e) => e.target && !e.mv).length, lightShadowBudget: ls.dynCap > ls.moverPeak ? (ls.dynCap - ls.moverPeak) / 6 - 1 : 0,
     lightShadowCpuMs: ls.lay ? cpuMs : 0, lightShadowGpuMs: ls.lay ? gpuMs : null,
     lightShadowMapRenders: ls.mapRenders, lightShadowSolidRenders: ls.solidRenders, lightShadowCasingRebakes: ls.casingRebakes,
+    lightShadowMoverLamps: ls.moverLamps, lightShadowMoverRenders: ls.moverRenders, lightShadowTileRenders: ls.tileRenders,
   });
   return {
     setup, free, frame, select, uniformValues, stats,
@@ -499,7 +553,7 @@ export function lampShadowText(r, ms) {
   if (rt) return rt.lampsTraced ? `lamp shadows: traced, ${rt.lampsTraced} lamps (${rt.shadows ?? "hard"}${rt.shadowLights ? `, the ${rt.shadowLights} strongest per pixel, the rest ${rt.shadowRest}` : ""})` : "no lamp shadows (every lamp in a fixture)";
   const mode = r.lightShadowMode === "near" ? `near: flagged + ${r.lightShadowPool ? `the ${r.lightShadowPool} nearest of the others` : "every other"}` : r.lightShadowMode;
   if (!r.lightShadowTiles) return `no lamp shadows (${mode}: ${r.lightShadowMode === "flagged" ? "this map flags none" : "no lamp out of a fixture"})`;
-  return `lamp shadows (${mode}): ${r.lightShadowBaked}/${r.lightShadowLamps} lamps baked${r.lightShadowQueued ? ` (${r.lightShadowQueued} to go)` : ""}${r.lightShadowPool ? `, ${r.lightShadowEvictions} pushed out` : ""}, ${r.lightShadowTiles} tiles ${r.lightShadowSize}², ${r.lightShadowKB} KB, bake ${r.lightShadowBakeMs.toFixed(0)} ms · live ${r.lightShadows}/${r.lightShadowBudget} cpu ${ms(r.lightShadowCpuMs)} gpu ${ms(r.lightShadowGpuMs)} · player redraws ${r.lightShadowSolidRenders}`;
+  return `lamp shadows (${mode}): ${r.lightShadowBaked}/${r.lightShadowLamps} lamps baked${r.lightShadowQueued ? ` (${r.lightShadowQueued} to go)` : ""}${r.lightShadowPool ? `, ${r.lightShadowEvictions} pushed out` : ""}, ${r.lightShadowTiles} tiles ${r.lightShadowSize}², ${r.lightShadowKB} KB, bake ${r.lightShadowBakeMs.toFixed(0)} ms · live ${r.lightShadows}/${r.lightShadowBudget} cpu ${ms(r.lightShadowCpuMs)} gpu ${ms(r.lightShadowGpuMs)} · player redraws ${r.lightShadowSolidRenders}${r.lightShadowMoverLamps ? ` · movers: ${r.lightShadowMoverLamps} lamps live` : ""}`;
 }
 
 // The casings a lamp's static tiles hold: a sum over the records within its reach (its

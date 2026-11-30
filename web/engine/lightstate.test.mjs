@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createDynLightState, createLampShadows, casingSig, createLightGridState, lampShadowText } from "./lightstate.js";
+import { createDynLightState, createLampShadows, casingSig, createLightGridState, lampShadowText, MOVER_TEXELS } from "./lightstate.js";
+import { perspective, mul, fpsView } from "./math.js";
 import { createRing } from "../game/marks.js";
 
 // No flood (the default): a light is drawn through its cube shadow, or open, or not at all.
@@ -179,4 +180,70 @@ test("lampShadowText: the tracer traces; no tiles says why", () => {
   assert.equal(lampShadowText({ rt: { lampsTraced: 21, shadows: "cone", shadowLights: 0 } }, String), "lamp shadows: traced, 21 lamps (cone)");
   assert.match(lampShadowText({ rt: { lampsTraced: 5, shadows: "hard", shadowLights: 4, shadowRest: "off" } }, String), /the 4 strongest per pixel, the rest off/);
   assert.equal(lampShadowText({ lightShadowMode: "flagged", lightShadowTiles: 0 }, String), "no lamp shadows (flagged: this map flags none)");
+});
+
+// ---- movers (Map.Movers): never baked, live in the lamps they are in range of ----
+
+test("lamp shadows with movers: a baked lamp with a mover in range is live at once (no fade), the budget aside, only its own movers drawn in; out of range it goes back to its baked tiles", () => {
+  const lights = [{ kind: "point", pos: [0, 3, 0], range: 5, shadow: true }, { kind: "spot", pos: [40, 3, 0], dir: [0, -1, 0], cone: 40, range: 5, shadow: true }];
+  const drawn = [], rows = new Map(), pools = [];
+  const dev = { alloc() {}, allocPool: (c, r, T) => pools.push(c * r), free() {}, begin() {}, end() {}, copy() {}, mats() {}, bake: (vp, x, y, size, casings) => drawn.push({ bake: true, casings }), casters: (vp, x, y, size, solids) => drawn.push({ solids }) };
+  const lg = { lights: () => lights, setShadow(li, base, dyn, w) { rows.set(li, { base, dyn, w }); } };
+  const ls = createLampShadows(dev, lg);
+  ls.setup(lights);
+  ls.bakeAll();
+  const box = (x) => ({ m: new Float32Array([2, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, x, 1, 0, 1]), mover: true });
+  const frame = (mv) => { drawn.length = 0; ls.frame([0, 1.6, 0], [], [], null, 0, null, mv); return drawn; };
+  frame([box(1)]); // the bake frame: both lamps' tiles hold the map only (bake() takes no solids)
+  assert.ok(drawn.filter((d) => d.bake).length === 7, "6 faces + 1 spot baked");
+  assert.deepEqual(rows.get(0).w, 1, "the point lamp live at once, r_light_shadows 0 or not");
+  assert.ok(rows.get(0).dyn >= 0);
+  assert.equal(rows.get(1).dyn, -1, "the spot has no mover in range: its baked tiles, untouched");
+  assert.equal(pools.at(-1), 6, "the pool holds the mover lamp's tiles");
+  const n = frame([box(1), box(40.5)]).filter((d) => d.solids).length;
+  assert.ok(n >= 2 && n < 7, `both lamps now, only the tiles a mover is in (${n})`);
+  assert.ok(drawn.filter((d) => d.solids).every((d) => d.solids.length === 1), "only the mover in its range");
+  assert.equal(ls.stats(0, 0).lightShadowMoverLamps, 2);
+  assert.equal(ls.stats(0, 0).lightShadows, 0, "not players' lamps: the budget is theirs");
+  frame([box(40.5)]);
+  assert.equal(rows.get(0).dyn, -1, "the point lamp's mover left: back to its baked tiles at once");
+  assert.equal(rows.get(1).w, 1);
+  assert.match(lampShadowText({ ...ls.stats(0, 0), lightShadowSolidRenders: 0 }, (v) => `${v}`), /movers: 1 lamps live/);
+});
+
+test("lamp shadows with movers: lamps off screen don't redraw; the nearest first within MOVER_TEXELS", () => {
+  const lights = Array.from({ length: 80 }, (_, i) => ({ kind: "spot", pos: [i * 3, 3, 0], dir: [0, -1, 0], cone: 40, range: 4, shadow: true }));
+  const lg = { lights: () => lights, setShadow() {} }, casters = [];
+  const dev = { alloc() {}, allocPool() {}, free() {}, begin() {}, end() {}, copy() {}, mats() {}, bake() {}, casters: (vp, x, y, size, s) => casters.push(s) };
+  const ls = createLampShadows(dev, lg);
+  ls.setup(lights);
+  ls.bakeAll();
+  const T = ls.stats(0, 0).lightShadowSize, cap = Math.max(6, Math.floor(MOVER_TEXELS / (T * T)));
+  const movers = lights.map((l) => ({ m: new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, l.pos[0], 1, 0, 1]) }));
+  ls.frame([0, 1.6, 0], [], [], null, 0, null, movers);
+  assert.equal(ls.stats(0, 0).lightShadowMoverLamps, Math.min(80, cap), "spots: a tile each, up to the cap");
+  // A view looking down -x from x -10: every lamp behind it.
+  const vp = mul(perspective(1.2, 1, 0.05, 400), fpsView([-10, 1.6, 0], Math.PI / 2, 0));
+  casters.length = 0;
+  ls.frame([-10, 1.6, 0], [], [], vp, 0, null, movers);
+  assert.equal(ls.stats(0, 0).lightShadowMoverLamps, 0, "none on screen");
+  assert.equal(casters.length, 0);
+});
+
+test("lamp shadows with movers: a point lamp redraws only the faces a mover is in (or just left); a fresh entry copies all six", () => {
+  const lights = [{ kind: "point", pos: [0, 5, 0], range: 8, shadow: true }];
+  const copies = [], draws = [];
+  const dev = { alloc() {}, allocPool() {}, free() {}, begin() {}, end() {}, mats() {}, bake() {}, copy: (sx, sy, dx, dy) => copies.push([dx, dy]), casters: (vp, x, y) => draws.push([x, y]) };
+  const ls = createLampShadows(dev, { lights: () => lights, setShadow() {} });
+  ls.setup(lights);
+  ls.bakeAll();
+  const below = (x) => [{ m: new Float32Array([0.3, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 0.3, 0, x, 0.5, 0, 1]) }]; // small, straight down (-y face)
+  const frame = (mv) => { copies.length = draws.length = 0; ls.frame([0, 1.6, 9], [], [], null, 0, null, mv); };
+  frame(below(0));
+  assert.equal(copies.length, 6, "fresh: every face copied");
+  assert.equal(draws.length, 1, "drawn into the -y face only");
+  frame(below(0.1));
+  assert.deepEqual([copies.length, draws.length], [1, 1], "then only that face");
+  frame([{ m: new Float32Array([0.3, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 0.3, 0, 6, 5, 0, 1]) }]); // now off to +x
+  assert.deepEqual([copies.length, draws.length], [2, 1], "the -y face copied clean, the +x face drawn");
 });
