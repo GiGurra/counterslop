@@ -1,0 +1,189 @@
+{
+ "description": "Lamp shadow bakes across a map change and a mode change on WebGPU (tk_a1aabcb8): r_lamp_shadows near on he_merge_hell + lampBake, changelevel gs_megabyte + settleLights, r_lamp_shadows flagged + lampBake: every queued lamp bakes. Realtime with the frames-in-flight fence on (r_gpu_fence 2: WebGPU's default off the virtual clock, set here on both): settleLights draws its frames back to back in one task, where the fence never drains; before the fix every frame past it skipped and lamps stayed queued ('N lights still to bake after 300 frames').",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "lamp bakes on gs_megabyte under software rendering (SwiftShader): a few seconds a bake, many times that on a 4-vCPU CI runner; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 2"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "latency.flags.r_gpu_fence": 2,
+     "renderer.maxInFlight": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel he_merge_hell"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "he_merge_hell"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowQueued": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel gs_megabyte"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "gs_megabyte"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "settleLights"
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "lampBake"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowMode": "flagged",
+     "gfx.lightShadowQueued": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "draw"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ],
+ "renderer": "webgpu"
+}

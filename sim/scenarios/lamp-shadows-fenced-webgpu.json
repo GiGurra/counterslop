@@ -1,0 +1,267 @@
+{
+ "description": "Lamp shadows bake through the game's own frames with the frames-in-flight fence at 1 (r_gpu_fence 1) on WebGPU (tk_a1aabcb8's follow-up): a slow GPU (SwiftShader: most frames skipped by the fence) still finishes every bake: de_rackmount's near pool of 4 (picked, baked, evicted at the far end), a map change to he_merge_hell, then r_lamp_shadows flagged. liveUntil runs the live loop (no harness frames) until the queue is empty. Each wait also wants the map loaded (gfx.mapLoading false): its light grid lands from a worker, and that lays the atlas out again (a pool baked before it starts over empty).",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "the live loop under software rendering (SwiftShader) with the fence at 1: a frame drawn every few hundred ms, more on a 4-vCPU CI runner; each liveUntil waits for the bake through them; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "latency.flags.r_gpu_fence": 1,
+     "renderer.maxInFlight": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_rackmount"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near; r_lamp_shadow_count 4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -30,
+      2.2,
+      3
+     ],
+     "yaw": -1.9,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "liveUntil",
+   "args": [
+    {
+     "gfx.mapLoading": false,
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowPool": 4,
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowQueued": 0
+    },
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      28,
+      2.2,
+      -3
+     ],
+     "yaw": 1.2,
+     "pitch": -0.12
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "liveUntil",
+   "args": [
+    {
+     "gfx.mapLoading": false,
+     "gfx.lightShadowEvictions": [
+      ">",
+      0
+     ],
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowQueued": 0
+    },
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel he_merge_hell"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "he_merge_hell"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "liveUntil",
+   "args": [
+    {
+     "gfx.mapLoading": false,
+     "map": "he_merge_hell",
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowLamps": 4,
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowQueued": 0
+    },
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged; r_lamp_shadow_count 16"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "liveUntil",
+   "args": [
+    {
+     "gfx.mapLoading": false,
+     "gfx.lightShadowMode": "flagged",
+     "gfx.lightShadowQueued": 0
+    },
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "snapshot": "merge_hell-flagged",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ],
+ "renderer": "webgpu"
+}

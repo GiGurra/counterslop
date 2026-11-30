@@ -88,6 +88,16 @@ export function installTestApi(g) {
     g.testCtl.noGL = was;
     return r;
   };
+  // fn's frames drawn back to back in one task, past the frames-in-flight fence
+  // (r_gpu_fence; on WebGPU 2 by default off the virtual clock): its count only drops
+  // when the GPU's done promise runs, which it can't inside the loop, so every frame
+  // after the fence's would skip and a bake loop would never bake (tk_a1aabcb8).
+  const unfenced = (fn) => {
+    const m = g.gfx.stats().maxInFlight | 0;
+    if (!m) return fn();
+    g.gfx.setOptions({ maxInFlight: 0 });
+    try { return fn(); } finally { g.gfx.setOptions({ maxInFlight: m }); }
+  };
 
   const api = {
     // The renderer that runs and the adapter under it (cmd/sim -gpu: hw must not be SwiftShader).
@@ -148,7 +158,7 @@ export function installTestApi(g) {
     async draw({ bake = false } = {}) {
       await api.mapReady();
       return withGL(() => {
-        for (let i = 0; bake && i < 300 && g.gfx.stats().lightShadowQueued > 0; i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); }
+        if (bake) unfenced(() => { for (let i = 0; i < 300 && g.gfx.stats().lightShadowQueued > 0; i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); } });
         return api.step(1, 0);
       });
     },
@@ -189,7 +199,7 @@ export function installTestApi(g) {
       let i = 0;
       // Each frame bakes the whole queue (bakeLightShadows), not BAKE_TILES: one frame
       // instead of up to 300 (gs_megabyte: ~19 s of SwiftShader frames, past the hang guard in CI).
-      for (; i < maxFrames && g.gfx.stats().lightShadowQueued > 0; i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); }
+      unfenced(() => { for (; i < maxFrames && g.gfx.stats().lightShadowQueued > 0; i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); } });
       const left = g.gfx.stats().lightShadowQueued;
       if (left) throw new Error(`settleLights: ${left} lights still to bake after ${i} frames`);
       return i;
@@ -911,6 +921,17 @@ export function installTestApi(g) {
       g.testCtl.live = true;
       try { await gameSleep(ms); } finally { g.testCtl.live = false; }
       return api.state().latency;
+    },
+    // The live loop (as live) until want holds (expectState paths) or ms pass, then
+    // expectState(want): the game's own frames, fence and skips included, not the
+    // harness's (lamp-shadows-fenced-webgpu: the bake finishes through skipped frames).
+    async liveUntil(want, ms = 30000) {
+      const ok = () => { try { api.expectState(want); return true; } catch { return false; } };
+      const seen = () => { const r = g.gfx.stats(); return { drawn: r.drawn, skipped: r.skipped, inFlight: r.inFlight }; };
+      const was = seen();
+      g.testCtl.live = true;
+      try { await until(ok, ms); } finally { g.testCtl.live = false; }
+      try { return api.expectState(want); } catch (e) { throw new Error(`liveUntil (frames ${JSON.stringify(was)} -> ${JSON.stringify(seen())}): ${e.message}`); }
     },
     // Fail unless every dotted path of state() matches: {"me.jumps": 1, "me.pos.1": [">", 0.5]}.
     // expectState, polled until it holds (for state that arrives over the
