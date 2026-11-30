@@ -1,5 +1,8 @@
 {
  "description": "The ray tracer's overlay shadows' cost (docs/raytrace.md \"Overlays\"): 1024 decals and 512 casings in view on de_slop (sun) and lab_lights (lamps), the overlays' shadows off and on interleaved (gfxOptions ptOverlayShadows: a test switch), 3 rounds of 6 frames each, 960x540 at 50%: the trace and marks (overlay) passes' GPU ms in prof.log",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "each profile() draws 6 frames of the ray tracer on SwiftShader's compute, and drawUntil waits for the pipeline to compile: slow, not stuck",
  "clients": [
   "alice"
  ],
@@ -162,6 +165,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.0.label": "de_slop-off",
+     "prof.log.0.frames": 6,
+     "prof.log.0.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -181,6 +198,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.1.label": "de_slop-on",
+     "prof.log.1.frames": 6,
+     "prof.log.1.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -195,6 +226,20 @@
     6,
     {
      "label": "de_slop-on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.2.label": "de_slop-on",
+     "prof.log.2.frames": 6,
+     "prof.log.2.frameMs": [
+      ">",
+      0
+     ]
     }
    ]
   },
@@ -219,6 +264,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.3.label": "de_slop-off",
+     "prof.log.3.frames": 6,
+     "prof.log.3.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -238,6 +297,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.4.label": "de_slop-off",
+     "prof.log.4.frames": 6,
+     "prof.log.4.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -252,6 +325,20 @@
     6,
     {
      "label": "de_slop-on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.5.label": "de_slop-on",
+     "prof.log.5.frames": 6,
+     "prof.log.5.frameMs": [
+      ">",
+      0
+     ]
     }
    ]
   },
@@ -407,6 +494,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.6.label": "lab_lights-off",
+     "prof.log.6.frames": 6,
+     "prof.log.6.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -426,6 +527,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.7.label": "lab_lights-on",
+     "prof.log.7.frames": 6,
+     "prof.log.7.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -440,6 +555,20 @@
     6,
     {
      "label": "lab_lights-on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.8.label": "lab_lights-on",
+     "prof.log.8.frames": 6,
+     "prof.log.8.frameMs": [
+      ">",
+      0
+     ]
     }
    ]
   },
@@ -464,6 +593,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.9.label": "lab_lights-off",
+     "prof.log.9.frames": 6,
+     "prof.log.9.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -483,6 +626,20 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.10.label": "lab_lights-off",
+     "prof.log.10.frames": 6,
+     "prof.log.10.frameMs": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "gfxOptions",
    "args": [
     {
@@ -497,6 +654,20 @@
     6,
     {
      "label": "lab_lights-on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.11.label": "lab_lights-on",
+     "prof.log.11.frames": 6,
+     "prof.log.11.frameMs": [
+      ">",
+      0
+     ]
     }
    ]
   },
