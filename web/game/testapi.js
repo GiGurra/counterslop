@@ -10,6 +10,7 @@ import { carFields, carSpec } from "./cars.js";
 import { segmentBlocked } from "./tags.js";
 import { CVARS, settings as cvars, rendererGate } from "../ui/settings.js";
 import { INTERP_DELAY } from "../engine/net.js";
+import { stateMismatches } from "./expectstate.js";
 import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 import { statusText } from "../engine/loop.js";
@@ -93,7 +94,7 @@ export function installTestApi(g) {
     return r;
   };
   // fn's frames drawn back to back in one task, past the frames-in-flight fence
-  // (r_gpu_fence; on WebGPU 2 by default off the virtual clock): its count only drops
+  // (r_gpu_fence, or 1 by default with r_late_input on WebGPU off the virtual clock): its count only drops
   // when the GPU's done promise runs, which it can't inside the loop, so every frame
   // after the fence's would skip and a bake loop would never bake (tk_a1aabcb8).
   const unfenced = (fn) => {
@@ -1014,15 +1015,7 @@ export function installTestApi(g) {
       return res;
     },
     expectState(want) {
-      const st = api.state(), bad = [];
-      for (const [path, w] of Object.entries(want)) {
-        const got = path.split(".").reduce((o, k) => o?.[k], st);
-        const [op, v] = Array.isArray(w) ? w : ["==", w];
-        const ok = op === "==" ? (typeof v === "number" ? Math.abs(got - v) < 1e-3 : got === v)
-          : op === "!=" ? got !== v : op === ">" ? got > v : op === "<" ? got < v
-          : op === "~" ? Math.abs(got - v[0]) <= v[1] : op === "has" ? String(got).includes(v) : op === "lacks" ? !String(got).includes(v) : false;
-        if (!ok) bad.push(`${path}: got ${JSON.stringify(got)}, want ${op} ${JSON.stringify(v)}`);
-      }
+      const bad = stateMismatches(api.state(), want);
       if (bad.length) throw new Error("expectState failed: " + bad.join("; "));
       return true;
     },
@@ -2004,12 +1997,14 @@ export function installTestApi(g) {
     if (!code) throw new Error(`${cmd} is unbound`);
     g.input.setHeld([...g.input.held().filter((c) => c !== code), ...(on ? [code] : [])]);
   }
-  // The console log: line count, help-table rows, section headers, and the last line.
+  // The console log: line count, help-table rows, section headers, the last line and
+  // the text of the last 300 lines.
   function consoleLog() {
     const log = document.querySelector(".console-log");
     if (!log) return null;
     return { lines: log.childElementCount, rows: log.querySelectorAll(".help-row").length,
-      heads: [...log.querySelectorAll(".help-head")].map((d) => d.textContent), last: log.lastElementChild?.textContent ?? "" };
+      heads: [...log.querySelectorAll(".help-head")].map((d) => d.textContent), last: log.lastElementChild?.textContent ?? "",
+      text: [...log.children].slice(-300).map((d) => d.textContent).join("\n") };
   }
   // Overlay numbers for the JSON dump (GPU-dependent: recorded, not asserted).
   function latencyState() {
