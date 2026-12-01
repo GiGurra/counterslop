@@ -549,6 +549,19 @@ func (g *Grid) span(lo, hi float64, mn, mx int) (int, int) {
 	return int(a), int(b)
 }
 
+// CellSpan is the cells Near(lo, hi) walks: x0..x1, z0..z1 (x0 > x1: none).
+func (g *Grid) CellSpan(lo, hi Vec3) (int, int, int, int) {
+	x0, x1 := g.span(lo[0], hi[0], g.Lo[0], g.Hi[0])
+	z0, z1 := g.span(lo[2], hi[2], g.Lo[1], g.Hi[1])
+	return x0, x1, z0, z1
+}
+
+// InCells: hull h is in one of the cells x0..x1, z0..z1 (as NewGrid files it:
+// Near(lo, hi) offers it for those cells' query).
+func InCells(h *Hull, x0, x1, z0, z1 int) bool {
+	return x0 <= x1 && z0 <= z1 && hullCellOf(h.Min[0]) <= x1 && hullCellOf(h.Max[0]) >= x0 && hullCellOf(h.Min[2]) <= z1 && hullCellOf(h.Max[2]) >= z0
+}
+
 // NewGrid is the broadphase over hs.
 func NewGrid(hs []Hull) *Grid {
 	g := &Grid{Cells: map[int][]int{}, Lo: [2]int{1, 1}, Hi: [2]int{0, 0}}

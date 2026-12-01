@@ -2,6 +2,7 @@
 // Source: internal/sim. Regenerate: go generate ./internal/gojs
 import * as detmath from "../gen/detmath.gen.js";
 import * as road from "../gen/road.gen.js";
+import * as spatial from "../gen/spatial.gen.js";
 export const BoatMax = 11;
 export const boatAstern = 4;
 export const boatThrust = 7;
@@ -167,11 +168,12 @@ export const spaceSpeed = 6;
 
 /** @typedef {{jumped: boolean, landed: number, steps: number, splash: number, launched: boolean, hook: number, wrapped: boolean, turn: number, crushed: number}} Events */
 
-/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
+/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, boxTree: ?Tree, hullTree: ?Tree, rlo: number[], rhi: number[], nearH: ?number[], nearB: ?number[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
 
 /** @typedef {{b1: Box, d: number[], dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
 
 /** @typedef {{model: number, airAccel: number, autoBhop: boolean, hook: HookRules}} MoveRules */
+const World_rayBoxes$r = [];
 const BoatHeading$r = [];
 const carControl$r = [];
 const World_carWalls$r = [];
@@ -179,6 +181,8 @@ const sinCos$r = [];
 const CarAxes$r = [];
 const carSpring$r = [];
 const World_stuntRay$r = [];
+const Car_bodyHull$r = [];
+const Car_bodyBox$r = [];
 const boxDist$r = [];
 const ClockJump$r = [];
 const World_moverRay$r = [];
@@ -190,6 +194,77 @@ const rampAxis$r = [];
 const RaySolid$r = [];
 const Ray$r = [];
 const World_zoneRules$r = [];
+
+// accel.go:17
+export function boxTree(bs) {
+  let lo = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
+  let hi = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
+  for (let i = 0, $1 = bs?.length ?? 0; i < $1; i++) {
+    const $2 = bs[i].min.slice();
+    const $3 = bs[i].max.slice();
+    lo[i] = $2;
+    hi[i] = $3;
+  }
+  return spatial.Build(lo, hi);
+}
+
+// accel.go:25
+export function hullTree(hs) {
+  let lo = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
+  let hi = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
+  for (let i = 0, $1 = hs?.length ?? 0; i < $1; i++) {
+    const $2 = hs[i].min.slice();
+    const $3 = hs[i].max.slice();
+    lo[i] = $2;
+    hi[i] = $3;
+  }
+  return spatial.Build(lo, hi);
+}
+
+// rayBoxes is Ray(w.Boxes, o, d, maxT) over the box tree's candidates (the
+// same t, box and normal: a box the segment's bounds miss never wins there).
+// accel.go:35
+export function World_rayBoxes(w, o, d, maxT) {
+  if (w.boxTree == null) {
+    return Ray(w.boxes, o, d, maxT);
+  }
+  let n = spatial.Tree_Ray(w.boxTree, o, d, maxT);
+  let best = maxT;
+  let bi = -1;
+  let bf = -1;
+  for (let k = 0; k < n; k++) {
+    let i = w.boxTree.buf[k];
+    const $1 = RaySolid(o, d, w.boxes[i]);
+    let t0 = $1[0];
+    $1[1];
+    let f = $1[2];
+    if (f >= 0 && t0 <= best && (bi < 0 || t0 < best)) {
+      best = t0;
+      bi = i;
+      bf = f;
+    }
+  }
+  if (bi < 0) {
+    {
+      const $2 = maxT;
+      const $3 = -1;
+      const $4 = [0, 0, 0];
+      World_rayBoxes$r[0] = $2;
+      World_rayBoxes$r[1] = $3;
+      World_rayBoxes$r[2] = $4;
+      return World_rayBoxes$r;
+    }
+  }
+  {
+    const $5 = best;
+    const $6 = bi;
+    const $7 = FaceNormal(w.boxes[bi], bf, d);
+    World_rayBoxes$r[0] = $5;
+    World_rayBoxes$r[1] = $6;
+    World_rayBoxes$r[2] = $7;
+    return World_rayBoxes$r;
+  }
+}
 
 // BoatHeading is the unit vector the boat at yaw points along (x, z).
 // boat.go:55
@@ -394,7 +469,7 @@ export function LandOnBoat(b, s, y0, d) {
 // body in the map from here on, moving with the boat.
 // boat.go:218
 export function World_StepDeck(w, b, s, d, in_, dt) {
-  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   let yaw = s.yaw;
   s.yaw = yaw - b.yaw;
   const $1 = d.pos.slice();
@@ -1491,7 +1566,7 @@ export function clamp01(x) {
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
 // carstunt.go:485
 export function World_stuntRay(w, o, d, maxT) {
-  const $1 = Ray(w.boxes, o, d, maxT);
+  const $1 = World_rayBoxes(w, o, d, maxT);
   let t = $1[0];
   let bi = $1[1];
   let n = $1[2];
@@ -1503,7 +1578,7 @@ export function World_stuntRay(w, o, d, maxT) {
   if (ok) {
     best = t;
   }
-  if (w.grid == null) {
+  if (w.hullTree == null) {
     {
       const $2 = best;
       const $3 = bn;
@@ -1519,21 +1594,27 @@ export function World_stuntRay(w, o, d, maxT) {
     }
   }
   let e = vAdd(o, d, maxT);
-  let lo = [Math.min(o[0], e[0]), 0, Math.min(o[2], e[2])];
-  let hi = [Math.max(o[0], e[0]), 0, Math.max(o[2], e[2])];
   let slo = [Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2])];
   let shi = [Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2])];
-  let nn = road.Grid_NearN(w.grid, lo, hi);
+  const $7 = road.Grid_CellSpan(w.grid, slo, shi);
+  let x0 = $7[0];
+  let x1 = $7[1];
+  let z0 = $7[2];
+  let z1 = $7[3];
+  let nn = spatial.Tree_Overlap(w.hullTree, slo, shi);
   for (let k = 0; k < nn; k++) {
-    let hl = w.hulls[w.grid.buf[k]];
+    let hl = w.hulls[w.hullTree.buf[k]];
+    if (!road.InCells(hl, x0, x1, z0, z1)) {
+      continue;
+    }
     if (!road.InBounds(hl, slo, shi)) {
       continue;
     }
     {
-      const $7 = road.RayHull(hl, o, d, best);
-      let th = $7[0];
-      let f = $7[1];
-      let hit = $7[2];
+      const $8 = road.RayHull(hl, o, d, best);
+      let th = $8[0];
+      let f = $8[1];
+      let hit = $8[2];
       if (hit && (!ok || th < best)) {
         let pl = hl.p[f].slice();
         best = th;
@@ -1548,16 +1629,16 @@ export function World_stuntRay(w, o, d, maxT) {
     }
   }
   {
-    const $8 = best;
-    const $9 = bn;
-    const $10 = bk;
-    const $11 = bb;
-    const $12 = ok;
-    World_stuntRay$r[0] = $8;
-    World_stuntRay$r[1] = $9;
-    World_stuntRay$r[2] = $10;
-    World_stuntRay$r[3] = $11;
-    World_stuntRay$r[4] = $12;
+    const $9 = best;
+    const $10 = bn;
+    const $11 = bk;
+    const $12 = bb;
+    const $13 = ok;
+    World_stuntRay$r[0] = $9;
+    World_stuntRay$r[1] = $10;
+    World_stuntRay$r[2] = $11;
+    World_stuntRay$r[3] = $12;
+    World_stuntRay$r[4] = $13;
     return World_stuntRay$r;
   }
 }
@@ -1570,7 +1651,7 @@ export function World_stuntRay(w, o, d, maxT) {
 // crest). Each point
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
-// carstunt.go:524
+// carstunt.go:528
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
   const $1 = CarAxes(c);
@@ -1603,66 +1684,188 @@ export function World_stuntBody(w, sp, c) {
       sy = sp.ride;
     }
     let pt = vAdd(vAdd(vAdd(c.pos, rt, sx), up, sy), fw, sz);
-    if (w.grid != null) {
-      let nn = road.Grid_NearN(w.grid, pt, pt);
-      for (let k$1 = 0; k$1 < nn; k$1++) {
-        let hh = w.hulls[w.grid.buf[k$1]];
-        if (!road.InBounds(hh, pt, pt)) {
-          continue;
-        }
-        let best = -Infinity;
-        let bq = -1;
-        for (let q = 0, $4 = hh.p?.length ?? 0; q < $4; q++) {
-          let pl = hh.p[q];
-          {
-            let dd = pl[0] * pt[0] + pl[1] * pt[1] + pl[2] * pt[2] - pl[3];
-            if (dd > best) {
-              best = dd;
-              bq = q;
-            }
-          }
-        }
-        if (best < 0) {
-          let bn = [0, 0, 0];
-          if (bq >= 0) {
-            let pl$1 = hh.p[bq];
-            bn = [pl$1[0], pl$1[1], pl$1[2]];
-          }
-          pt = Car_stuntHit(c, b, pt, bn, -best, comY);
-        }
-      }
-    }
-    for (let i = 0, $5 = w.boxes?.length ?? 0; i < $5; i++) {
-      let bx = w.boxes[i];
-      if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
+    World_bodyHulls(w, c, b, pt, comY);
+    World_bodyBoxes(w, c, b, pt, comY);
+    for (let i = 0, $4 = w.cars?.length ?? 0; i < $4; i++) {
+      let q = w.cars[i];
+      if (pt[1] <= q.y0 || pt[1] >= q.y1) {
         continue;
       }
-      {
-        const $6 = boxDist(bx, pt);
-        let best$1 = $6[0];
-        let bn$1 = $6[1];
-        if (best$1 < 0) {
-          pt = Car_stuntHit(c, b, pt, bn$1, -best$1, comY);
-        }
-      }
-    }
-    for (let i$1 = 0, $7 = w.cars?.length ?? 0; i$1 < $7; i$1++) {
-      let q$1 = w.cars[i$1];
-      if (pt[1] <= q$1.y0 || pt[1] >= q$1.y1) {
-        continue;
-      }
-      let dx = pt[0] - q$1.x;
-      let dz = pt[2] - q$1.z;
+      let dx = pt[0] - q.x;
+      let dz = pt[2] - q.z;
       let d = Math.sqrt(dx * dx + dz * dz);
-      if (d >= q$1.r) {
+      if (d >= q.r) {
         continue;
       }
       if (d > 1e-9) {
-        pt = Car_stuntHit(c, b, pt, [dx / d, 0, dz / d], q$1.r - d, comY);
+        pt = Car_stuntHit(c, b, pt, [dx / d, 0, dz / d], q.r - d, comY);
       } else {
-        pt = Car_stuntHit(c, b, pt, [1, 0, 0], q$1.r, comY);
+        pt = Car_stuntHit(c, b, pt, [1, 0, 0], q.r, comY);
       }
     }
+  }
+}
+
+// bodyHulls pushes body point pt out of the road hulls it is in, in hull
+// order; it is the moved point. Each push moves the point, so the hulls are
+// asked for again where it went: the later ones only, of the road grid's
+// cell it began in (the hulls and the order of the scan over that cell).
+// carstunt.go:577
+export function World_bodyHulls(w, c, b, pt, comY) {
+  if (w.hullTree == null) {
+    return;
+  }
+  const $1 = road.Grid_CellSpan(w.grid, pt, pt);
+  let x0 = $1[0];
+  let x1 = $1[1];
+  let z0 = $1[2];
+  let z1 = $1[3];
+  let last = -1;
+  while (true) {
+    let moved = false;
+    let nn = spatial.Tree_Overlap(w.hullTree, pt, pt);
+    for (let k = 0; k < nn; k++) {
+      let i = w.hullTree.buf[k];
+      if (i <= last || !road.InCells(w.hulls[i], x0, x1, z0, z1)) {
+        continue;
+      }
+      last = i;
+      const $2 = Car_bodyHull(c, b, w.hulls[i], pt, comY);
+      let p = $2[0];
+      let hit = $2[1];
+      if (hit) {
+        pt.splice(0, Infinity, ...p.slice());
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) {
+      return;
+    }
+  }
+}
+
+// bodyHull pushes pt out of hull hh if it is inside (through the face it is
+// least deep under): the point, and whether it was inside.
+// carstunt.go:607
+export function Car_bodyHull(c, b, hh, pt, comY) {
+  if (!road.InBounds(hh, pt, pt)) {
+    {
+      const $1 = pt.slice();
+      const $2 = false;
+      Car_bodyHull$r[0] = $1;
+      Car_bodyHull$r[1] = $2;
+      return Car_bodyHull$r;
+    }
+  }
+  let best = -Infinity;
+  let bq = -1;
+  for (let q = 0, $3 = hh.p?.length ?? 0; q < $3; q++) {
+    let pl = hh.p[q];
+    {
+      let dd = pl[0] * pt[0] + pl[1] * pt[1] + pl[2] * pt[2] - pl[3];
+      if (dd > best) {
+        best = dd;
+        bq = q;
+      }
+    }
+  }
+  if (best >= 0) {
+    {
+      const $4 = pt.slice();
+      const $5 = false;
+      Car_bodyHull$r[0] = $4;
+      Car_bodyHull$r[1] = $5;
+      return Car_bodyHull$r;
+    }
+  }
+  let bn = [0, 0, 0];
+  if (bq >= 0) {
+    let pl$1 = hh.p[bq];
+    bn = [pl$1[0], pl$1[1], pl$1[2]];
+  }
+  {
+    const $6 = Car_stuntHit(c, b, pt, bn, -best, comY);
+    const $7 = true;
+    Car_bodyHull$r[0] = $6;
+    Car_bodyHull$r[1] = $7;
+    return Car_bodyHull$r;
+  }
+}
+
+// bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
+// its nearest face: boxDist). *pt is moved in place.
+// carstunt.go:631
+export function World_bodyBoxes(w, c, b, pt, comY) {
+  if (w.boxTree == null) {
+    for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
+      {
+        const $2 = Car_bodyBox(c, b, w.boxes[i], pt, comY);
+        let p = $2[0];
+        let hit = $2[1];
+        if (hit) {
+          pt.splice(0, Infinity, ...p.slice());
+        }
+      }
+    }
+    return;
+  }
+  let last = -1;
+  while (true) {
+    let moved = false;
+    let nn = spatial.Tree_Overlap(w.boxTree, pt, pt);
+    for (let k = 0; k < nn; k++) {
+      let i$1 = w.boxTree.buf[k];
+      if (i$1 <= last) {
+        continue;
+      }
+      last = i$1;
+      const $3 = Car_bodyBox(c, b, w.boxes[i$1], pt, comY);
+      let p$1 = $3[0];
+      let hit$1 = $3[1];
+      if (hit$1) {
+        pt.splice(0, Infinity, ...p$1.slice());
+        moved = true;
+        break;
+      }
+    }
+    if (!moved) {
+      return;
+    }
+  }
+}
+
+// carstunt.go:663
+export function Car_bodyBox(c, b, bx, pt, comY) {
+  if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
+    {
+      const $1 = pt.slice();
+      const $2 = false;
+      Car_bodyBox$r[0] = $1;
+      Car_bodyBox$r[1] = $2;
+      return Car_bodyBox$r;
+    }
+  }
+  {
+    const $3 = boxDist(bx, pt);
+    let best = $3[0];
+    let bn = $3[1];
+    if (best < 0) {
+      {
+        const $4 = Car_stuntHit(c, b, pt, bn, -best, comY);
+        const $5 = true;
+        Car_bodyBox$r[0] = $4;
+        Car_bodyBox$r[1] = $5;
+        return Car_bodyBox$r;
+      }
+    }
+  }
+  {
+    const $6 = pt.slice();
+    const $7 = false;
+    Car_bodyBox$r[0] = $6;
+    Car_bodyBox$r[1] = $7;
+    return Car_bodyBox$r;
   }
 }
 
@@ -1670,7 +1873,7 @@ export function World_stuntBody(w, sp, c) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:604
+// carstunt.go:677
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1703,7 +1906,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:630
+// carstunt.go:703
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1751,7 +1954,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:655
+// carstunt.go:728
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];
@@ -2131,7 +2334,7 @@ export function World_frame(w, g) {
   }
   let f = w.frames[g];
   if (f == null) {
-    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, supM: null, pushers: null, pushed: null };
+    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, supM: null, pushers: null, pushed: null };
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
       BoxToFrame(g, w.boxes[i], f.boxes[i]);
     }
@@ -3586,38 +3789,39 @@ export function World_Touching(w, s, d) {
   return false;
 }
 
-// physics.go:59
+// physics.go:60
 export function NewBody(spawn) {
   return { pos: spawn.slice(), vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: false, crouched: false, h: H, eyeH: Eye, eyeOff: 0, stride: 0, grav: 0, boots: false, energy: 0, hook: { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] }, noclip: false };
 }
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
 // its escalators replace) and its movers.
-// physics.go:122
+// physics.go:129
 export function NewWorld(m) {
   let hs = road.Compile(m.roads);
-  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
-  if ((m.movers?.length ?? 0) === 0) {
-    return w;
-  }
-  let boxes = null;
-  for (let i = 0, $1 = m.boxes?.length ?? 0; i < $1; i++) {
-    if (!Replaced(m.boxes[i], m.movers)) {
-      (boxes ??= []).push($clone_Box(m.boxes[i]));
+  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  w.hullTree = hullTree(hs);
+  if ((m.movers?.length ?? 0) > 0) {
+    let boxes = null;
+    for (let i = 0, $1 = m.boxes?.length ?? 0; i < $1; i++) {
+      if (!Replaced(m.boxes[i], m.movers)) {
+        (boxes ??= []).push($clone_Box(m.boxes[i]));
+      }
     }
+    w.boxes = boxes;
   }
-  w.boxes = boxes;
+  w.boxTree = boxTree(w.boxes);
   return w;
 }
 
 // box i of the solids collided with: the static boxes, the movers', then the
 // other players' hulls.
-// physics.go:140
+// physics.go:148
 export function World_solids(w) {
   return (w.boxes?.length ?? 0) + (w.cur?.length ?? 0) + (w.peer?.length ?? 0);
 }
 
-// physics.go:142
+// physics.go:150
 export function World_box(w, i) {
   if (i < (w.boxes?.length ?? 0)) {
     return w.boxes[i];
@@ -3628,12 +3832,12 @@ export function World_box(w, i) {
   return w.peer[i - (w.boxes?.length ?? 0) - (w.cur?.length ?? 0)];
 }
 
-// physics.go:152
+// physics.go:160
 export function World_overlaps(w, x, y, z, b, h) {
   return x + R > b.min[0] + eps && x - R < b.max[0] - eps && y + h > b.min[1] + eps && y < b.max[1] - eps && z + R > b.min[2] + eps && z - R < b.max[2] - eps && (!IsWedge(b) || slopeDepth(b, x, y, z, R) * SlopeNormal(b)[1] > eps);
 }
 
-// physics.go:159
+// physics.go:167
 export function World_free(w, x, y, z, h) {
   for (let i = 0, $1 = World_solids(w); i < $1; i++) {
     if (World_overlaps(w, x, y, z, World_box(w, i), h)) {
@@ -3643,7 +3847,7 @@ export function World_free(w, x, y, z, h) {
   return true;
 }
 
-// physics.go:168
+// physics.go:176
 export function World_setCrouch(w, s, want) {
   let x = s.pos[0];
   let y = s.pos[1];
@@ -3667,7 +3871,7 @@ export function World_setCrouch(w, s, want) {
   }
 }
 
-// physics.go:187
+// physics.go:195
 export function World_moveH(w, s, ax, d) {
   if (d === 0) {
     return;
@@ -3703,7 +3907,7 @@ export function World_moveH(w, s, ax, d) {
   }
 }
 
-// physics.go:222
+// physics.go:230
 export function World_moveV(w, s, d) {
   s.onGround = false;
   w.onRamp = false;
@@ -3740,7 +3944,7 @@ export function World_moveV(w, s, d) {
 
 // Step advances the body by dt (capped at 0.1 s, sub-stepped at 120 Hz).
 // A body with its own gravity steps in its frame (gravity.go).
-// physics.go:257
+// physics.go:265
 export function World_Step(w, s, in_, dt) {
   if (s.noclip) {
     World_noclip(w, s, in_, Math.min(dt, 0.1));
@@ -3774,7 +3978,7 @@ export function World_Step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:285
+// physics.go:293
 export function World_step(w, s, in_, dt) {
   let ev = { jumped: false, landed: 0, steps: 0, splash: 0, launched: false, hook: 0, wrapped: false, turn: 0, crushed: 0 };
   dt = Math.min(dt, 0.1);
@@ -3814,12 +4018,12 @@ export function World_step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:322
+// physics.go:330
 export function clampAbs(v, m) {
   return Math.max(-m, Math.min(m, v));
 }
 
-// physics.go:324
+// physics.go:332
 export function World_sub(w, s, in_, dt, ev) {
   let sy = detmath.Sin(s.yaw);
   let cy = detmath.Cos(s.yaw);

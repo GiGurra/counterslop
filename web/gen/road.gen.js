@@ -17,6 +17,7 @@ const roadPart$r = [];
 const convexHull$r = [];
 const RayHull$r = [];
 const Grid_span$r = [];
+const Grid_CellSpan$r = [];
 const Grid_Ray$r = [];
 
 // Start is road rd's start frame.
@@ -697,8 +698,37 @@ export function Grid_span(g, lo, hi, mn, mx) {
   }
 }
 
-// NewGrid is the broadphase over hs.
+// CellSpan is the cells Near(lo, hi) walks: x0..x1, z0..z1 (x0 > x1: none).
 // road.go:553
+export function Grid_CellSpan(g, lo, hi) {
+  const $1 = Grid_span(g, lo[0], hi[0], g.lo[0], g.hi[0]);
+  let x0 = $1[0];
+  let x1 = $1[1];
+  const $2 = Grid_span(g, lo[2], hi[2], g.lo[1], g.hi[1]);
+  let z0 = $2[0];
+  let z1 = $2[1];
+  {
+    const $3 = x0;
+    const $4 = x1;
+    const $5 = z0;
+    const $6 = z1;
+    Grid_CellSpan$r[0] = $3;
+    Grid_CellSpan$r[1] = $4;
+    Grid_CellSpan$r[2] = $5;
+    Grid_CellSpan$r[3] = $6;
+    return Grid_CellSpan$r;
+  }
+}
+
+// InCells: hull h is in one of the cells x0..x1, z0..z1 (as NewGrid files it:
+// Near(lo, hi) offers it for those cells' query).
+// road.go:561
+export function InCells(h, x0, x1, z0, z1) {
+  return x0 <= x1 && z0 <= z1 && hullCellOf(h.min[0]) <= x1 && hullCellOf(h.max[0]) >= x0 && hullCellOf(h.min[2]) <= z1 && hullCellOf(h.max[2]) >= z0;
+}
+
+// NewGrid is the broadphase over hs.
+// road.go:566
 export function NewGrid(hs) {
   let g = { cells: {}, lo: [1, 1], hi: [0, 0], buf: null };
   for (let i = 0, $1 = hs?.length ?? 0; i < $1; i++) {
@@ -728,7 +758,7 @@ export function NewGrid(hs) {
 // Near is the indices of the hulls whose bounds may touch the
 // box lo..hi (x, z; every hull in a cell it touches), ascending, each once: a
 // new slice (NearN for the hot paths).
-// road.go:582
+// road.go:595
 export function Grid_Near(g, lo, hi) {
   let n = Grid_NearN(g, lo, hi);
   let out = new Array(n).fill(0);
@@ -742,7 +772,7 @@ export function Grid_Near(g, lo, hi) {
 // grown. Buf is g's one buffer, so a loop over it must not query g again
 // before it is done (the sim's three callers test hulls only; one World
 // is stepped by one goroutine).
-// road.go:595
+// road.go:608
 export function Grid_NearN(g, lo, hi) {
   let n = 0;
   const $1 = Grid_span(g, lo[0], hi[0], g.lo[0], g.hi[0]);
@@ -781,7 +811,7 @@ export function Grid_NearN(g, lo, hi) {
 // maxT: t, the hull's index and the plane it enters through (index -1:
 // none, t = maxT). It walks g's cells along the ray's x, z (a 2D DDA) and
 // stops after the cell that holds a hit nearer than the next cell's entry.
-// road.go:629
+// road.go:642
 export function Grid_Ray(g, hs, o, d, maxT) {
   let best = maxT;
   let bi = -1;

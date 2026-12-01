@@ -483,22 +483,26 @@ func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 // road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
 func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float64, bool) {
-	t, bi, n := Ray(w.Boxes, o, d, maxT)
+	t, bi, n := w.rayBoxes(o, d, maxT)
 	best, bn, bk, bb, ok := maxT, n, 0.0, 0.0, bi >= 0
 	if ok {
 		best = t
 	}
-	if w.Grid == nil {
+	if w.HullTree == nil {
 		return best, bn, bk, bb, ok
 	}
 	e := vAdd(o, d, maxT)
-	lo := Vec3{math.Min(o[0], e[0]), 0, math.Min(o[2], e[2])}
-	hi := Vec3{math.Max(o[0], e[0]), 0, math.Max(o[2], e[2])}
 	slo := road.Vec3{math.Min(o[0], e[0]), math.Min(o[1], e[1]), math.Min(o[2], e[2])}
 	shi := road.Vec3{math.Max(o[0], e[0]), math.Max(o[1], e[1]), math.Max(o[2], e[2])}
-	nn := w.Grid.NearN(lo, hi)
+	// The hulls the road grid offered for the segment's x, z (its cells), in
+	// 3D: the tree's candidates, each checked against those cells (exact).
+	x0, x1, z0, z1 := w.Grid.CellSpan(slo, shi)
+	nn := w.HullTree.Overlap(slo, shi)
 	for k := 0; k < nn; k++ {
-		hl := &w.Hulls[w.Grid.Buf[k]]
+		hl := &w.Hulls[w.HullTree.Buf[k]]
+		if !road.InCells(hl, x0, x1, z0, z1) {
+			continue
+		}
 		if !road.InBounds(hl, slo, shi) { // the ray's segment misses its bounds: no hit (the loop's stacked hulls, tk_20e0417d)
 			continue
 		}
@@ -545,39 +549,8 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 			sy = sp.Ride
 		}
 		pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
-		if w.Grid != nil {
-			nn := w.Grid.NearN(pt, pt)
-			for k := 0; k < nn; k++ {
-				hh := &w.Hulls[w.Grid.Buf[k]]
-				if !road.InBounds(hh, road.Vec3(pt), road.Vec3(pt)) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
-					continue
-				}
-				best, bq := math.Inf(-1), -1
-				for q := range hh.P {
-					pl := &hh.P[q] // read in place: no copy per plane (tk_e6e1b1f1)
-					if dd := float64(pl[0]*pt[0]) + float64(pl[1]*pt[1]) + float64(pl[2]*pt[2]) - pl[3]; dd > best {
-						best, bq = dd, q
-					}
-				}
-				if best < 0 {
-					bn := Vec3{0, 0, 0}
-					if bq >= 0 {
-						pl := &hh.P[bq]
-						bn = Vec3{pl[0], pl[1], pl[2]}
-					}
-					pt = c.stuntHit(&b, pt, bn, -best, comY)
-				}
-			}
-		}
-		for i := range w.Boxes {
-			bx := &w.Boxes[i]
-			if pt[0] < bx.Min[0] || pt[0] > bx.Max[0] || pt[1] < bx.Min[1] || pt[1] > bx.Max[1] || pt[2] < bx.Min[2] || pt[2] > bx.Max[2] {
-				continue
-			}
-			if best, bn := boxDist(bx, pt); best < 0 {
-				pt = c.stuntHit(&b, pt, bn, -best, comY)
-			}
-		}
+		w.bodyHulls(c, &b, &pt, comY)
+		w.bodyBoxes(c, &b, &pt, comY)
 		for i := range w.Cars {
 			q := &w.Cars[i]
 			if pt[1] <= q.Y0 || pt[1] >= q.Y1 {
@@ -595,6 +568,106 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 			}
 		}
 	}
+}
+
+// bodyHulls pushes body point pt out of the road hulls it is in, in hull
+// order; it is the moved point. Each push moves the point, so the hulls are
+// asked for again where it went: the later ones only, of the road grid's
+// cell it began in (the hulls and the order of the scan over that cell).
+func (w *World) bodyHulls(c *Car, b *carRigid, pt *Vec3, comY float64) {
+	if w.HullTree == nil {
+		return
+	}
+	x0, x1, z0, z1 := w.Grid.CellSpan(*pt, *pt) // the road grid's cell the point began in: its hulls only (exact)
+	last := -1
+	for {
+		moved := false
+		nn := w.HullTree.Overlap(*pt, *pt)
+		for k := 0; k < nn; k++ {
+			i := w.HullTree.Buf[k]
+			if i <= last || !road.InCells(&w.Hulls[i], x0, x1, z0, z1) {
+				continue
+			}
+			last = i
+			p, hit := c.bodyHull(b, &w.Hulls[i], *pt, comY)
+			if hit {
+				*pt = p
+				moved = true
+				break
+			}
+		}
+		if !moved {
+			return
+		}
+	}
+}
+
+// bodyHull pushes pt out of hull hh if it is inside (through the face it is
+// least deep under): the point, and whether it was inside.
+func (c *Car) bodyHull(b *carRigid, hh *road.Hull, pt Vec3, comY float64) (Vec3, bool) {
+	if !road.InBounds(hh, pt, pt) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
+		return pt, false
+	}
+	best, bq := math.Inf(-1), -1
+	for q := range hh.P {
+		pl := &hh.P[q] // read in place: no copy per plane (tk_e6e1b1f1)
+		if dd := float64(pl[0]*pt[0]) + float64(pl[1]*pt[1]) + float64(pl[2]*pt[2]) - pl[3]; dd > best {
+			best, bq = dd, q
+		}
+	}
+	if best >= 0 {
+		return pt, false
+	}
+	bn := Vec3{0, 0, 0}
+	if bq >= 0 {
+		pl := &hh.P[bq]
+		bn = Vec3{pl[0], pl[1], pl[2]}
+	}
+	return c.stuntHit(b, pt, bn, -best, comY), true
+}
+
+// bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
+// its nearest face: boxDist). *pt is moved in place.
+func (w *World) bodyBoxes(c *Car, b *carRigid, pt *Vec3, comY float64) {
+	if w.BoxTree == nil {
+		for i := range w.Boxes {
+			if p, hit := c.bodyBox(b, &w.Boxes[i], *pt, comY); hit {
+				*pt = p
+			}
+		}
+		return
+	}
+	last := -1
+	for {
+		moved := false
+		nn := w.BoxTree.Overlap(*pt, *pt)
+		for k := 0; k < nn; k++ {
+			i := w.BoxTree.Buf[k]
+			if i <= last {
+				continue
+			}
+			last = i
+			p, hit := c.bodyBox(b, &w.Boxes[i], *pt, comY)
+			if hit {
+				*pt = p
+				moved = true
+				break
+			}
+		}
+		if !moved {
+			return
+		}
+	}
+}
+
+func (c *Car) bodyBox(b *carRigid, bx *content.Box, pt Vec3, comY float64) (Vec3, bool) {
+	if pt[0] < bx.Min[0] || pt[0] > bx.Max[0] || pt[1] < bx.Min[1] || pt[1] > bx.Max[1] || pt[2] < bx.Min[2] || pt[2] > bx.Max[2] {
+		return pt, false
+	}
+	if best, bn := boxDist(bx, pt); best < 0 {
+		return c.stuntHit(b, pt, bn, -best, comY), true
+	}
+	return pt, false
 }
 
 // stuntHit moves the car (and its body point p0 with it) out by push along n

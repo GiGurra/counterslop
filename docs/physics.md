@@ -1022,3 +1022,27 @@ bomb sites, pit lanes and capture points are presence checks (standing in
 one), not entry: still sampled where the player is. Tests: the
 `*ThroughACommandBurst` tests in `sweep_test.go`, each also passing beside
 the volume without counting.
+
+## The static acceleration structure (internal/spatial, tk_70f1e58b)
+
+One BVH per map over its static boxes (`World.BoxTree`) and one over its road hulls
+(`World.HullTree`, 3D: road.Grid's x, z cells put rc_infinite_loop's 166 stacked loop
+hulls in one), built in `NewWorld`, translated to the client (web/gen/spatial.gen.js).
+A query only narrows: `Overlap(lo, hi)` and `Ray(o, d, maxT)` return the items whose
+bounds may touch (inclusive, `spatial.Margin` 1e-6 m, a ray's slabs widened a hair),
+ascending by index, into the tree's own `Buf` (no allocation once warm; a loop over it
+must not query the same tree again). The caller's exact test runs over them in that
+order, so a result is the full scan's, bit for bit.
+- In use (slice 1): the stunt car: its wheels' rays (`rayBoxes`, the hulls along the
+  segment), its body points against hulls and boxes (each push re-asks where the point
+  went, the later items only). Where the road grid's cell lists decided which hulls a
+  loop saw (a body point pushed across a cell), the candidates are also checked against
+  the starting cells (`road.InCells`), as the grid offered them: exact.
+- Players on roads (`hullsOut`) keep road.Grid: its passes end where the cell list does,
+  which no bounds query reproduces; it is no hot path.
+- Measured (rc_infinite_loop lap samples, a buggy): JS mean 91 -> 68 us a step, the loop's
+  worst stretch 281 -> 128; Go the whole lap +3 %, the loop 874 -> 384 us per 10 steps.
+  Old and new generated code: 106,720 car steps and 60,000 player steps identical.
+- Still a scan (next slices): player movement's solids, hook, peers, pushes, gravity,
+  boats, internal/game's shots, sight lines, grenades and bot vision.
+

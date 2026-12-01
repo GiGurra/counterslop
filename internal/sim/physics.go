@@ -13,6 +13,7 @@ import (
 
 	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/road"
+	"github.com/gigurra/counterslop/internal/spatial"
 )
 
 const (
@@ -89,32 +90,38 @@ type Events struct {
 }
 
 type World struct {
-	Boxes   []content.Box      // static boxes the body collides with
-	Movers  []content.Mover    // moving solids (movers.go)
-	Hulls   []road.Hull        // the map's roads compiled (internal/road)
-	Grid    *road.Grid         // the broadphase over Hulls
-	T       float64            // the time the stepped command starts (the movers' clock), seconds
-	Move    MoveRules          // the movement rules in force (source.go)
-	Peers   []Peer             // the other solid players (peers.go), set per stepped body
-	Water   []content.Box      // water volumes (water.go)
-	Cars    []CarDisc          // the other cars' discs (car.go), set per stepped car
-	Zones   []content.GravZone // gravity zones (zones.go)
-	Launch  []content.Launcher // launch pads (zones.go)
-	jumpK   float64            // the jump-speed scale of the current sub-step's zone (zones.go)
-	st      float64            // the current sub-step's end on the movers' clock (zones.go: where carried zones are)
-	dyn     []solid            // the movers near the body in the current sub-step
-	cur     []content.Box      // their boxes at its end: collided with like Boxes
-	peer    []content.Box      // the peers' hulls this body collides with in the current Step
-	ghost   []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
-	riding  bool               // the body is carried by a mover in this sub-step
-	onRamp  bool               // moveV put the body on a walkable wedge (wedge.go)
-	frames  []*World           // the world turned into each gravity's frame (gravity.go), built when first used
-	keepCur bool               // a frame world (gravity.go frame): w.cur is its own
-	fg      int                // a frame world: the gravity it is turned into (GravDown: the world itself); its movers are turned in per sub-step (movers.go)
-	sup     []int              // a frame world: the static boxes the body stood on as the step began (edgeWrap)
-	supM    []int              // a frame world: the movers (slides and paths) it stood on then (edgeWrap)
-	pushers []pusher           // the boxes that push the body in the current sub-step (push.go)
-	pushed  []bool             // per peer: a pusher already (push.go setPushers)
+	Boxes  []content.Box   // static boxes the body collides with
+	Movers []content.Mover // moving solids (movers.go)
+	Hulls  []road.Hull     // the map's roads compiled (internal/road)
+	Grid   *road.Grid      // the broadphase over Hulls (x, z cells: its rays, World.RayRoads)
+	// BoxTree, HullTree: BVHs over Boxes and Hulls (accel.go; nil: scan them all)
+	BoxTree  *spatial.Tree
+	HullTree *spatial.Tree
+	rlo, rhi Vec3               // a stunt car's body region this sub-step (carstunt.go stuntBody)
+	nearH    []int              // HullTree's items for it: [n, items...]
+	nearB    []int              // BoxTree's
+	T        float64            // the time the stepped command starts (the movers' clock), seconds
+	Move     MoveRules          // the movement rules in force (source.go)
+	Peers    []Peer             // the other solid players (peers.go), set per stepped body
+	Water    []content.Box      // water volumes (water.go)
+	Cars     []CarDisc          // the other cars' discs (car.go), set per stepped car
+	Zones    []content.GravZone // gravity zones (zones.go)
+	Launch   []content.Launcher // launch pads (zones.go)
+	jumpK    float64            // the jump-speed scale of the current sub-step's zone (zones.go)
+	st       float64            // the current sub-step's end on the movers' clock (zones.go: where carried zones are)
+	dyn      []solid            // the movers near the body in the current sub-step
+	cur      []content.Box      // their boxes at its end: collided with like Boxes
+	peer     []content.Box      // the peers' hulls this body collides with in the current Step
+	ghost    []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
+	riding   bool               // the body is carried by a mover in this sub-step
+	onRamp   bool               // moveV put the body on a walkable wedge (wedge.go)
+	frames   []*World           // the world turned into each gravity's frame (gravity.go), built when first used
+	keepCur  bool               // a frame world (gravity.go frame): w.cur is its own
+	fg       int                // a frame world: the gravity it is turned into (GravDown: the world itself); its movers are turned in per sub-step (movers.go)
+	sup      []int              // a frame world: the static boxes the body stood on as the step began (edgeWrap)
+	supM     []int              // a frame world: the movers (slides and paths) it stood on then (edgeWrap)
+	pushers  []pusher           // the boxes that push the body in the current sub-step (push.go)
+	pushed   []bool             // per peer: a pusher already (push.go setPushers)
 }
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
@@ -122,16 +129,17 @@ type World struct {
 func NewWorld(m *content.Map) *World {
 	hs := road.Compile(m.Roads)
 	w := &World{Boxes: m.Boxes, Movers: m.Movers, Hulls: hs, Grid: road.NewGrid(hs), T: 0, Move: MoveRules{Model: MoveClassic, AirAccel: 0, AutoBhop: false}, Peers: nil, Water: m.Water, Cars: nil, Zones: m.GravZones, Launch: m.Launchers, jumpK: 1, st: 0, dyn: nil, cur: nil, peer: nil, ghost: nil, riding: false, onRamp: false, frames: make([]*World, 6), keepCur: false, fg: GravDown, sup: nil, supM: nil, pushers: nil, pushed: nil} // frames: the slots shared by copies of the world (the server copies it per tick)
-	if len(m.Movers) == 0 {
-		return w
-	}
-	var boxes []content.Box
-	for i := range m.Boxes {
-		if !Replaced(&m.Boxes[i], m.Movers) {
-			boxes = append(boxes, m.Boxes[i])
+	w.HullTree = hullTree(hs)
+	if len(m.Movers) > 0 {
+		var boxes []content.Box
+		for i := range m.Boxes {
+			if !Replaced(&m.Boxes[i], m.Movers) {
+				boxes = append(boxes, m.Boxes[i])
+			}
 		}
+		w.Boxes = boxes
 	}
-	w.Boxes = boxes
+	w.BoxTree = boxTree(w.Boxes)
 	return w
 }
 

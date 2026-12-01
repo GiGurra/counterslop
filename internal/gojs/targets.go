@@ -20,6 +20,7 @@ const modPath = "github.com/gigurra/counterslop/"
 // them, TestGeneratedUpToDate fails when one is stale).
 var Targets = []Target{
 	{Pkg: "internal/detmath", Out: "web/gen/detmath.gen.js"},
+	{Pkg: "internal/spatial", Out: "web/gen/spatial.gen.js"},
 	{Pkg: "internal/road", Out: "web/gen/road.gen.js"},
 	{Pkg: "internal/sim", Out: "web/engine/sim.gen.js"},
 	{Pkg: "internal/content/rng", Out: "web/gen/rng.gen.js"},
