@@ -1,5 +1,5 @@
 {
- "description": "Driving with the touch controls (docs/touch.md \"Driving\") on a phone (844x390 landscape, touch emulation): on rc_infinite_loop in warmup alice walks up to the buggy and taps USE: the layer swaps to the drive layout (pedals left, steering right: touch_steer arrows, the default; the handbrake by the pedals, FIRE / FRONT / REAR / R up the right, \u2630 TAB CAM OUT along the top); a finger on GAS and one on \u25c0 drive her off turning left, sliding them onto BRAKE and \u25b6 swaps the commands without lifting; OUT gets her out and the on-foot layer is back. Then a race on each map with each steer mode, picked in Options \u2192 Controls (uiField .touch-steer): a scripted thumb (testapi thumbDrive: the real layer's pointer events, the tilt as devicemotion gravity) follows the racing line through the first corner (rc_ci_pipeline: gate 2 within 450 frames on arrows, slider and tilt alike; rc_infinite_loop: the run-in to the loop), a shot of the layout mid-corner each",
+ "description": "Driving with the touch controls (docs/touch.md \"Driving\") on a phone (844x390 landscape, touch emulation): on rc_infinite_loop in warmup alice walks up to the buggy and taps USE: the layer swaps to the drive layout (pedals left, steering right: touch_steer arrows, the default; the handbrake by the pedals, FIRE / FRONT / REAR / R up the right, \u2630 TAB CAM OUT along the top); a finger on GAS and one on \u25c0 drive her off turning left, sliding them onto BRAKE and \u25b6 swaps the commands without lifting; OUT gets her out and the on-foot layer is back. Then a race on each map with each steer mode, picked in Options \u2192 Controls (uiField .touch-steer): a scripted thumb (testapi thumbDrive: the real layer's pointer events, the tilt as devicemotion gravity) follows the racing line through the first corner (rc_ci_pipeline: gate 2 within 450 frames on arrows, slider and tilt alike; rc_infinite_loop: the run-in to the loop), a shot of the layout mid-corner each. Every shot asserts no overlap (testapi noTouchOverlap: each touch control's box against every visible HUD piece, and the HUD pieces placed around them against each other), also at 667x375 and on a 1180x820 tablet, boarding and mid-race; on touch the garage line says tap GARAGE (no key hints), the car's charges ride on FRONT, REAR and BOOST",
  "clients": [
   "alice"
  ],
@@ -137,10 +137,61 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
    "snapshot": "board-arrows",
    "clients": [
     "alice"
    ]
+  },
+  {
+   "viewport": [
+    667,
+    375
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
+   "snapshot": "board-667x375",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "viewport": [
+    1180,
+    820
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
+   "snapshot": "board-1180x820",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  {
+   "step": 2
   },
   {
    "client": "alice",
@@ -315,6 +366,10 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
    "snapshot": "rc_infinite_loop-arrows",
    "clients": [
     "alice"
@@ -436,6 +491,10 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
    "snapshot": "rc_infinite_loop-slider",
    "clients": [
     "alice"
@@ -555,6 +614,10 @@
      ]
     }
    ]
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
   },
   {
    "snapshot": "rc_infinite_loop-tilt",
@@ -708,10 +771,61 @@
    ]
   },
   {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
    "snapshot": "rc_ci_pipeline-arrows",
    "clients": [
     "alice"
    ]
+  },
+  {
+   "viewport": [
+    667,
+    375
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
+   "snapshot": "race-667x375",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "viewport": [
+    1180,
+    820
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
+  },
+  {
+   "snapshot": "race-1180x820",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  {
+   "step": 2
   },
   {
    "step": 200
@@ -827,6 +941,10 @@
      ]
     }
    ]
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
   },
   {
    "snapshot": "rc_ci_pipeline-slider",
@@ -948,6 +1066,10 @@
      ]
     }
    ]
+  },
+  {
+   "client": "alice",
+   "call": "noTouchOverlap"
   },
   {
    "snapshot": "rc_ci_pipeline-tilt",

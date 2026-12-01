@@ -90,9 +90,20 @@ JS (`CarInputOf`: the move axes are throttle and steer, jump the handbrake).
   (`carcam`), OUT (`+use`: gets out where the race allows). Air control on a
   stunt map is the same commands: pitch on the pedals, roll the handbrake with
   a steer, as on the keys.
-- The HUD makes room (`body.touch-drive`): the radar under the top buttons,
-  the standings and HP right of the pedals, the car's badge between the
-  handbrake and the steering, without its keys.
+- The HUD makes room (`body.touch-drive`): GARAGE and the money top left
+  (no team or map/ping line), the standings right of them, the radar under
+  the top buttons and the kill feed left of it; right of the pedals over the
+  handbrake the ammo and HP, the car's badge (speed and name) between the
+  handbrake and the steering. The car's charges ride on its controls (FRONT,
+  REAR, BOOST) instead of the badge's key line. A race map's garage line says
+  "tap GARAGE" (no key hints on touch) and sits over the road, left of the
+  buttons. Sizes go by `--du` (1% of the short side, at most 5.5 px): a
+  tablet's buttons are thumb-sized, its pedals and pads still grow with it.
+  testapi `noTouchOverlap` asserts it: every touch control's box against
+  every visible HUD piece (each text run's own box, canvases, drawn boxes),
+  and the HUD pieces placed around them against each other (the kill feed,
+  the money's pop and a shout float by: not counted); touch-drive runs it at
+  844x390, 667x375 and 1180x820, boarding and mid-race.
 
 The modes on rc_ci_pipeline from the grid, the same scripted thumb (testapi
 `thumbDrive`: steering for a point ahead on the racing line as the race bots

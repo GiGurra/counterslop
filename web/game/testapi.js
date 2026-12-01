@@ -1914,6 +1914,48 @@ export function installTestApi(g) {
       if (!pop.textContent.includes(want)) throw new Error(`${selector}: why ${JSON.stringify(pop.textContent)}, want ${JSON.stringify(want)}`);
       return pop.textContent;
     },
+    // The touch controls clear of the HUD: the box of every touch control (buttons, pedals,
+    // steering) against every visible HUD piece outside the layer (each text run's own box,
+    // canvases, svgs, and boxes drawn with a background or border, a screen-sized overlay
+    // aside). Throws listing each overlap (by more than `slack` px); returns how many were checked.
+    noTouchOverlap(slack = 1) {
+      const layer = document.querySelector(".touch-layer");
+      if (!layer) throw new Error("noTouchOverlap: no touch layer");
+      const hud = document.getElementById("hud"), W = innerWidth, H = innerHeight;
+      const name = (el) => (el.className?.baseVal ?? el.className ?? el.tagName).toString().trim().split(/\s+/).slice(0, 2).join(".") || el.tagName;
+      const shown = (el) => { for (let e = el; e && e !== hud; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) return false; } return true; };
+      const controls = [...layer.querySelectorAll(".tbtn, .t-pedal, .t-arrow, .t-slider, .t-wheel")].filter(shown).map((el) => ({ what: name(el), r: el.getBoundingClientRect() }));
+      const pieces = [];
+      // Not counted: the shout (a word flashed big and faint across the screen for a moment).
+      const walk = document.createTreeWalker(hud, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeType === 1 && (n === layer || n.classList?.contains("touch-layer") || n.classList?.contains("shout")) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (n.nodeType === 3) {
+          if (!n.textContent.trim() || !shown(n.parentElement)) continue;
+          const rg = document.createRange(); rg.selectNodeContents(n);
+          for (const r of rg.getClientRects()) if (r.width && r.height) pieces.push({ what: `"${n.textContent.trim().slice(0, 24)}" (${name(n.parentElement)})`, r, node: n, text: true });
+          continue;
+        }
+        if (!shown(n)) continue;
+        const cs = getComputedStyle(n), r = n.getBoundingClientRect();
+        if (!r.width || !r.height || r.width * r.height > W * H * 0.4) continue;
+        const bg = cs.backgroundColor.match(/[\d.]+/g), drawn = (bg && (bg.length < 4 || +bg[3] > 0.05)) || cs.backgroundImage !== "none" || parseFloat(cs.borderTopWidth) > 0 || parseFloat(cs.borderLeftWidth) > 0;
+        if (drawn || n.tagName === "CANVAS" || n.tagName === "svg") pieces.push({ what: name(n), r, node: n });
+      }
+      const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > slack && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > slack;
+      const bad = [];
+      for (const c of controls) for (const p of pieces) if (hit(c.r, p.r)) bad.push(`${c.what} x ${p.what}`);
+      // The HUD's own pieces placed around the controls don't overlap each other either (a text on
+      // another text or on a box it isn't inside; the kill feed and the money's pop float by: not counted).
+      const placed = pieces.filter((p) => !p.node.parentElement?.closest?.(".money-pop") && p.node.parentElement?.closest?.(".top-left, .top-mid, .bottom-left, .bottom-right, .car-badge, .garage-call, .race-standings, .race-next") || p.node.classList?.contains?.("radar"));
+      const inside = (a, b) => b.node.contains(a.node) || a.node.contains(b.node);
+      for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
+        const a = placed[i], b = placed[j];
+        if ((a.text || b.text) && !inside(a, b) && hit(a.r, b.r)) bad.push(`${a.what} x ${b.what}`);
+      }
+      const off = controls.filter((c) => c.r.left < -slack || c.r.top < -slack || c.r.right > W + slack || c.r.bottom > H + slack).map((c) => `${c.what} off screen`);
+      if (bad.length || off.length) throw new Error(`touch controls overlap the HUD at ${W}x${H}: ${[...off, ...bad].join("; ")}`);
+      return { controls: controls.length, hud: pieces.length };
+    },
     uiAbsent(selector) { if (document.querySelector(selector)) throw new Error(`${selector} is shown`); return true; },
     async uiField(selector, value) {
       let el = document.querySelector(selector);

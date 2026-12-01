@@ -35,8 +35,10 @@ const short = (name) => (name.length > 12 ? name.slice(0, 11) + "…" : name);
 // pedals, the car's weapons and the gun up the right side, the camera and
 // getting out with the menu at the top: the road ahead stays clear. The
 // pedals and the steering are drawn where the pad reads them (DRIVE).
+// The car's charges on its controls (the car badge's item line is the keyboard's).
+const charges = (it) => (it && it.kind !== "ram" ? html` <em>×${it.n}</em>` : "");
 function DriveControls({ s, pad, menu }) {
-  const v = pad.driveView(), mode = s.drive;
+  const v = pad.driveView(), mode = s.drive, car = s.car?.role === "driver" ? s.car : null;
   const vars = { "--boost": DRIVE.boostSplit * 100 + "%", "--pedal": DRIVE.pedalSplit * 100 + "%", "--steer": DRIVE.steerSplit * 100 + "%" };
   const lit = (on) => (on ? " on" : "");
   let steer;
@@ -46,7 +48,7 @@ function DriveControls({ s, pad, menu }) {
     steer = html`<div class=${`t-slider${lit(sl && sl.r)}`}><i class="t-slide-mid"></i><b class="t-slide-knob" style=${{ left: `${50 + (sl ? sl.r : 0) * 45}%` }}></b><span>◀ drag ▶</span></div>`;
   } else steer = html`<div class=${`t-wheel${lit(v.tilt)}`}><b style=${{ transform: `rotate(${v.tilt * 90}deg)` }}>⊕</b><span>tilt</span></div>`;
   return html`<div class="t-drive" style=${vars}>
-    <div class=${`t-pedal t-boost${lit(v.pedal === "boost")}`}><span>BOOST</span></div>
+    <div class=${`t-pedal t-boost${lit(v.pedal === "boost")}`}><span>BOOST${car && car.boost !== undefined ? html` <em>${car.boost.toFixed(1)}s</em>` : ""}</span></div>
     <div class=${`t-pedal t-gas${lit(v.pedal === "gas" || v.pedal === "boost")}`}><span>GAS</span></div>
     <div class=${`t-pedal t-brake${lit(v.pedal === "brake")}`}><span>BRAKE</span></div>
     ${steer}
@@ -58,8 +60,8 @@ function DriveControls({ s, pad, menu }) {
     </div>
     <${Btn} pad=${pad} cmd="+jump" cls="t-hand" label="HAND­BRAKE" />
     <${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire t-dfire" label="FIRE" />
-    <${Btn} pad=${pad} cmd="+carfront" cls="t-front" label="FRONT" />
-    <${Btn} pad=${pad} cmd="+carrear" cls="t-rear" label="REAR" />
+    <${Btn} pad=${pad} cmd="+carfront" cls="t-front" label=${html`FRONT${charges(car?.front)}`} />
+    <${Btn} pad=${pad} cmd="+carrear" cls="t-rear" label=${html`REAR${charges(car?.rear)}`} />
     <${Btn} pad=${pad} cmd="reload" mode="tap" cls="t-dreload" label="R" />
   </div>`;
 }
