@@ -183,8 +183,11 @@ func Problems(m c.Map, weapon func(string) bool) []string {
 	if m.Desc == "" || m.MaxPlayers < 2 {
 		bad("needs a desc and maxPlayers >= 2 (desc %q, maxPlayers %d)", m.Desc, m.MaxPlayers)
 	}
-	if m.Mode == c.ModeRace { // driven, not walked: no nav graph to walk (the track's drive test: internal/content/maps race_test.go)
-		return out
+	if m.Mode == c.ModeRace { // driven, not walked: no nav graph to walk (the track's drive test: internal/content/maps race_test.go); but walked to the cars
+		if len(out) > 0 || m.OnFoot { // a parkour race is run on foot: no cars to reach
+			return out
+		}
+		return CarWalkProblems(m)
 	}
 	if len(m.Nav) == 0 { // none in the file: the server builds one at load (internal/game autoNav); walk that
 		m.Nav = navgen.Build(&m)
@@ -264,6 +267,53 @@ func WalkProblems(m c.Map) []string {
 				if !crossed {
 					out = append(out, fmt.Sprintf("no nav route from %q to %s (nav: a node named %q linked to one inside it; or a departure from its island landing on its)", team, site.Name, team))
 				}
+			}
+		}
+	}
+	return out
+}
+
+// CarWalkProblems: on a race map driven in cars (Mode race, not OnFoot), from every team spawn a player walks
+// (both movement models, the real movement code) to the edge of boarding reach
+// of the nearest car (CarBoardReach in game/car_shared.go: 3.2 m from its
+// centre, feet x/z), straight there, and stands at the car's height: so a
+// spawn platform is joined to the grid (rc_infinite_loop's paddock wasn't).
+func CarWalkProblems(m c.Map) []string {
+	var out []string
+	models := []string{"classic", "source"}
+	if v := m.Rules["sv_movement"]; v != "" {
+		models = []string{v}
+	}
+	walk := func(what string, start [3]float64, route []c.NavNode, z c.Zone) {
+		for _, model := range models {
+			end, err := WalkIn(m, start, route, MoveModels[model])
+			if err != nil {
+				out = append(out, fmt.Sprintf("%s movement: %s: %v", model, what, err))
+			} else if !z.Contains(end) {
+				out = append(out, fmt.Sprintf("%s movement: %s: ended at %.2v, outside its reach", model, what, end))
+			}
+		}
+	}
+	if len(m.Cars) > 0 {
+		for _, team := range c.Teams {
+			for si, spawn := range m.TeamSpawns[team] {
+				car := m.Cars[0]
+				for _, cs := range m.Cars[1:] {
+					if math.Hypot(cs.Pos[0]-spawn[0], cs.Pos[2]-spawn[2]) < math.Hypot(car.Pos[0]-spawn[0], car.Pos[2]-spawn[2]) {
+						car = cs
+					}
+				}
+				const reach = 3.2
+				seat := c.Zone{Name: "a car", Min: [3]float64{car.Pos[0] - reach, car.Pos[1] - 2, car.Pos[2] - reach}, Max: [3]float64{car.Pos[0] + reach, car.Pos[1] + 2, car.Pos[2] + reach}}
+				// Walk to the edge of its reach, along the line from the spawn.
+				dx, dz := car.Pos[0]-spawn[0], car.Pos[2]-spawn[2]
+				d := math.Hypot(dx, dz)
+				to := car.Pos
+				if d > reach-0.5 {
+					k := (d - (reach - 0.5)) / d
+					to = [3]float64{spawn[0] + dx*k, car.Pos[1], spawn[2] + dz*k}
+				}
+				walk(fmt.Sprintf("%s spawn %d -> its nearest car (a %s)", team, si, car.Type), spawn, []c.NavNode{{Name: "car", Pos: to}}, seat)
 			}
 		}
 	}

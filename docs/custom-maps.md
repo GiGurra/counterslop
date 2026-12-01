@@ -43,7 +43,7 @@ their buy zones, valid lights, rules only from `RuleCvars`, the mode's naming
 and sites, a category, a description, a nav graph without dangling links (or none: one is built, docs/navgen.md), and
 the walk: every team, from every one of its spawns, walks the nav route to
 every objective with the real movement code (the map's pinned `sv_movement`,
-else both models) and must arrive. That is how bots get there. Limits: 16 MB,
+else both models) and must arrive. That is how bots get there. On a race driven in cars, every spawn instead walks straight to the nearest car's boarding reach (3.2 m) and must arrive at the car's height: the spawn platform has to join the grid (`CarWalkProblems`). Limits: 16 MB,
 20 000 boxes, 256 lights, 256 movers, 2 km from the origin.
 
 ## Hot reload

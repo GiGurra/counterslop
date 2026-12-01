@@ -329,8 +329,10 @@ func RcInfiniteLoop() c.Map {
 	// paddock's edge within the renderer's 400 m; the pit is above it).
 	b.Add(c.B(-290, y-26, -510, 460, y-24, 190, c.DataSea))
 	// The paddock: a platform beside the grid where players stand before
-	// they are put in their cars (and watch from when every car is taken).
-	b.Add(c.B(-34, y-1, -6, -10, y, 22, c.Concrete))
+	// they are put in their cars (and watch from when every car is taken), up
+	// to the start straight's edge (x -ilWidth/2: no rails there) so a player
+	// walks onto the grid (mapcheck CarWalkProblems).
+	b.Add(c.B(-34, y-1, -6, -ilWidth/2, y, 22, c.Concrete))
 	return b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
 		TeamSpawns(c.Artisan, [3]float64{-17, y, 0}, [3]float64{-17, y, 5}, [3]float64{-17, y, 10}, [3]float64{-17, y, 15}).
 		BuyAroundSpawns(2).
