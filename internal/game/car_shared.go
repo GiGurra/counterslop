@@ -69,13 +69,26 @@ func SeatEye(c *sim.Car, s *sim.Body) Vec3 {
 // unless the car is locked (a race is on: me.cl in the self-snapshot).
 func CarLeaves(b, prevB int, locked bool) bool { return !locked && (b&^prevB)&BtnUse != 0 }
 
+// CarToWorld is the world point at l in car c's frame: x to its right, y up
+// its up, z back (the seat's axes, CarSpec.Seat) from its floor's middle,
+// turned as the car is (CarQ; tk_3102fae6). A level car without q (pitch and
+// roll 0) by its yaw alone (the same bits as the yaw-only placements).
+func CarToWorld(c *sim.Car, l Vec3) Vec3 {
+	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 && c.Pitch == 0 && c.Roll == 0 {
+		hx, hz := sim.BoatHeading(c.Yaw)
+		return Vec3{c.Pos[0] - float64(hz*l[0]) - float64(hx*l[2]), c.Pos[1] + l[1], c.Pos[2] + float64(hx*l[0]) - float64(hz*l[2])}
+	}
+	r := sim.QRot(CarQ(c), sim.Vec3(l))
+	return Vec3{c.Pos[0] + r[0], c.Pos[1] + r[1], c.Pos[2] + r[2]}
+}
+
 // CarLeave puts the driver of car c out over its seat, standing on top of
-// its roof, moving with it (cars are solid to bodies on foot: you ride the
-// roof until you step off or it drives out from under you) and on foot from
-// there on (this same command).
+// its roof (along the car's up: CarToWorld; upside down in a loop that is
+// under it, in the loop's air), moving with it (cars are solid to bodies on
+// foot: you ride the roof until you step off or it drives out from under
+// you) and on foot from there on (this same command).
 func CarLeave(sp *sim.CarSpec, c *sim.Car, s *sim.Body) {
-	p := sim.CarSeatWorld(sp, c)
-	s.Pos = sim.Vec3{p[0], c.Pos[1] + sp.Size[1] + 0.05, p[2]}
+	s.Pos = sim.Vec3(CarToWorld(c, Vec3{sp.Seat[0], sp.Size[1] + 0.05, sp.Seat[2]}))
 	s.Vel = c.Vel
 	s.Vel[1] = 0
 	s.OnGround = false

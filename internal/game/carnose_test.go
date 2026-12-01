@@ -156,3 +156,83 @@ func TestCarsAtCarriesOrientation(t *testing.T) {
 		t.Fatalf("rewound pose %+v", p)
 	}
 }
+
+// tk_3102fae6: getting out and the rear drop are placed in the car's frame:
+// through lab_stunt's loop (every type) the driver gets out over the seat
+// just past the roof along the car's up (upside down: under the car, inside
+// the loop, not through the deck), and a rear item drops behind the real
+// tail (half the length + 0.6 back along the car's forward).
+func TestLeaveAndDropInCarFrame(t *testing.T) {
+	m := maps.Find("lab_stunt")()
+	w := sim.NewWorld(&m)
+	lane := m.Cars[0]
+	for _, sp := range CarTypes {
+		c := sim.NewCar(sp, sim.Vec3(lane.Pos), lane.Yaw)
+		badL, badD := 0, 0
+		for range 1400 {
+			w.StepCar(sp, c, sim.CarInput{Throttle: 1}, 0.01)
+			rt, up, fw := sim.CarAxes(c)
+			var b sim.Body
+			CarLeave(sp, c, &b)
+			v := Vec3{b.Pos[0] - c.Pos[0], b.Pos[1] - c.Pos[1], b.Pos[2] - c.Pos[2]}
+			along := func(a sim.Vec3) float64 { return v[0]*a[0] + v[1]*a[1] + v[2]*a[2] }
+			if math.Abs(along(up)-(sp.Size[1]+0.05)) > 1e-6 || math.Abs(along(rt)-sp.Seat[0]) > 1e-6 || math.Abs(along(fw)+sp.Seat[2]) > 1e-6 {
+				badL++
+			}
+			d := CarToWorld(c, Vec3{0, 0, sp.Size[2]/2 + 0.6})
+			want := Vec3{c.Pos[0] - fw[0]*(sp.Size[2]/2+0.6), c.Pos[1] - fw[1]*(sp.Size[2]/2+0.6), c.Pos[2] - fw[2]*(sp.Size[2]/2+0.6)}
+			if math.Abs(d[0]-want[0])+math.Abs(d[1]-want[1])+math.Abs(d[2]-want[2]) > 1e-6 {
+				badD++
+			}
+		}
+		if badL > 0 || badD > 0 {
+			t.Errorf("%s: out of the car off its frame %d of 1400 steps, the rear drop %d", sp.ID, badL, badD)
+		}
+	}
+}
+
+// tk_3102fae6: a race bot sees a rival ahead along its car's real nose (and
+// behind its real tail) in a loop: the cone and the 3 m band are the car's
+// own (its floor plane), not the world's ground plane. The rival is on the
+// loop a quarter second ahead of (behind) the car.
+func TestRaceRivalInCarFrame(t *testing.T) {
+	s := authServer(t)
+	s.Test = true
+	if err := s.ResetWorldOn("lab_stunt"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, b := s.cars[0], s.cars[1]
+	m := s.Map
+	w := sim.NewWorld(&m)
+	pa := &Player{ID: 1}
+	s.round.Racers = []racerState{{ID: 1, Car: a.ID}, {ID: 2, Car: b.ID}}
+	var path []sim.Car
+	for range 1400 {
+		w.StepCar(a.spec, &a.sim, sim.CarInput{Throttle: 1}, 0.01)
+		path = append(path, a.sim)
+	}
+	checked := 0
+	for i := 25; i+25 < len(path); i += 10 {
+		_, up, fw := sim.CarAxes(&path[i])
+		if up[1] > -0.5 {
+			continue
+		}
+		a.sim = path[i]
+		for _, k := range []int{25, -25} { // ahead, behind
+			b.sim = path[i+k]
+			dir := Vec3(fw)
+			if k < 0 {
+				dir = Vec3{-fw[0], -fw[1], -fw[2]}
+			}
+			if s.raceRival(pa, a, dir, 0.85, 40) != b {
+				t.Fatalf("step %d (car up %.2f): the rival %d steps along the loop not seen", i, up[1], k)
+			}
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Fatal("never upside down")
+	}
+}

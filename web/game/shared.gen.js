@@ -179,14 +179,34 @@ export function CarLeaves(b, prevB, locked) {
   return !locked && (b & ~prevB & BtnUse) !== 0;
 }
 
-// CarLeave puts the driver of car c out over its seat, standing on top of
-// its roof, moving with it (cars are solid to bodies on foot: you ride the
-// roof until you step off or it drives out from under you) and on foot from
-// there on (this same command).
+// CarToWorld is the world point at l in car c's frame: x to its right, y up
+// its up, z back (the seat's axes, CarSpec.Seat) from its floor's middle,
+// turned as the car is (CarQ; tk_3102fae6). A level car without q (pitch and
+// roll 0) by its yaw alone (the same bits as the yaw-only placements).
 // car_shared.go:76
+export function CarToWorld(c, l) {
+  if (c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0 && c.pitch === 0 && c.roll === 0) {
+    const $1 = sim.BoatHeading(c.yaw);
+    let hx = $1[0];
+    let hz = $1[1];
+    return [
+      c.pos[0] - hz * l[0] - hx * l[2],
+      c.pos[1] + l[1],
+      c.pos[2] + hx * l[0] - hz * l[2],
+    ];
+  }
+  let r = sim.QRot(CarQ(c), l);
+  return [c.pos[0] + r[0], c.pos[1] + r[1], c.pos[2] + r[2]];
+}
+
+// CarLeave puts the driver of car c out over its seat, standing on top of
+// its roof (along the car's up: CarToWorld; upside down in a loop that is
+// under it, in the loop's air), moving with it (cars are solid to bodies on
+// foot: you ride the roof until you step off or it drives out from under
+// you) and on foot from there on (this same command).
+// car_shared.go:90
 export function CarLeave(sp, c, s) {
-  let p = sim.CarSeatWorld(sp, c);
-  s.pos = [p[0], c.pos[1] + sp.size[1] + 0.05, p[2]];
+  s.pos = CarToWorld(c, [sp.seat[0], sp.size[1] + 0.05, sp.seat[2]]);
   s.vel = c.vel.slice();
   s.vel[1] = 0;
   s.onGround = false;
@@ -196,25 +216,25 @@ export function CarLeave(sp, c, s) {
 
 // FitMaxHP is the car HP of a type with base HP hp under plating tiers of k
 // (cars.json shop.plating) each.
-// car_shared.go:92
+// car_shared.go:105
 export function FitMaxHP(hp, plating, k) {
   return Math.trunc(Math.floor(hp * (1 + k * plating) + 0.5));
 }
 
 // FitCharges is an item's charges a lap (base) with charge packs of k each.
-// car_shared.go:97
+// car_shared.go:110
 export function FitCharges(base, packs, k) {
   return Math.trunc(Math.floor(base * (1 + k * packs) + 0.5));
 }
 
 // FitTank is a full boost tank (s): base plus per a tank tier.
-// car_shared.go:102
+// car_shared.go:115
 export function FitTank(base, per, tier) {
   return base + per * tier;
 }
 
 // FitTopSpeed is a type's top speed (m/s) with engine tiers (= sim StepCar).
-// car_shared.go:105
+// car_shared.go:118
 export function FitTopSpeed(top, engine) {
   return top * (1 + 0.02 /* sim.CarEngineTop */ * engine);
 }
@@ -224,7 +244,7 @@ export function FitTopSpeed(top, engine) {
 // up and forward, tk_9875cfbf). The server fires along it
 // (carcombat.go fireFront); the client draws the front weapon's aim reticle at the
 // same ray's hit (web/game/carreticle.js).
-// car_shared.go:114
+// car_shared.go:127
 export function CarNose(sp, sc) {
   if (sc.q[0] !== 0 || sc.q[1] !== 0 || sc.q[2] !== 0 || sc.q[3] !== 0) {
     const $1 = sim.CarAxes(sc);
@@ -265,7 +285,7 @@ export function CarNose(sp, sc) {
 // CarShotWorld is how far a front shot from o along d (a unit vector) gets within
 // max through the map: its boxes (lo, hi: MapBounds(boxes)) and its roads (w's hulls).
 // The cars and the bodies on the way are the caller's (CarBoxRayT; the server's carRay).
-// car_shared.go:131
+// car_shared.go:144
 export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
   let best = WallStop(WallTrace(boxes, lo, hi, o, d, max, 0), max);
   if ((w.hulls?.length ?? 0) > 0) {
@@ -280,7 +300,7 @@ export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
 // CarQOf is a car's orientation from its state as sent: q (a stunt car's), or,
 // without one (zero), built from its yaw, pitch and roll (a classic car's): every
 // car's frame from one quaternion (tk_3102fae6).
-// car_shared.go:142
+// car_shared.go:155
 export function CarQOf(q, yaw, pitch, roll) {
   if (q[0] !== 0 || q[1] !== 0 || q[2] !== 0 || q[3] !== 0) {
     return q.slice();
@@ -289,7 +309,7 @@ export function CarQOf(q, yaw, pitch, roll) {
 }
 
 // CarQ is car c's orientation (CarQOf).
-// car_shared.go:150
+// car_shared.go:163
 export function CarQ(c) {
   return CarQOf(c.q, c.yaw, c.pitch, c.roll);
 }
@@ -299,7 +319,7 @@ export function CarQ(c) {
 // pitch, roll) says, or +Inf: the box is the car's as drawn, upside down in a loop
 // too. A level car without q (pitch and roll 0) is traced by its yaw (the same
 // bits as ever: CarBoxRayT).
-// car_shared.go:157
+// car_shared.go:170
 export function CarBoxRay(size, pos, yaw, pitch, roll, q, o, d) {
   if (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0 && pitch === 0 && roll === 0) {
     return CarBoxRayT(size, pos, yaw, o, d);
@@ -314,7 +334,7 @@ export function CarBoxRay(size, pos, yaw, pitch, roll, q, o, d) {
 }
 
 // boxSlab is where the ray lo + t*ld enters the box -half..half (+Inf: never).
-// car_shared.go:171
+// car_shared.go:184
 export function boxSlab(half, lo, ld) {
   let t0 = 0;
   let t1 = Infinity;
@@ -347,7 +367,7 @@ export function boxSlab(half, lo, ld) {
 // CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
 // size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: a
 // level car's box; CarBoxRay turns it with the car).
-// car_shared.go:195
+// car_shared.go:208
 export function CarBoxRayT(size, pos, yaw, o, d) {
   const $1 = sim.BoatHeading(yaw);
   let hx = $1[0];

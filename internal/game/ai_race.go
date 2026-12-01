@@ -350,9 +350,16 @@ func (s *Server) lineStraight(l *raceLine, i int, d float64) bool {
 }
 
 // raceRival: the nearest other racer's car in the cone around dir (cos of
-// the half angle), within rng m and |dy| < 3, in sight; nil if none.
+// the half angle), within rng m and less than 3 m off the car's floor plane
+// (along its up), in sight; nil if none. In the car's frame (a loop's too:
+// tk_3102fae6); a level car's as ever.
 func (s *Server) raceRival(p *Player, car *Car, dir Vec3, cosHalf, rng float64) *Car {
 	o := Vec3(car.sim.Pos)
+	level := car.sim.Q == [4]float64{} && car.sim.Pitch == 0 && car.sim.Roll == 0
+	up := Vec3{0, 1, 0}
+	if !level {
+		up = Vec3(sim.QRot(CarQ(&car.sim), sim.Vec3{0, 1, 0}))
+	}
 	var best *Car
 	bd := rng
 	for _, rs := range s.round.Racers {
@@ -365,15 +372,28 @@ func (s *Server) raceRival(p *Player, car *Car, dir Vec3, cosHalf, rng float64) 
 		}
 		qp := Vec3(q.sim.Pos)
 		d := Vec3{qp[0] - o[0], qp[1] - o[1], qp[2] - o[2]}
-		dist := math.Hypot(d[0], d[2])
-		if dist < 1e-3 || dist > bd || math.Abs(d[1]) > 3 {
+		if level { // the level car's ground plane (the same as ever)
+			dist := math.Hypot(d[0], d[2])
+			if dist < 1e-3 || dist > bd || math.Abs(d[1]) > 3 || (d[0]*dir[0]+d[2]*dir[2])/dist < cosHalf {
+				continue
+			}
+			if !s.lineClear(Vec3{o[0], o[1] + 1, o[2]}, Vec3{qp[0], qp[1] + 1, qp[2]}) {
+				continue
+			}
+			best, bd = q, dist
 			continue
 		}
-		if (d[0]*dir[0]+d[2]*dir[2])/dist < cosHalf {
+		off := d[0]*up[0] + d[1]*up[1] + d[2]*up[2]
+		flat := Vec3{d[0] - up[0]*off, d[1] - up[1]*off, d[2] - up[2]*off} // in the car's floor plane
+		dist := math.Sqrt(flat[0]*flat[0] + flat[1]*flat[1] + flat[2]*flat[2])
+		if dist < 1e-3 || dist > bd || math.Abs(off) > 3 || (flat[0]*dir[0]+flat[1]*dir[1]+flat[2]*dir[2])/dist < cosHalf {
 			continue
 		}
-		up := Vec3{o[0], o[1] + 1, o[2]}
-		if !s.lineClear(up, Vec3{qp[0], qp[1] + 1, qp[2]}) {
+		qu := Vec3{0, 1, 0}
+		if q.sim.Q != [4]float64{} || q.sim.Pitch != 0 || q.sim.Roll != 0 {
+			qu = Vec3(sim.QRot(CarQ(&q.sim), sim.Vec3{0, 1, 0}))
+		}
+		if !s.lineClear(Vec3{o[0] + up[0], o[1] + up[1], o[2] + up[2]}, Vec3{qp[0] + qu[0], qp[1] + qu[1], qp[2] + qu[2]}) {
 			continue
 		}
 		best, bd = q, dist
@@ -387,6 +407,9 @@ func (s *Server) aiRaceItems(p *Player, car *Car, c *Cmd) {
 	cs := &car.cs
 	hx, hz := sim.BoatHeading(car.sim.Yaw)
 	fwd := Vec3{hx, 0, hz}
+	if car.sim.Q != [4]float64{} || car.sim.Pitch != 0 || car.sim.Roll != 0 { // along the real nose (a loop's too)
+		fwd = Vec3(sim.QRot(CarQ(&car.sim), sim.Vec3{0, 0, -1}))
+	}
 	if fi := CarItemOf(cs.front); fi != nil && fi.Kind != "ram" && cs.fn > 0 {
 		cone, rng := 0.995, math.Min(fi.Range, raceFrontRange) // a beam or a rocket: along the heading
 		if fi.Kind == "orb" {
@@ -400,7 +423,7 @@ func (s *Server) aiRaceItems(p *Player, car *Car, c *Cmd) {
 		}
 	}
 	if ri := CarItemOf(cs.rear); ri != nil && cs.rn > 0 && p.lastCmd.B&BtnCarRear == 0 {
-		if s.raceRival(p, car, Vec3{-hx, 0, -hz}, 0.85, raceRearRange) != nil {
+		if s.raceRival(p, car, Vec3{-fwd[0], -fwd[1], -fwd[2]}, 0.85, raceRearRange) != nil {
 			c.B |= BtnCarRear
 		}
 	}
@@ -413,6 +436,10 @@ func (s *Server) aiRaceGun(p *Player, car *Car, c *Cmd) {
 	b := p.ai
 	sk := aiSkill[s.aiDifficulty()]
 	c.Yaw, c.Pitch = car.sim.Yaw, 0
+	if car.sim.Q != [4]float64{} { // a stunt car: along its real nose (the world's angles of it)
+		f := sim.QRot(car.sim.Q, sim.Vec3{0, 0, -1})
+		c.Yaw, c.Pitch = math.Atan2(-f[0], -f[2]), math.Asin(math.Max(-1, math.Min(1, f[1])))
+	}
 	var tgt *Player
 	best := raceGunRange
 	if s.round.started.IsZero() || s.clock().Sub(s.round.started).Seconds() < raceGunGrace {

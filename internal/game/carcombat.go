@@ -263,10 +263,7 @@ func (s *Server) fireFront(p *Player, car *Car, it *CarItem) {
 
 // dropRear drops rear item it behind p's car.
 func (s *Server) dropRear(p *Player, car *Car, it *CarItem) {
-	sc := &car.sim
-	hx, hz := sim.BoatHeading(sc.Yaw)
-	l := car.spec.Size[2]/2 + 0.6
-	at := Vec3{sc.Pos[0] - hx*l, sc.Pos[1], sc.Pos[2] - hz*l}
+	at := CarToWorld(&car.sim, Vec3{0, 0, car.spec.Size[2]/2 + 0.6}) // behind its tail, in its frame (a loop's too)
 	s.addGear(&carGear{Item: it.ID, Pos: at, it: it, by: p.ID, car: car.ID, hit: map[int]bool{}})
 	s.sendAll(carEvent{T: "car", Ev: "fire", Item: it.ID, At: at, Car: car.ID, By: p.ID})
 }

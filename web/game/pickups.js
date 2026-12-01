@@ -4,6 +4,7 @@
 // its kind's colour round a white core, a halo turning round it, and a ring
 // of dashes on the road under it. A taken one is gone until the server says it is back.
 import { segment } from "./rope.js";
+import { carOffset } from "./padfx.js";
 
 export const PICKUP_COLORS = {
   bonus: [1, 0.85, 0.2], // Bonus Approved: gold
@@ -58,12 +59,12 @@ export function pickupParts(list, time) {
 // shieldParts: a Code Freeze on a car (its "sh" in the snapshot): two rings
 // of ice-blue dashes round it, turning and flickering. pos: the car's (on
 // the road); size: its wheelbase (m).
-export function shieldParts(pos, size, time) {
+export function shieldParts(pos, size, time, q = null) { // q: the car's orientation (the rings in its frame: a loop's too)
   const out = [], col = PICKUP_COLORS.freeze, n = 16, flick = 0.6 + 0.4 * Math.sin(time * 23);
   for (const [h, r, dir] of [[0.5, size * 0.85 + 0.9, 1], [1.35, size * 0.55 + 0.6, -1]]) {
     for (let d = 0; d < n; d += 1) {
       const a0 = (d / n) * Math.PI * 2 + dir * time * 1.4, a1 = a0 + (Math.PI * 2) / n * 0.6;
-      const m = segment([pos[0] + r * Math.cos(a0), pos[1] + h, pos[2] + r * Math.sin(a0)], [pos[0] + r * Math.cos(a1), pos[1] + h, pos[2] + r * Math.sin(a1)], 0.05);
+      const m = segment(carOffset(pos, [r * Math.cos(a0), h, r * Math.sin(a0)], q), carOffset(pos, [r * Math.cos(a1), h, r * Math.sin(a1)], q), 0.05);
       if (m) out.push({ m, color: col, emit: 0.8 * flick });
     }
   }

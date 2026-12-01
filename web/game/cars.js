@@ -17,6 +17,9 @@ import { chain, translate, scale, wrapPi } from "../engine/math.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
+import { CarQOf } from "./shared.gen.js";
+
+const NO_Q = [0, 0, 0, 0];
 import { poseFrames, rayModel } from "../gen/boxmodel.js";
 import { PLAYER } from "../assets/models/player.js";
 import { EXTRAP_MS } from "../engine/net.js";
@@ -180,17 +183,17 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
       const reduce = !!reduceFlash(), wall = now / 1000;
       // A boost pad's push (padfx.js): the car glows and carries a light; on the push's
       // first frame (fx FX_PAD on) a flash over the pad and a burst of sparks.
-      const padded = (id, fx, pos, yaw, parts) => {
+      const padded = (id, fx, pos, yaw, parts, q = null) => { // q: the car's orientation (its frame: the light and the sparks off its up)
         const a = anims.get(id), on = (fx & FX_PAD) !== 0, h = padHits.get(id);
-        if (on && !h?.on) padHits.set(id, { at: wall, pos: [...pos], yaw, on: true });
+        if (on && !h?.on) padHits.set(id, { at: wall, pos: [...pos], yaw, q, on: true });
         else if (h) h.on = on;
         const hit = padHits.get(id), age = hit ? wall - hit.at : Infinity;
         const level = on && a ? a.pad : 0; // the glow and its light: while the push is on (the fx bit), eased in
-        const lit = padLight({ id, pos, pad: level, t: st, reduce });
+        const lit = padLight({ id, pos, pad: level, t: st, reduce, q });
         if (lit) fires.push(lit);
-        if (hit) { const hl = padHitLight({ id, pos: hit.pos, age, reduce }); if (hl) fires.push(hl); }
+        if (hit) { const hl = padHitLight({ id, pos: hit.pos, age, reduce, q: hit.q }); if (hl) fires.push(hl); }
         const glowed = glowParts(parts, padGlow(level, st));
-        return hit && age < 1 ? [...glowed, ...sparkParts({ id, pos: hit.pos, yaw: hit.yaw, age }, chain, translate, scale)] : glowed;
+        return hit && age < 1 ? [...glowed, ...sparkParts({ id, pos: hit.pos, yaw: hit.yaw, age, q: hit.q }, chain, translate, scale)] : glowed;
       };
       for (const id of padHits.keys()) if (!live.some((c) => c.id === id)) padHits.delete(id);
       return cars.drawnAt(now).flatMap((c) => {
@@ -198,18 +201,19 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         if (!spec) return [];
         const a = animOf(c.id), aim = c.d ? aimOf(c.d) : null;
         if (own && own.id === c.id) {
-          const o = own.car;
-          fire({ spec, pos: o.pos, yaw: o.yaw, hp: o.hp, maxHP: c.mhp, id: c.id });
+          const o = own.car, q = CarQOf(o.q || NO_Q, o.yaw || 0, o.pitch || 0, o.roll || 0); // its frame (tk_3102fae6)
+          fire({ spec, pos: o.pos, yaw: o.yaw, hp: o.hp, maxHP: c.mhp, id: c.id, q });
           drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, speed: Math.hypot(o.vel[0], o.vel[2]) });
           stepCarAnim(a, { spec, fwd: own.fwd, yawVel: o.yawVel, steer: o.steer, vel: o.vel, yaw: o.yaw, fx: own.fx | 0 }, dt);
           return withShield(c, o.pos, spec, time, padded(c.id, own.fx | 0, o.pos, o.yaw, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
-            { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id })));
+            { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id }), q), q);
         }
-        fire({ spec, pos: c.p, yaw: c.y, hp: c.hp, maxHP: c.mhp, id: c.id });
+        const q = CarQOf(c.q || NO_Q, c.y || 0, c.pt || 0, c.rl || 0); // its frame as drawn (tk_3102fae6)
+        fire({ spec, pos: c.p, yaw: c.y, hp: c.hp, maxHP: c.mhp, id: c.id, q });
         drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, speed: Math.hypot(c.v[0], c.v[2]) });
         stepCarAnim(a, { spec, fwd: c.f, yawVel: c.yv || 0, steer: c.st, vel: c.v, yaw: c.y, fx: c.fx | 0 }, dt);
         return withShield(c, c.p, spec, time, padded(c.id, c.fx | 0, c.p, c.y, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
-          { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id })));
+          { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id }), q), q);
       });
     },
   };
@@ -264,8 +268,8 @@ export function carAt(s, t, tickHz = 100) {
 
 
 // withShield: a car's parts, and its Code Freeze's rings when it has one (pickups.js).
-function withShield(c, pos, spec, time, parts) {
-  return c.sh ? parts.concat(shieldParts(pos, spec.wheelbase || 2, time)) : parts;
+function withShield(c, pos, spec, time, parts, q = null) {
+  return c.sh ? parts.concat(shieldParts(pos, spec.wheelbase || 2, time, q)) : parts;
 }
 
 // What the HUD shows about cars (ui/hud.js CarHud): driving: the type, the
