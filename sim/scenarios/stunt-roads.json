@@ -121,12 +121,12 @@
    "args": [
     {
      "eye": [
-      25,
-      10,
-      10
+      30,
+      22,
+      45
      ],
-     "yaw": -0.5,
-     "pitch": -0.15
+     "yaw": 0.0,
+     "pitch": -0.45
     }
    ]
   },
@@ -159,6 +159,30 @@
   },
   {
    "snapshot": "barrel-roll",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      104,
+      5,
+      32
+     ],
+     "yaw": -0.2,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "boost-pad",
    "clients": [
     "alice"
    ]

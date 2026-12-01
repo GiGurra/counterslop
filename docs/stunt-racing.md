@@ -452,6 +452,38 @@ it: boost pads, the curved wall ride).
   the stunts are rebuilt). The hovercraft leaves the kicker nose down (its rear wheels
   are last on the ramp) and lands past the 24 m landing slope at 28.5 m/s.
 
+## P6b: boost pads and the curved wall ride
+
+- **Boost pads**: `RoadPiece.Boost` (m/s; `prefabs.RoadBoost(l, v)`) makes a piece's deck a
+  pad (`Hull.Boost`, the material `boostpad`: lime chevrons racing the road's way, drawn by
+  every renderer from the shared materials). A car with a wheel on it is pushed along its
+  way over the surface at 40 m/s² up to the pad's speed, fading over the last 2 m/s; every
+  type, the hovercraft too. Past its top speed a car sheds speed at its `drag` (0.2/s:
+  5–7 m/s² at 30 m/s), so a pad goes right before the stunt that needs it.
+- **The curved wall ride** (`prefabs.RoadWallCurve(r, a, bank, in)`): a corner banked from
+  flat toward vertical over `in` m, holding, and back, turning about the world's vertical
+  (the road stays level). In the transitions the curvature follows sin of the bank: no
+  corner where the deck is flat (only the tyres would hold it there: the first try, a
+  constant radius, slid every car off its exit). A car stays on by the corner and its
+  tyres: on a bank θ, v² ≥ g·r·(tanθ − μ)/(1 + μ·tanθ). The lab's (r 20 m, 180°, 80°,
+  up a 7 m ramp: rolled about its centre line, a 12 m deck's low edge would be under the
+  floor) needs 15.9 m/s for μ 1.1; measured, held: buggy and racecar 16, tank 17,
+  hovercraft 14. Every type clears it from its least speed up to 30 m/s (its way down is
+  a 60 m ramp: a 40 m one's crest threw a car going 29 m/s off the road).
+- **The hovercraft's side thrusters push off its cushion** (ground effect): they hold
+  `thrust × load/g` sideways (a friction coefficient of thrust/g on top of the skirt's),
+  exactly their old force on the flat. A flat 22 m/s² held it on the 80° wall at 8 m/s
+  (more than g·sin 80°): a trick, not physics. Now it needs speed there like the
+  others, and on the spiral (28 m radius) it lifts to 26 m/s: its grip, about 1.25
+  times its load, is short of its 28.5 (the classic model is untouched).
+- **Bank transitions**: the spiral's bank (now 20°) and climb ease in and out over
+  25 m: over 10 m, at 25 m/s the deck rolled out from under the tank and threw it.
+- **The barrel roll, learned**: the corkscrew's centre line at α to its axis goes round
+  the tube at only v·sin α (the note had cos), so inverted it needs v ≥ √(g·R)/sin α:
+  35 m/s for the lab's (R 7, α 0.35). A 40 m/s pad onto it is not enough either: its
+  flat yaw-in (0.35 rad over 12 m) slides a car off at that speed. To be rebuilt
+  (steeper winding, banked yaw-in); `TestStuntBeyondRunUp` pins it until then.
+
 ## P2b: roads are solid to everything else
 
 - On foot (internal/sim hulls.go, after each sub-step's box moves): the body's box is

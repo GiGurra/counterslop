@@ -211,39 +211,179 @@
     },
     {
      "kind": "wall",
-     "len": 15,
-     "yaw": 0,
-     "pitch": 0,
-     "roll": -1.4,
-     "ease": 0.5,
-     "profile": 0,
-     "minSpeed": 0
-    },
-    {
-     "kind": "wall",
-     "len": 40,
-     "yaw": 0,
-     "pitch": 0,
-     "roll": 0,
+     "len": 2.5,
+     "yaw": 0.003812978274770568,
+     "pitch": 0.000114721835294459,
+     "roll": -0.060156249999999994,
      "ease": 0,
      "profile": 0,
      "minSpeed": 0
     },
     {
      "kind": "wall",
-     "len": 15,
-     "yaw": 0,
-     "pitch": 0,
-     "roll": 1.4,
-     "ease": 0.5,
+     "len": 2.5,
+     "yaw": 0.017460576673115947,
+     "pitch": 0.0024508399206552988,
+     "roll": -0.15859375,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.038971657187900174,
+     "pitch": 0.013386193316651682,
+     "roll": -0.22421874999999997,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.057706471229767506,
+     "pitch": 0.03710899832036738,
+     "roll": -0.25703125,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.06318714455489177,
+     "pitch": 0.06888530494198687,
+     "roll": -0.25703124999999993,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.05348164278107548,
+     "pitch": 0.09751340249921406,
+     "roll": -0.22421875000000002,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.03687663595354944,
+     "pitch": 0.11502289384153103,
+     "roll": -0.1585937500000001,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.024800135722115407,
+     "pitch": 0.12179582023353053,
+     "roll": -0.06015624999999991,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 39.59028951464896,
+     "yaw": 0.3364524197699127,
+     "pitch": 1.9507120056187892,
+     "roll": -0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.024800135722115407,
+     "pitch": 0.12179582023353053,
+     "roll": 0.06015624999999991,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.03687663595354944,
+     "pitch": 0.11502289384153103,
+     "roll": 0.1585937500000001,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.05348164278107548,
+     "pitch": 0.09751340249921406,
+     "roll": 0.22421875000000002,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.06318714455489177,
+     "pitch": 0.06888530494198687,
+     "roll": 0.25703124999999993,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.057706471229767506,
+     "pitch": 0.03710899832036738,
+     "roll": 0.25703125,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.038971657187900174,
+     "pitch": 0.013386193316651682,
+     "roll": 0.22421874999999997,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.017460576673115947,
+     "pitch": 0.0024508399206552988,
+     "roll": 0.15859375,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0
+    },
+    {
+     "kind": "wall",
+     "len": 2.5,
+     "yaw": 0.003812978274770568,
+     "pitch": 0.000114721835294459,
+     "roll": 0.060156249999999994,
+     "ease": 0,
      "profile": 0,
      "minSpeed": 0
     },
     {
      "kind": "ramp",
-     "len": 20,
+     "len": 30,
      "yaw": 0,
-     "pitch": -0.3536711939025877,
+     "pitch": -0.23440466049133657,
      "roll": 0,
      "ease": 0,
      "profile": 0,
@@ -251,9 +391,9 @@
     },
     {
      "kind": "ramp",
-     "len": 20,
+     "len": 30,
      "yaw": 0,
-     "pitch": 0.3536711939025877,
+     "pitch": 0.23440466049133657,
      "roll": 0,
      "ease": 0,
      "profile": 0,
@@ -299,13 +439,24 @@
    "pieces": [
     {
      "kind": "straight",
-     "len": 160,
+     "len": 135,
      "yaw": 0,
      "pitch": 0,
      "roll": 0,
      "ease": 0,
      "profile": 0,
      "minSpeed": 0
+    },
+    {
+     "kind": "straight",
+     "len": 25,
+     "yaw": 0,
+     "pitch": 0,
+     "roll": 0,
+     "ease": 0,
+     "profile": 0,
+     "minSpeed": 0,
+     "boost": 40
     },
     {
      "kind": "roll",
@@ -513,7 +664,7 @@
     },
     {
      "kind": "spiral",
-     "len": 10,
+     "len": 25,
      "yaw": 0,
      "pitch": 0.05677995348715806,
      "roll": 0,
@@ -523,10 +674,10 @@
     },
     {
      "kind": "spiral",
-     "len": 10,
+     "len": 25,
      "yaw": 0,
      "pitch": 0,
-     "roll": -0.15,
+     "roll": -0.35,
      "ease": 0.5,
      "profile": 0,
      "minSpeed": 0
@@ -534,8 +685,8 @@
     {
      "kind": "spiral",
      "len": 176.21316466659414,
-     "yaw": 6.202619951263813,
-     "pitch": 0.9374343188669878,
+     "yaw": 5.892741060491305,
+     "pitch": 2.151018399736581,
      "roll": 0.3565673040982919,
      "ease": 0,
      "profile": 0,
@@ -543,17 +694,17 @@
     },
     {
      "kind": "spiral",
-     "len": 10,
+     "len": 25,
      "yaw": 0,
      "pitch": 0,
-     "roll": 0.15,
+     "roll": 0.35,
      "ease": 0.5,
      "profile": 0,
      "minSpeed": 0
     },
     {
      "kind": "spiral",
-     "len": 10,
+     "len": 25,
      "yaw": 0,
      "pitch": -0.05677995348715806,
      "roll": 0,

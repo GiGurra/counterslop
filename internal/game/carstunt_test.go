@@ -1,7 +1,9 @@
 package game
 
 import (
+	"encoding/json"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -103,5 +105,32 @@ func TestRoadsStopLines(t *testing.T) {
 	}
 	if got := WallRoad(ws[2:], 20); len(got) != 1 || WallStop(got, 100) != 9 {
 		t.Fatalf("WallRoad past the stop: %+v", got)
+	}
+}
+
+// A car's case state never says -0 (a tiny negative yaw, rounded): Go's JSON
+// keeps the sign, JS's drops it, and the lockstep run compares their JSON (the
+// hovercraft's jump flies at yaw 0 exactly: "client 0, server -0").
+func TestCarCaseStateNoNegativeZero(t *testing.T) {
+	s := authServer(t)
+	if err := s.ResetWorldOn("lab_stunt"); err != nil {
+		t.Fatal(err)
+	}
+	p := s.join("10.0.9.2")
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p.ready, p.Team = true, content.Vibe
+	sp := s.Map.Cars[0]
+	s.teleport(p, Vec3(sp.Pos), sp.Yaw, false, 0)
+	if err := s.seatInCar(p, s.cars[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	c := s.carByID(p.car)
+	c.sim.Yaw, c.sim.Vel = -1e-7, sim.Vec3{-1e-7, 0, 0}
+	m := map[string]any{}
+	s.carCaseState(p, m)
+	b, _ := json.Marshal([]any{m["carYaw"], m["carVel"]})
+	if strings.Contains(string(b), "-0") {
+		t.Fatalf("case state %s", b)
 	}
 }

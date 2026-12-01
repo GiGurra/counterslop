@@ -476,7 +476,9 @@ func (s *Server) carCaseState(p *Player, m map[string]any) {
 	if p.car == 0 || c == nil {
 		return
 	}
-	r := func(v float64) float64 { return math.Round(v*1e4) / 1e4 }
+	// (+ 0: a tiny negative rounds to -0, which Go's JSON keeps and JS's drops: cars.js
+	// reports 0 for it)
+	r := func(v float64) float64 { return math.Round(v*1e4)/1e4 + 0 }
 	sc := &c.sim
 	m["car"], m["carGround"], m["carWet"], m["carHP"] = c.ID, sc.OnGround, sc.Wet, sc.HP
 	m["carPos"] = []float64{r(sc.Pos[0]), r(sc.Pos[1]), r(sc.Pos[2])}

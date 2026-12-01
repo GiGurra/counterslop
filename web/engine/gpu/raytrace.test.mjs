@@ -78,6 +78,9 @@ test("static scene with roads (lab_stunt): the road faces as triangles after the
     // direction component misses the node, here and on the GPU, a tie of no width)
     const o = i % 2 ? [v[0] + 0.013, v[1] + 6, v[2] + 0.007] :[0, 1, 2].map((a) => v[a] + pl[a] * 4 + (rng() - 0.5) * 3);
     const d = i % 2 ? [0, -1, 0] : norm3([v[0] - o[0], v[1] - o[1], v[2] - o[2]]);
+    // (a start inside a road (another hull's: a curb overlapping the deck) sees the face it
+    // leaves through on the GPU, never in the sim's raycast: not a case either draws)
+    if (hulls.some((q) => q.p.every((p) => p[0] * o[0] + p[1] * o[1] + p[2] * o[2] - p[3] < 0))) continue;
     const want = phys.raycast(o, d, 300), got = trace({ nodes: st.nodes }, recs, o, d, 1e-4, 300);
     if (!want) { assert.equal(got, null, `ray ${i}`); continue; }
     assert.ok(got && Math.abs(got.t - want.t) < 2e-3, `ray ${i}: ${got?.t} vs ${want.t}`);

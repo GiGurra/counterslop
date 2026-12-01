@@ -31,6 +31,8 @@ const (
 	carProbeUp   = 0.5  // m: the wheel probes start this far over the wheel's travel
 	carComY      = 0.4  // of the car's height: its centre of mass over its floor point (Pos)
 	carBump      = 10.0 // the bump stop past the travel: this many times the spring
+	carBoostA    = 40.0 // m/s²: a boost pad's push
+	carBoostFade = 2.0  // m/s: ... fading out over the last of these under its speed
 	carApproach  = 0.5  // the body's floor past the axles rises this much per m (a 27° approach angle)
 	carRestit    = 0.15 // the body bouncing off a road, a box, a car
 	carBodyMu    = 0.5  // the body scraping along one
@@ -266,7 +268,8 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	// The springs.
 	var wh [4]carWheel
 	cnt := 0
-	load := 0.0
+	load, boost := 0.0, 0.0
+	bn := Vec3{0, 0, 0} // the wheels' ground normals, summed
 	c.Contact = 0
 	for i := range 4 {
 		a, s := fl, -fr
@@ -278,7 +281,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		}
 		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top0)
 		c.Comp[i] = 0
-		t, n, _, ok := w.stuntRay(o, down, reach)
+		t, n, _, bst, ok := w.stuntRay(o, down, reach)
 		// A face nearly along the car's up (a road's end, a box's side, seen
 		// from a wheel just past an edge) is no ground.
 		if !ok || vDot(n, up) < carProbeFace {
@@ -300,8 +303,23 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		torque = vAdd(torque, vCross(r, vScale(up, f)), 1)
 		cnt++
 		load += f
+		boost = math.Max(boost, bst)
+		bn = vAdd(bn, n, 1)
 	}
 	c.OnGround = cnt > 0
+	// A boost pad under a wheel: pushed along the car's way over it (the
+	// surface's plane) up to its speed, fading over the last carBoostFade.
+	if boost > 0 {
+		bl := vLen(bn)
+		nn := vScale(bn, 1/bl)
+		ff := vAdd(fw, nn, -vDot(fw, nn))
+		if l := vLen(ff); l > 1e-6 {
+			ff = vScale(ff, 1/l)
+			if vf := vDot(c.Vel, ff); vf < boost {
+				force = vAdd(force, ff, float64(float64(b.m*carBoostA)*clamp01((boost-vf)/carBoostFade)))
+			}
+		}
+	}
 	c.Hold = load / b.m
 	// Air control: torques, capped: no faster than carAirRate about each axis,
 	// and none while the spin's energy is past that about the hardest axis (an
@@ -404,9 +422,12 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		}
 		c.Vel = vAdd(c.Vel, hv, ja/b.m)
 		vs := vDot(c.Vel, rt)
-		lat := float64(float64(mu*c.Hold) * h) // the skirt's little friction
+		// The skirt's little friction, and the side thrusters: they push off the
+		// cushion (ground effect), so they hold as much as the cushion's load
+		// (Thrust on the flat, where the load is g; little on a wall at a crawl).
+		lat := float64(float64(mu*c.Hold) * h)
 		if !in.Handbrake {
-			lat += float64(sp.Thrust * h)
+			lat += float64(float64(sp.Thrust*float64(c.Hold/CarGrav)) * h)
 		}
 		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
 		wy := vDot(c.W, up)
@@ -433,15 +454,16 @@ func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 
 // stuntRay is the nearest road hull, box or wedge the ray o + t·d (d a unit
 // direction) meets within maxT: the distance, its surface's normal, the
-// road's curve there (K, 0 off a road) and whether it met one.
-func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, bool) {
+// road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none)
+// and whether it met one.
+func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float64, bool) {
 	t, bi, n := Ray(w.Boxes, o, d, maxT)
-	best, bn, bk, ok := maxT, n, 0.0, bi >= 0
+	best, bn, bk, bb, ok := maxT, n, 0.0, 0.0, bi >= 0
 	if ok {
 		best = t
 	}
 	if w.Grid == nil {
-		return best, bn, bk, ok
+		return best, bn, bk, bb, ok
 	}
 	e := vAdd(o, d, maxT)
 	lo := Vec3{math.Min(o[0], e[0]), 0, math.Min(o[2], e[2])}
@@ -450,10 +472,10 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, bool)
 		hl := &w.Hulls[i]
 		if th, f, hit := road.RayHull(hl, o, d, best); hit && (!ok || th < best) {
 			pl := hl.P[f]
-			best, bn, bk, ok = th, Vec3{pl[0], pl[1], pl[2]}, hl.K, true
+			best, bn, bk, bb, ok = th, Vec3{pl[0], pl[1], pl[2]}, hl.K, hl.Boost, true
 		}
 	}
-	return best, bn, bk, ok
+	return best, bn, bk, bb, ok
 }
 
 // stuntBody bounces the car's body off the hulls, the boxes and the other

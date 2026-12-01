@@ -159,6 +159,46 @@ func RoadWallRide(a, l, hold float64) []c.RoadPiece {
 	return []c.RoadPiece{{Kind: KindWall, Len: l, Roll: a, Ease: 0.5}, {Kind: KindWall, Len: hold}, {Kind: KindWall, Len: l, Roll: -a, Ease: 0.5}}
 }
 
+// RoadWallCurve is a curved wall ride: a corner through angle a (+ left)
+// whose bank steepens from flat toward vertical (bank, rad) over its first in
+// m, holds, and eases back flat over its last in m, turning about the world's
+// vertical all the way (the road stays level). Its radius is r where the bank
+// holds; in the transitions the turn follows the bank (curvature ∝ sin of the
+// bank: no corner on the flat, where only the tyres would hold it). A car is
+// held on by the corner (v²/r into the deck) and its tyres' friction against
+// gravity sliding it down: on a bank θ it needs v² ≥ g·r·(tanθ − μ)/(1 + μ·tanθ)
+// (docs/stunt-racing.md).
+func RoadWallCurve(r, a, bank, in float64) []c.RoadPiece {
+	const n = 8 // segments over each transition: the bank on a smoothstep
+	sg := 1.0
+	if a > 0 { // a left corner: its inside is the left: left side down
+		sg = -1
+	}
+	k := 1 / r // the hold's curvature
+	seg := func(l, b0, b1 float64) c.RoadPiece {
+		bm := (b0 + b1) / 2 // the body rates of a turn about the vertical, at the mean bank
+		t := math.Copysign(k*math.Sin(bm)/math.Sin(bank)*l, a)
+		return c.RoadPiece{Kind: KindWall, Len: l, Roll: sg * (b1 - b0), Yaw: t * math.Cos(bm), Pitch: -sg * t * math.Sin(bm)}
+	}
+	smooth := func(x float64) float64 { return x * x * (3 - 2*x) }
+	var into, outof []c.RoadPiece
+	turned := 0.0 // the angle the transitions turn
+	for i := range n {
+		b0, b1 := bank*smooth(float64(i)/n), bank*smooth(float64(i+1)/n)
+		into = append(into, seg(in/n, b0, b1))
+		outof = append([]c.RoadPiece{seg(in/n, b1, b0)}, outof...)
+		turned += 2 * k * math.Sin((b0+b1)/2) / math.Sin(bank) * in / n
+	}
+	out := append(into, seg((math.Abs(a)-turned)*r, bank, bank))
+	return append(out, outof...)
+}
+
+// RoadBoost is a straight boost pad l m long pushing a car up to v m/s
+// (RoadPiece.Boost; drawn as content.BoostPad).
+func RoadBoost(l, v float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindStraight, Len: l, Boost: v}}
+}
+
 // RoadKicker is a jump's lip: the road noses up by a over l m (eased in, the
 // slope full at its end). The road ends there.
 func RoadKicker(a, l float64) []c.RoadPiece {

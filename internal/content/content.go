@@ -610,13 +610,14 @@ const (
 	LoopDeck = "loopdeck" // graphite panels, cyan edge lines, amber chevrons pointing the way on
 	LoopCurb = "loopcurb" // teal and graphite blocks with a teal glow along the top
 	LoopRail = "looprail" // gunmetal panels, an amber light strip with arrows running forwards
+	BoostPad = "boostpad" // a boost pad on a road's deck (RoadPiece.Boost): lime chevrons racing forwards over a dark plate
 )
 
 // Materials lists every material name above (the client must define each).
 var Materials = []string{Sand, Brick, Crate, Hazard, Concrete, Carpet, Plaster, Metal, Desk, Container, Stucco, Rack, Awning, Lamp,
 	StoreTile, Shelf, Carton, Checkout, Screen, PCTower, Escalator, Glass, Handrail, Neon, LanCarpet, Car, Gantt, Deprecated, Water,
 	PCB, RAM, Fan, Cable, Diff, LGTM, Regolith, Tarmac, Curb, DataSea, RaceGate, Chevron, ChevronR, SignLed, SignInk, Flap, Poster,
-	Conflict, ConflictSign, Highway, NightCity, ExitSign, Lambda, JumpPad, AccelPad, AccelPadR, Bronze, Crest, LoopDeck, LoopCurb, LoopRail}
+	Conflict, ConflictSign, Highway, NightCity, ExitSign, Lambda, JumpPad, AccelPad, AccelPadR, Bronze, Crest, LoopDeck, LoopCurb, LoopRail, BoostPad}
 
 // Fog is a map's distance fog: density per metre (the renderer's default is
 // 0.014) and colour (linear RGB 0..1).

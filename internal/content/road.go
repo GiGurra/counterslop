@@ -50,7 +50,9 @@ type RoadProfile struct {
 // either way (eased pieces join without a kink in curvature). Profile is the
 // cross-section (an index into Road.Profiles). Kind names the piece for the
 // look and the bots ("straight", "turn", "loop", "roll", "wall", "kicker",
-// ...); MinSpeed is the speed (m/s) a car needs coming into it (0: none).
+// ...); MinSpeed is the speed (m/s) a car needs coming into it (0: none);
+// Boost makes the piece's deck a boost pad: a car with a wheel on it is pushed
+// forwards up to Boost m/s (0: none; the deck drawn as BoostPad).
 type RoadPiece struct {
 	Kind     string  `json:"kind"`
 	Len      float64 `json:"len"`
@@ -60,6 +62,7 @@ type RoadPiece struct {
 	Ease     float64 `json:"ease"`
 	Profile  int     `json:"profile"`
 	MinSpeed float64 `json:"minSpeed"`
+	Boost    float64 `json:"boost,omitempty"`
 }
 
 // Road parts: which part of the cross-section a hull is.

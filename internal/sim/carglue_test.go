@@ -121,16 +121,9 @@ func TestGlueFailsSlow(t *testing.T) {
 	if !floor {
 		t.Fatal("a slow jump made the landing")
 	}
-	// The wall ride at 12 m/s: it slides down the wall and off it.
-	off := false
-	stuntRun(t, w, m, "buggy", 12, 0, 40, func(c *Car) {
-		if c.Pos[1] < 0.3 {
-			off = true
-		}
-	}, "wall")
-	if !off {
-		t.Fatal("a slow wall ride held")
-	}
+	// (Its slow wall ride is gone: the lab's wall is the rigid model's curved
+	// one now, which the glue holds at any speed; rc_infinite_loop's straight
+	// wall is the glued model's last.)
 }
 
 func TestGlueAirControl(t *testing.T) {

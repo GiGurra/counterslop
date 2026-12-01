@@ -2,10 +2,13 @@ package sim
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/content/maps"
+	"github.com/gigurra/counterslop/internal/content/prefabs"
+	"github.com/gigurra/counterslop/internal/road"
 )
 
 // The seat: a stunt car upright has the classic seat; rolled onto its side,
@@ -108,7 +111,7 @@ func TestStuntCorners(t *testing.T) {
 	if c.Pos[2] > -3.9 {
 		t.Fatalf("classic fast: %v", c.Pos)
 	}
-	if tt, _, _, ok := flat.stuntRay(Vec3{0, 1, 0}, Vec3{0, -1, 0}, 5); !ok || math.Abs(tt-1) > 1e-9 {
+	if tt, _, _, _, ok := flat.stuntRay(Vec3{0, 1, 0}, Vec3{0, -1, 0}, 5); !ok || math.Abs(tt-1) > 1e-9 {
 		t.Fatalf("stuntRay without roads: %v %v", tt, ok)
 	}
 	if tt, i, f := flat.RayRoads(Vec3{0, 1, 0}, Vec3{0, -1, 0}, 5); tt != 5 || i != -1 || f != -1 {
@@ -160,5 +163,38 @@ func TestCarFlipLimit(t *testing.T) {
 	m.CarModel = ""
 	if w := NewWorld(&m); w.Rigid || w.CarFlipLimit() != glueFlipWreck {
 		t.Fatalf("glued: rigid %v, limit %v", w.Rigid, w.CarFlipLimit())
+	}
+}
+
+// A boost pad (RoadPiece.Boost) pushes a car with a wheel on it forwards up to
+// its speed, the hovercraft too, and no further; off it the car coasts on.
+func TestStuntBoostPad(t *testing.T) {
+	pf := prefabs.RoadProfile(12, 0, 0, content.Concrete, content.Metal, content.Metal)
+	m := content.Map{CarModel: "rigid", Boxes: []content.Box{content.B(-50, -1, -300, 50, 0, 50, content.Concrete)},
+		Roads: []content.Road{{Name: "pad", Pos: [3]float64{0, 0.6, 20}, Profiles: []content.RoadProfile{pf},
+			Pieces: prefabs.RoadPieces(prefabs.RoadStraight(20), prefabs.RoadBoost(30, 40), prefabs.RoadStraight(200))}}}
+	if hs := road.Compile(m.Roads); !slices.ContainsFunc(hs, func(h road.Hull) bool { return h.Boost == 40 && h.Mat == content.BoostPad }) {
+		t.Fatal("no boost pad hull")
+	}
+	w := NewWorld(&m)
+	for _, typ := range carTypes {
+		sp := carSpecs(t)[typ]
+		c := NewCar(sp, Vec3{0, 0.6, 15}, 0)
+		c.Vel = Vec3{0, 0, -10}
+		top := 0.0
+		for c.Pos[2] > -40 { // the pad: z 0 to -30
+			w.StepCar(sp, c, CarInput{}, 0.01)
+			top = math.Max(top, CarForward(c))
+		}
+		if top < 39 || top > 40.5 {
+			t.Fatalf("%s: off the pad at %v m/s (top %v), want up to 40", typ, CarForward(c), top)
+		}
+		// Coasting on, it keeps most of it.
+		for range 100 {
+			w.StepCar(sp, c, CarInput{}, 0.01)
+		}
+		if v := CarForward(c); v < 25 || v > top {
+			t.Fatalf("%s: a second after the pad at %v m/s", typ, v)
+		}
 	}
 }

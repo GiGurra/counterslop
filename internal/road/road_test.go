@@ -402,3 +402,32 @@ func TestGridRay(t *testing.T) {
 		t.Fatalf("%d hits", hits)
 	}
 }
+
+// A curved wall ride turns about the vertical (its centre line level) through
+// its angle, banked to its bank where it holds, flat at both ends, the bank
+// eased (no step between frames: a car's up never jumps).
+func TestWallCurve(t *testing.T) {
+	for _, a := range []float64{math.Pi, -math.Pi / 2} {
+		rd := road(prefabs.RoadWallCurve(20, a, 1.4, 20))
+		fr := Frames(&rd)
+		e := fr[len(fr)-1]
+		want := Vec3{-math.Sin(a), 0, -math.Cos(a)} // forward -z turned left by a
+		// (each segment turns at its mean bank: within 5 mrad)
+		if !near(e.U, Vec3{0, 1, 0}, 5e-3) || !near(e.F, want, 5e-3) {
+			t.Fatalf("a %v: end %+v, want forward %v", a, e, want)
+		}
+		steep, step := 1.0, 0.0
+		for i, f := range fr {
+			if math.Abs(f.P[1]-fr[0].P[1]) > 0.05 {
+				t.Fatalf("a %v: centre line off level at %+v", a, f)
+			}
+			steep = math.Min(steep, f.U[1])
+			if i > 0 {
+				step = math.Max(step, math.Acos(math.Min(1, f.U[0]*fr[i-1].U[0]+f.U[1]*fr[i-1].U[1]+f.U[2]*fr[i-1].U[2])))
+			}
+		}
+		if math.Abs(steep-math.Cos(1.4)) > 1e-3 || step > 0.1 {
+			t.Fatalf("a %v: steepest up %v (want %v), largest step %v rad", a, steep, math.Cos(1.4), step)
+		}
+	}
+}

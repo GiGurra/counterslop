@@ -59,10 +59,10 @@ func LabStunt() c.Map {
 		Add(c.B(-260, -1, -260, 340, 0, 200, c.Concrete)).
 		Road(
 			loop,
-			stuntLane("wall", StuntWallX, pf, prefabs.RoadStraight(120), prefabs.RoadRamp(40, 7), prefabs.RoadWallRide(-1.4, 15, 40), prefabs.RoadRamp(40, -7), prefabs.RoadStraight(40)),
-			stuntLane("roll", StuntRollX, pf, prefabs.RoadStraight(stuntRunUp), prefabs.RoadBarrelRoll(7, 0.35, 12), prefabs.RoadStraight(60)),
+			stuntLane("wall", StuntWallX, pf, prefabs.RoadStraight(120), prefabs.RoadRamp(40, 7), prefabs.RoadWallCurve(20, math.Pi, 1.4, 20), prefabs.RoadRamp(60, -7), prefabs.RoadStraight(40)),
+			stuntLane("roll", StuntRollX, pf, prefabs.RoadStraight(stuntRunUp-25), prefabs.RoadBoost(25, 40), prefabs.RoadBarrelRoll(7, 0.35, 12), prefabs.RoadStraight(60)),
 			jump, land,
-			stuntLane("spiral", StuntSpiralX, pf, prefabs.RoadStraight(120), prefabs.RoadSpiral(28, 1, 10, 0.15, 10), prefabs.RoadStraight(40)),
+			stuntLane("spiral", StuntSpiralX, pf, prefabs.RoadStraight(120), prefabs.RoadSpiral(28, 1, 10, 0.35, 25), prefabs.RoadStraight(40)),
 			stuntLane("banked", StuntBankedX, pf, prefabs.RoadStraight(100), prefabs.RoadBanked(30, math.Pi/2, 0.35, 10), prefabs.RoadStraight(40)),
 		)
 	for _, l := range []struct {

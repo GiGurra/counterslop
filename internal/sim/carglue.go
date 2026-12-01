@@ -147,7 +147,7 @@ func (w *World) glueMove(sp *CarSpec, c *Car, dt float64) {
 			a = -fl
 		}
 		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top)
-		t, n, k, ok := w.stuntRay(o, down, reach)
+		t, n, k, _, ok := w.stuntRay(o, down, reach)
 		e[i] = t - top // the ground's distance under the car's floor plane
 		// A face nearly along the car's up (a road's end, a box's side, seen
 		// from a wheel just past an edge: the probe leans with the car) is

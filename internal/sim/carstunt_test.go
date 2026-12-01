@@ -172,16 +172,20 @@ func TestStuntLanes(t *testing.T) {
 	for _, lane := range []struct {
 		name  string
 		roads []string
-		check func(c *Car) bool // something only the stunt does, seen on the way
+		check func(c *Car) bool  // something only the stunt does, seen on the way
+		lift  map[string]float64 // the speed a type's driver holds there (flat out otherwise)
 	}{
-		{"spiral", []string{"spiral"}, func(c *Car) bool { return c.OnGround && c.Pos[1] > maps.StuntDeck+9.5 }},
-		{"banked", []string{"banked"}, func(c *Car) bool { rt, _, _ := CarAxes(c); return c.OnGround && rt[1] > 0.25 }},
-		{"jump", []string{"jump", "landing"}, func(c *Car) bool { return !c.OnGround && c.Pos[1] > 7 }},
+		{"wall", []string{"wall"}, func(c *Car) bool { _, up, _ := CarAxes(c); return c.OnGround && math.Abs(up[1]) < 0.3 }, nil},
+		// The hovercraft lifts to 26 for the spiral (28 m radius, 20° bank): its
+		// thrusters hold about 1.25 times its load sideways, short of its 28.5.
+		{"spiral", []string{"spiral"}, func(c *Car) bool { return c.OnGround && c.Pos[1] > maps.StuntDeck+9.5 }, map[string]float64{"hovercraft": 26}},
+		{"banked", []string{"banked"}, func(c *Car) bool { rt, _, _ := CarAxes(c); return c.OnGround && rt[1] > 0.25 }, nil},
+		{"jump", []string{"jump", "landing"}, func(c *Car) bool { return !c.OnGround && c.Pos[1] > 7 }, nil},
 	} {
 		fr := laneFrames(m, lane.roads...)
 		for _, typ := range carTypes {
 			seen := false
-			c := stuntRun(t, w, m, typ, 0, 0, 20, func(c *Car) {
+			c := stuntRun(t, w, m, typ, lane.lift[typ], 0, 20, func(c *Car) {
 				if lane.check(c) {
 					seen = true
 				}
@@ -194,16 +198,17 @@ func TestStuntLanes(t *testing.T) {
 	}
 }
 
-// The lab's wall ride (a straight plank tilted to 80°) and barrel roll (a 7 m
-// corkscrew) need more than the run-up's speed: on the rigid body, gravity
-// pulls every car off them (the glued model held it on). Pinned until the
-// stunts are rebuilt (docs/stunt-racing.md: the curved wall ride, boost pads
-// on the run-ins), which turns this into TestStuntLanes rows.
+// The lab's barrel roll (a 7 m corkscrew at 0.35 rad to its axis: round the
+// tube at only v·sin α, it needs 35 m/s inverted) throws the wheeled cars off
+// even off its 40 m/s pad: its flat yaw-in slides them at that speed (the
+// rigid body: the glued model held them on). Pinned until it is rebuilt
+// (docs/stunt-racing.md), which turns this into a TestStuntLanes row. (The
+// hovercraft, its thrusters holding as much as its load, gets round.)
 func TestStuntBeyondRunUp(t *testing.T) {
 	w, m := stuntWorld(t)
-	for _, lane := range []string{"wall", "roll"} {
+	for _, lane := range []string{"roll"} {
 		fr := laneFrames(m, lane)
-		for _, typ := range carTypes {
+		for _, typ := range []string{"buggy", "racecar", "tank"} {
 			if c := stuntRun(t, w, m, typ, 0, 0, 20, nil, lane); stuntOut(c, fr[len(fr)-1]) {
 				t.Errorf("%s %s: made it at run-up speed (rebuilt? move it to TestStuntLanes)", lane, typ)
 			}
@@ -223,11 +228,20 @@ func TestStuntFailsSlow(t *testing.T) {
 	if !floor {
 		t.Fatal("a slow jump made the landing")
 	}
-	// The wall ride at 12 m/s: it slides down the wall and off it, onto the
-	// floor (whichever way up it lands).
+	// The wall ride held at 12 m/s (the buggy needs 16: v² ≥ g·r·(tanθ − μ)/(1 + μ·tanθ),
+	// 15.9 at its 20 m radius, 80°, μ 1.1): it slides down the wall and off it,
+	// onto the floor (whichever way up it lands).
+	// The hovercraft too, held at 10 (it needs 14: its side thrusters push off
+	// its cushion, holding as much as the cushion's load, little on a wall at a
+	// crawl; they once held it up there at any speed).
 	fr := laneFrames(m, "wall")
-	if c := stuntRun(t, w, m, "buggy", 12, 0, 40, nil, "wall"); stuntOut(c, fr[len(fr)-1]) || c.Pos[1] > 3 {
-		t.Fatalf("a slow wall ride held: %v", c.Pos)
+	for _, k := range []struct {
+		typ string
+		v   float64
+	}{{"buggy", 12}, {"hovercraft", 10}} {
+		if c := stuntRun(t, w, m, k.typ, k.v, 0, 40, nil, "wall"); stuntOut(c, fr[len(fr)-1]) || c.Pos[1] > 3 {
+			t.Fatalf("a slow wall ride held (%s at %v m/s): %v", k.typ, k.v, c.Pos)
+		}
 	}
 }
 
