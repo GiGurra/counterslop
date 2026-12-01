@@ -709,6 +709,7 @@
    "type": "racecar"
   }
  ],
+ "carModel": "rigid",
  "desc": "Stunt lab: one lane per stunt (loop, wall ride, barrel roll, jump, spiral, banked corner), a car at each start (E to drive).",
  "maxPlayers": 4,
  "category": "training"

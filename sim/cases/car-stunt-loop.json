@@ -1,5 +1,5 @@
 {
- "name": "Stunt model (lab_stunt, a map with roads: docs/stunt-racing.md): alice in the Intern Buggy (car 1) at the loop lane's start holds W: up to speed on the run-up, round the 9 m loop (upside down on its ceiling, still on the road, 15 m up) and out on the run-out 20 m to the side; the driver's client predicts the car (its orientation too) in sync every tick",
+ "name": "Stunt model (lab_stunt, rigid-body cars: docs/stunt-racing.md): alice in the Intern Buggy (car 1) at the loop lane's start holds W: up to speed on the run-up, round the 9 m loop (upside down on its ceiling, still on the road, 15 m up) and out on the run-out 20 m to the side; the driver's client predicts the car (its orientation too) in sync every tick",
  "levels": ["go", "js", "e2e"],
  "map": "lab_stunt",
  "players": {
@@ -8,9 +8,9 @@
  "script": [
   { "n": 2 },
   { "expect": { "alice": { "car": 1, "carGround": true } } },
-  { "n": 848, "alice": { "f": 1 } },
+  { "n": 873, "alice": { "f": 1 } },
   { "expect": { "alice": { "carGround": true, "carPos": [null, { "min": 14 }, null] } } },
-  { "n": 150, "alice": { "f": 1 } },
+  { "n": 275, "alice": { "f": 1 } },
   { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 300 }, { "min": 0.55, "max": 0.65 }, { "max": -10 }] } } }
  ]
 }

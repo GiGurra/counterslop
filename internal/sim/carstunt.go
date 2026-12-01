@@ -8,34 +8,44 @@ import (
 	"github.com/gigurra/counterslop/internal/road"
 )
 
-// The stunt car model (docs/stunt-racing.md): on a map with roads (World.Hulls)
-// a car is no longer a heightfield car. It has an orientation (Car.Q) and
-// drives on any surface: four wheel probes along its own down find the road,
-// hull or box; on the ground it turns its up onto the surface, drives in the
-// surface's plane (the classic model's engine, brakes, steering and grip:
-// carControl, carTurn, carLong) and is held to it by what presses it in
-// (Car.Hold: gravity's share into the surface, downforce Downforce·v², the
-// road's own curve K·v²): a loop holds at speed and drops a slow car off its
-// ceiling, a crest throws a fast one, a wall ride slides down when the grip
-// (Mu·Hold) can't carry gravity's pull along it. In the air: full gravity,
-// air control (throttle pitches, steering yaws, with the handbrake it rolls)
-// and a landing: clean under carScrappy, else it loses half its speed and
-// rights itself; on its roof or side Car.Flip counts and the server wrecks it.
-// The body is three spheres along its length (from carStepUp over its floor),
-// pushed out of hulls and boxes; the other cars as in the classic model.
+// The stunt car model (docs/stunt-racing.md "The rigid-body car"): on a map
+// with roads (World.Hulls) a car is a rigid body: position, velocity,
+// orientation (Car.Q) and angular velocity (Car.W, world frame), its mass and
+// a box's inertia (cars.json). Four wheels are rays along the car's own down:
+// each a spring and damper (freq, damping per type) whose force, along the
+// car's up at the contact, is that wheel's normal load. The tyres push in the
+// contact's plane (the engine and brakes along the wheel, the grip across
+// it), together never more than Mu times that load (a friction circle): in a
+// loop the load is centripetal and the car holds; slow on a wall the load
+// fades and it slides. Full gravity always, aero drag and (the racecar) a
+// little downforce. The body is three spheres along its length, bouncing off
+// roads, boxes and the other cars by impulses. Nothing puts the car onto the
+// road: it stays on because the springs and the tyres push it there. In the
+// air, capped torques (a game rule in a physical form): the throttle and the
+// brake spin the wheels (a reaction pitch), the steering yaws, with the
+// handbrake it rolls. Lying on its roof or side, stopped, Car.Flip counts and
+// the server wrecks it. 8 fixed sub-steps a step (semi-implicit Euler).
 const (
-	carSlopeG    = 0.5   // of gravity along the road's surface (the classic model's slope pull)
-	carProbeFace = 0.5   // the least cosine between a wheel's probe and the face it finds
-	carProbeUp   = 0.5   // m: the wheel probes start this far over the wheel's travel
-	carAlign     = 40.0  // per second: the body's up turns onto the road's
-	carRight     = 12.0  // per second: after a scrappy landing
-	carScrappy   = 0.819 // cos 35°: landing tilted more than this is scrappy
-	carAirPitch  = 3.0   // rad/s: air control's full pitch rate (throttle)
-	carAirYaw    = 1.0   // rad/s: yaw (steering)
-	carAirRoll   = 3.5   // rad/s: roll (steering with the handbrake)
-	carAirK      = 4.0   // per second: the air rates follow the input
-	carAirFollow = 2.5   // per second: the nose turns onto the flight path
-	CarFlipWreck = 0.4   // s on its roof or side: wrecked
+	carSub       = 8    // sub-steps per step (fixed: Go and JS always take the same path)
+	carProbeFace = 0.5  // the least cosine between a wheel's probe and the face it finds
+	carProbeUp   = 0.5  // m: the wheel probes start this far over the wheel's travel
+	carComY      = 0.4  // of the car's height: its centre of mass over its floor point (Pos)
+	carBump      = 10.0 // the bump stop past the travel: this many times the spring
+	carApproach  = 0.5  // the body's floor past the axles rises this much per m (a 27° approach angle)
+	carRestit    = 0.15 // the body bouncing off a road, a box, a car
+	carBodyMu    = 0.5  // the body scraping along one
+	carSlideMu   = 0.35 // the rear tyres' grip with the handbrake on (of their Mu)
+	carHandLock  = 0.6  // the handbrake's braking (of the brakes)
+	carCoast     = 0.5  // m/s²: rolling resistance
+	carFade      = 0.35 // of the top speed: the engine's push fades out over the last of it (its power)
+	carAirPitchA = 6.0  // rad/s²: air control (the wheels' spin: throttle nose up, brake down)
+	carAirYawA   = 2.0  // rad/s²: the steering in the air
+	carAirRollA  = 5.0  // rad/s²: the steering with the handbrake held
+	carAirRate   = 2.5  // rad/s: air control pushes no faster than this
+	carHoverYaw  = 6.0  // per second: the hover's (and an airborne car's) yaw follows the steering
+	carFlipUp    = 0.3  // up's height: under it the car lies on its roof or side
+	carFlipSpeed = 3.0  // m/s: ... and stopped (a car on a loop's ceiling at speed isn't)
+	CarFlipWreck = 1.5  // s on its roof or side, stopped: wrecked
 )
 
 // QuatYPR is the orientation of yaw (about the world's up), then pitch (about
@@ -130,21 +140,23 @@ func carAtan2(y, x float64) float64 {
 	return 0
 }
 
-// stepCarStunt is StepCar on a map with roads.
+// stepCarStunt is StepCar on a map with roads: carSub sub-steps of the rigid body.
 func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 {
 		c.Q = QuatYPR(c.Yaw, c.Pitch, c.Roll)
 	}
-	n := 1 + int(vLen(c.Vel)*dt/0.25) // sub-steps: no more than 25 cm each
-	if n > 6 {
-		n = 6
-	}
-	h := dt / float64(n)
-	for range n {
-		w.stuntDrive(sp, c, in, h)
-		w.stuntMove(sp, c, h)
+	h := dt / carSub
+	for range carSub {
+		w.stuntStep(sp, c, in, h)
 	}
 	carAngles(c)
+	_, up, _ := CarAxes(c)
+	c.YawVel = vDot(c.W, up)
+	if up[1] < carFlipUp && vLen(c.Vel) < carFlipSpeed {
+		c.Flip += dt
+	} else {
+		c.Flip = 0
+	}
 }
 
 // carAngles sets Yaw, Pitch and Roll from Q (the heading's, the nose's over
@@ -162,103 +174,99 @@ func carAngles(c *Car) {
 	c.Roll = carAtan2(-vDot(r, u0), vDot(r, r0)) + 0
 }
 
-// stuntDrive: on the ground, the classic drive in the surface's plane; in
-// the air, air control.
-func (w *World) stuntDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
-	thr, top, acc, turnRate, tyres, slipping := carControl(sp, c, in, dt)
-	hover := sp.Drive == DriveHover
-	slide := in.Handbrake && !hover
-	rt, up, fw := CarAxes(c)
-	if !c.OnGround {
-		// In the air the nose follows the flight path by itself (an arrow:
-		// it comes down nose first onto a landing's slope), the steering
-		// yaws it a little; with the handbrake held the keys fly it: the
-		// throttle pitches the nose down (brake: up), the steering rolls.
-		tp, ty, tr := 0.0, -float64(c.Steer*carAirYaw), 0.0
-		if in.Handbrake {
-			tp, ty, tr = -float64(clampAbs(in.Throttle, 1)*carAirPitch), 0, float64(c.Steer*carAirRoll)
-		} else if v := vLen(c.Vel); v > 2 {
-			// The pitch that turns the nose onto the velocity (about the right).
-			vf := vDot(c.Vel, fw)
-			vu := vDot(c.Vel, up)
-			tp = float64(carAtan2(vu, vf) * carAirFollow)
-		}
-		k := math.Min(1, carAirK*dt)
-		c.W = Vec3{c.W[0] + float64((tp-c.W[0])*k), c.W[1] + float64((ty-c.W[1])*k), c.W[2] + float64((tr-c.W[2])*k)}
-		ax := vAdd(vAdd(vScale(rt, c.W[0]), up, c.W[1]), fw, c.W[2])
-		c.Q = qTurn(c.Q, ax, dt)
-		c.YawVel = c.W[1]
-		d := math.Max(0, 1-float64(carAirDrag*dt))
-		c.Vel[0] *= d
-		c.Vel[2] *= d
-		return
-	}
-	c.W = Vec3{0, 0, 0}
-	fwd := vDot(c.Vel, fw)
-	turn := carTurn(sp, c, turnRate, fwd, top, true, slide)
-	c.YawVel += float64((turn - c.YawVel) * math.Min(1, sp.TurnK*dt))
-	c.Q = qTurn(c.Q, up, float64(c.YawVel*dt))
-	rt, up, fw = CarAxes(c)
-	fwd = vDot(c.Vel, fw)
-	lat := vDot(c.Vel, rt)
-	vn := vDot(c.Vel, up)
-	// The engine pushes only as hard as the tyres hold the road (Mu·Hold: on
-	// a loop's ceiling or a wall, little); the brakes are the classic ones.
-	f0 := fwd
-	fwd = carLong(sp, fwd, thr, top, acc, 1, slide, hover, dt)
-	if push := float64(float64(sp.Mu*math.Max(0, c.Hold)) * dt); fwd > f0 && fwd-f0 > push && f0 >= 0 {
-		fwd = f0 + push
-	}
-	// Gravity along the surface (a share: the classic slope pull), into it in full.
-	fwd -= float64(float64(CarGrav*carSlopeG*fw[1]) * dt)
-	lat -= float64(float64(CarGrav*carSlopeG*rt[1]) * dt)
-	g := float64(sp.Grip * float64(1+float64(CarTyreGrip*tyres)))
-	if in.Handbrake {
-		g = sp.SlideGrip
-	}
-	if slipping {
-		g = float64(g * carSlipGrip)
-	}
-	nl := float64(lat * math.Max(0, 1-float64(g*dt)))
-	if sp.Thrust > 0 && !in.Handbrake {
-		nl = towards(nl, 0, float64(sp.Thrust*dt))
-	}
-	// The grip can't take more than Mu times what holds the car to the road.
-	lim := float64(float64(sp.Mu*math.Max(0, c.Hold)) * dt)
-	if lat-nl > lim {
-		nl = lat - lim
-	} else if nl-lat > lim {
-		nl = lat + lim
-	}
-	if !slide && fwd > carCrawl {
-		fwd = math.Min(math.Max(fwd, top), math.Sqrt(float64(fwd*fwd)+float64(lat*lat)-float64(nl*nl)))
-	}
-	lat = nl
-	// Into the surface nothing changes: the road holds it there (Hold, judged
-	// in stuntMove), or it leaves the road.
-	c.Vel = vAdd(vAdd(vScale(fw, fwd), rt, lat), up, vn)
+// carRigid is a car's mass and inertia (a box of its size: about its right,
+// up and aft axes) and its orientation for the step.
+type carRigid struct {
+	m          float64
+	ix, iy, iz float64
+	q          [4]float64
 }
 
-// stuntMove moves the car by its velocity, out of the solids, and finds the
-// road under its wheels (on it, following it, leaving it, or landing).
-func (w *World) stuntMove(sp *CarSpec, c *Car, dt float64) {
-	if !c.OnGround {
-		c.Vel[1] -= float64(CarGrav * dt)
+func carRigidOf(sp *CarSpec, c *Car) carRigid {
+	m := sp.Mass
+	k := float64(m / 12)
+	if sp.Inertia > 0 {
+		k = float64(k * sp.Inertia)
 	}
-	c.Pos = vAdd(c.Pos, c.Vel, dt)
-	roof := w.stuntBody(sp, c)
+	w, h, l := sp.Size[0], sp.Size[1], sp.Size[2]
+	return carRigid{m: m, ix: float64(k * float64(float64(h*h)+float64(l*l))), iy: float64(k * float64(float64(w*w)+float64(l*l))), iz: float64(k * float64(float64(w*w)+float64(h*h))), q: c.Q}
+}
+
+// inv is the inverse inertia applied to a world vector (a torque or an
+// angular impulse): into the body's axes, divided, back.
+func (b *carRigid) inv(v Vec3) Vec3 {
+	qc := [4]float64{b.q[0], -b.q[1], -b.q[2], -b.q[3]}
+	l := QRot(qc, v)
+	return QRot(b.q, Vec3{l[0] / b.ix, l[1] / b.iy, l[2] / b.iz})
+}
+
+// gyro is W x (I W): the torque-free turn of a spinning body (world).
+func (b *carRigid) gyro(wv Vec3) Vec3 {
+	qc := [4]float64{b.q[0], -b.q[1], -b.q[2], -b.q[3]}
+	l := QRot(qc, wv)
+	return vCross(wv, QRot(b.q, Vec3{float64(l[0] * b.ix), float64(l[1] * b.iy), float64(l[2] * b.iz)}))
+}
+
+// impulse applies impulse j at r (from the centre of mass) to car c.
+func (b *carRigid) impulse(c *Car, r, j Vec3) {
+	c.Vel = vAdd(c.Vel, j, 1/b.m)
+	c.W = vAdd(c.W, b.inv(vCross(r, j)), 1)
+}
+
+// meff is the car's mass as felt at r along unit d (an impulse along d at r
+// changes the speed there along d by impulse / meff).
+func (b *carRigid) meff(r, d Vec3) float64 {
+	rd := vCross(r, d)
+	return 1 / (1/b.m + vDot(rd, b.inv(rd)))
+}
+
+// carWheel is one wheel's contact this sub-step.
+type carWheel struct {
+	on   bool
+	p, n Vec3    // the contact point and the surface's normal
+	r    Vec3    // p from the centre of mass
+	load float64 // N: the spring's push (the normal load)
+}
+
+// carSpring is the wheels' spring rate (N/m each) and their damping (N·s/m).
+func carSpring(sp *CarSpec) (float64, float64) {
+	om := float64(2 * math.Pi * sp.Freq)
+	k := float64(float64(sp.Mass/4) * float64(om*om))
+	return k, float64(float64(2*sp.Damping) * math.Sqrt(float64(k*float64(sp.Mass/4))))
+}
+
+// carSag is how far the springs are compressed standing (m): the wheels
+// hang this far under Pos fully out, so a standing car's Pos is on the ground.
+func carSag(sp *CarSpec) float64 {
+	om := float64(2 * math.Pi * sp.Freq)
+	return CarGrav / float64(om*om)
+}
+
+// stuntStep is one sub-step: the wheels' springs, gravity, aero and air
+// control as forces; then the tyres as impulses; the move; the body's
+// contacts as impulses.
+func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
+	thr, top, acc, turnRate, tyres, slipping := carControl(sp, c, in, h)
+	hover, tracks := sp.Drive == DriveHover, sp.Drive == DriveTracks
+	b := carRigidOf(sp, c)
 	rt, up, fw := CarAxes(c)
-	top := sp.Travel + carProbeUp
-	snap := 0.0
-	if c.OnGround {
-		snap = carSnapDown + float64(vLen(c.Vel)*dt*0.9)
-	}
-	reach := top + sp.Travel + snap
-	fl, fr := float64(sp.Wheelbase/2), float64(sp.Track/2)
+	comY := float64(sp.Size[1] * carComY)
+	com := vAdd(c.Pos, up, comY)
+	k, damp := carSpring(sp)
+	sag := carSag(sp)
+	top0 := sp.Travel + carProbeUp
+	reach := top0 + sag
 	down := vScale(up, -1)
-	var e [4]float64
-	var nsum Vec3
-	ksum, esum, cnt := 0.0, 0.0, 0
+	fl, fr := float64(sp.Wheelbase/2), float64(sp.Track/2)
+	// Gravity, aero drag and downforce.
+	force := Vec3{0, -float64(CarGrav * b.m), 0}
+	v2 := vDot(c.Vel, c.Vel)
+	force = vAdd(force, up, -float64(float64(b.m*sp.Downforce)*v2))
+	torque := Vec3{0, 0, 0}
+	// The springs.
+	var wh [4]carWheel
+	cnt := 0
+	load := 0.0
 	c.Contact = 0
 	for i := range 4 {
 		a, s := fl, -fr
@@ -268,87 +276,160 @@ func (w *World) stuntMove(sp *CarSpec, c *Car, dt float64) {
 		if i >= 2 {
 			a = -fl
 		}
-		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top)
-		t, n, k, ok := w.stuntRay(o, down, reach)
-		e[i] = t - top // the ground's distance under the car's floor plane
-		// A face nearly along the car's up (a road's end, a box's side, seen
-		// from a wheel just past an edge: the probe leans with the car) is
-		// no ground: driving off a kicker's lip, its end face would turn the
-		// car's speed straight down.
-		if ok && e[i] <= sp.Travel+snap && -vDot(n, down) >= carProbeFace {
-			c.Contact |= 1 << i
-			nsum = vAdd(nsum, n, 1)
-			ksum += k
-			esum += e[i]
-			cnt++
-		}
-	}
-	if cnt < 2 {
-		c.OnGround = false
-		c.Hold = 0
-		c.Comp = [4]float64{0, 0, 0, 0}
-		if roof < 0.3 {
-			c.Flip += dt
-		} else {
-			c.Flip = 0
-		}
-		return
-	}
-	nrm := vScale(nsum, 1/vLen(nsum))
-	em := esum / float64(cnt)
-	fwd := vDot(c.Vel, fw)
-	hold := float64(CarGrav*nrm[1]) + float64(float64(sp.Downforce*vDot(c.Vel, c.Vel))) + float64(float64(ksum/float64(cnt))*float64(fwd*fwd))
-	vr := vDot(c.Vel, nrm)
-	if c.OnGround && hold < 0 { // the road falls away faster than it is held to it: off
-		c.OnGround = false
-		c.Hold = 0
-		return
-	}
-	landing := !c.OnGround
-	if landing && vr > 0 { // still rising past it
-		return
-	}
-	c.Pos = vAdd(c.Pos, up, -em)
-	tilt := vDot(up, nrm)
-	k := math.Min(1, carAlign*dt)
-	if landing {
-		k = 1
-		if tilt < carScrappy {
-			k = math.Min(1, carRight*dt)
-			c.Vel = vScale(c.Vel, 0.5)
-		}
-		if vr < 0 { // the landing takes the speed into the road
-			c.Vel = vAdd(c.Vel, nrm, -vr)
-		}
-	} else if sp0 := vLen(c.Vel); sp0 > 1e-9 { // following the road: turned into its plane, the speed kept
-		vt := vAdd(c.Vel, nrm, -vr)
-		if l := vLen(vt); l > 1e-9 {
-			c.Vel = vScale(vt, sp0/l)
-		}
-	}
-	c.Q = carTilt2(c.Q, up, nrm, k)
-	c.OnGround = true
-	c.Hold = hold
-	c.Flip = 0
-	for i := range 4 {
+		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top0)
 		c.Comp[i] = 0
-		if c.Contact&(1<<i) != 0 {
-			c.Comp[i] = math.Max(0, math.Min(1, 0.5+float64((em-e[i])/math.Max(0.01, sp.Travel))))
+		t, n, _, ok := w.stuntRay(o, down, reach)
+		// A face nearly along the car's up (a road's end, a box's side, seen
+		// from a wheel just past an edge) is no ground.
+		if !ok || vDot(n, up) < carProbeFace {
+			continue
+		}
+		x := reach - t // compressed from fully out
+		p := vAdd(o, down, t)
+		r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
+		vp := vAdd(c.Vel, vCross(c.W, r), 1)
+		f := float64(k*x) - float64(damp*vDot(vp, up))
+		if x > sp.Travel {
+			f += float64(float64(carBump*k) * float64(x-sp.Travel))
+		}
+		f = math.Max(0, f)
+		wh[i] = carWheel{on: true, p: p, n: n, r: r, load: f}
+		c.Contact |= 1 << i
+		c.Comp[i] = math.Min(1, x/sp.Travel)
+		force = vAdd(force, up, f)
+		torque = vAdd(torque, vCross(r, vScale(up, f)), 1)
+		cnt++
+		load += f
+	}
+	c.OnGround = cnt > 0
+	c.Hold = load / b.m
+	// Air control: torques, capped: no faster than carAirRate about each axis,
+	// and none while the spin's energy is past that about the hardest axis (an
+	// odd box precesses: spin moves between axes, so per-axis caps alone leak).
+	wp, wy, wr := vDot(c.W, rt), vDot(c.W, up), vDot(c.W, fw)
+	spin := float64(float64(b.ix*wp)*wp) + float64(float64(b.iy*wy)*wy) + float64(float64(b.iz*wr)*wr)
+	if cnt == 0 && spin < float64(float64(math.Max(b.ix, math.Max(b.iy, b.iz))*carAirRate)*carAirRate) {
+		ap, ay, ar := float64(carAirPitchA*thr), -float64(carAirYawA*c.Steer), 0.0
+		if in.Handbrake {
+			ay, ar = 0, float64(carAirRollA*c.Steer)
+		}
+		torque = vAdd(torque, rt, float64(b.ix*carAirCap(ap, wp)))
+		torque = vAdd(torque, up, float64(b.iy*carAirCap(ay, wy)))
+		torque = vAdd(torque, fw, float64(b.iz*carAirCap(ar, wr)))
+	}
+	// The forces: semi-implicit Euler (the speeds first, the move with them).
+	c.Vel = vAdd(c.Vel, force, h/b.m)
+	c.W = vAdd(c.W, b.inv(vAdd(torque, b.gyro(c.W), -1)), h)
+	// The tyres, wheel by wheel: the engine or brakes along each, the grip
+	// across, inside the friction circle of its load.
+	vf := vDot(c.Vel, fw)
+	mu := float64(sp.Mu * float64(1+float64(CarTyreGrip*tyres)))
+	if slipping {
+		mu = float64(mu * carSlipGrip)
+	}
+	delta := 0.0
+	if !hover {
+		delta = float64(c.Steer * carAtan(float64(turnRate*sp.Wheelbase)/math.Max(math.Abs(vf), sp.TurnFull)))
+		if tracks { // four-wheel steering: the tracks' skid, the rear half the other way
+			delta = float64(delta * 0.5)
 		}
 	}
+	sd, cd := sinCos(delta)
+	driven := 2.0
+	if tracks {
+		driven = 4
+	}
+	for i := range 4 {
+		if !wh[i].on || hover {
+			continue
+		}
+		rear := i >= 2
+		d := fw
+		if !rear {
+			d = vAdd(vScale(fw, cd), rt, sd)
+		} else if tracks {
+			d = vAdd(vScale(fw, cd), rt, -sd)
+		}
+		n := wh[i].n
+		ft := vAdd(d, n, -vDot(n, d))
+		if l := vLen(ft); l > 1e-9 {
+			ft = vScale(ft, 1/l)
+		} else {
+			continue
+		}
+		st := vCross(ft, n)
+		vp := vAdd(c.Vel, vCross(c.W, wh[i].r), 1)
+		vl, vs := vDot(vp, ft), vDot(vp, st)
+		ml, ms := b.meff(wh[i].r, ft), b.meff(wh[i].r, st)
+		js := -float64(vs * ms)
+		jl := 0.0
+		pushes := rear || tracks
+		lim := 0.0 // the most the brakes or the rolling take (both ways, never past a stop)
+		switch {
+		case in.Handbrake && rear:
+			lim = float64(float64(float64(b.m*sp.Brake)*carHandLock) * h / 2)
+		case thr > 0 && vf < -carCrawl, thr < 0 && vf > carCrawl:
+			lim = float64(float64(float64(b.m*sp.Brake)*math.Abs(thr)) * h / 4)
+		case thr > 0 && vl < top && pushes: // the engine, fading out as the wheel rolls at the top speed
+			jl = float64(float64(float64(b.m*acc)*thr)*float64(clamp01((top-vl)/float64(top*carFade))*h)) / driven
+		case thr < 0 && -vl < sp.Reverse && pushes:
+			jl = -float64(float64(float64(b.m*acc)*-thr)*float64(clamp01((sp.Reverse+vl)/float64(sp.Reverse*carFade))*h)) / driven
+		case thr == 0, thr > 0 && vl >= top, thr < 0 && -vl >= sp.Reverse: // rolling (and the drag past the top speed)
+			lim = float64(float64(b.m*float64(float64(sp.Drag*math.Abs(vf))+carCoast)) * h / 4)
+		}
+		if lim > 0 {
+			jl = math.Max(-lim, math.Min(lim, -float64(vl*ml)))
+		}
+		cap := float64(float64(mu*wh[i].load) * h)
+		if in.Handbrake && rear {
+			cap = float64(cap * carSlideMu)
+		}
+		if mag := math.Sqrt(float64(jl*jl) + float64(js*js)); mag > cap {
+			jl, js = float64(jl*cap)/mag, float64(js*cap)/mag
+		}
+		b.impulse(c, wh[i].r, vAdd(vScale(ft, jl), st, js))
+	}
+	if hover && cnt > 0 { // the fans push it along, the side thrusters against the slide, the rudder turns it
+		hv := vAdd(fw, up, -vDot(up, fw))
+		var ja float64
+		switch {
+		case thr > 0 && vf < top:
+			ja = float64(float64(float64(b.m*acc)*thr) * float64(clamp01((top-vf)/float64(top*carFade))*h))
+		case thr < 0 && vf > carCrawl:
+			ja = -float64(float64(float64(b.m*sp.Brake)*-thr) * h)
+		case thr < 0 && -vf < sp.Reverse:
+			ja = -float64(float64(float64(b.m*acc)*-thr) * float64(clamp01((sp.Reverse+vf)/float64(sp.Reverse*carFade))*h))
+		default:
+			ja = -float64(float64(float64(b.m*float64(sp.Drag*vf))) * h)
+		}
+		c.Vel = vAdd(c.Vel, hv, ja/b.m)
+		vs := vDot(c.Vel, rt)
+		lat := float64(float64(mu*c.Hold) * h) // the skirt's little friction
+		if !in.Handbrake {
+			lat += float64(sp.Thrust * h)
+		}
+		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
+		wy := vDot(c.W, up)
+		c.W = vAdd(c.W, up, float64(float64(-float64(c.Steer*turnRate)-wy)*math.Min(1, carHoverYaw*h)))
+	}
+	// The move.
+	com = vAdd(com, c.Vel, h)
+	c.Q = qTurn(c.Q, c.W, h)
+	_, up2, _ := CarAxes(c)
+	c.Pos = vAdd(com, up2, -comY)
+	w.stuntBody(sp, c)
 }
 
-// carTilt2 is q turned by the share k of the turn taking up onto n.
-func carTilt2(q [4]float64, up, n Vec3, k float64) [4]float64 {
-	ax := vCross(up, n)
-	s := vLen(ax)
-	co := vDot(up, n)
-	if s < 1e-12 {
-		return q
+// carAirCap is air control's angular acceleration a while the turn rate w
+// about its axis is short of carAirRate that way (0 past it).
+func carAirCap(a, w float64) float64 {
+	if (a > 0 && w >= carAirRate) || (a < 0 && w <= -carAirRate) {
+		return 0
 	}
-	a := carAtan2(s, co)
-	return qNorm(qMul(qAxis(vScale(ax, 1/s), float64(a*k)), q))
+	return a
 }
+
+func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 
 // stuntRay is the nearest road hull, box or wedge the ray o + t·d (d a unit
 // direction) meets within maxT: the distance, its surface's normal, the
@@ -375,67 +456,106 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, bool)
 	return best, bn, bk, ok
 }
 
-// stuntBody pushes the car's body (three spheres along its length) out of
-// the hulls, the boxes and the other cars, taking the speed into them away.
-// It is the lowest dot of the car's up with the normals it was pushed along
-// (2: nothing touched): under 0.3 it lies on its roof or side.
-func (w *World) stuntBody(sp *CarSpec, c *Car) float64 {
-	_, up, fw := CarAxes(c)
-	r := float64(sp.Size[0] / 2) // (a barrier: /2 is a product)
-	off := math.Max(0, float64(sp.Size[2]/2)-r)
-	low := 2.0
-	for j := -1; j <= 1; j++ {
-		ctr := vAdd(vAdd(c.Pos, fw, float64(float64(j)*off)), up, carStepUp+r)
-		lo := Vec3{ctr[0] - r, ctr[1] - r, ctr[2] - r}
-		hi := Vec3{ctr[0] + r, ctr[1] + r, ctr[2] + r}
+// stuntBody bounces the car's body off the hulls, the boxes and the other
+// cars: the body is its box (sp.Size, its floor sp.Ride over the wheels'
+// contact; past the axles the floor's ends rise at carApproach: a low car's
+// overhangs clear a loop's curve), touching by twelve points (the corners and
+// the long edges' middles: it lies flat on its roof or side, it rocks on a
+// crest). Each point
+// inside a solid is pushed out of it and an impulse there takes its speed
+// into it away (a little bounce, some friction along it).
+func (w *World) stuntBody(sp *CarSpec, c *Car) {
+	b := carRigidOf(sp, c)
+	rt, up, fw := CarAxes(c)
+	hw, hl := float64(sp.Size[0]/2), float64(sp.Size[2]/2)
+	comY := float64(sp.Size[1] * carComY)
+	lift := float64(math.Max(0, hl-float64(sp.Wheelbase/2)) * carApproach) // the floor's ends over its middle
+	for k := range 12 {
+		sx, sy, sz := hw, float64(sp.Ride+lift), hl
+		if k&1 == 1 {
+			sx = -hw
+		}
+		if k&2 == 2 {
+			sy = float64(sp.Ride + sp.Size[1])
+		}
+		switch k >> 2 {
+		case 1:
+			sz = -hl
+		case 2:
+			sz = 0
+		}
+		if k&2 == 0 && k>>2 == 2 {
+			sy = sp.Ride
+		}
+		pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
 		if w.Grid != nil {
-			for _, i := range w.Grid.Near(lo, hi) {
-				hl := &w.Hulls[i]
-				if hl.Max[1] < lo[1] || hl.Min[1] > hi[1] {
-					continue
-				}
+			for _, i := range w.Grid.Near(pt, pt) {
+				hh := &w.Hulls[i]
 				best, bn := math.Inf(-1), Vec3{0, 0, 0}
-				for q := range hl.P {
-					pl := hl.P[q]
-					if dd := float64(pl[0]*ctr[0]) + float64(pl[1]*ctr[1]) + float64(pl[2]*ctr[2]) - pl[3]; dd > best {
+				for q := range hh.P {
+					pl := hh.P[q]
+					if dd := float64(pl[0]*pt[0]) + float64(pl[1]*pt[1]) + float64(pl[2]*pt[2]) - pl[3]; dd > best {
 						best, bn = dd, Vec3{pl[0], pl[1], pl[2]}
 					}
 				}
-				if best < r {
-					ctr = c.stuntPush(ctr, bn, r-best)
-					low = math.Min(low, vDot(up, bn))
+				if best < 0 {
+					pt = c.stuntHit(&b, pt, bn, -best, comY)
 				}
 			}
 		}
 		for i := range w.Boxes {
-			b := &w.Boxes[i]
-			if b.Max[0] < lo[0] || b.Min[0] > hi[0] || b.Max[1] < lo[1] || b.Min[1] > hi[1] || b.Max[2] < lo[2] || b.Min[2] > hi[2] {
+			bx := &w.Boxes[i]
+			if pt[0] < bx.Min[0] || pt[0] > bx.Max[0] || pt[1] < bx.Min[1] || pt[1] > bx.Max[1] || pt[2] < bx.Min[2] || pt[2] > bx.Max[2] {
 				continue
 			}
-			best, bn := boxDist(b, ctr)
-			if best < r {
-				ctr = c.stuntPush(ctr, bn, r-best)
-				low = math.Min(low, vDot(up, bn))
+			if best, bn := boxDist(bx, pt); best < 0 {
+				pt = c.stuntHit(&b, pt, bn, -best, comY)
 			}
 		}
 		for i := range w.Cars {
 			q := &w.Cars[i]
-			if q.Y1 <= ctr[1]-r || q.Y0 >= ctr[1]+r {
+			if pt[1] <= q.Y0 || pt[1] >= q.Y1 {
 				continue
 			}
-			dx, dz := ctr[0]-q.X, ctr[2]-q.Z
+			dx, dz := pt[0]-q.X, pt[2]-q.Z
 			d := math.Sqrt(float64(dx*dx) + float64(dz*dz))
-			if d >= r+q.R {
+			if d >= q.R {
 				continue
 			}
 			if d > 1e-9 {
-				ctr = c.stuntPush(ctr, Vec3{dx / d, 0, dz / d}, r+q.R-d)
+				pt = c.stuntHit(&b, pt, Vec3{dx / d, 0, dz / d}, q.R-d, comY)
 			} else {
-				ctr = c.stuntPush(ctr, Vec3{1, 0, 0}, r+q.R)
+				pt = c.stuntHit(&b, pt, Vec3{1, 0, 0}, q.R, comY)
 			}
 		}
 	}
-	return low
+}
+
+// stuntHit moves the car (and its body point p0 with it) out by push along n
+// and, where that point moves into n, gives it the impulse that stops that
+// (carRestit bounces) with friction along the surface (carBodyMu); it is
+// the moved point.
+func (c *Car) stuntHit(b *carRigid, p0, n Vec3, push, comY float64) Vec3 {
+	c.Pos = vAdd(c.Pos, n, push)
+	p := vAdd(p0, n, push)
+	_, up, _ := CarAxes(c)
+	com := vAdd(c.Pos, up, comY)
+	r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
+	vp := vAdd(c.Vel, vCross(c.W, r), 1)
+	vn := vDot(vp, n)
+	if vn >= 0 {
+		return p
+	}
+	j := -float64(float64(1+carRestit)*vn) * b.meff(r, n)
+	b.impulse(c, r, vScale(n, j))
+	vp = vAdd(c.Vel, vCross(c.W, r), 1)
+	vt := vAdd(vp, n, -vDot(vp, n))
+	if l := vLen(vt); l > 1e-9 {
+		t := vScale(vt, 1/l)
+		jt := math.Min(float64(carBodyMu*j), float64(l*b.meff(r, t)))
+		b.impulse(c, r, vScale(t, -jt))
+	}
+	return p
 }
 
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
@@ -465,21 +585,18 @@ func boxDist(b *content.Box, p Vec3) (float64, Vec3) {
 	return best, bn
 }
 
-// stuntPush moves the car (and the sphere's centre ctr with it) by push along
-// n and takes its speed into n away; it is the moved centre.
-func (c *Car) stuntPush(ctr, n Vec3, push float64) Vec3 {
-	c.Pos = vAdd(c.Pos, n, push)
-	if vn := vDot(c.Vel, n); vn < 0 {
-		c.Vel = vAdd(c.Vel, n, -vn)
-		if vn < -carImpact {
-			c.YawVel *= 0.5
-		}
-	}
-	return vAdd(ctr, n, push)
-}
-
 // carSeatStunt is CarSeatWorld for a car with an orientation.
 func carSeatStunt(sp *CarSpec, c *Car) Vec3 {
 	rt, up, fw := CarAxes(c)
 	return vAdd(vAdd(vAdd(c.Pos, rt, sp.Seat[0]), up, sp.Seat[1]), fw, -sp.Seat[2])
+}
+
+// CarFlipLimit is how long a car may lie on its roof or side (Car.Flip, s)
+// before the server wrecks it: the rigid model counts only while it is
+// stopped there; the glued one while it touches on its roof.
+func (w *World) CarFlipLimit() float64 {
+	if w.Rigid {
+		return CarFlipWreck
+	}
+	return glueFlipWreck
 }

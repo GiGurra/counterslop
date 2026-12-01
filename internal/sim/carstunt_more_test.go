@@ -52,11 +52,15 @@ func TestStuntBodyWallsAndCars(t *testing.T) {
 	w := NewWorld(&m)
 	sp := carSpecs(t)["buggy"]
 	c := NewCar(sp, Vec3{x, maps.StuntDeck, 140}, 0)
-	for range 400 {
-		c.YawVel = 0.4
-		w.StepCar(sp, c, CarInput{Throttle: 1}, 0.01)
+	c.W = Vec3{0, 0.4, 0} // spinning
+	for k := range 500 {
+		in := CarInput{Throttle: 1}
+		if k >= 350 { // into the wall, then let go: it settles against it
+			in = CarInput{}
+		}
+		w.StepCar(sp, c, in, 0.01)
 	}
-	if c.Pos[2] < 91 || c.Pos[2] > 95 || CarForward(c) > 1 {
+	if c.Pos[2] < 91 || c.Pos[2] > 95 || vLen(c.Vel) > 1 {
 		t.Fatalf("into the wall: pos %v speed %v", c.Pos, CarForward(c))
 	}
 	// A car parked ahead (a disc): stopped by it; one exactly on it: pushed out.
@@ -143,5 +147,18 @@ func TestStuntLipEndFace(t *testing.T) {
 				t.Fatalf("%s, offset %d: off the lip at %v going %v (ground %v)", typ, k, c.Pos, c.Vel, c.OnGround)
 			}
 		}
+	}
+}
+
+// The wreck timer: the rigid model counts only a stopped car on its roof, so
+// it waits longer than the glued one (which counted any roof contact).
+func TestCarFlipLimit(t *testing.T) {
+	m := maps.LabStunt()
+	if w := NewWorld(&m); !w.Rigid || w.CarFlipLimit() != CarFlipWreck {
+		t.Fatalf("lab_stunt: rigid %v, limit %v", w.Rigid, w.CarFlipLimit())
+	}
+	m.CarModel = ""
+	if w := NewWorld(&m); w.Rigid || w.CarFlipLimit() != glueFlipWreck {
+		t.Fatalf("glued: rigid %v, limit %v", w.Rigid, w.CarFlipLimit())
 	}
 }

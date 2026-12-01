@@ -1,5 +1,5 @@
 {
- "name": "Stunt model (lab_stunt): alice in the Series-A Hovercraft (car 4) holds W up the jump lane: the climb onto the 6 m deck, off the kicker's lip (in the air, over 9 m up), over the 14 m gap and down onto the landing road (4 m up, on the ground, going on); predicted in sync every tick",
+ "name": "Stunt model (lab_stunt): alice in the Series-A Hovercraft (car 4) holds W up the jump lane: the climb onto the 6 m deck, off the kicker's lip (in the air, over 9 m up), over the 14 m gap and down onto the landing road (nose down off the lip, its rear wheels last on the ramp; one bounce off its nose, a few m aside, then 4 m up, on the ground, going on); predicted in sync every tick",
  "levels": ["go", "js", "e2e"],
  "map": "lab_stunt",
  "players": {
@@ -10,7 +10,7 @@
   { "expect": { "alice": { "car": 4, "carGround": true } } },
   { "n": 798, "alice": { "f": 1 } },
   { "expect": { "alice": { "carGround": false, "carPos": [170, { "min": 9 }, null] } } },
-  { "n": 100, "alice": { "f": 1 } },
-  { "expect": { "alice": { "carGround": true, "carPos": [170, { "min": 3.8, "max": 4 }, { "max": -70 }] } } }
+  { "n": 225, "alice": { "f": 1 } },
+  { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 164, "max": 176 }, { "min": 3.8, "max": 4.1 }, { "max": -95 }] } } }
  ]
 }

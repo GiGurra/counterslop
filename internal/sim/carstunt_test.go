@@ -79,8 +79,8 @@ func (d *stuntDriver) input(c *Car) CarInput {
 }
 
 // stuntRun drives car type typ down the lane (names: its roads) from its
-// start for secs seconds or to 20 m before its end (stuntDriver: cap, liftS), calling each after every
-// step; it returns the car.
+// start for secs seconds or to 8 m before its end (stuntDriver: cap, liftS),
+// calling each after every step; it returns the car.
 func stuntRun(t *testing.T, w *World, m content.Map, typ string, cap, liftS, secs float64, each func(c *Car), names ...string) *Car {
 	t.Helper()
 	sp := carSpecs(t)[typ]
@@ -92,7 +92,7 @@ func stuntRun(t *testing.T, w *World, m content.Map, typ string, cap, liftS, sec
 		if each != nil {
 			each(c)
 		}
-		if d.i >= len(fr)-20 { // near the lane's end: done
+		if d.i >= len(fr)-8 { // near the lane's end: done
 			break
 		}
 	}
@@ -103,7 +103,7 @@ func TestStuntFlatDrive(t *testing.T) {
 	w, m := stuntWorld(t)
 	for _, typ := range carTypes {
 		c := stuntRun(t, w, m, typ, 0, 0, 5, func(c *Car) {
-			if !c.OnGround || math.Abs(c.Pos[1]-maps.StuntDeck) > 1e-6 {
+			if _, up, _ := CarAxes(c); c.Contact != 15 || up[1] < 0.99 || math.Abs(c.Pos[1]-maps.StuntDeck) > 0.15 { // on its springs: sag and squat
 				t.Fatalf("%s left the deck: %+v", typ, c)
 			}
 		}, "roll")
@@ -114,12 +114,19 @@ func TestStuntFlatDrive(t *testing.T) {
 	}
 }
 
-// stuntEnd: the car came out on the lane's run-out, upright on the deck.
-func stuntEnd(t *testing.T, what string, c *Car, end road.Frame) {
-	t.Helper()
+// stuntOut: the car came out on the lane's run-out, upright on the deck (on
+// its springs: within 15 cm).
+func stuntOut(c *Car, end road.Frame) bool {
 	_, up, _ := CarAxes(c)
 	d := math.Hypot(c.Pos[0]-end.P[0], c.Pos[2]-end.P[2])
-	if !c.OnGround || up[1] < 0.99 || math.Abs(c.Pos[1]-end.P[1]) > 0.05 || d > 60 {
+	return c.OnGround && up[1] >= 0.99 && math.Abs(c.Pos[1]-end.P[1]) <= 0.15 && d <= 60
+}
+
+// stuntEnd fails the test unless the car came out on the run-out (stuntOut).
+func stuntEnd(t *testing.T, what string, c *Car, end road.Frame) {
+	t.Helper()
+	if !stuntOut(c, end) {
+		_, up, _ := CarAxes(c)
 		t.Fatalf("%s: not out on the run-out: pos %v (end %v), up %v, ground %v", what, c.Pos, end.P, up, c.OnGround)
 	}
 }
@@ -140,10 +147,10 @@ func TestStuntLoop(t *testing.T) {
 		}
 		stuntEnd(t, typ+" loop", c, fr[len(fr)-1])
 	}
-	// Held at 10 m/s (the top needs about 11: v²(1/r + Downforce) >= g at its
-	// 7.2 m top radius), or lifting off at the entry from top speed: it drops
-	// off the ceiling.
-	for _, k := range []struct{ cap, lift float64 }{{10, 0}, {0, 160}} {
+	// Held at 10 or 12 m/s (the top needs 12: v²/r >= g at its 7.2 m top
+	// radius, and the climb's 15 m cost more than the engine puts back), or
+	// lifting off at the entry from top speed: it drops off the ceiling.
+	for _, k := range []struct{ cap, lift float64 }{{10, 0}, {12, 0}, {0, 160}} {
 		fell, top := false, 0.0
 		stuntRun(t, w, m, "buggy", k.cap, k.lift, 25, func(c *Car) {
 			top = math.Max(top, c.Pos[1])
@@ -155,9 +162,9 @@ func TestStuntLoop(t *testing.T) {
 			t.Fatalf("slow loop %+v: fell %v, top %v", k, fell, top)
 		}
 	}
-	// Held at 12: it makes it.
-	c := stuntRun(t, w, m, "buggy", 12, 0, 30, nil, "loop")
-	stuntEnd(t, "loop at 12 m/s", c, fr[len(fr)-1])
+	// Held at 15: it makes it (13 does, just; in between it is chaos).
+	c := stuntRun(t, w, m, "buggy", 15, 0, 30, nil, "loop")
+	stuntEnd(t, "loop at 15 m/s", c, fr[len(fr)-1])
 }
 
 func TestStuntLanes(t *testing.T) {
@@ -167,8 +174,6 @@ func TestStuntLanes(t *testing.T) {
 		roads []string
 		check func(c *Car) bool // something only the stunt does, seen on the way
 	}{
-		{"wall", []string{"wall"}, func(c *Car) bool { _, up, _ := CarAxes(c); return c.OnGround && math.Abs(up[1]) < 0.3 }},
-		{"roll", []string{"roll"}, func(c *Car) bool { _, up, _ := CarAxes(c); return c.OnGround && up[1] < -0.9 }},
 		{"spiral", []string{"spiral"}, func(c *Car) bool { return c.OnGround && c.Pos[1] > maps.StuntDeck+9.5 }},
 		{"banked", []string{"banked"}, func(c *Car) bool { rt, _, _ := CarAxes(c); return c.OnGround && rt[1] > 0.25 }},
 		{"jump", []string{"jump", "landing"}, func(c *Car) bool { return !c.OnGround && c.Pos[1] > 7 }},
@@ -189,6 +194,23 @@ func TestStuntLanes(t *testing.T) {
 	}
 }
 
+// The lab's wall ride (a straight plank tilted to 80°) and barrel roll (a 7 m
+// corkscrew) need more than the run-up's speed: on the rigid body, gravity
+// pulls every car off them (the glued model held it on). Pinned until the
+// stunts are rebuilt (docs/stunt-racing.md: the curved wall ride, boost pads
+// on the run-ins), which turns this into TestStuntLanes rows.
+func TestStuntBeyondRunUp(t *testing.T) {
+	w, m := stuntWorld(t)
+	for _, lane := range []string{"wall", "roll"} {
+		fr := laneFrames(m, lane)
+		for _, typ := range carTypes {
+			if c := stuntRun(t, w, m, typ, 0, 0, 20, nil, lane); stuntOut(c, fr[len(fr)-1]) {
+				t.Errorf("%s %s: made it at run-up speed (rebuilt? move it to TestStuntLanes)", lane, typ)
+			}
+		}
+	}
+}
+
 func TestStuntFailsSlow(t *testing.T) {
 	w, m := stuntWorld(t)
 	// The jump at 14 m/s: short of the landing, down onto the floor.
@@ -201,15 +223,11 @@ func TestStuntFailsSlow(t *testing.T) {
 	if !floor {
 		t.Fatal("a slow jump made the landing")
 	}
-	// The wall ride at 12 m/s: it slides down the wall and off it.
-	off := false
-	stuntRun(t, w, m, "buggy", 12, 0, 40, func(c *Car) {
-		if c.Pos[1] < 0.3 {
-			off = true
-		}
-	}, "wall")
-	if !off {
-		t.Fatal("a slow wall ride held")
+	// The wall ride at 12 m/s: it slides down the wall and off it, onto the
+	// floor (whichever way up it lands).
+	fr := laneFrames(m, "wall")
+	if c := stuntRun(t, w, m, "buggy", 12, 0, 40, nil, "wall"); stuntOut(c, fr[len(fr)-1]) || c.Pos[1] > 3 {
+		t.Fatalf("a slow wall ride held: %v", c.Pos)
 	}
 }
 
@@ -229,10 +247,25 @@ func TestStuntAirControl(t *testing.T) {
 	_, _, fw1 := CarAxes(fly(CarInput{Throttle: 1}))
 	_, _, fw2 := CarAxes(fly(CarInput{Throttle: 1, Handbrake: true}))
 	rt3, _, _ := CarAxes(fly(CarInput{Steer: 1, Handbrake: true}))
-	// Free: the nose follows the path down; the throttle alone changes nothing;
-	// with the handbrake it pitches the nose down faster, and the steering rolls.
-	if fw[1] > -0.05 || fw1 != fw || fw2[1] > fw[1]-0.3 || rt3[1] > -0.3 {
-		t.Fatalf("air control: free %v, throttle %v, handbrake+throttle %v, handbrake+steer right %v", fw, fw1, fw2, rt3)
+	_, _, fwb := CarAxes(fly(CarInput{Throttle: -1}))
+	rt4, _, fw4 := CarAxes(fly(CarInput{Steer: 1}))
+	// Torques, not set rates (docs/stunt-racing.md): free, nothing turns it (no
+	// nose-follow); the throttle's wheel spin pitches the nose up, the brake
+	// down; steering with the handbrake rolls it, steering alone yaws it, weakly.
+	if math.Abs(fw[0])+math.Abs(fw[1])+math.Abs(fw[2]+1) > 1e-9 || fw1[1] < 0.3 || fw2 != fw1 || fwb[1] > -0.3 || rt3[1] > -0.2 ||
+		fw4[0] < 0.05 || math.Abs(rt4[1]) > 0.05 {
+		t.Fatalf("air control: free %v, throttle %v, handbrake+throttle %v, brake %v, handbrake+steer right %v, steer %v / %v", fw, fw1, fw2, fwb, rt3, fw4, rt4)
+	}
+	// Capped: held for 2 s it turns no faster than carAirRate.
+	c := NewCar(sp, Vec3{-200, 200, 100}, 0)
+	c.OnGround = false
+	for range 200 {
+		w.StepCar(sp, c, CarInput{Throttle: 1, Steer: 1, Handbrake: true}, 0.01)
+	}
+	b := carRigidOf(sp, c)
+	lim := carAirRate * math.Sqrt(math.Max(b.ix, math.Max(b.iy, b.iz))/math.Min(b.ix, math.Min(b.iy, b.iz)))
+	if r := vLen(c.W); r > lim*1.01 {
+		t.Fatalf("air spin %v over the cap %v", r, lim)
 	}
 }
 
@@ -242,15 +275,22 @@ func TestStuntRoofLanding(t *testing.T) {
 	c := NewCar(sp, Vec3{-200, 4, 100}, 0)
 	c.Q = QuatYPR(0, 0, math.Pi) // upside down
 	c.OnGround = false
-	wrecked := false
-	for range 300 {
+	wrecked, high := false, 0.0
+	for k := range 300 {
 		w.StepCar(sp, c, CarInput{}, 0.01)
 		if c.Flip >= CarFlipWreck {
 			wrecked = true
 		}
+		if k > 100 {
+			high = math.Max(high, c.Pos[1])
+		}
 	}
-	if !wrecked || c.OnGround {
-		t.Fatalf("on its roof: flip %v, ground %v, pos %v", c.Flip, c.OnGround, c.Pos)
+	// It lies flat on its roof (its body box: the wheels' contact ride + height
+	// over the floor), still: it neither rolls off a round body nor gains energy
+	// in the contacts (it was launched 5 m up off three wide spheres).
+	_, up, _ := CarAxes(c)
+	if !wrecked || c.OnGround || up[1] > -0.99 || math.Abs(c.Pos[1]-(sp.Ride+sp.Size[1])) > 0.05 || high > sp.Ride+sp.Size[1]+0.05 || vLen(c.W) > 0.1 {
+		t.Fatalf("on its roof: flip %v, ground %v, pos %v, up %v, highest %v, spin %v", c.Flip, c.OnGround, c.Pos, up, high, vLen(c.W))
 	}
 	// Dropped on its wheels it lands clean, Flip stays 0.
 	c = NewCar(sp, Vec3{-200, 4, 100}, 0)
@@ -261,7 +301,7 @@ func TestStuntRoofLanding(t *testing.T) {
 			t.Fatal("upright landing counted as a flip")
 		}
 	}
-	if !c.OnGround || math.Abs(c.Pos[1]) > 1e-9 {
+	if !c.OnGround || math.Abs(c.Pos[1]) > 1e-3 || vLen(c.Vel) > 0.01 {
 		t.Fatalf("upright drop: %+v", c)
 	}
 }

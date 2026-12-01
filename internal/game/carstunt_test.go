@@ -30,21 +30,27 @@ func TestStuntCars(t *testing.T) {
 		s.mu.Unlock()
 		t.Fatalf("a stunt car: q %v, sim %+v", c.Q, c.sim)
 	}
-	// On its roof, nobody in it: righted where it lies.
-	c.sim.Q = sim.QuatYPR(0, 0, 3.1)
-	c.sim.Flip = sim.CarFlipWreck
+	// On its roof, nobody in it: once it has lain there stopped for
+	// CarFlipWreck, righted where it lies.
+	roof := func() {
+		c.sim.Q = sim.QuatYPR(c.sim.Yaw, 0, 3.1)
+		c.sim.Pos[1] += 1.5
+		c.sim.Vel, c.sim.W = sim.Vec3{}, sim.Vec3{}
+	}
+	roof()
 	at := c.sim.Pos
-	s.tickCars(0.01)
-	s.tickCars(0.01) // (righted: its orientation from its heading again on the next step)
-	if c.sim.HP <= 0 || c.sim.Flip != 0 || math.Abs(c.sim.Pos[0]-at[0]) > 0.5 || math.Abs(c.sim.Pos[2]-at[2]) > 0.5 {
-		s.mu.Unlock()
-		t.Fatalf("flipped, no race: %+v", c.sim)
+	righted := 0
+	for k := 1; k <= 400 && righted == 0; k++ {
+		s.tickCars(0.01)
+		if _, up, _ := sim.CarAxes(&c.sim); up[1] > 0.99 && k > 10 {
+			righted = k
+		}
 	}
-	_, up, _ := sim.CarAxes(&c.sim)
-	if up[1] < 0.99 {
+	if righted < 100*sim.CarFlipWreck || c.sim.HP <= 0 || math.Abs(c.sim.Pos[0]-at[0]) > 1.5 || math.Abs(c.sim.Pos[2]-at[2]) > 1.5 {
 		s.mu.Unlock()
-		t.Fatalf("not upright: up %v", up)
+		t.Fatalf("flipped, no race: righted at tick %d, %+v", righted, c.sim)
 	}
+	s.tickCars(0.01) // (its orientation from its heading again on the step after)
 	// The driver's self-snapshot carries the car exact, orientation included.
 	s.Map.Mode = content.ModeRace
 	s.teleport(p, Vec3(c.sim.Pos), 0, false, 0)
@@ -54,8 +60,13 @@ func TestStuntCars(t *testing.T) {
 		t.Fatalf("cb: %+v", ce)
 	}
 	// In a race, with a driver: a wreck, the driver dies.
-	c.sim.Flip = sim.CarFlipWreck
-	s.tickCars(0.01)
+	roof()
+	w := s.simWorld()
+	for k := 0; k < 400 && !p.Dead; k++ {
+		w.StepCar(c.spec, &c.sim, sim.CarInput{}, 0.01) // (a driven car steps by its driver's commands)
+		if k%50 == 0 { _, up, _ := sim.CarAxes(&c.sim); t.Logf("k %d driver %d flip %.2f up %.2f v %.2f y %.2f g %v", k, c.Driver, c.sim.Flip, up[1], c.sim.Vel[1], c.sim.Pos[1], c.sim.OnGround) }
+		s.tickCars(0.01)
+	}
 	dead, hp := p.Dead, c.sim.HP
 	s.mu.Unlock()
 	if !dead || hp > 0 {

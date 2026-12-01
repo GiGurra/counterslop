@@ -76,11 +76,13 @@ func LabStunt() c.Map {
 		f, _ := math.Sincos(yaw)
 		b.Car(l.t, l.x-6*f, StuntDeck, StuntLaneZ-6*math.Cos(yaw), yaw)
 	}
-	return b.
+	m := b.
 		TeamSpawns(c.Vibe, [3]float64{-30, 0, 175}, [3]float64{-20, 0, 175}).
 		TeamSpawns(c.Artisan, [3]float64{20, 0, 175}, [3]float64{30, 0, 175}).
 		BuyAroundSpawns(2).
 		Meta("Stunt lab: one lane per stunt (loop, wall ride, barrel roll, jump, spiral, banked corner), a car at each start (E to drive).", 4).
 		Category(c.Training).
 		Map()
+	m.CarModel = "rigid" // the rigid-body cars (docs/stunt-racing.md)
+	return m
 }

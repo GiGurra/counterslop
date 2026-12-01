@@ -95,8 +95,11 @@ type CarSpec struct {
 	SlideGrip float64    `json:"slideGrip"` // the same with the handbrake on
 	Thrust    float64    `json:"thrust"`    // m/s²: side thrusters push against the sideways slide (the hover's grip; off with the handbrake)
 	TurnRate  float64    `json:"turnRate"`  // rad/s, full lock at speed
-	Downforce float64    `json:"downforce"` // per m: on a road (carstunt.go) it is pressed into the surface by Downforce·v² m/s²
-	Mu        float64    `json:"mu"`        // on a road: the sideways grip is at most Mu times the acceleration holding it to the surface
+	Downforce float64    `json:"downforce"` // per m: on a road (carstunt.go) the aero presses it down along its up by Downforce·v² m/s²
+	Mu        float64    `json:"mu"`        // on a road: the tyres' friction coefficient (a wheel pushes at most Mu times its load)
+	Freq      float64    `json:"freq"`      // Hz: on a road, the suspension's natural frequency (its springs; a standing car sags g/(2πf)²)
+	Damping   float64    `json:"damping"`   // on a road: the suspension's damping ratio
+	Inertia   float64    `json:"inertia"`   // on a road: the body's inertia over a solid box of its size (0: 1)
 	TurnFull  float64    `json:"turnFull"`  // m/s: wheels turn fully from this speed up
 	TurnK     float64    `json:"turnK"`     // per second: the turn rate follows the steering
 	HP        int        `json:"hp"`        // the car's own health
@@ -182,8 +185,12 @@ func CarDiscs(sp *CarSpec, c *Car, out []CarDisc) []CarDisc {
 
 // StepCar moves car c of type sp by one step of dt with the driver's input.
 func (w *World) StepCar(sp *CarSpec, c *Car, in CarInput, dt float64) {
-	if len(w.Hulls) > 0 { // a map with roads: the stunt model
+	if len(w.Hulls) > 0 && w.Rigid { // a map with roads: the stunt model
 		w.stepCarStunt(sp, c, in, dt)
+		return
+	}
+	if len(w.Hulls) > 0 {
+		w.stepCarGlue(sp, c, in, dt)
 		return
 	}
 	n := 1 + int(CarSpeed(c)*dt/0.25) // sub-steps: no more than 25 cm each (thin walls)

@@ -162,7 +162,7 @@ func driveRoadLap(t *testing.T, m *c.Map, sp *sim.CarSpec) {
 				t.Fatalf("tick %d: off the track at %v (gate %d next, line s %.0f)", tick, p, passed%len(cps), pl.L.F[pl.I].S)
 			}
 		}
-		if car.Flip >= sim.CarFlipWreck {
+		if car.Flip >= w.CarFlipLimit() {
 			t.Fatalf("tick %d: wrecked on its roof at %v (line s %.0f)", tick, p, pl.L.F[pl.I].S)
 		}
 		seat := [3]float64(sim.CarSeatWorld(sp, car))

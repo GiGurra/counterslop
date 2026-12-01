@@ -410,6 +410,48 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   plus the road's own turn as feed-forward), not at a point ahead: on a curved surface a
   chord to a point ahead points sideways.
 
+## P6a: the rigid-body car (internal/sim carstunt.go, Map.CarModel "rigid")
+
+P2a's glued model (above) held the car on by `Hold` and turned its speed into the
+road's plane: on a wall ride or a steep bank it either stuck or fell off as a wreck, a
+bank change snapped its up, and nothing about a stunt was physics. The rigid body
+replaces it, map by map (`Map.CarModel = "rigid"`; lab_stunt first; rc_infinite_loop
+keeps the glued model, moved verbatim to `carglue.go`, until its stunts are rebuilt for
+it: boost pads, the curved wall ride).
+
+- A box-inertia body (`inertia` scale in cars.json) stepped in 8 fixed sub-steps per
+  tick (semi-implicit Euler, gyroscopic term). Gravity is 20 m/s² straight down,
+  everywhere: no sticking.
+- Four raycast wheels along the car's own down, each a spring-damper (`freq` Hz,
+  `damping` ratio per car type in cars.json) with a bump stop past `travel`; a face more
+  than 60° off the car's up is not a wheel contact (a wall is the body's).
+- Tyres per wheel in the contact plane: the grip across and the engine, brakes and
+  rolling resistance along, all inside the friction circle `mu · load · h`
+  (`mu` is now a friction coefficient; `downforce` a real aero term, racecar only).
+  The engine fades out as the *wheel* nears the top speed (not the body: pushing on
+  the body speed fed energy into a climb).
+- Air control is a game rule in physical form: capped torques. Throttle and brake
+  pitch the car (the wheels' spin reaction), steering yaws it weakly, steering with the
+  handbrake rolls it; none past `carAirRate` about an axis, none while the spin's
+  energy is past that rate about the hardest axis. No nose-follow: a car flies as it
+  left the lip.
+- Body contacts: the car's own box (its floor `ride` over the wheels' contact, the
+  ends past the axles rising at a 27° approach angle so a low car's overhangs clear a
+  loop), touching by twelve points (corners, long edges' middles) against hulls, boxes
+  and the other cars' discs, with restitution and friction impulses. It lies flat on
+  its roof. (Three wide spheres first: the car rolled on them like a ball, sank its
+  wheel probes under the floor and the bump stops launched it 5 m up.)
+- `Flip` counts only while the car is stopped on its roof or side (`CarFlipWreck`,
+  1.5 s); `World.CarFlipLimit` gives the server each model's limit.
+- Measured on lab_stunt: coasting conserves ½v² + g·y through the loop; a coasting
+  buggy leaves the loop's ceiling at 11 m. Held at a speed by the throttle, the buggy
+  clears the loop from 13 m/s (15 pinned; 12 falls: the top needs v²/r ≥ g, 12 m/s at
+  its 7.2 m radius, and the 15 m climb costs more than the engine puts back). Every type holding W clears the loop, the
+  jump, the spiral and the banked corner; none clears the wall ride (a straight plank
+  at 80°) or the 7 m barrel roll at run-up speed (`TestStuntBeyondRunUp` pins that until
+  the stunts are rebuilt). The hovercraft leaves the kicker nose down (its rear wheels
+  are last on the ramp) and lands past the 24 m landing slope at 28.5 m/s.
+
 ## P2b: roads are solid to everything else
 
 - On foot (internal/sim hulls.go, after each sub-step's box moves): the body's box is

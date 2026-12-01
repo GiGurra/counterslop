@@ -280,7 +280,7 @@ func (s *Server) tickCars(dt float64) {
 		if s.outOfWorld(c.sim.Pos) {
 			s.carHome(c)
 		}
-		if c.sim.Flip >= sim.CarFlipWreck && c.sim.HP > 0 { // on its roof or side (the stunt model)
+		if c.sim.Flip >= w.CarFlipLimit() && c.sim.HP > 0 { // on its roof or side (the stunt model)
 			s.carFlipped(c)
 		}
 		c.sync()
