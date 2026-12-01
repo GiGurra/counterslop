@@ -2029,7 +2029,7 @@ export function installTestApi(g) {
         ghost: { shown: !!g.ghostShown, best: g.ghost?.best?.t ?? 0, recording: g.ghost?.recording ?? 0 }, // the ghost of our best run (ghost.js)
         // The cars as drawn (game/cars.js, models/car.js): type, HP, the looks bits and the animation phases (rounded).
         cars: Object.fromEntries(g.cars.list.map((c) => { const a = g.cars.anim(c.id), r = (v) => Math.round(v * 100) / 100;
-          return [c.id, { k: c.k, hp: c.hp, fx: c.fx | 0, ...(a ? { wheel: r(a.wheel), trackL: r(a.trackL), trackR: r(a.trackR), swivel: r(a.swivel), lean: r(a.lean), flame: r(a.flame), pad: r(a.pad) } : {}) }]; })),
+          return [c.id, { k: c.k, hp: c.hp, fx: c.fx | 0, ...(a ? { wheel: r(a.wheel), trackL: r(a.trackL), trackR: r(a.trackR), swivel: r(a.swivel), lean: r(a.lean), flame: r(a.flame), pad: r(a.pad) } : {}), padHit: !!g.cars.padHit(c.id), lights: g.cars.fireLights.filter((l) => l.key.endsWith(`:${c.id}`)).map((l) => l.key.split(":")[0]).join(" ") }]; })),
         sound: g.testCtl.lastSpatial ?? null, // the last positional sound as we hear it (game/spatial.js): pan, gain, dir, cut (Hz), hrtf
         crosshair: g.testCtl.crosshair ?? null, // drawn last frame (crosshair.js, centred): gap (px, the lines' inner tips), r (the spread cone's own radius, px), x/y (where the next shot's cone is centred, px from the screen centre)
         spray: { idx: g.arsenal.recoil, shot: g.arsenal.shotIdx }, // the recoil spray: index as of the last shot, the index that shot used
@@ -2077,6 +2077,8 @@ export function installTestApi(g) {
         carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}
         seatPoses: g.testCtl.seatPoses ?? null, // seated bodies in stunt cars as drawn (cars.js seatPose): {own, remotes: [{id, off: degrees from the car's up, hit: region first hit from above, carUp}]}
+        padScreen: g.testCtl.padScreen ?? 0, // a boost pad's screen edge glow and speed lines on our view, 0..1 (main.js, padfx.js padScreen)
+        sfxPlays: { ...g.sfxPlays }, // how often each catalog sound was played (main.js sfx)
         padKick: g.testCtl.padKick ?? 0, // a boost pad's FOV kick on our view, 0..1 (main.js)
         chaseUp: g.testCtl.chaseUp ?? null, // the chase camera's up in a stunt car (carcam.js stuntFrame; null: level, the world's)
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)

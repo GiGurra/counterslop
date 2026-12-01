@@ -126,9 +126,11 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
   // car's sides and roof behind it, flickering (seeded per car), as long as it lasts.
   const done = () => {
     if (a.pad > 0.05) {
+      // Along the sides, ending within ~2.5 m of the tail: the chase camera (3.2 m back,
+      // 1.7 up) never looks through one (they once ran 9 m back: screen-wide bars).
       for (let i = 0; i < 6; i++) {
-        const sx = (i % 3 - 1) * w * 0.55, sy = (i < 3 ? 0.35 : 0.85) * h + ride, ph = ((time * 2.2 + i * 0.37 + id * 0.13) % 1);
-        const len = (1.5 + 3 * a.pad) * (0.6 + 0.4 * Math.sin(i * 2.1 + id)), z = l / 2 + 0.4 + ph * 2.5;
+        const sx = (i % 2 ? 1 : -1) * w * (0.58 + 0.08 * (i >> 1)), sy = (0.3 + 0.25 * (i >> 1)) * h + ride, ph = ((time * 2.2 + i * 0.37 + id * 0.13) % 1);
+        const len = (0.6 + 0.9 * a.pad) * (0.6 + 0.4 * Math.sin(i * 2.1 + id)), z = l * 0.2 + ph * 1.6;
         G(sx, sy, z + len / 2, 0.05, 0.05, len * (1 - ph * 0.5), "neonLime", a.pad);
       }
     }

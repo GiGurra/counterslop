@@ -794,6 +794,7 @@ export function mountHud(el, actions) {
           </select></div>
         ${check("r_muzzle_light", "Muzzle flash lighting", "muzzle-light")}
         ${check("r_fx_lights", "Fire, blast & car weapon lighting", "fx-lights")}
+        ${check("cl_reduce_flash", "Reduce flashing (boost pads: no screen flash, dimmer lights)", "reduce-flash")}
         ${check("r_dynflood", "Flash light flood (experimental)", "dynflood")}
         <div ...${gate("r_dynlight_shadows")}><span>Flood: flashes with shadows</span>${whyOf("r_dynlight_shadows")}
           <select class="dynlight-shadows" value=${String(v.r_dynlight_shadows)} onChange=${(e) => set("r_dynlight_shadows", e.target.value)} disabled=${!+v.r_muzzle_light || !+v.r_dynflood || !!na("r_dynlight_shadows")}>

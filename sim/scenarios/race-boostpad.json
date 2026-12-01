@@ -1,0 +1,398 @@
+{
+ "description": "A boost pad felt, driven as a player (tk_94e55c64): on rc_infinite_loop alice boards the buggy on the grid and holds W (real keys) down the start straight onto its pad (capped, before the loop); bob watches from beside it. Before the pad nothing. On it, for both: the push (sim Car.Pad, fx FX_PAD), the car glowing lime and carrying its light (padfx.js: carpad), the hit's flash over the pad (padhit) and sparks, long lime flames, the pad's zap played once (sfxPlays.carPadOn: the Shift boost's whump layered); for alice also the speedo flashing, the FOV kick and the screen's edges glowing lime with speed lines (padScreen), faint with cl_reduce_flash 1. (2.5 s on all off again: stunt-boostpad, on lab_stunt's straight.) Bob sets Reduce flashing in the Options and back (uiField). (The lights don't show in the shots: headless Chrome renders in software, r_muzzle_light off.)",
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -3,
+      30.6,
+      0.5
+     ],
+     "yaw": 0,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      9,
+      34,
+      -14
+     ],
+     "yaw": 0.45,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1,
+     "padKick": 0,
+     "padScreen": 0,
+     "cars.1.fx": [
+      "<",
+      16
+     ],
+     "cars.1.padHit": false,
+     "cars.1.lights": ""
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.1.fx": [
+      "<",
+      16
+     ],
+     "cars.1.padHit": false,
+     "cars.1.lights": ""
+    }
+   ]
+  },
+  {
+   "snapshot": "before-pad",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.pos.2": [
+      "<",
+      -25
+     ],
+     "padKick": [
+      ">",
+      0.5
+     ],
+     "padScreen": [
+      ">",
+      0.55
+     ],
+     "hud.speedoPad": true,
+     "cars.1.fx": [
+      ">",
+      15
+     ],
+     "cars.1.pad": [
+      ">",
+      0.9
+     ],
+     "cars.1.padHit": true,
+     "cars.1.lights": [
+      "has",
+      "carpad"
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.1.lights": [
+      "has",
+      "padhit"
+     ]
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.1.fx": [
+      ">",
+      15
+     ],
+     "cars.1.pad": [
+      ">",
+      0.9
+     ],
+     "cars.1.flame": [
+      ">",
+      0.9
+     ],
+     "cars.1.padHit": true,
+     "cars.1.lights": [
+      "has",
+      "carpad"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "on-pad",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "sfxPlays.carPadOn": 1
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "sfxPlays.carPadOn": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_reduce_flash 1"
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.1.fx": [
+      ">",
+      15
+     ],
+     "padScreen": [
+      "~",
+      [
+       0.2,
+       0.1
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_reduce_flash 0"
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "padScreen": [
+      ">",
+      0.55
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "after-pad",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "uiField",
+   "args": [
+    ".reduce-flash",
+    "1"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.cl_reduce_flash": 1
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "uiField",
+   "args": [
+    ".reduce-flash",
+    "0"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.cl_reduce_flash": 0
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  }
+ ],
+ "clients": [
+  "alice",
+  "bob"
+ ]
+}

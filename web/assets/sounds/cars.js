@@ -173,14 +173,17 @@ export function carBoostOn(sp) {
   env(noise(t, 0.6, "bandpass", 800, 0.8), t, 0.35, 0.15, 0.4).connect(o);
 }
 
-// A boost pad's push starting: an electric zap sweeping up (a saw through a
-// rising band), a whoosh of air past and a low thump.
+// A boost pad's push starting: the Shift boost's whump (carBoostOn), louder, longer and
+// an octave's sweep higher, layered with an electric zap sweeping up (a saw through a
+// rising band), a long rising whoosh of air and a low impact thump.
 export function carPadOn(sp) {
   if (!live()) return;
   const t = now(), o = dest(sp);
-  env(osc("sine", 90, 45, t, 0.3), t, 0.45, 0.004, 0.26).connect(o);
-  filter(env(osc("sawtooth", 160, 1400, t, 0.4), t, 0.22, 0.01, 0.38), "bandpass", 1200, 2).connect(o);
-  env(noise(t, 0.9, "highpass", 1500, 0.7), t, 0.3, 0.12, 0.7).connect(o);
+  env(osc("sine", 70, 280, t, 0.5), t, 0.8, 0.005, 0.45).connect(o); // the boost's whump, up an octave's sweep
+  env(noise(t, 1.2, "bandpass", 900, 0.8), t, 0.55, 0.15, 0.9).connect(o); // its rush, longer
+  env(osc("sine", 90, 40, t, 0.35), t, 0.7, 0.003, 0.3).connect(o); // the impact
+  filter(env(osc("sawtooth", 160, 1800, t, 0.5), t, 0.3, 0.01, 0.45), "bandpass", 1300, 2).connect(o); // the zap
+  filter(env(noise(t, 2.2, "highpass", 600, 0.5), t, 0.35, 0.6, 1.5), "bandpass", 2400, 1.2).connect(o); // the whoosh rising past
 }
 
 // The pit lane: an impact wrench's ratchet.

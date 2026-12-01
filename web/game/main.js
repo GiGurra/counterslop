@@ -77,6 +77,7 @@ import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, roadFrames
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
+import { padScreen } from "./padfx.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -90,7 +91,8 @@ import { deathCaption } from "../ui/deathcaption.js";
 import { hudPlayers } from "../ui/scoreorder.js";
 import { createLoadReporter, loadView, ownProgress } from "./loading.js";
 // The sounds, each call timed as section "audio" while the profiler is on (WebAudio graph building).
-const sfx = Object.fromEntries(Object.entries(sfxRecipes).map(([k, f]) => [k, typeof f === "function" ? (...a) => (prof.on ? prof.scope("audio", () => f(...a)) : f(...a)) : f]));
+const sfxPlays = {}; // TEST: how often each sound of the catalog was played (testapi sfxPlays)
+const sfx = Object.fromEntries(Object.entries(sfxRecipes).map(([k, f]) => [k, typeof f === "function" ? (...a) => { sfxPlays[k] = (sfxPlays[k] || 0) + 1; return prof.on ? prof.scope("audio", () => f(...a)) : f(...a); } : f]));
 
 const SEND_HZ = 30, BASE_FOV = 1.3; // vertical fov (radians) unzoomed, as gl.js
 
@@ -948,7 +950,7 @@ const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mo
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT), tilt: (pos, air) => tiltRoad(pos, air) });
 const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
-const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now) }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
+const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now), reduceFlash: () => settings.get().cl_reduce_flash }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
 const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
 const radar = createRadar();
 // Bullet holes and casings for the round, with their sounds (anyone's, near us).
@@ -961,6 +963,9 @@ let spot = new Set(); // enemies our team sees now (the server's list in each sn
 const screenFx = document.createElement("div");
 screenFx.className = "screenfx";
 document.getElementById("hud")?.before(screenFx);
+const padFx = document.createElement("div"); // a boost pad's push on our car: the edges' glow and speed lines (style.css .padfx)
+padFx.className = "padfx";
+document.getElementById("hud")?.before(padFx);
 let screenFxKey = "";
 // Tickets mode: where we respawn and with which kit (game/tickets.js); the
 // last self-snapshot for the spawn screen's countdown.
@@ -1568,6 +1573,7 @@ let chaseFrame = null;
 // seatQ: the stunt car orientation our seated body turns with (null: on foot, a classic car).
 const seatQ = (b) => { const q = b && b.car && !b.dead && b.carState?.q; return q && (q[0] || q[1] || q[2] || q[3]) ? q : null; };
 let padKick = 0; // 0..1: a boost pad's FOV kick, eased (render)
+let padWas = false, padHitAt = -Infinity, padFxLevel = 0; // our car's pad push last frame; its start (flashClock s); the screen overlay's opacity
 const PAD_FOV_KICK = 0.1; // the view widens by this much (of BASE_FOV) at a pad's full push
 let chaseAim = null; // [yaw, pitch]: the world aim of our last command under the chase camera (buildCmd)
 let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
@@ -2140,7 +2146,7 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...boats.solids(time, now, ownBoat));
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
   for (const l of nades.lights(now)) fxLight(l); // fire pools burning
-  for (const l of cars.fireLights) fxLight(l); // burning cars and wrecks
+  for (const l of cars.fireLights) fxLight(l); // burning cars and wrecks; boosted cars and their pad hits (padfx.js)
   if (TEST) { seatProbe = { own: null, remotes: [] }; for (const r of shown) if (r.q) seatProbe.remotes.push({ id: r.id, ...seatPose(r, r.q) }); testCtl.seatPoses = seatProbe; } // seated bodies in stunt cars: drawn and hit pose up vs the car's (cars.js seatPose)
   if (TEST && testCtl.seatGap) seatGapProbe(testCtl.seatGap, cars.drawn, shown); // seated remotes vs their cars' seats as drawn (testapi seatGapStart)
   if (chaseSelf && me && !testCtl.camera) { const st = { id: myId, team: myTeam, p: chaseSelf.pos, yaw: chaseSelf.aim[0], pitch: chaseSelf.aim[1], rgb: hexRgb(myColor), time, crouch: 1, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: 0, q: chaseSelf.q }; solids.push(...playerParts(st)); if (TEST) seatProbe.own = chaseSelf.q ? seatPose(st, chaseSelf.q) : null; } // the chase camera sees us in the seat (a stunt car's: turned with it)
@@ -2171,7 +2177,14 @@ function render(now, alpha, latch, dt = 0) {
   const scoped = !!viewmodel && !watched && arsenal.scoped, scope = scoped && arsenal.weapon()?.scope;
   // A boost pad's push on our car (sim Car.Pad): the view widens a little (eased in fast, out slow).
   const padOn = !!(me && me.car && !me.dead && me.carState?.pad > 0 && !observing());
+  if (padOn && !padWas) padHitAt = flashClock; // the push's first frame: the screen's flash (padfx.js padScreen)
+  padWas = padOn;
   padKick += ((padOn ? 1 : 0) - padKick) * Math.min(1, dt * (padOn ? 8 : 2.5));
+  { // the screen's edges glow lime with speed lines while pushed (padfx.js padScreen; cl_reduce_flash tones it down)
+    const v = Math.round(padScreen(padKick, flashClock - padHitAt, !!settings.get().cl_reduce_flash) * 100) / 100;
+    if (v !== padFxLevel) { padFxLevel = v; padFx.style.opacity = String(v); padFx.classList.toggle("on", v > 0); }
+    if (TEST) testCtl.padScreen = v;
+  }
   const viewFov = scope ? scope.fov : padKick > 0.01 ? BASE_FOV * (1 + PAD_FOV_KICK * padKick) : undefined;
   if (TEST) testCtl.padKick = Math.round(padKick * 100) / 100;
   const overlay = viewmodel && !scoped && !(editor.active && !watched) ? viewmodelParts(eye, yaw, pitch, viewmodel, viewmodel.id) : [];
@@ -2586,7 +2599,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

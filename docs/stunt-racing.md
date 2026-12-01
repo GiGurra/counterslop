@@ -485,6 +485,16 @@ the rigid body, every map without the classic car (untouched).
   75-92 m; capped: 29.8 for all. Past its top speed a car sheds speed at its `drag`
   (0.2/s: 5–7 m/s² at 30 m/s) once the boost ends. The faster flights off
   rc_infinite_loop's jump re-sized its knoll (19.3 m to 45 m: `ilKnollLen`).
+- **Feeling a pad** (tk_94e55c64; web/game/padfx.js, all presentation off the fx bit
+  `FX_PAD`, so the same for the driver and everyone watching): the car glows lime for the
+  whole push and carries a light (`carpad:<id>`, lighting the road and walls around it);
+  the push's first frame flashes a light over the pad (`padhit:<id>`) and throws sparks;
+  the zap (`carPadOn`) is the Shift boost's whump layered with a zap, an impact and a
+  rising whoosh, and the engine hums under it; long lime flames and side streaks (kept
+  short of the chase camera: they once ran 9 m back, through it); for the driver the
+  speedo flashes, the FOV kicks and the screen's edges glow lime with speed lines
+  (`.padfx`, `padScreen`). `cl_reduce_flash` (Options, Video) drops the screen flash and
+  dims the lights. Scenario race-boostpad drives it with real keys on rc_infinite_loop.
 - **The curved wall ride** (`prefabs.RoadWallCurve(r, a, bank, in)`): a corner banked from
   flat toward vertical over `in` m, holding, and back, turning about the world's vertical
   (the road stays level). In the transitions the curvature follows sin of the bank: no
@@ -547,6 +557,13 @@ speed (a pad a few seconds before them); the hovercraft lifts for the spiral.
 rc_infinite_loop runs the rigid model; its stunts rebuilt for it from
 the table above:
 
+- **The loop's pad** (tk_94e55c64): the start straight is 25 m, a 20 m pad capped at
+  25 m/s, 15 m (60 m as before: the closure is unchanged). Capped because the stunt car
+  holds its speed over the loop's top: entered at 32-35 m/s (an uncapped pad's top + 8)
+  it pulls 11-14 g; at 25 the peak is 7.6-9.2 g (TestInfiniteLoopLoopLoad: under 10).
+  Lap 1 off the grid every type enters at 24.9-28.2 m/s (buggy 23.7 before), over the
+  top at 23.7-25.5. At 26 two bots of four fell off the loop's exit in the race
+  (TestBotsRaceEveryTrack). A capped pad gives the full push's effects and duration.
 - **The corkscrew** (`RoadCorkscrew(8, 1.1, 0.3)`) replaces the barrel roll on the bridge,
   a 30 m/s pad 20 m before it (it needs ~14 m/s upside down).
 - **The wall ride** is the west lobe's south-east corner: `RoadWallCurve(20, π/2, 1.4, 20)`,

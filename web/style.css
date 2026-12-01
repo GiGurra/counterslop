@@ -629,6 +629,17 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
   filter: drop-shadow(0 0 6px #f00a); }
 /* Flash whiteout / inside a smoke: over the world, under the HUD. */
 .screenfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
+/* A boost pad's push on our car (main.js, padfx.js padScreen sets the opacity): the
+   screen's edges glow lime and speed lines rush out from the middle. */
+.padfx { position: fixed; inset: 0; pointer-events: none; opacity: 0; overflow: hidden;
+  background: radial-gradient(ellipse at center, transparent 45%, rgba(150, 255, 60, 0.18) 72%, rgba(170, 255, 80, 0.55) 100%); }
+.padfx::before { content: ""; position: absolute; inset: -25%; display: none;
+  background: repeating-conic-gradient(from 0deg, rgba(220, 255, 170, 0.5) 0deg 0.6deg, transparent 0.6deg 7deg);
+  -webkit-mask: radial-gradient(circle, transparent 32%, #000 62%); mask: radial-gradient(circle, transparent 32%, #000 62%);
+  animation: padlines 0.32s linear infinite; }
+.padfx.on::before { display: block; }
+@keyframes padlines { from { transform: scale(1) rotate(0deg); opacity: 1; } to { transform: scale(1.18) rotate(3deg); opacity: 0.6; } }
+@media (prefers-reduced-motion: reduce) { .padfx::before { animation: none; } }
 
 /* kill feed rows: killer, weapon icon, flair, victim */
 .feed .kill-row { display: flex; align-items: center; gap: 7px; font-weight: 600; }

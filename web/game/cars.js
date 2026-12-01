@@ -12,6 +12,8 @@
 // flames: models/car.js stepCarAnim) is advanced once a frame in solids().
 import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
+import { padGlow, glowParts, padLight, padHitLight, sparkParts } from "./padfx.js";
+import { chain, translate, scale } from "../engine/math.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
@@ -53,21 +55,24 @@ export function carFxOf(car, f, b) {
 // clock(now) -> the server tick drawn at now (net.js remotes.drawTick: the
 // remotes' interpolation clock; null: the newest snapshot's cars as they are).
 export const ENGINE_RANGE = 45; // m: engines further away aren't heard (nor started)
-export function createCars({ engine = null, spatial = null, sfx = {}, clock = null, tickHz = 100 } = {}) {
+// reduceFlash() -> cl_reduce_flash: a boost pad's flashes toned down (padfx.js).
+export function createCars({ engine = null, spatial = null, sfx = {}, clock = null, tickHz = 100, reduceFlash = () => false } = {}) {
   let live = [], animAt = null, pitAt = -Infinity, drawnCars = [], fires = [], cache = { now: NaN, out: [] };
   const hist = new Map(); // car id -> [{tick, c}] oldest first (carAt)
   const engines = new Map(); // car id -> its engine's sound handle
   const boosting = new Map(); // car id -> boosting last frame (the boost's whump on the edge)
   const padding = new Map(); // car id -> a boost pad's push on last frame (its zap on the edge: carPadOn)
   const anims = new Map(); // car id -> its animation phases
+  const padHits = new Map(); // car id -> {at: s (solids' clock), pos, yaw, on}: its last boost pad hit (padfx.js: flash, sparks)
   const animOf = (id) => { let a = anims.get(id); if (!a) anims.set(id, (a = newCarAnim())); return a; };
   const cars = {
     get list() { return live; },
-    // The burning cars' lights as last drawn (solids(): models/car.js damageLight; keyed: add each every frame).
+    // The burning cars' and boosted cars' lights as last drawn (solids(): models/car.js damageLight, padfx.js; keyed: add each every frame).
     get fireLights() { return fires; },
     // The cars as solids() last drew them: [{id, k, d, pos, yaw, pitch, roll, speed}] (tests: seats).
     get drawn() { return drawnCars; },
     anim: (id) => anims.get(id) || null,
+    padHit: (id) => padHits.get(id) || null, // its last boost pad hit (tests)
     get engines() { return engines.size; },
     // Every frame: start, rev and stop the engines (listener: where we hear from;
     // null: nowhere); own: as in solids (our car's speed and looks bits);
@@ -172,6 +177,22 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
       drawnCars = []; fires = [];
       const tk = clock ? clock(now) : null, st = tk == null ? now / 1000 : tk / tickHz; // the flames' flicker: the server's clock
       const fire = (d) => { const l = damageLight(d, st); if (l) fires.push(l); };
+      const reduce = !!reduceFlash(), wall = now / 1000;
+      // A boost pad's push (padfx.js): the car glows and carries a light; on the push's
+      // first frame (fx FX_PAD on) a flash over the pad and a burst of sparks.
+      const padded = (id, fx, pos, yaw, parts) => {
+        const a = anims.get(id), on = (fx & FX_PAD) !== 0, h = padHits.get(id);
+        if (on && !h?.on) padHits.set(id, { at: wall, pos: [...pos], yaw, on: true });
+        else if (h) h.on = on;
+        const hit = padHits.get(id), age = hit ? wall - hit.at : Infinity;
+        const level = on && a ? a.pad : 0; // the glow and its light: while the push is on (the fx bit), eased in
+        const lit = padLight({ id, pos, pad: level, t: st, reduce });
+        if (lit) fires.push(lit);
+        if (hit) { const hl = padHitLight({ id, pos: hit.pos, age, reduce }); if (hl) fires.push(hl); }
+        const glowed = glowParts(parts, padGlow(level, st));
+        return hit && age < 1 ? [...glowed, ...sparkParts({ id, pos: hit.pos, yaw: hit.yaw, age }, chain, translate, scale)] : glowed;
+      };
+      for (const id of padHits.keys()) if (!live.some((c) => c.id === id)) padHits.delete(id);
       return cars.drawnAt(now).flatMap((c) => {
         const spec = carSpec(c.k);
         if (!spec) return [];
@@ -181,14 +202,14 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
           fire({ spec, pos: o.pos, yaw: o.yaw, hp: o.hp, maxHP: c.mhp, id: c.id });
           drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, speed: Math.hypot(o.vel[0], o.vel[2]) });
           stepCarAnim(a, { spec, fwd: own.fwd, yawVel: o.yawVel, steer: o.steer, vel: o.vel, yaw: o.yaw, fx: own.fx | 0 }, dt);
-          return withShield(c, o.pos, spec, time, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
-            { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id }));
+          return withShield(c, o.pos, spec, time, padded(c.id, own.fx | 0, o.pos, o.yaw, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
+            { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id })));
         }
         fire({ spec, pos: c.p, yaw: c.y, hp: c.hp, maxHP: c.mhp, id: c.id });
         drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, speed: Math.hypot(c.v[0], c.v[2]) });
         stepCarAnim(a, { spec, fwd: c.f, yawVel: c.yv || 0, steer: c.st, vel: c.v, yaw: c.y, fx: c.fx | 0 }, dt);
-        return withShield(c, c.p, spec, time, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
-          { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id }));
+        return withShield(c, c.p, spec, time, padded(c.id, c.fx | 0, c.p, c.y, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
+          { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id })));
       });
     },
   };

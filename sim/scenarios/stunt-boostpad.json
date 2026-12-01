@@ -1,5 +1,5 @@
 {
- "description": "Boost pads (tk_959e7aa7): alice drives lab_stunt's tank down the roll lane over its (capped) pad with the chase camera, bob watches from beside the pad. Before it nothing; on it the pad's timed push (sim Car.Pad, the fx bit FX_PAD) shows for both: long lime flames and speed streaks off the car (alice's own and bob's remote), the speedo flashing lime and the view's FOV kick for alice (the zap and the hum are the engine loop's: not captured); the pad itself bright chevrons racing forwards. Some 2.5 s after the pad (through the corkscrew) it is all off again",
+ "description": "Boost pads (tk_959e7aa7): alice drives lab_stunt's tank down the roll lane over its (capped) pad with the chase camera, bob watches from beside the pad. Before it nothing; on it the pad's timed push (sim Car.Pad, the fx bit FX_PAD) shows for both: long lime flames and speed streaks off the car (alice's own and bob's remote), the speedo flashing lime and the view's FOV kick for alice (the zap and the hum are the engine loop's: not captured); the pad itself bright chevrons racing forwards. Some 2.5 s after the pad (through the corkscrew) it is all off again. Since tk_94e55c64 also: the car's glow light (padfx.js carpad) and the screen's edge glow (padScreen) on with the push, off after",
  "clients": [
   "alice",
   "bob"
@@ -163,7 +163,9 @@
      "cars.3.fx": [
       "<",
       16
-     ]
+     ],
+     "padScreen": 0,
+     "cars.3.lights": ""
     }
    ]
   },
@@ -214,6 +216,15 @@
      "cars.3.pad": [
       ">",
       0.5
+     ],
+     "padScreen": [
+      ">",
+      0.55
+     ],
+     "cars.3.padHit": true,
+     "cars.3.lights": [
+      "has",
+      "carpad"
      ]
     }
    ]
@@ -261,7 +272,12 @@
      "cars.3.fx": [
       "<",
       16
-     ]
+     ],
+     "padScreen": [
+      "<",
+      0.1
+     ],
+     "cars.3.lights": ""
     }
    ]
   },
