@@ -76,7 +76,7 @@ import { createCarGear } from "./cargear.js";
 import { chaseEye, convergeAim, stuntFrame, frameHeading, followView } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
-import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe } from "./cars.js";
+import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -742,7 +742,7 @@ function onServerMsg(m) {
       break;
     case "impacts": // sv_showimpacts: the poses the server traced our shot against (blue)
       testCtl.lastImpacts = m;
-      impacts.push({ life: 2, color: [0.3, 0.55, 1], end: m.end, poses: m.poses.map((r) => ({ p: r.p, yaw: r.yaw, pitch: r.pitch, crouch: !!r.c, team: r.team, id: r.id, gait: gaitFromWire(r.g), t: r.t })) });
+      impacts.push({ life: 2, color: [0.3, 0.55, 1], end: m.end, poses: m.poses.map((r) => ({ p: r.p, yaw: r.yaw, pitch: r.pitch, crouch: !!r.c, team: r.team, id: r.id, gait: gaitFromWire(r.g), t: r.t, q: r.q || null })) });
       if (impacts.length > 12) impacts.shift();
       break;
     case "sync": // test harness (lockstep cases): everything sent before this has arrived
@@ -1329,7 +1329,7 @@ setInterval(() => {
 // Movement goes to the server as per-tick commands (simTick); the server moves us.
 
 // A sampled remote's pose state (what the server traces: gen/boxmodel.js st).
-const poseOfRemote = (r) => ({ p: r.p, yaw: r.yaw, pitch: r.pitch, crouch: !!r.c, team: r.team, id: r.id, gait: r.g, t: r.t, gv: r.gv | 0 });
+const poseOfRemote = (r) => ({ p: r.p, yaw: r.yaw, pitch: r.pitch, crouch: !!r.c, team: r.team, id: r.id, gait: r.g, t: r.t, gv: r.gv | 0, q: r.q || null }); // q: a stunt car's seat as drawn (cars.seat)
 
 function fxFor(id) {
   let fx = remoteFx.get(id);
@@ -1565,6 +1565,10 @@ function specCamProbe(t, first, eye, frame, now) {
 // The chase camera's frame in a stunt car (carcam.js stuntFrame: turned with the car
 // through a loop or a roll; null: level) and its state between frames.
 let chaseFrame = null;
+// seatQ: the stunt car orientation our seated body turns with (null: on foot, a classic car).
+const seatQ = (b) => { const q = b && b.car && !b.dead && b.carState?.q; return q && (q[0] || q[1] || q[2] || q[3]) ? q : null; };
+let chaseAim = null; // [yaw, pitch]: the world aim of our last command under the chase camera (buildCmd)
+let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
 const stuntCam = {};
 // cl_carcam_follow (carcam.js followView): seated, the view eases to the car's heading;
 // carFollow its state (null: not seated), looked: a look (mouse, drag, gyro) this frame.
@@ -1583,7 +1587,8 @@ const buildCmd = () => {
   if (me && me.car && me.carState && !me.dead && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: aim from the seat at what the crosshair is on (carcam.js)
     const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch, chaseFrame);
     [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250, chaseFrame);
-  }
+    chaseAim = [cmd.yaw, cmd.pitch]; // the world aim (the server's p.Yaw/p.Pitch): our body in the seat is drawn with it
+  } else chaseAim = null;
   if (leaveRefused(me, cmd.b, lastCmdB)) hud.feed(LEAVE_REFUSED); // E / OUT mid-race: the server keeps us in; say so
   lastCmdB = cmd.b;
   return cmd;
@@ -2056,7 +2061,8 @@ function render(now, alpha, latch, dt = 0) {
       if (chaseFrame) frame = chaseFrame;
       if (TEST) testCtl.chaseUp = chaseFrame ? [chaseFrame[4], chaseFrame[5], chaseFrame[6]].map((v) => Math.round(v * 1e3) / 1e3) : null;
       viewmodel = null;
-      chaseSelf = { pos, crouch: 1 };
+      const q = ownCar.car.q, stunt = q && (q[0] || q[1] || q[2] || q[3]);
+      chaseSelf = { pos, crouch: 1, q: stunt ? q : null, aim: stunt && chaseAim ? chaseAim : [me.yaw, me.pitch] }; // a stunt car: turned with it, the aim in the world (me.yaw is in the chase frame)
     }
     // The crosshair (crosshair.js): centred, its gap covering the next shot's cone
     // around its true direction (the whole spray offset; the view shows only the punch).
@@ -2130,8 +2136,9 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
   for (const l of nades.lights(now)) fxLight(l); // fire pools burning
   for (const l of cars.fireLights) fxLight(l); // burning cars and wrecks
+  if (TEST) { seatProbe = { own: null, remotes: [] }; for (const r of shown) if (r.q) seatProbe.remotes.push({ id: r.id, ...seatPose(r, r.q) }); testCtl.seatPoses = seatProbe; } // seated bodies in stunt cars: drawn and hit pose up vs the car's (cars.js seatPose)
   if (TEST && testCtl.seatGap) seatGapProbe(testCtl.seatGap, cars.drawn, shown); // seated remotes vs their cars' seats as drawn (testapi seatGapStart)
-  if (chaseSelf && me && !testCtl.camera) solids.push(...playerParts({ id: myId, team: myTeam, p: chaseSelf.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: 1, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: 0 })); // the chase camera sees us in the seat
+  if (chaseSelf && me && !testCtl.camera) { const st = { id: myId, team: myTeam, p: chaseSelf.pos, yaw: chaseSelf.aim[0], pitch: chaseSelf.aim[1], rgb: hexRgb(myColor), time, crouch: 1, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: 0, q: chaseSelf.q }; solids.push(...playerParts(st)); if (TEST) seatProbe.own = chaseSelf.q ? seatPose(st, chaseSelf.q) : null; } // the chase camera sees us in the seat (a stunt car's: turned with it)
   if (map?.signs?.length) { const st = moverTime(now, alpha); solids.push(...signSolids(map, { t: st, now: time, values: signValues(map, st, rounds.state, roster) })); } // signs on the rocket, live counters and clocks
   solids.push(...editor.parts(time));
   for (const p of puffs) solids.push({ m: chain(translate(...p.p), scale(p.size, p.size, p.size)), color: p.color, emit: 1 });
@@ -2139,7 +2146,7 @@ function render(now, alpha, latch, dt = 0) {
   if (testCtl.camera) {
     // Free camera: the local player is drawn too, since we're not looking through their eyes.
     ({ eye, yaw, pitch, far: camFar, haze: camHaze } = testCtl.camera);
-    if (me && !spectating()) solids.push(...playerParts({ id: myId, team: myTeam, p: me.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: me.crouched ? 1 : 0, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: me.grav | 0 }));
+    if (me && !spectating()) solids.push(...playerParts({ id: myId, team: myTeam, p: me.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: me.crouched ? 1 : 0, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: me.grav | 0, q: seatQ(me) }));
     viewmodel = null;
     frame = null;
   }

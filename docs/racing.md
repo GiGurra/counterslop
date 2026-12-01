@@ -120,7 +120,8 @@ both codecs, replays). Phase 4 animates wheels, tracks and the skirt from these.
 **Driving** (`car_shared.go`, shared with the client): E within 3.2 m of a free
 car (feet, x and z) takes its driver's seat (`boardCar`; before a boat). The
 driver's body stays a world body, crouched in the seat (`CarSpec.Seat`, turned
-and tilted with the car: `CarSeatWorld`), so shots, hits and bots see it there;
+and tilted with the car: `CarSeatWorld`; in a stunt car the body turns with the car's
+orientation too: `PoseState.Q`, docs/stunt-racing.md), so shots, hits and bots see it there;
 the head and torso stick out. `DriveStep` is the driver's command: W/S throttle
 and brake/reverse, A/D steering, jump (Space) the handbrake, the other cars'
 discs to bump into. The self-snapshot carries the car (`me.car`, `me.cb`: its

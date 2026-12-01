@@ -2076,6 +2076,7 @@ export function installTestApi(g) {
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}
+        seatPoses: g.testCtl.seatPoses ?? null, // seated bodies in stunt cars as drawn (cars.js seatPose): {own, remotes: [{id, off: degrees from the car's up, hit: region first hit from above, carUp}]}
         chaseUp: g.testCtl.chaseUp ?? null, // the chase camera's up in a stunt car (carcam.js stuntFrame; null: level, the world's)
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts

@@ -38,12 +38,15 @@ func PartCorners(p *ModelPart, st PoseState) [8]Vec3 {
 		for _, y := range []float64{-0.5, 0.5} {
 			for _, z := range []float64{-0.5, 0.5} {
 				v := Vec3{c[0] + x*s[0], c[1] + y*s[1], c[2] + z*s[2]}
+				cy, sy, cp, sp := PoseAim(st) // seated: the aim in the seat's frame
 				if pivot != nil {
-					cp, sp := math.Cos(st.Pitch), math.Sin(st.Pitch)
 					v = Vec3{v[0] + pivot[0], cp*v[1] - sp*v[2] + pivot[1], sp*v[1] + cp*v[2] + pivot[2]}
 				}
-				cy, sy := math.Cos(st.Yaw), math.Sin(st.Yaw)
-				l := sim.FromFrame(st.Grav, sim.Vec3{cy*v[0] + sy*v[2], v[1], -sy*v[0] + cy*v[2]}) // turned with its gravity
+				l := sim.Vec3{cy*v[0] + sy*v[2], v[1], -sy*v[0] + cy*v[2]}
+				if seatedIn(st.Q) {
+					l = sim.QRot(st.Q, l) // turned with the seat
+				}
+				l = sim.FromFrame(st.Grav, l) // turned with its gravity
 				out[i] = Vec3{l[0] + st.Pos[0], l[1] + st.Pos[1], l[2] + st.Pos[2]}
 				i++
 			}
@@ -67,10 +70,18 @@ func LoadModel(b []byte) error {
 	return nil
 }
 
-// poseOf is p's pose now, at t seconds of server time (Server.poseTime).
-func poseOf(p *Player, t float64) PoseState {
+// poseOf is p's pose now, at t seconds of server time (Server.poseTime):
+// seated in a stunt car, turned with it (PoseState.Q, its orientation; the
+// client draws a driver in its car as drawn: cars.js seat).
+func (s *Server) poseOf(p *Player, t float64) PoseState {
 	g := p.Gait
-	return PoseState{Pos: p.Pos, Yaw: p.Yaw, Pitch: p.Pitch, Crouch: p.Crouch, Team: p.Team, ID: p.ID, Gait: &g, T: t, Grav: p.Grav}
+	st := PoseState{Pos: p.Pos, Yaw: p.Yaw, Pitch: p.Pitch, Crouch: p.Crouch, Team: p.Team, ID: p.ID, Gait: &g, T: t, Grav: p.Grav}
+	if p.car != 0 && !p.Dead {
+		if c := s.carByID(p.car); c != nil {
+			st.Q = c.sim.Q // zero in a classic car: as on foot
+		}
+	}
+	return st
 }
 
 // poseTime is the pose time of the current tick (PoseTime of a snapshot pair
@@ -133,6 +144,6 @@ func boxesClear(m *content.Map, o, d Vec3, limit float64) bool {
 }
 
 // hitPlayer ray-traces a player's posed model.
-func hitPlayer(p *Player, o, d Vec3, t float64) (Hitbox, float64, bool) {
-	return RayModel(&PlayerModel, poseOf(p, t), o, d)
+func (s *Server) hitPlayer(p *Player, o, d Vec3, t float64) (Hitbox, float64, bool) {
+	return RayModel(&PlayerModel, s.poseOf(p, t), o, d)
 }

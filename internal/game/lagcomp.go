@@ -246,8 +246,8 @@ func (s *Server) recordHistory() {
 	var frames map[int]framePos
 	for _, p := range s.ordered() {
 		if solid(p) { // a body others can hit or bump into then (net.js: a sample's s)
-			ps := poseOf(p, 0) // T: History.At sets it
-			for i := range 3 { // what the client gets: millimetres (Vec3.MarshalJSON)
+			ps := s.poseOf(p, 0) // T: History.At sets it
+			for i := range 3 {   // what the client gets: millimetres (Vec3.MarshalJSON)
 				ps.Pos[i] = math.Round(ps.Pos[i]*1000) / 1000
 			}
 			if s.tick%fullEvery == 0 { // the gait goes in full snapshots only (At interpolates it between them)
@@ -318,25 +318,30 @@ func (s *Server) carsAt(vt float64) map[int]carPose {
 // traced against, so the client can draw them next to what it saw.
 func (s *Server) sendImpacts(p *Player, c Cmd, o, d Vec3, dist float64, rewound map[int]PoseState) {
 	type pose struct {
-		ID    int     `json:"id"`
-		P     Vec3    `json:"p"`
-		Yaw   float64 `json:"yaw"`
-		Pitch float64 `json:"pitch"`
-		C     bool    `json:"c"`
-		Team  string  `json:"team"`
-		G     *Gait   `json:"g"`
-		T     float64 `json:"t"` // the pose time (s)
+		ID    int         `json:"id"`
+		P     Vec3        `json:"p"`
+		Yaw   float64     `json:"yaw"`
+		Pitch float64     `json:"pitch"`
+		C     bool        `json:"c"`
+		Team  string      `json:"team"`
+		G     *Gait       `json:"g"`
+		T     float64     `json:"t"`           // the pose time (s)
+		Q     *[4]float64 `json:"q,omitempty"` // seated in a stunt car: its orientation (PoseState.Q)
 	}
 	list := []pose{} // [] when alone: the client maps over it
 	for _, q := range s.ordered() {
 		if q == p || q.Dead || !q.ready {
 			continue
 		}
-		ps := poseOf(q, s.poseTime())
+		ps := s.poseOf(q, s.poseTime())
 		if rp, ok := rewound[q.ID]; ok {
 			ps = rp
 		}
-		list = append(list, pose{q.ID, ps.Pos, ps.Yaw, ps.Pitch, ps.Crouch, ps.Team, ps.Gait, ps.T})
+		var sq *[4]float64
+		if seatedIn(ps.Q) {
+			sq = &ps.Q
+		}
+		list = append(list, pose{q.ID, ps.Pos, ps.Yaw, ps.Pitch, ps.Crouch, ps.Team, ps.Gait, ps.T, sq})
 	}
 	end := Vec3{o[0] + d[0]*dist, o[1] + d[1]*dist, o[2] + d[2]*dist}
 	vy, vp := ShotView(c)

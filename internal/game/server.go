@@ -1168,7 +1168,7 @@ func (s *Server) shotHits(shooter *Player, w *Weapon, o, d Vec3) {
 		if s.spared(shooter, p) {
 			continue // mp_friendlyfire 0: shots pass through teammates (a race without combat: everyone)
 		}
-		if h, t, ok := hitPlayer(p, o, d, s.poseTime()); ok && t < best {
+		if h, t, ok := s.hitPlayer(p, o, d, s.poseTime()); ok && t < best {
 			target, part, best = p, h, t
 		}
 	}

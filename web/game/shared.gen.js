@@ -88,7 +88,7 @@ export const accurateFrac = 0.34;
 
 /** @typedef {{part: string, name: string, mult: number}} Hitbox */
 
-/** @typedef {{pos: Vec3, yaw: number, pitch: number, crouch: boolean, team: string, id: number, gait: ?Gait, t: number, grav: number}} PoseState */
+/** @typedef {{pos: Vec3, yaw: number, pitch: number, crouch: boolean, team: string, id: number, gait: ?Gait, t: number, grav: number, q: number[]}} PoseState */
 
 /** @typedef {{pattern: ?number[][], recoveryTime: number, recoveryTimeCrouch: number}} Recoil */
 
@@ -684,12 +684,43 @@ export function ModelPart_box(p, crouched) {
   return [c, s, pivot];
 }
 
+// Seated: the pose turns with a seat's frame (PoseState.Q).
+// hitbox_shared.go:219
+export function seatedIn(q) {
+  return q[0] !== 0 || q[1] !== 0 || q[2] !== 0 || q[3] !== 0;
+}
+
+// PoseAim is the cos and sin of the pose's yaw and of its pitch: the aim's,
+// in the frame the body is posed in (a seat's, PoseState.Q; else the world).
+// Seated, the world aim (Yaw, Pitch) is turned into the seat's frame: its
+// yaw about the seat's up, its pitch off the seat's floor.
+// hitbox_shared.go:225
+export function PoseAim(st) {
+  let cy = detmath.Cos(st.yaw);
+  let sy = detmath.Sin(st.yaw);
+  let cp = detmath.Cos(st.pitch);
+  let sp = detmath.Sin(st.pitch);
+  if (!seatedIn(st.q)) {
+    return [cy, sy, cp, sp];
+  }
+  let d = sim.QRot([st.q[0], -st.q[1], -st.q[2], -st.q[3]], [-(sy * cp), sp, -(cy * cp)]);
+  let h = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
+  if (h < 1e-9) {
+    if (d[1] < 0) {
+      return [1, 0, 0, -1];
+    }
+    return [1, 0, 0, 1];
+  }
+  return [-d[2] / h, -d[0] / h, h, d[1]];
+}
+
 // toPartFrame maps a world point (w=1) or direction (w=0) into the part's frame
-// (before its own translate(c)): the inverse of translate(pos) grav rotY(yaw)
+// (before its own translate(c)): the inverse of translate(pos) grav seat rotY(yaw)
 // [group] [translate(pivot) rotX(pitch)]; grav is the turn of the player's
-// gravity (sim.FromFrame: a player on a wall stands out of it), group the
-// part's gait frame (nil: none).
-// hitbox_shared.go:218
+// gravity (sim.FromFrame: a player on a wall stands out of it), seat the turn of
+// the seat it sits in (PoseState.Q; yaw and pitch then in its frame: PoseAim),
+// group the part's gait frame (nil: none).
+// hitbox_shared.go:247
 export function toPartFrame(v0, point, st, group, pivot) {
   let v = v0.slice();
   if (point) {
@@ -698,8 +729,16 @@ export function toPartFrame(v0, point, st, group, pivot) {
   if (st.grav !== 0 /* sim.GravDown */) {
     v = sim.ToFrame(st.grav, v);
   }
-  let c = detmath.Cos(st.yaw);
-  let s = detmath.Sin(st.yaw);
+  if (seatedIn(st.q)) {
+    v = sim.QRot([st.q[0], -st.q[1], -st.q[2], -st.q[3]], v);
+  }
+  const $1 = PoseAim(st);
+  let cy = $1[0];
+  let sy = $1[1];
+  let cp = $1[2];
+  let sp = $1[3];
+  let c = cy;
+  let s = sy;
   v = [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]];
   if (group != null) {
     if (point) {
@@ -712,15 +751,15 @@ export function toPartFrame(v0, point, st, group, pivot) {
     if (point) {
       v = [v[0] - pivot[0], v[1] - pivot[1], v[2] - pivot[2]];
     }
-    let c$1 = detmath.Cos(st.pitch);
-    let s$1 = detmath.Sin(st.pitch);
+    let c$1 = cp;
+    let s$1 = sp;
     v = [v[0], c$1 * v[1] + s$1 * v[2], -s$1 * v[1] + c$1 * v[2]];
   }
   return v;
 }
 
 // RayModel returns the nearest hittable part of the posed model along o+t*d.
-// hitbox_shared.go:248
+// hitbox_shared.go:281
 export function RayModel(m, st, o, d) {
   let best = { part: "", name: "", mult: 0 };
   let bestT = Infinity;
@@ -763,7 +802,7 @@ export function RayModel(m, st, o, d) {
 }
 
 // rayAABB returns the entry distance of ray o+t·d into the box, or -1.
-// hitbox_shared.go:279
+// hitbox_shared.go:312
 export function rayAABB(o, d, mn, mx) {
   let t0 = 0;
   let t1 = Infinity;
@@ -794,7 +833,7 @@ export function rayAABB(o, d, mn, mx) {
 }
 
 // segPointDist is the distance from c to the segment a-b.
-// hitbox_shared.go:301
+// hitbox_shared.go:334
 export function segPointDist(a, b, c) {
   let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];

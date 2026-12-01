@@ -304,7 +304,7 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 | grenades | `grenades.go` | 2 | overlap, bounce off the face's plane |
 | ground under a point (death drops, nades) | `floorBelow`, `groundTop` | 2 | ray down |
 | client rays (chase cam, sparks, sound occlusion) | `physics.js` | 2 | the generated ray |
-| the driver's hit box | `toPartFrame`, `CarSeatWorld` | 2 | the seat turned by `Q`: the driver is hit where drawn, upside down included |
+| the driver's hit box | `toPartFrame`, `CarSeatWorld`, `PoseState.Q` | 2 | the seat turned by `Q`, and the body with it: the pose carries the car's `Q` (`Server.poseOf`, lag-comp history; the client: `cars.js seat`, the chase camera's own body) and turns into its frame, the aim (world yaw/pitch, as ever) taken in it (`PoseAim`); drawn the same way (`gen/boxmodel.js`), so the driver is hit where drawn, upside down included (scenario `stunt-seat`) |
 | raster, shadows, light grid | `boxmesh.js` + `hullmesh.js`, `lights.js` | 3 | above |
 | tracer | `bvh.js`, `grid.js`, `gpu/raytrace.js` | 3 | hull records |
 | radar | `web/ui` radar | 3 | deck footprints by height |

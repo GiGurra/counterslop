@@ -227,7 +227,7 @@ func TestLagCompRewindsTheGait(t *testing.T) {
 	if h, _, ok := RayModel(&PlayerModel, rew, o, d); !ok || h.Name != "footL" {
 		t.Fatalf("rewound to the seen tick: hit %v %+v, want footL", ok, h)
 	}
-	if h, _, ok := RayModel(&PlayerModel, poseOf(b, s.poseTime()), o, d); ok && h.Name == "footL" {
+	if h, _, ok := RayModel(&PlayerModel, s.poseOf(b, s.poseTime()), o, d); ok && h.Name == "footL" {
 		t.Fatal("not rewound, the foot has moved on: still footL")
 	}
 	// between the two snapshots the phase runs forward, half way at 31.5

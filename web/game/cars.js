@@ -14,7 +14,9 @@ import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
-import { CarDiscs, CarSeatWorld } from "../engine/sim.gen.js";
+import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
+import { poseFrames, rayModel } from "../gen/boxmodel.js";
+import { PLAYER } from "../assets/models/player.js";
 import { EXTRAP_MS } from "../engine/net.js";
 
 export const CAR_TYPES = carsData.cars;
@@ -130,6 +132,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         if (spec && r && !r.dead) {
           r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || [0, 0, 0, 0] });
           r.seatIn = { spec, p: c.p, y: c.y, q: c.q || null }; // the car as drawn (the spectators' chase camera follows it: observer.js)
+          if (c.q && (c.q[0] || c.q[1] || c.q[2] || c.q[3])) r.q = c.q; // a stunt car: the body turns with it (the hit pose's PoseState.Q)
         }
       }
       return players;
@@ -296,4 +299,15 @@ export function seatGapProbe(acc, drawn, players, minSpeed = 5) {
     if (g.speed < minSpeed) continue;
     acc.n++; acc.sum += g.gap; acc.max = Math.max(acc.max, g.gap); acc.maxSpeed = Math.max(acc.maxSpeed, g.speed);
   }
+}
+
+// Tests (main.js seatPoseProbe): how a seated body sits in its stunt car (st: the
+// pose as drawn, q: the car's orientation): off, the degrees between the drawn
+// body's up and the car's up; hit, the region a ray straight down the car's up
+// onto the seat meets first in the hit pose (Go RayModel: the head, as drawn). Pure.
+export function seatPose(st, q) {
+  const up = QRot(q, [0, 1, 0]), b = poseFrames(PLAYER, st).base, bu = [b[4], b[5], b[6]];
+  const c = (bu[0] * up[0] + bu[1] * up[1] + bu[2] * up[2]) / Math.hypot(...bu);
+  const h = rayModel(PLAYER, st, st.p.map((v, i) => v + up[i] * 4), up.map((v) => -v));
+  return { off: Math.round(Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI * 10) / 10, hit: h?.region ?? null, carUp: up.map((v) => Math.round(v * 1e3) / 1e3) };
 }

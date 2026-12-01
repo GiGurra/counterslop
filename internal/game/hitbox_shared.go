@@ -208,13 +208,42 @@ type PoseState struct {
 	Gait       *Gait   // the walk cycle (gait_shared.go); nil: the still pose
 	T          float64 // seconds of server time the pose is at (idle sway, flail)
 	Grav       int     // the gravity the player stands in (sim.Grav*: the gravity boots): the pose turns with it
+	// Q is the orientation of the seat the body sits in: a stunt car's (sim.Car.Q;
+	// zero: none, a classic car's seat too). The pose turns with it, and Yaw and
+	// Pitch (the world aim, as ever) are taken in its frame (PoseAim): upside down
+	// over a loop's top the driver is upside down with the car, facing its way.
+	Q [4]float64
+}
+
+// Seated: the pose turns with a seat's frame (PoseState.Q).
+func seatedIn(q [4]float64) bool { return q[0] != 0 || q[1] != 0 || q[2] != 0 || q[3] != 0 }
+
+// PoseAim is the cos and sin of the pose's yaw and of its pitch: the aim's,
+// in the frame the body is posed in (a seat's, PoseState.Q; else the world).
+// Seated, the world aim (Yaw, Pitch) is turned into the seat's frame: its
+// yaw about the seat's up, its pitch off the seat's floor.
+func PoseAim(st PoseState) (float64, float64, float64, float64) {
+	cy, sy, cp, sp := detmath.Cos(st.Yaw), detmath.Sin(st.Yaw), detmath.Cos(st.Pitch), detmath.Sin(st.Pitch)
+	if !seatedIn(st.Q) {
+		return cy, sy, cp, sp
+	}
+	d := sim.QRot([4]float64{st.Q[0], -st.Q[1], -st.Q[2], -st.Q[3]}, sim.Vec3{-float64(sy * cp), sp, -float64(cy * cp)})
+	h := math.Sqrt(float64(d[0]*d[0]) + float64(d[2]*d[2]))
+	if h < 1e-9 { // straight along the seat's up: no heading in it
+		if d[1] < 0 {
+			return 1, 0, 0, -1
+		}
+		return 1, 0, 0, 1
+	}
+	return -d[2] / h, -d[0] / h, h, d[1]
 }
 
 // toPartFrame maps a world point (w=1) or direction (w=0) into the part's frame
-// (before its own translate(c)): the inverse of translate(pos) grav rotY(yaw)
+// (before its own translate(c)): the inverse of translate(pos) grav seat rotY(yaw)
 // [group] [translate(pivot) rotX(pitch)]; grav is the turn of the player's
-// gravity (sim.FromFrame: a player on a wall stands out of it), group the
-// part's gait frame (nil: none).
+// gravity (sim.FromFrame: a player on a wall stands out of it), seat the turn of
+// the seat it sits in (PoseState.Q; yaw and pitch then in its frame: PoseAim),
+// group the part's gait frame (nil: none).
 func toPartFrame(v0 Vec3, point bool, st PoseState, group *Xform, pivot *Vec3) Vec3 {
 	v := v0
 	if point {
@@ -223,8 +252,12 @@ func toPartFrame(v0 Vec3, point bool, st PoseState, group *Xform, pivot *Vec3) V
 	if st.Grav != sim.GravDown {
 		v = Vec3(sim.ToFrame(st.Grav, sim.Vec3(v)))
 	}
+	if seatedIn(st.Q) {
+		v = Vec3(sim.QRot([4]float64{st.Q[0], -st.Q[1], -st.Q[2], -st.Q[3]}, sim.Vec3(v)))
+	}
+	cy, sy, cp, sp := PoseAim(st)
 	// rotY(yaw): wx = c*x + s*z, wz = -s*x + c*z  =>  x = c*wx - s*wz, z = s*wx + c*wz
-	c, s := detmath.Cos(st.Yaw), detmath.Sin(st.Yaw)
+	c, s := cy, sy
 	v = Vec3{float64(c*v[0]) - float64(s*v[2]), v[1], float64(s*v[0]) + float64(c*v[2])}
 	if group != nil {
 		if point {
@@ -238,7 +271,7 @@ func toPartFrame(v0 Vec3, point bool, st PoseState, group *Xform, pivot *Vec3) V
 			v = Vec3{v[0] - pivot[0], v[1] - pivot[1], v[2] - pivot[2]}
 		}
 		// rotX(pitch): wy = c*y - s*z, wz = s*y + c*z  =>  y = c*wy + s*wz, z = -s*wy + c*wz
-		c, s := detmath.Cos(st.Pitch), detmath.Sin(st.Pitch)
+		c, s := cp, sp
 		v = Vec3{v[0], float64(c*v[1]) + float64(s*v[2]), float64(-s*v[1]) + float64(c*v[2])}
 	}
 	return v

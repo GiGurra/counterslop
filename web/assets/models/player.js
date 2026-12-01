@@ -31,9 +31,10 @@ function colorOf(spec, p, vars) {
 // traces shots against the same frames (Model.Frames), and cl_showhitboxes
 // draws them (hitParts).
 // p: {p:[x,y,z], yaw, pitch, rgb, crouch: bool (replicated state), team?, id?, time?, flash,
-//     gait?: the replicated walk cycle (gen/gait.js), t?: its pose time (s)}
+//     gait?: the replicated walk cycle (gen/gait.js), t?: its pose time (s),
+//     gv?: its gravity, q?: the stunt car seat it sits in (gen/boxmodel.js)}
 // The pose state the server traces: the draw state minus the looks.
-const poseState = (p) => ({ p: p.p, yaw: p.yaw, pitch: p.pitch, crouch: !!p.crouch, team: p.team, id: p.id, gait: p.gait || null, t: p.t || 0, gv: p.gv | 0 });
+const poseState = (p) => ({ p: p.p, yaw: p.yaw, pitch: p.pitch, crouch: !!p.crouch, team: p.team, id: p.id, gait: p.gait || null, t: p.t || 0, gv: p.gv | 0, q: p.q || null }); // q: a stunt car's seat (turned with it)
 
 // The parts a player has (partsFor: seeded by its id, by team) and their colours
 // (its personal colour, the seeded vars) don't change from frame to frame: kept

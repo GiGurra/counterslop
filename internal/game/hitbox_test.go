@@ -49,12 +49,16 @@ func TestPoseParityWithJS(t *testing.T) {
 		Team   string     `json:"team"`
 		ID     int        `json:"id"`
 		Gv     int        `json:"gv"` // the gravity it stands in: drawn turned as the hit test turns it
+		Q      [4]float64 `json:"q"`  // the stunt car seat it sits in (zero: none): drawn turned as the hit test turns it
 	}
 	var states []jsState
 	teams := []string{"", "vibe", "artisan"}
 	for i := range 60 {
 		states = append(states, jsState{P: [3]float64{r.Float64()*60 - 30, r.Float64() * 3, r.Float64()*60 - 30}, Yaw: r.Float64()*12 - 6, Pitch: r.Float64()*3 - 1.5, Crouch: r.IntN(2) == 0,
 			Team: teams[i%3], ID: r.IntN(500), Gv: i % 6})
+		if i%4 == 3 { // seated in a stunt car turned any way (on the ground: no gravity boots in a car)
+			states[i].Gv, states[i].Q = 0, sim.QuatYPR(r.Float64()*7-3.5, r.Float64()*7-3.5, r.Float64()*7-3.5)
+		}
 	}
 	in, _ := json.Marshal(states)
 	f := filepath.Join(t.TempDir(), "states.json")
@@ -70,7 +74,7 @@ func TestPoseParityWithJS(t *testing.T) {
 		t.Fatal(err)
 	}
 	for si, st := range states {
-		ps := PoseState{Pos: Vec3(st.P), Yaw: st.Yaw, Pitch: st.Pitch, Crouch: st.Crouch, Team: st.Team, ID: st.ID, Grav: st.Gv}
+		ps := PoseState{Pos: Vec3(st.P), Yaw: st.Yaw, Pitch: st.Pitch, Crouch: st.Crouch, Team: st.Team, ID: st.ID, Grav: st.Gv, Q: st.Q}
 		parts := PlayerModel.PartsFor(ps)
 		if len(parts) != len(js[si]) {
 			t.Fatalf("state %d (%s #%d): go has %d parts, js %d", si, st.Team, st.ID, len(parts), len(js[si]))
@@ -286,5 +290,73 @@ func TestHitTurnedWithGravity(t *testing.T) {
 	// the head of a player on the +x wall (feet at x 12) is toward -x
 	if h, _, ok := RayModel(&PlayerModel, PoseState{Pos: Vec3{12, 5, 0}, Grav: sim.GravPX}, Vec3{0, 5, 0}, Vec3{1, 0, 0}); !ok || h.Part != "head" {
 		t.Fatalf("wall head: %v %v", h, ok)
+	}
+}
+
+// A driver seated in a stunt car turns with it (PoseState.Q): upside down at
+// a loop's top the head is under the seat, on the loop's wall (nose up) it is
+// out along the car's up; the aim is taken in the car's frame. Unturned
+// (Q zero, a classic car) the pose is the world's as ever.
+func TestSeatedPoseTurnsWithCar(t *testing.T) {
+	headAt := func(st PoseState) Vec3 { // the head part's world centre
+		parts := PlayerModel.PartsFor(st)
+		for i := range parts {
+			if parts[i].Name == "head" {
+				var c Vec3
+				for _, k := range PartCorners(&parts[i], st) {
+					for a := range 3 {
+						c[a] += k[a] / 8
+					}
+				}
+				return c
+			}
+		}
+		t.Fatal("no head")
+		return Vec3{}
+	}
+	hits := func(st PoseState, o, d Vec3) string {
+		h, _, ok := RayModel(&PlayerModel, st, o, d)
+		if !ok {
+			return ""
+		}
+		return h.Part
+	}
+	near := func(a, b Vec3, tol float64) bool {
+		return math.Abs(a[0]-b[0]) < tol && math.Abs(a[1]-b[1]) < tol && math.Abs(a[2]-b[2]) < tol
+	}
+	base := PoseState{Pos: Vec3{4, 10, -3}, Crouch: true, ID: 5}
+	up := headAt(base) // crouched, facing -z, looking level
+	rel := Vec3{up[0] - base.Pos[0], up[1] - base.Pos[1], up[2] - base.Pos[2]}
+
+	// Upside down: rolled half a turn about forward; looking along the car (world -z, level).
+	inv := base
+	inv.Q = sim.QuatYPR(0, 0, math.Pi)
+	want := Vec3{base.Pos[0] - rel[0], base.Pos[1] - rel[1], base.Pos[2] + rel[2]}
+	if got := headAt(inv); !near(got, want, 1e-6) {
+		t.Fatalf("inverted: head at %v, want %v (upright %v)", got, want, up)
+	}
+	if p := hits(inv, Vec3{want[0] - 5, want[1], want[2]}, Vec3{1, 0, 0}); p != "head" {
+		t.Fatalf("inverted: a ray through the head below the seat hit %q", p)
+	}
+	if p := hits(inv, Vec3{up[0] - 5, up[1], up[2]}, Vec3{1, 0, 0}); p != "" {
+		t.Fatalf("inverted: a ray where the upright head would be hit %q", p)
+	}
+
+	// On a loop's wall: nose straight up; the car's up is world +z. Looking along the car (up).
+	wall := base
+	wall.Q, wall.Pitch = sim.QuatYPR(0, math.Pi/2, 0), math.Pi/2
+	want = Vec3{base.Pos[0] + rel[0], base.Pos[1] - rel[2], base.Pos[2] + rel[1]}
+	if got := headAt(wall); !near(got, want, 1e-6) {
+		t.Fatalf("wall: head at %v, want %v", got, want)
+	}
+
+	// Level and turned only by its heading: as unseated (to rounding), the aim turning the body.
+	for _, yaw := range []float64{0, 0.8, -2.5} {
+		a, b := base, base
+		a.Yaw, a.Pitch, b.Yaw, b.Pitch = yaw+0.4, -0.3, yaw+0.4, -0.3
+		b.Q = sim.QuatYPR(yaw, 0, 0)
+		if ga, gb := headAt(a), headAt(b); !near(ga, gb, 1e-9) {
+			t.Fatalf("yaw %v: seated level %v, unseated %v", yaw, gb, ga)
+		}
 	}
 }

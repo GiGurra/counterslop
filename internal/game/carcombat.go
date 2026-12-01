@@ -362,7 +362,7 @@ func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64,
 		if q == by || q.Dead || !q.ready || q.Team == content.Spectator || q.body == nil {
 			continue
 		}
-		if _, t, ok := RayModel(&PlayerModel, poseOf(q, s.poseTime()), o, d); ok && t < best {
+		if _, t, ok := RayModel(&PlayerModel, s.poseOf(q, s.poseTime()), o, d); ok && t < best {
 			best, hc, hp = t, nil, q
 		}
 	}

@@ -1020,7 +1020,7 @@ func (s *Server) mcpDebugTools(m *mcp.Server) {
 					if p.Dead || !p.ready || p.Team == content.Spectator {
 						continue
 					}
-					if h, t, ok := hitPlayer(p, o, d, s.poseTime()); ok && t < best {
+					if h, t, ok := s.hitPlayer(p, o, d, s.poseTime()); ok && t < best {
 						out["player"] = map[string]any{"id": p.ID, "name": p.Name, "part": h.Part, "t": t}
 						best = t
 					}

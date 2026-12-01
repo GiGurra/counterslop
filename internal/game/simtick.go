@@ -590,7 +590,7 @@ func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound 
 		if q == p || q.Dead || !q.ready || q.Team == content.Spectator {
 			continue
 		}
-		pose := poseOf(q, s.poseTime())
+		pose := s.poseOf(q, s.poseTime())
 		if rp, ok := rewound[q.ID]; ok {
 			pose = rp
 		}
