@@ -385,3 +385,56 @@ func TestInfiniteLoopClosure(t *testing.T) {
 		t.Fatalf("the lap doesn't close: end %v facing %v", e.P, e.F)
 	}
 }
+
+// rc_infinite_loop's jump: every type, on the pilot, clears the gap with room to
+// spare (its centre a metre or more onto the landing road) and comes down on the
+// landing's slope nearly along it (under 11 m/s into the deck; a 0.3 kicker onto a
+// short landing put them down on the flat at 9-14 m/s). The only flight of the lap.
+func TestInfiniteLoopLandings(t *testing.T) {
+	b, err := os.ReadFile("../../../web/assets/cars.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct{ Cars []*sim.CarSpec }
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	m := RcInfiniteLoop()
+	_, down := InfiniteLoopRoads()
+	fs := road.Frames(&down)
+	for _, sp := range f.Cars {
+		w := sim.NewWorld(&m)
+		car := sim.NewCar(sp, sim.Vec3(m.Cars[0].Pos), m.Cars[0].Yaw)
+		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
+		flights, airFrom, wasGround := 0, 0, true
+		for tick := range 6000 {
+			in, _ := pl.Input(sp, car, 0)
+			v := car.Vel
+			w.StepCar(sp, car, in, 0.01)
+			if !car.OnGround && wasGround {
+				airFrom = tick
+			}
+			if car.OnGround && !wasGround && tick-airFrom > 20 {
+				flights++
+				bi, bd := 0, math.Inf(1)
+				for i, fr := range fs {
+					if d := math.Hypot(fr.P[0]-car.Pos[0], fr.P[2]-car.Pos[2]); d < bd {
+						bi, bd = i, d
+					}
+				}
+				fr := fs[bi]
+				slope := math.Asin(-fr.F[1])
+				fall := math.Atan2(-v[1], math.Hypot(v[0], v[2]))
+				into := math.Sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]) * math.Sin(fall-slope)
+				t.Logf("%s: down %.0f m onto the landing road, %.1f m/s into the deck", sp.ID, fr.S, into)
+				if bd > 8 || fr.S < 1 || into > 11 {
+					t.Errorf("%s: came down at %v (%.0f m onto the landing, %.1f m off its line), %.1f m/s into the deck", sp.ID, car.Pos, fr.S, bd, into)
+				}
+			}
+			wasGround = car.OnGround
+		}
+		if flights != 1 {
+			t.Errorf("%s: %d flights over 0.2 s in a minute (the jump only)", sp.ID, flights)
+		}
+	}
+}

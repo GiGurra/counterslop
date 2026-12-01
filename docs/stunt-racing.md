@@ -561,3 +561,10 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   flips over a loop's top), and the command's aim converges along the frame's centre ray
   (convergeAim). Level (and every other car): the plain chase camera. Scenario
   stunt-chasecam (the run-in, up the side, over the top, down, out), carcam.test.mjs.
+- Race length: the map pins `mp_race_laps 2` (a map Rule, docs/physics.md "Rules"): a lap
+  is ~90 s, so two laps run about as long as four of a short track's; its Meta says so.
+- The jump's landing (rc_infinite_loop, TestInfiniteLoopLandings): a 0.2 kicker over a
+  14 m gap onto a landing 0.3 m under the lip that slopes down 0.32 rad for 6 m before
+  it levels out over 24 m. Every type comes down on the slope nearly along it (0-10 m/s
+  into the deck; the first cut, a 0.3 kicker onto a short landing, put them all down on
+  the flat at 9-14 m/s, a slam).

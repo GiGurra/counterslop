@@ -74,15 +74,15 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 			prefabs.RoadStraight(50),
 			turn(-2*q), // south-west
 			prefabs.RoadStraight(60),
-			prefabs.RoadKicker(0.3, 10),
+			prefabs.RoadKicker(ilKick, 10),
 		)
 	}
 	sCross := 0.0
 	for _, p := range toCross {
 		sCross += p.Len
 	}
-	const gap, drop = 14.0, 0.6
-	down := c.Road{Name: "landing", Pitch: -0.3, Profiles: []c.RoadProfile{pf, rails}}
+	gap, drop := ilGap, ilLandDrop
+	down := c.Road{Name: "landing", Pitch: -ilLand, Profiles: []c.RoadProfile{pf, rails}}
 	// x: the last corner's extra angle, the west lobe's two legs (the wall ride's,
 	// the spiral's), the last descent's fix, the bridge's length past the crossing
 	// to the roll (the east lobe's size: its last leg runs under the crossing).
@@ -96,7 +96,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 		down.Yaw = math.Atan2(-lip.F[0], -lip.F[2])
 		// The landing and its run-out, then down to the deck (the landing drops a
 		// little itself: the descent is measured from where it ends).
-		down.Pieces = prefabs.RoadPieces(prefabs.RoadLanding(0.3, 24), prefabs.RoadStraight(30))
+		down.Pieces = prefabs.RoadPieces(prefabs.RoadStraight(ilLandRun), prefabs.RoadLanding(ilLand, ilLandLen), prefabs.RoadStraight(30))
 		y0 := road.End(&down).P[1]
 		head := prefabs.RoadPieces(
 			down.Pieces,
@@ -160,13 +160,28 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 // built on demand (the map list, the vote, a changelevel). TestInfiniteLoopClosure
 // solves it again (ilSolving) and fails, printing the new one, when the layout
 // changes.
-var ilSolution = []float64{6.476791960730839e-15, 81.48793905269316, -18.52042304229639, -2.0416782784072125, 85.03383470825051}
+var ilSolution = []float64{5.193034857278955e-15, 81.48793905269153, -18.52042304230187, -2.041678278407922, 91.30446711129956}
 
 // ilSolving: InfiniteLoopRoads solves the closure (into ilSolution) instead of using it.
 var ilSolving = false
 
 // ilCross: m along the bridge's level deck to the crossing.
 const ilCross = 30.0
+
+// The jump (TestInfiniteLoopLandings): the kicker noses up by ilKick, the landing
+// starts ilGap m on and ilLandDrop m under the lip, sloping down by ilLand for
+// ilLandRun m before it levels out over ilLandLen m. Its slope holds where the cars
+// come down (the buggy a couple of metres on, the hovercraft some 17 m), so they
+// meet it nearly along it, not past it on the flat (a 0.3 kicker and a short
+// landing put every type down on the flat, 9-14 m/s into the deck).
+const (
+	ilKick     = 0.2
+	ilGap      = 14.0
+	ilLandDrop = 0.3
+	ilLand     = 0.32
+	ilLandRun  = 6.0
+	ilLandLen  = 24.0
+)
 
 // ilDip: how far the wall ride's leg dips under the deck (the pit is 8 m under it).
 const ilDip = 5.0
@@ -244,6 +259,9 @@ func RcInfiniteLoop() c.Map {
 	frames := map[*c.Road][]road.Frame{&up: road.Frames(&up), &down: road.Frames(&down)}
 	frameAt := func(rd *c.Road, s float64) road.Frame { return frameIn(frames[rd], s) }
 	b := mapgen.New("rc_infinite_loop").Mode(c.ModeRace).Sky(c.SkyLoop).Road(up, down)
+	// Two laps: one is ~90 s (the short tracks' laps are 30-45 s), so a race is
+	// about as long as four laps of them.
+	b.Rule("mp_race_laps", "2")
 	b.Fog(0.0016, [3]float64{0.12, 0.22, 0.28}) // the blue hour's teal haze, thin: the lap reads across the sea
 	// The grid: two columns of four behind the line (z 0 the start, the line at z -12), facing north.
 	types := []string{"buggy", "racecar", "tank", "hovercraft"}
@@ -316,7 +334,7 @@ func RcInfiniteLoop() c.Map {
 	return b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
 		TeamSpawns(c.Artisan, [3]float64{-17, y, 0}, [3]float64{-17, y, 5}, [3]float64{-17, y, 10}, [3]float64{-17, y, 15}).
 		BuyAroundSpawns(2).
-		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a barrel roll up on the bridge, a jump over a gap, a wall ride in a dip and a climbing spiral. Keep your speed up.", 8).
+		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a barrel roll up on the bridge, a jump over a gap, a wall ride in a dip and a climbing spiral. Two laps; keep your speed up.", 8).
 		Category(c.Racing).
 		Map()
 }
