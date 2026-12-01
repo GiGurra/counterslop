@@ -134,24 +134,36 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 			prefabs.RoadStraight(ilLast),
 		)
 	}
-	x := ilClose(func(x []float64) []float64 {
-		build(x)
-		e := road.End(&down)
-		// The crossing: the bridge's point at sCross is on the underpass's line
-		// (its centre line, seen from above), half way along it.
-		pc := frameAt(&up, sCross).P
-		u := frameAt(&down, sUnder+0.01)
-		dx, dz := pc[0]-u.P[0], pc[2]-u.P[2]
-		h := math.Hypot(u.F[0], u.F[2])
-		return []float64{
-			math.Remainder(math.Atan2(-e.F[0], -e.F[2])-up.Yaw, 2*math.Pi),
-			e.P[0] - up.Pos[0], e.P[2] - up.Pos[2], e.P[1] - up.Pos[1],
-			(u.F[0]*dz - u.F[2]*dx) / h, // across the underpass
-		}
-	}, []float64{0, 0, 0, 0, 40})
-	build(x)
+	if ilSolving {
+		ilSolution = ilClose(func(x []float64) []float64 {
+			build(x)
+			e := road.End(&down)
+			// The crossing: the bridge's point at sCross is on the underpass's line
+			// (its centre line, seen from above), half way along it.
+			pc := frameAt(&up, sCross).P
+			u := frameAt(&down, sUnder+0.01)
+			dx, dz := pc[0]-u.P[0], pc[2]-u.P[2]
+			h := math.Hypot(u.F[0], u.F[2])
+			return []float64{
+				math.Remainder(math.Atan2(-e.F[0], -e.F[2])-up.Yaw, 2*math.Pi),
+				e.P[0] - up.Pos[0], e.P[2] - up.Pos[2], e.P[1] - up.Pos[1],
+				(u.F[0]*dz - u.F[2]*dx) / h, // across the underpass
+			}
+		}, []float64{0, 0, 0, 0, 40})
+	}
+	build(ilSolution)
 	return up, down
 }
+
+// ilSolution is the closure's solution (ilClose; the order of build's x),
+// pinned: solving it takes some 70 builds of the lap (~0.4 s) and the maps are
+// built on demand (the map list, the vote, a changelevel). TestInfiniteLoopClosure
+// solves it again (ilSolving) and fails, printing the new one, when the layout
+// changes.
+var ilSolution = []float64{6.476791960730839e-15, 81.48793905269316, -18.52042304229639, -2.0416782784072125, 85.03383470825051}
+
+// ilSolving: InfiniteLoopRoads solves the closure (into ilSolution) instead of using it.
+var ilSolving = false
 
 // ilCross: m along the bridge's level deck to the crossing.
 const ilCross = 30.0
@@ -228,6 +240,9 @@ func ilClose(f func([]float64) []float64, x []float64) []float64 {
 func RcInfiniteLoop() c.Map {
 	up, down := InfiniteLoopRoads()
 	y := InfiniteLoopY
+	// Each road's frames, once (the gates, the power-ups and the racing line all read them).
+	frames := map[*c.Road][]road.Frame{&up: road.Frames(&up), &down: road.Frames(&down)}
+	frameAt := func(rd *c.Road, s float64) road.Frame { return frameIn(frames[rd], s) }
 	b := mapgen.New("rc_infinite_loop").Mode(c.ModeRace).Sky(c.SkyLoop).Road(up, down)
 	b.Fog(0.0016, [3]float64{0.12, 0.22, 0.28}) // the blue hour's teal haze, thin: the lap reads across the sea
 	// The grid: two columns of four behind the line (z 0 the start, the line at z -12), facing north.
@@ -269,7 +284,7 @@ func RcInfiniteLoop() c.Map {
 	// roads themselves: internal/pilot).
 	for _, rd := range []*c.Road{&up, &down} {
 		next := 0.0
-		for _, f := range road.Frames(rd) {
+		for _, f := range frames[rd] {
 			if f.S >= next {
 				b.RaceLine(f.P)
 				next = f.S + 10
@@ -292,8 +307,10 @@ func RcInfiniteLoop() c.Map {
 }
 
 // frameAt is road rd's centre-line frame at s m from its start.
-func frameAt(rd *c.Road, s float64) road.Frame {
-	fs := road.Frames(rd)
+func frameAt(rd *c.Road, s float64) road.Frame { return frameIn(road.Frames(rd), s) }
+
+// frameIn is the frame at s m along frames fs (a road's, in order).
+func frameIn(fs []road.Frame, s float64) road.Frame {
 	for i := 1; i < len(fs); i++ {
 		if fs[i].S >= s {
 			return fs[i-1]

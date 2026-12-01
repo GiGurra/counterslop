@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	c "github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/pilot"
+	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -304,5 +307,31 @@ func TestRaceGridBehindTheLine(t *testing.T) {
 				t.Errorf("%s: grid slot %d %v yaw %.2f: straight ahead meets gate %d first (-1: none within 60 m), want the start line (gate 0)", name, i, g.Pos, g.Yaw, first)
 			}
 		}
+	}
+}
+
+// rc_infinite_loop's pinned closure (ilSolution) is the layout's: solved again,
+// the same numbers, and with them the lap closes (its end on its start, facing
+// the same way) and the crossing is on the underpass's line.
+func TestInfiniteLoopClosure(t *testing.T) {
+	ilSolving = true
+	keep := ilSolution
+	_, _ = InfiniteLoopRoads()
+	ilSolving = false
+	got := ilSolution
+	ilSolution = keep
+	for i := range got {
+		if math.Abs(got[i]-keep[i]) > 1e-9 {
+			s := ""
+			for _, v := range got {
+				s += strconv.FormatFloat(v, 'g', -1, 64) + ", "
+			}
+			t.Fatalf("the layout changed: ilSolution = []float64{%s}", strings.TrimSuffix(s, ", "))
+		}
+	}
+	up, down := InfiniteLoopRoads()
+	e := road.End(&down)
+	if d := math.Hypot(math.Hypot(e.P[0]-up.Pos[0], e.P[1]-up.Pos[1]), e.P[2]-up.Pos[2]); d > 1e-6 || e.F[2] > -0.999999 {
+		t.Fatalf("the lap doesn't close: end %v facing %v", e.P, e.F)
 	}
 }
