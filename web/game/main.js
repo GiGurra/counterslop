@@ -79,7 +79,7 @@ import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carItem, carFxOf, seatGapProbe, seatPose } from "./cars.js";
 import { carAim, reticlePx } from "./carreticle.js";
 import { padScreen } from "./padfx.js";
-import { catchUp, CATCHUP_BUDGET_MS } from "./catchup.js";
+import { catchUp, CATCHUP_BUDGET_MS, CATCHUP_BEHIND_BUDGET_MS } from "./catchup.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -1799,6 +1799,8 @@ let last = performance.now();
 // snapshot mid-flash is the same every run.
 let flashClock = 0;
 let sinceDrawn = 0;
+let simBehind = false, skippedDraws = 0; // catchUp's backlog carried: frames not drawn for it (testapi state skippedDraws)
+const SKIP_DRAW_MAX_S = 0.1;
 // A shot's muzzle light: a little ahead of the eye along the aim (pulled back when a
 // wall is closer, so the flash floods from our side of it). Weapon class decides the look;
 // it casts shadows if it makes the budget (own: our shots rank first).
@@ -1894,9 +1896,13 @@ function frameSteps(now, fixedDt, draw) {
   simAcc += dt * (testCtl.clockScale ?? 1); // harness: a client clock running fast/slow
   // catchup.js: the ticks owed, within a per-frame budget (a slow tick can't spiral into a
   // frozen game); test pages keep every tick (deterministic) unless testCtl.catchupBudget.
+  // Behind (a backlog carried from the last frame): a bigger budget, and the frame isn't drawn
+  // while still behind (below: at least one drawn every SKIP_DRAW_MAX_S): the sim's ticks are
+  // commands the server runs, drawing is ours to skip (tk_e6e1b1f1).
+  const budget = TEST ? testCtl.catchupBudget ?? Infinity : CATCHUP_BUDGET_MS;
   const cu = catchUp(simAcc, simDt, (acc) => simTick(now - acc * 1000), () => performance.now(),
-    TEST ? testCtl.catchupBudget ?? Infinity : CATCHUP_BUDGET_MS, MAX_TICKS);
-  simAcc = cu.acc;
+    simBehind ? Math.max(budget, CATCHUP_BEHIND_BUDGET_MS) : budget, MAX_TICKS);
+  simAcc = cu.acc; simBehind = cu.behind;
   if (TEST) { testCtl.simTicks = (testCtl.simTicks || 0) + cu.ticks; testCtl.droppedTicks = (testCtl.droppedTicks || 0) + cu.dropped; }
   const alpha = Math.min(1, Math.max(0, simAcc / simDt));
   // The reconciliation offset eases out (and is watched: predict.js re-syncs a
@@ -1936,6 +1942,7 @@ function frameSteps(now, fixedDt, draw) {
   updateLoad();
   prof.end();
   sinceDrawn += dt; // the crosshair eases over the time since it was last drawn (frames may skip drawing)
+  if (draw && simBehind && sinceDrawn < SKIP_DRAW_MAX_S) { draw = false; skippedDraws++; } // the sim first
   if (draw) { prof.begin("render"); render(now, alpha, latch, sinceDrawn); prof.end(); sinceDrawn = 0; }
   return draw;
 }
@@ -2687,7 +2694,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, get longFrames() { return longFrames; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

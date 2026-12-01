@@ -330,6 +330,11 @@ JS versus a 1,300-line tool. The deciding facts:
    the sim's own ticks, and the client fell behind for good. `predict.replays` / `skips` in the
    test state; scenarios stunt-loop-replays (CI, throttled too) and stunt-loop-phone (realtime,
    the live loop with its catch-up budget and 120 ms lag: `driveProbe`).
+   The catch-up budget (web/game/catchup.js) no longer drops the ticks it can't fit in a
+   frame: each is a command the server runs for us (dropping them made the car crawl in slow
+   motion on a phone). The rest waits for the next frame, with a bigger budget, and frames
+   aren't drawn while the sim is behind (one at least every 100 ms); ticks drop only past
+   0.25 s behind (a tick costing more than its own 10 ms: nothing catches up).
 3. The determinism work (detmath, FMA barriers, the arm64 check) is needed for *any* sharing,
    including WASM. Part of it, the FMA check, protects the arm64 release binaries even if we keep
    the twins.
