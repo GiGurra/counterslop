@@ -5,6 +5,8 @@
 // pure functions of the car's eased pad level (models/car.js anim.pad, 0..1), the time
 // since the hit, and the time; cl_reduce_flash tones the flashes down.
 
+import { mulberry32 } from "../gen/rng.js";
+
 export const PAD_LIME = [0.62, 1, 0.22];
 export const PAD_LIGHT = { color: PAD_LIME, intensity: 18, range: 9 }; // the car's own, while pushed
 export const PAD_HIT_LIGHT = { color: [0.8, 1, 0.5], intensity: 60, range: 14 }; // the hit: the pad lights up
@@ -46,10 +48,9 @@ export function padHitLight({ id, pos, age, reduce = false }) {
 // PAD_HIT_TIME. Render parts ({m, color, emit}) for the scene; [] when over.
 export function sparkParts({ id, pos, yaw = 0, age }, chain, translate, scale) {
   if (!(age >= 0) || age >= PAD_HIT_TIME) return [];
-  const out = [], life = 1 - age / PAD_HIT_TIME;
+  const out = [], life = 1 - age / PAD_HIT_TIME, rand = mulberry32(id * 97 + 11); // seeded per car
   for (let i = 0; i < PAD_SPARKS; i++) {
-    const h = Math.sin((id * 97 + i) * 12.9898) * 43758.5453, r = h - Math.floor(h); // seeded 0..1
-    const a = yaw + (i / PAD_SPARKS) * Math.PI * 2 + r * 0.6, sp = 5 + 7 * r, up = 4 + 6 * ((r * 7.3) % 1);
+    const r = rand(), a = yaw + (i / PAD_SPARKS) * Math.PI * 2 + r * 0.6, sp = 5 + 7 * r, up = 4 + 6 * rand();
     const x = pos[0] + Math.sin(a) * sp * age, z = pos[2] + Math.cos(a) * sp * age, y = pos[1] + 0.2 + up * age - 4.9 * age * age;
     const s = 0.14 + 0.16 * life;
     out.push({ m: chain(translate(x, y, z), scale(s, s, s)), color: i % 3 ? PAD_LIME : [1, 1, 0.75], emit: 1 });

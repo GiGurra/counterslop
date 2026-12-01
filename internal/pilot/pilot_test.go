@@ -100,11 +100,12 @@ func TestPilotInput(t *testing.T) {
 	f := l.F[20]
 	car := sim.NewCar(sp, sim.Vec3{f.P[0] + 2, f.P[1], f.P[2]}, 0.2)
 	p := &Pilot{L: l}
-	for range 300 {
+	for range 200 { // 2 s: still on the start straight (3 s at the pad's push is in the loop's lead-in turn)
 		in, _ := p.Input(sp, car, 0)
 		w.StepCar(sp, car, in, 0.01)
 	}
-	if fr := l.F[p.I]; math.Abs(car.Pos[0]-fr.P[0]) > 0.6 {
+	// Off the line across it (the frame's right): the line bends sideways into the loop.
+	if fr := l.F[p.I]; math.Abs(float64((car.Pos[0]-fr.P[0])*fr.R[0])+float64((car.Pos[1]-fr.P[1])*fr.R[1])+float64((car.Pos[2]-fr.P[2])*fr.R[2])) > 0.6 {
 		t.Fatalf("not back on the line: %v vs %v", car.Pos, fr.P)
 	}
 	// Before a flat corner (no stunt near): the target speed drops under top
