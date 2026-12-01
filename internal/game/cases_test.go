@@ -553,7 +553,7 @@ func checkField(s *Server, st *casePlayerState, who, k string, raw json.RawMessa
 			return cmpJSON(nil, raw)
 		}
 		return cmpVec(p.deck.Pos[:], raw)
-	case "car", "carPos", "carVel", "carYaw", "carGround", "carWet", "carHP", "carBoost": // null: on foot
+	case "car", "carPos", "carVel", "carYaw", "carGround", "carWet", "carHP", "carBoost", "carPad": // null: on foot (carPad: no pad push on)
 		m := map[string]any{}
 		s.carCaseState(p, m)
 		if k == "carPos" || k == "carVel" {

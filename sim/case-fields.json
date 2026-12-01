@@ -19,6 +19,7 @@
  "carWet": "sim",
  "carHP": "server",
  "carBoost": "sim",
+ "carPad": "sim",
  "cur": "sim",
  "ammo": "sim",
  "reserve": "sim",

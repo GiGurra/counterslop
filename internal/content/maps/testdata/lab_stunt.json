@@ -456,7 +456,8 @@
      "ease": 0,
      "profile": 0,
      "minSpeed": 0,
-     "boost": 30
+     "boost": 30,
+     "boostCap": true
     },
     {
      "kind": "roll",

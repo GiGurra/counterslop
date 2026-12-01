@@ -73,7 +73,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 			prefabs.RoadStraight(20),
 			prefabs.RoadRamp(40, -ilCrest),
 			prefabs.RoadStraight(math.Max(10, (a-100)/2)),
-			prefabs.RoadBoost(20, 30),          // a pad: every car into the corkscrew near 30 m/s
+			prefabs.RoadBoostCap(20, 30),       // a pad: every car into the corkscrew near 30 m/s (capped: tuned for it)
 			prefabs.RoadCorkscrew(8, 1.1, 0.3), // (it needs 14 m/s upside down: docs/stunt-racing.md)
 			prefabs.RoadStraight(30),
 			turn(-2*q), // south-east
@@ -172,7 +172,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 // built on demand (the map list, the vote, a changelevel). TestInfiniteLoopClosure
 // solves it again (ilSolving) and fails, printing the new one, when the layout
 // changes.
-var ilSolution = []float64{0.0018603443235803013, 614.2358091690634, -4.570231137710506, -2.0169205273046815, 196.86607449014804}
+var ilSolution = []float64{0.0018603443235795886, 614.2358091690608, -4.570231137714875, -2.01692052730456, 221.42844853255812}
 
 // ilSolving: InfiniteLoopRoads solves the closure (into ilSolution) instead of using it.
 var ilSolving = false
@@ -184,16 +184,16 @@ const ilCross = 30.0
 // starts ilGap m on and ilLandDrop m under the lip, level, and bends down at a
 // constant rate (a knoll: ilKnoll over ilKnollLen m, to a slope of 1:2), holds
 // that for ilLandRun m and levels out over ilLandLen m. Sized from the cars'
-// measured flights off the pad (rigid model, the pilot's air control): the
-// slowest (the tank, the racecar) clears the landing's edge by 0.6 m and comes
-// down 14 m past the lip, the highest (the hovercraft) 32 m on, near the knoll's
-// foot, each at most 0.17 rad steeper than the hill under it (a straight slope
-// under their arcs: 0.32).
+// measured flights off the pad (rigid model, the pilot's air control) since the
+// pads' timed push (sim.CarPadTime: the cars leave the lip at their top +
+// sim.CarPadOver, 32-36.5 m/s): the racecar comes down 18 m on, the buggy and
+// the tank 25-26 m, the hovercraft 50 m (just past the knoll's foot), each
+// under 6 m/s into the deck (the knoll's old 19.3 m, sized for 30 m/s: 9-25 m/s).
 const (
 	ilKick     = 0.2
 	ilGap      = 9.0
 	ilLandDrop = 0.4
-	ilKnollLen = 19.3 // 0.024 rad/m
+	ilKnollLen = 45.0 // 0.0103 rad/m
 	ilLandRun  = 8.0
 	ilLandLen  = 24.0
 )

@@ -136,6 +136,8 @@ type Car struct {
 	W    Vec3       // body turn rates in the air (rad/s: pitch, yaw, roll)
 	Hold float64    // m/s²: what holds it to the road on the ground (gravity's share, downforce, the road's curve)
 	Flip float64    // seconds it has lain on its roof or side (the server wrecks it: CarFlipWreck)
+	Pad  float64    // seconds of a boost pad's push left (CarPadTime from the last pad; 0: none)
+	PadV float64    // m/s: the speed that push goes up to (the pad's, or the car's top + CarPadOver)
 }
 
 // CarInput is the driver's: Throttle -1 (brake, reverse) .. 1, Steer -1 left
@@ -159,7 +161,7 @@ type CarDisc struct {
 
 // NewCar is a car of type sp standing at pos facing yaw.
 func NewCar(sp *CarSpec, pos Vec3, yaw float64) *Car {
-	return &Car{Pos: pos, Vel: Vec3{0, 0, 0}, Yaw: yaw, YawVel: 0, Pitch: 0, Roll: 0, Steer: 0, OnGround: true, Contact: 15, Comp: [4]float64{0.5, 0.5, 0.5, 0.5}, HP: sp.HP, Wet: false, Boost: 0, Slip: 0, Engine: 0, Tyres: 0, Q: [4]float64{0, 0, 0, 0}, W: Vec3{0, 0, 0}, Hold: 0, Flip: 0}
+	return &Car{Pos: pos, Vel: Vec3{0, 0, 0}, Yaw: yaw, YawVel: 0, Pitch: 0, Roll: 0, Steer: 0, OnGround: true, Contact: 15, Comp: [4]float64{0.5, 0.5, 0.5, 0.5}, HP: sp.HP, Wet: false, Boost: 0, Slip: 0, Engine: 0, Tyres: 0, Q: [4]float64{0, 0, 0, 0}, W: Vec3{0, 0, 0}, Hold: 0, Flip: 0, Pad: 0, PadV: 0}
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).

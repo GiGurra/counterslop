@@ -153,35 +153,62 @@ func TestStuntLipEndFace(t *testing.T) {
 	}
 }
 
-// A boost pad (RoadPiece.Boost) pushes a car with a wheel on it forwards up to
-// its speed, the hovercraft too, and no further; off it the car coasts on.
+// A boost pad (RoadPiece.Boost) sets a timed push going (Car.Pad): a car
+// that crosses even a short pad is pushed hard (carBoostA) for CarPadTime
+// after it, up to the pad's speed or its own top + CarPadOver if more, the
+// hovercraft too, and then coasts; the push fades out over its last carPadFade.
 func TestStuntBoostPad(t *testing.T) {
 	pf := prefabs.RoadProfile(12, 0, 0, content.Concrete, content.Metal, content.Metal)
-	m := content.Map{Boxes: []content.Box{content.B(-50, -1, -300, 50, 0, 50, content.Concrete)},
-		Roads: []content.Road{{Name: "pad", Pos: [3]float64{0, 0.6, 20}, Profiles: []content.RoadProfile{pf},
-			Pieces: prefabs.RoadPieces(prefabs.RoadStraight(20), prefabs.RoadBoost(30, 40), prefabs.RoadStraight(200))}}}
-	if hs := road.Compile(m.Roads); !slices.ContainsFunc(hs, func(h road.Hull) bool { return h.Boost == 40 && h.Mat == content.BoostPad }) {
+	pad := func(l, v float64) content.Map {
+		return content.Map{Boxes: []content.Box{content.B(-50, -1, -400, 50, 0, 50, content.Concrete)},
+			Roads: []content.Road{{Name: "pad", Pos: [3]float64{0, 0.6, 20}, Profiles: []content.RoadProfile{pf},
+				Pieces: prefabs.RoadPieces(prefabs.RoadStraight(20), prefabs.RoadBoost(l, v), prefabs.RoadStraight(300))}}}
+	}
+	if hs := road.Compile(pad(30, 40).Roads); !slices.ContainsFunc(hs, func(h road.Hull) bool { return h.Boost == 40 && h.Mat == content.BoostPad }) {
 		t.Fatal("no boost pad hull")
 	}
-	w := NewWorld(&m)
-	for _, typ := range carTypes {
-		sp := carSpecs(t)[typ]
-		c := NewCar(sp, Vec3{0, 0.6, 15}, 0)
-		c.Vel = Vec3{0, 0, -10}
-		top := 0.0
-		for c.Pos[2] > -40 { // the pad: z 0 to -30
-			w.StepCar(sp, c, CarInput{}, 0.01)
-			top = math.Max(top, CarForward(c))
-		}
-		if top < 39 || top > 40.5 {
-			t.Fatalf("%s: off the pad at %v m/s (top %v), want up to 40", typ, CarForward(c), top)
-		}
-		// Coasting on, it keeps most of it.
-		for range 100 {
-			w.StepCar(sp, c, CarInput{}, 0.01)
-		}
-		if v := CarForward(c); v < 25 || v > top {
-			t.Fatalf("%s: a second after the pad at %v m/s", typ, v)
+	for _, padV := range []float64{40, 20} { // over every type's top + CarPadOver; under it
+		m := pad(4, padV) // a short pad: z 0 to -4, crossed in a tenth of a second
+		w := NewWorld(&m)
+		for _, typ := range carTypes {
+			sp := carSpecs(t)[typ]
+			want := math.Max(padV, sp.TopSpeed+CarPadOver)
+			c := NewCar(sp, Vec3{0, 0.6, 15}, 0)
+			c.Vel = Vec3{0, 0, -10}
+			for c.Pos[2] > 0 {
+				w.StepCar(sp, c, CarInput{}, 0.01)
+			}
+			v0, n := CarForward(c), 0
+			for c.Pos[2] > -4 { // over the pad
+				w.StepCar(sp, c, CarInput{}, 0.01)
+				n++
+			}
+			if c.Pad < CarPadTime-0.02 || c.PadV != want {
+				t.Fatalf("pad %v, %s: off the pad with Pad %v PadV %v, want %v and %v", padV, typ, c.Pad, c.PadV, CarPadTime, want)
+			}
+			// Hard: 70 m/s² is 0.7 m/s a step at 10 m/s under the target.
+			if gain := CarForward(c) - v0; gain < float64(n)*0.6 {
+				t.Fatalf("pad %v, %s: gained %v m/s over %d steps on the pad", padV, typ, gain, n)
+			}
+			// It goes on after the pad: up to the target in the boost's time, no further.
+			top := 0.0
+			for range int(CarPadTime*100) + 5 {
+				w.StepCar(sp, c, CarInput{}, 0.01)
+				top = math.Max(top, CarForward(c))
+			}
+			if top < want-1.5 || top > want+0.5 {
+				t.Fatalf("pad %v, %s: %v m/s at most in the boost after the pad, want ~%v", padV, typ, top, want)
+			}
+			if c.Pad != 0 || c.PadV != 0 {
+				t.Fatalf("pad %v, %s: still boosting (%v s, %v m/s) after %v s", padV, typ, c.Pad, c.PadV, CarPadTime)
+			}
+			// Then it coasts: slower, but keeping most of it.
+			for range 100 {
+				w.StepCar(sp, c, CarInput{}, 0.01)
+			}
+			if v := CarForward(c); v < want*0.6 || v > top {
+				t.Fatalf("pad %v, %s: a second after the boost at %v m/s", padV, typ, v)
+			}
 		}
 	}
 }

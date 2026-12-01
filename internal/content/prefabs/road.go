@@ -207,10 +207,17 @@ func RoadWallCurve(r, a, bank, in float64) []c.RoadPiece {
 	return append(out, outof...)
 }
 
-// RoadBoost is a straight boost pad l m long pushing a car up to v m/s
+// RoadBoost is a straight boost pad l m long pushing a car up to v m/s, or
+// its top + sim.CarPadOver if more, for sim.CarPadTime after it
 // (RoadPiece.Boost; drawn as content.BoostPad).
 func RoadBoost(l, v float64) []c.RoadPiece {
 	return []c.RoadPiece{{Kind: KindStraight, Len: l, Boost: v}}
+}
+
+// RoadBoostCap is RoadBoost pushing every car up to v m/s and no further (a
+// stunt's pad, tuned for that speed: the corkscrew's), as long and as loud.
+func RoadBoostCap(l, v float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindStraight, Len: l, Boost: v, BoostCap: true}}
 }
 
 // RoadKicker is a jump's lip: the road noses up by a over l m (eased in, the

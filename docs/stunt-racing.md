@@ -459,8 +459,9 @@ the rigid body, every map without the classic car (untouched).
   (1.5 s) the server wrecks it. A car still for 3 s with a wheel off the ground (hung on
   a rail) is a wreck too in a race (`carHung`, P6d); the world's bounds count the roads'
   hulls (`outOfWorld`, P6d).
-- Boost pads (P6b): a wheel on a pad's deck pushes the car along the ground's plane at
-  40 m/s² up to the pad's speed.
+- Boost pads (P6b, timed since tk_959e7aa7): a wheel on a pad's deck starts the pad's
+  boost (`Car.Pad`, `PadV`): for `CarPadTime` (2.5 s) after the pad the car is pushed along
+  the ground's plane at 70 m/s² up to the pad's speed or its top + `CarPadOver` (8 m/s).
 - Measured on lab_stunt: coasting conserves ½v² + g·y through the loop; a coasting
   buggy leaves the loop's ceiling at 11 m. Held at a speed by the throttle, the buggy
   clears the loop from 13 m/s (15 pinned; 12 falls: the top needs v²/r ≥ g, 12 m/s at
@@ -472,10 +473,18 @@ the rigid body, every map without the classic car (untouched).
 
 - **Boost pads**: `RoadPiece.Boost` (m/s; `prefabs.RoadBoost(l, v)`) makes a piece's deck a
   pad (`Hull.Boost`, the material `boostpad`: lime chevrons racing the road's way, drawn by
-  every renderer from the shared materials). A car with a wheel on it is pushed along its
-  way over the surface at 40 m/s² up to the pad's speed, fading over the last 2 m/s; every
-  type, the hovercraft too. Past its top speed a car sheds speed at its `drag` (0.2/s:
-  5–7 m/s² at 30 m/s), so a pad goes right before the stunt that needs it.
+  every renderer from the shared materials). A car with a wheel on it starts the pad's
+  boost (`sim.Car.Pad`: `CarPadTime` 2.5 s, refreshed while on it and by the next pad):
+  pushed along its way over the surface (wheels down; in the air the clock runs on) at
+  70 m/s² up to `PadV`, fading over the last 2 m/s under it and over the boost's last
+  0.5 s; every type, the hovercraft too. `PadV` is the pad's speed or the car's top +
+  `CarPadOver` (8 m/s) if more; a capped pad (`RoadBoostCap`, `RoadPiece.BoostCap`: the
+  corkscrews', tuned for 30 m/s) pushes to its own speed only, as long. Measured off a
+  20 m pad of 30 m/s, flat out from ~18 m/s: buggy 31.8, racecar 33.3, tank 34.7,
+  hovercraft 36.4 m/s (+13.5 to +18), reached on the pad and held for the boost's
+  75-92 m; capped: 29.8 for all. Past its top speed a car sheds speed at its `drag`
+  (0.2/s: 5–7 m/s² at 30 m/s) once the boost ends. The faster flights off
+  rc_infinite_loop's jump re-sized its knoll (19.3 m to 45 m: `ilKnollLen`).
 - **The curved wall ride** (`prefabs.RoadWallCurve(r, a, bank, in)`): a corner banked from
   flat toward vertical over `in` m, holding, and back, turning about the world's vertical
   (the road stays level). In the transitions the curvature follows sin of the bank: no

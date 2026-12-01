@@ -38,7 +38,7 @@ func (cl *carClient) reconcile(w *sim.World, ack int, ce *carExact) float64 {
 		cl.pending, cl.sent = cl.pending[1:], cl.sent[1:]
 	}
 	cl.car = sim.Car{Pos: ce.Pos, Vel: ce.Vel, Yaw: ce.Yaw, YawVel: ce.YawVel, Pitch: ce.Pitch, Roll: ce.Roll, Steer: ce.Steer, OnGround: ce.OnGround, Contact: ce.Contact,
-		HP: ce.HP, Wet: ce.Wet, Boost: ce.Boost, Slip: ce.Slip, Engine: ce.Engine, Tyres: ce.Tyres, Hold: ce.Hold, Flip: ce.Flip}
+		HP: ce.HP, Wet: ce.Wet, Boost: ce.Boost, Slip: ce.Slip, Engine: ce.Engine, Tyres: ce.Tyres, Hold: ce.Hold, Flip: ce.Flip, Pad: ce.Pad, PadV: ce.PadV}
 	copy(cl.car.Comp[:], ce.Comp)
 	copy(cl.car.Q[:], ce.Q)
 	copy(cl.car.W[:], ce.W)

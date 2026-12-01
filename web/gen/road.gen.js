@@ -10,12 +10,12 @@ export const hullCell = 8;
 
 /** @typedef {{p: number[], r: number[], u: number[], f: number[], s: number}} Frame */
 
-/** @typedef {{min: number[], max: number[], v: ?number[][], t: ?number[][], p: ?number[][], f: ??number[][], part: number, road: number, piece: number, mat: string, kind: string, minSpeed: number, boost: number, k: number}} Hull */
+/** @typedef {{min: number[], max: number[], v: ?number[][], t: ?number[][], p: ?number[][], f: ??number[][], part: number, road: number, piece: number, mat: string, kind: string, minSpeed: number, boost: number, boostCap: boolean, k: number}} Hull */
 
 /** @typedef {{cells: Object<string, ?number[]>}} Grid */
 
 // Start is road rd's start frame.
-// road.go:77
+// road.go:78
 export function Start(rd) {
   let sy = detmath.Sin(rd.yaw);
   let cy = detmath.Cos(rd.yaw);
@@ -26,7 +26,7 @@ export function Start(rd) {
 
 // roadEase is the share of a piece's turn done by t (0..1) with ease e: the
 // integral of a trapezoid rate rising over [0, e], flat, falling over [1-e, 1].
-// road.go:86
+// road.go:87
 export function roadEase(t, e) {
   if (e <= 0) {
     return t;
@@ -46,7 +46,7 @@ export function roadEase(t, e) {
 // roadTurn turns frame fr by the body rotation (pitch about R, yaw about U,
 // roll about F; radians): Rodrigues about the world axis they make, then the
 // basis made orthonormal again.
-// road.go:105
+// road.go:106
 export function roadTurn(fr, pitch, yaw, roll) {
   let ax = [
     pitch * fr.r[0] + yaw * fr.u[0] + roll * fr.f[0],
@@ -69,7 +69,7 @@ export function roadTurn(fr, pitch, yaw, roll) {
 
 // rodrigues is v turned about the unit axis k by the angle whose sine and
 // cosine are s and c.
-// road.go:126
+// road.go:127
 export function rodrigues(v, k, s, c) {
   let kv = vcross(k, v);
   let d = vdot(k, v) * (1 - c);
@@ -80,17 +80,17 @@ export function rodrigues(v, k, s, c) {
   ];
 }
 
-// road.go:136
+// road.go:137
 export function vdot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-// road.go:140
+// road.go:141
 export function vcross(a, b) {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
-// road.go:144
+// road.go:145
 export function vnorm(a) {
   let l = Math.sqrt(vdot(a, a));
   if (l < 1e-300) {
@@ -103,7 +103,7 @@ export function vnorm(a) {
 // piece), in steps of at most roadStep: each step turns half its rotation,
 // moves along the chord (for a circular arc exactly: ds * sinc(half angle)
 // along the half-turned forward), then turns the other half.
-// road.go:156
+// road.go:157
 export function roadAdvance(from, pc, t0, t1) {
   let fr = $clone_Frame(from);
   let n = Math.trunc(Math.ceil(pc.len * (t1 - t0) / roadStep));
@@ -136,7 +136,7 @@ export function roadAdvance(from, pc, t0, t1) {
 }
 
 // roadSections is how many sections piece pc is cut into.
-// road.go:186
+// road.go:187
 export function roadSections(pc) {
   let n = Math.trunc(Math.ceil(pc.len / roadMeshStep));
   let turn = Math.sqrt(pc.pitch * pc.pitch + pc.yaw * pc.yaw + pc.roll * pc.roll);
@@ -146,7 +146,7 @@ export function roadSections(pc) {
 
 // Frames is road rd's sections: the start, then per piece its sections'
 // ends (pieces of no length are skipped). The last is the road's end.
-// road.go:195
+// road.go:196
 export function Frames(rd) {
   let fr = Start(rd);
   let out = [$clone_Frame(fr)];
@@ -165,7 +165,7 @@ export function Frames(rd) {
 }
 
 // End is road rd's end frame.
-// road.go:213
+// road.go:214
 export function End(rd) {
   let f = Frames(rd);
   return $clone_Frame(f[(f?.length ?? 0) - 1]);
@@ -174,7 +174,7 @@ export function End(rd) {
 // roadPart is part p of profile pf as a rectangle across the road (x0..x1,
 // + right) and over the deck's surface (y0..y1); ok false: the profile has no
 // such part.
-// road.go:221
+// road.go:222
 export function roadPart(pf, p) {
   let hw = pf.width / 2;
   let y0 = -pf.thick;
@@ -201,7 +201,7 @@ export function roadPart(pf, p) {
 }
 
 // roadMat is the material of part p.
-// road.go:245
+// road.go:246
 export function roadMat(pf, p) {
   $sw1: {
     const $2 = p;
@@ -215,7 +215,7 @@ export function roadMat(pf, p) {
 }
 
 // roadAt is the point x across and y over the deck at frame fr.
-// road.go:256
+// road.go:257
 export function roadAt(fr, x, y) {
   return [
     fr.p[0] + fr.r[0] * x + fr.u[0] * y,
@@ -226,7 +226,7 @@ export function roadAt(fr, x, y) {
 
 // Compile is the hulls of every road, in order: road by road, piece by
 // piece, section by section, part by part.
-// road.go:266
+// road.go:267
 export function Compile(roads) {
   let out = null;
   for (let ri = 0, $1 = roads?.length ?? 0; ri < $1; ri++) {
@@ -304,8 +304,10 @@ export function Compile(roads) {
             if (pc.boost > 0 && p === 0 /* content.RoadDeck */) {
               const $9 = "boostpad" /* content.BoostPad */;
               const $10 = pc.boost;
+              const $11 = pc.boostCap;
               h.mat = $9;
               h.boost = $10;
+              h.boostCap = $11;
             }
             (out ??= []).push($clone_Hull(h));
           }
@@ -320,9 +322,9 @@ export function Compile(roads) {
 // convexHull is the convex hull of pts (tex: each point's texture frame): its
 // planes from every triple of points with no point outside (duplicates within
 // hullEps merged), its faces, its bounds. ok false: degenerate (flat).
-// road.go:342
+// road.go:343
 export function convexHull(pts, tex) {
-  let h = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], v: null, t: null, p: null, f: null, part: 0, road: 0, piece: 0, mat: "", kind: "", minSpeed: 0, boost: 0, k: 0 };
+  let h = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], v: null, t: null, p: null, f: null, part: 0, road: 0, piece: 0, mat: "", kind: "", minSpeed: 0, boost: 0, boostCap: false, k: 0 };
   for (let i = 0, $1 = pts?.length ?? 0; i < $1; i++) {
     let dup = false;
     for (let j = 0, $2 = h.v?.length ?? 0; j < $2; j++) {
@@ -402,7 +404,7 @@ export function convexHull(pts, tex) {
 
 // hullFace is the vertices on plane q of h, counter-clockwise seen from
 // outside (sorted by a pseudo-angle round their centroid).
-// road.go:418
+// road.go:419
 export function hullFace(h, q) {
   let pl = h.p[q].slice();
   let n = [pl[0], pl[1], pl[2]];
@@ -442,7 +444,7 @@ export function hullFace(h, q) {
 
 // pseudoAngle orders directions (x, y) by their angle from +x towards +y,
 // 0..4 (a diamond angle: monotonic in the true one, no trigonometry).
-// road.go:451
+// road.go:452
 export function pseudoAngle(x, y) {
   let ax = Math.abs(x);
   let ay = Math.abs(y);
@@ -462,7 +464,7 @@ export function pseudoAngle(x, y) {
 // RayHull is where the ray from o along d (any length; t in its units) enters
 // hull h within tmax: t and the plane it enters through. A ray starting
 // inside doesn't hit it (as RaySolid: a shadow ray from a face touching it).
-// road.go:469
+// road.go:470
 export function RayHull(h, o, d, tmax) {
   let t0 = 0;
   let t1 = tmax;
@@ -498,7 +500,7 @@ export function RayHull(h, o, d, tmax) {
 }
 
 // InHull: point x is inside h (within eps of its faces counts).
-// road.go:501
+// road.go:502
 export function InHull(h, x, eps) {
   for (let i = 0, $1 = h.p?.length ?? 0; i < $1; i++) {
     let pl = h.p[i].slice();
@@ -509,18 +511,18 @@ export function InHull(h, x, eps) {
   return true;
 }
 
-// road.go:511
+// road.go:512
 export function hullCellOf(v) {
   return Math.trunc(Math.floor(v / hullCell));
 }
 
-// road.go:513
+// road.go:514
 export function hullKey(ix, iz) {
   return (ix + 32768) * 65536 + iz + 32768;
 }
 
 // NewGrid is the broadphase over hs.
-// road.go:516
+// road.go:517
 export function NewGrid(hs) {
   let g = { cells: {} };
   for (let i = 0, $1 = hs?.length ?? 0; i < $1; i++) {
@@ -537,7 +539,7 @@ export function NewGrid(hs) {
 
 // Near is the indices of the hulls whose bounds may touch the
 // box lo..hi (x, z; every hull in a cell it touches), ascending, each once.
-// road.go:532
+// road.go:533
 export function Grid_Near(g, lo, hi) {
   let out = null;
   for (let ix = hullCellOf(lo[0]); ix <= hullCellOf(hi[0]); ix++) {
@@ -567,7 +569,7 @@ export function Grid_Near(g, lo, hi) {
 // maxT: t, the hull's index and the plane it enters through (index -1:
 // none, t = maxT). It walks g's cells along the ray's x, z (a 2D DDA) and
 // stops after the cell that holds a hit nearer than the next cell's entry.
-// road.go:561
+// road.go:562
 export function Grid_Ray(g, hs, o, d, maxT) {
   let best = maxT;
   let bi = -1;
@@ -667,6 +669,7 @@ export function Hull_fromJSON(v) {
     kind: v.kind ?? "",
     minSpeed: v.minSpeed ?? 0,
     boost: v.boost ?? 0,
+    boostCap: v.boostCap ?? false,
     k: v.k ?? 0,
   };
 }
@@ -676,7 +679,7 @@ function $clone_Frame(v) {
 }
 
 function $clone_Hull(v) {
-  return { min: v.min.slice(), max: v.max.slice(), v: v.v, t: v.t, p: v.p, f: v.f, part: v.part, road: v.road, piece: v.piece, mat: v.mat, kind: v.kind, minSpeed: v.minSpeed, boost: v.boost, k: v.k };
+  return { min: v.min.slice(), max: v.max.slice(), v: v.v, t: v.t, p: v.p, f: v.f, part: v.part, road: v.road, piece: v.piece, mat: v.mat, kind: v.kind, minSpeed: v.minSpeed, boost: v.boost, boostCap: v.boostCap, k: v.k };
 }
 
 function $get(m, k, z) { return m != null && Object.hasOwn(m, k) ? m[k] : z; }

@@ -35,7 +35,7 @@ export const CAR_LOOK = {
 
 // Snapshot "fx" bits (internal/game cars.go carFx): what the car's driver does
 // this tick, for the looks only.
-export const FX_THROTTLE = 1, FX_BOOST = 2, FX_SLIP = 4, FX_BRAKE = 8;
+export const FX_THROTTLE = 1, FX_BOOST = 2, FX_SLIP = 4, FX_BRAKE = 8, FX_PAD = 16; // FX_PAD: a boost pad's push on (sim Car.Pad, internal/game carFxPad)
 
 // comp: the four wheels' suspension packed a byte each (internal/game cars.go
 // CarComp) or an array of four 0..1 values (our own predicted car). Returns 0..1 per wheel.
@@ -47,7 +47,7 @@ export function unpackComp(comp) {
 
 // The animation phases of one car, advanced every frame by stepCarAnim.
 export function newCarAnim() {
-  return { wheel: 0, trackL: 0, trackR: 0, swivel: 0, lean: 0, fan: 0, flame: 0, boost: 0, last: null };
+  return { wheel: 0, trackL: 0, trackR: 0, swivel: 0, lean: 0, fan: 0, flame: 0, boost: 0, pad: 0, last: null };
 }
 
 // Advances a by dt (s) for a car in state s: {spec, fwd (m/s along the
@@ -69,9 +69,10 @@ export function stepCarAnim(a, s, dt) {
   const pull = Math.max(-1, Math.min(1, (yv * fwd) / 60));
   a.lean += (pull - a.lean) * Math.min(1, dt * 6);
   a.fan = (a.fan + dt * (8 + Math.min(30, Math.abs(fwd)) * 1.2 + (fx & FX_THROTTLE ? 14 : 0))) % (Math.PI * 2);
-  const flameWant = fx & FX_BOOST ? 1 : fx & FX_THROTTLE ? 0.45 : 0.08;
+  const flameWant = fx & (FX_BOOST | FX_PAD) ? 1 : fx & FX_THROTTLE ? 0.45 : 0.08;
   a.flame += (flameWant - a.flame) * Math.min(1, dt * 12);
   a.boost += ((fx & FX_BOOST ? 1 : 0) - a.boost) * Math.min(1, dt * 8);
+  a.pad += ((fx & FX_PAD ? 1 : 0) - a.pad) * Math.min(1, dt * (fx & FX_PAD ? 14 : 4)); // a boost pad's push: on at once, fading out
   return a;
 }
 
@@ -116,9 +117,22 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
   const flame = (frame, x, y, z, size) => {
     const k = a.flame, flick = 0.85 + 0.15 * Math.sin(time * 41 + x * 7 + id);
     if (k < 0.05) return;
-    const len = size * (0.6 + 2.4 * k) * flick;
-    add(frame, x, y, z + len / 2, size * 0.7, size * 0.7, len, a.boost > 0.5 ? "neonCyan" : "sunGlow", 1);
+    const len = size * (0.6 + 2.4 * k + 2.5 * a.pad) * flick, wide = size * (0.7 + 0.5 * a.pad);
+    add(frame, x, y, z + len / 2, wide, wide, len, a.pad > 0.4 ? "neonLime" : a.boost > 0.5 ? "neonCyan" : "sunGlow", 1);
     add(frame, x, y, z + len * 0.25, size * 0.4, size * 0.4, len * 0.5, "sunCore", 1);
+  };
+
+  // A boost pad's push (FX_PAD, eased in anim.pad): lime speed streaks racing off the
+  // car's sides and roof behind it, flickering (seeded per car), as long as it lasts.
+  const done = () => {
+    if (a.pad > 0.05) {
+      for (let i = 0; i < 6; i++) {
+        const sx = (i % 3 - 1) * w * 0.55, sy = (i < 3 ? 0.35 : 0.85) * h + ride, ph = ((time * 2.2 + i * 0.37 + id * 0.13) % 1);
+        const len = (1.5 + 3 * a.pad) * (0.6 + 0.4 * Math.sin(i * 2.1 + id)), z = l / 2 + 0.4 + ph * 2.5;
+        G(sx, sy, z + len / 2, 0.05, 0.05, len * (1 - ph * 0.5), "neonLime", a.pad);
+      }
+    }
+    return out;
   };
 
   if (kind === "buggy") {
@@ -156,7 +170,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
       for (const s of [-1, 1]) add(fork, s * 0.13, r * 0.5, r * 0.35, 0.03, r * 1.1, 0.06, "steel"); // its legs
       for (const s of [-1, 1]) wheel(fork, s * 0.065, 0, r * 0.35, 0.1, r, look.accent); // the twin wheels
     }
-    return out;
+    return done();
   }
 
   if (kind === "wheels") { // the racecar
@@ -179,7 +193,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
       wheel(hub, Math.sign(xs[i]) * 0.001, 0, 0, wide, r, look.accent);
       add(base, xs[i] * 0.6, (y + by) / 2, zs[i], Math.abs(xs[i]) * 0.9, 0.04, 0.06, "steel"); // the wishbone
     }
-    return out;
+    return done();
   }
 
   if (kind === "tracks") {
@@ -214,7 +228,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
       G(x, r, -l * 0.46, 0.5, 2 * r * 0.75, 2 * r * 0.75, "gunmetal", 0, rotX(-run / r)); // the sprockets
       G(x, r, l * 0.46, 0.5, 2 * r * 0.75, 2 * r * 0.75, "gunmetal", 0, rotX(-run / r));
     }
-    return out;
+    return done();
   }
 
   // The hovercraft: the skirt (puffing in and out), the deck, the cabin, two caged fans and rudders.
@@ -238,7 +252,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
     B(fx, fy, fz + 0.42, 0.04, 0.7, 0.4, look.body, 0, rotY(turn * 1.2)); // the rudder, steering
     flame(body, fx, fy, fz + 0.65, 0.22 * a.boost); // boosting: a jet out of each fan
   }
-  return out;
+  return done();
 }
 
 // How a car's damage shows: "ok", "smoke" (under half its HP), "fire" (under

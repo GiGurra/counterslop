@@ -63,8 +63,9 @@ type Hull struct {
 	Mat      string       `json:"mat"`   // material
 	Kind     string       `json:"kind"`  // the piece's kind
 	MinSpeed float64      `json:"minSpeed"`
-	Boost    float64      `json:"boost"` // its piece's boost pad: the speed it pushes a car up to (m/s; 0 none)
-	K        float64      `json:"k"`     // the deck's curvature along the road (rad/m; + concave: a loop's inside, a ramp's foot; - a crest)
+	Boost    float64      `json:"boost"`              // its piece's boost pad: the speed it pushes a car up to (m/s; 0 none)
+	BoostCap bool         `json:"boostCap,omitempty"` // ... and no further (RoadPiece.BoostCap; else up to the car's top + sim.CarPadOver if more)
+	K        float64      `json:"k"`                  // the deck's curvature along the road (rad/m; + concave: a loop's inside, a ramp's foot; - a crest)
 }
 
 // Grid is a broadphase over hulls: the indices of the hulls whose
@@ -324,7 +325,7 @@ func Compile(roads []content.Road) []Hull {
 						h.Part, h.Road, h.Piece = p, ri, pi
 						h.Mat, h.Kind, h.MinSpeed, h.K = roadMat(pf, p), pc.Kind, pc.MinSpeed, k
 						if pc.Boost > 0 && p == content.RoadDeck { // a boost pad: its deck (sides too) drawn as one
-							h.Mat, h.Boost = content.BoostPad, pc.Boost
+							h.Mat, h.Boost, h.BoostCap = content.BoostPad, pc.Boost, pc.BoostCap
 						}
 						out = append(out, h)
 					}
@@ -340,7 +341,7 @@ func Compile(roads []content.Road) []Hull {
 // planes from every triple of points with no point outside (duplicates within
 // hullEps merged), its faces, its bounds. ok false: degenerate (flat).
 func convexHull(pts, tex []Vec3) (Hull, bool) {
-	h := Hull{Min: Vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, Max: Vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}, V: nil, T: nil, P: nil, F: nil, Part: 0, Road: 0, Piece: 0, Mat: "", Kind: "", MinSpeed: 0, Boost: 0, K: 0}
+	h := Hull{Min: Vec3{math.Inf(1), math.Inf(1), math.Inf(1)}, Max: Vec3{math.Inf(-1), math.Inf(-1), math.Inf(-1)}, V: nil, T: nil, P: nil, F: nil, Part: 0, Road: 0, Piece: 0, Mat: "", Kind: "", MinSpeed: 0, Boost: 0, BoostCap: false, K: 0}
 	// Distinct points only.
 	for i := range pts {
 		dup := false

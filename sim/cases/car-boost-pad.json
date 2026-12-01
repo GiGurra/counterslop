@@ -1,0 +1,108 @@
+{
+ "name": "Boost pads (tk_959e7aa7, sim Car.Pad): alice in lab_stunt's Legacy Tank (car 3) holds W down the roll lane: no pad push on the run-up; over the (capped, 30 m/s) pad the push starts (2.5 s, refreshed while on it) and the car goes 30 m/s; it carries on after the pad (into the corkscrew) and is off again 2.5 s later; the driver's client predicts it in sync every tick",
+ "levels": [
+  "go",
+  "js",
+  "e2e"
+ ],
+ "map": "lab_stunt",
+ "players": {
+  "alice": {
+   "team": "vibe",
+   "pos": [
+    112,
+    0.6,
+    146
+   ],
+   "yaw": 0,
+   "cur": "melee",
+   "car": 3
+  }
+ },
+ "script": [
+  {
+   "n": 2
+  },
+  {
+   "expect": {
+    "alice": {
+     "car": 3,
+     "carGround": true,
+     "carPad": null
+    }
+   }
+  },
+  {
+   "n": 600,
+   "alice": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "carPad": null,
+     "carPos": [
+      null,
+      null,
+      {
+       "min": 15,
+       "max": 25
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 100,
+   "alice": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "carPad": {
+      "min": 2.4
+     },
+     "carPos": [
+      null,
+      null,
+      {
+       "max": -5
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 200,
+   "alice": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "carPad": {
+      "min": 0.2,
+      "max": 1
+     }
+    }
+   }
+  },
+  {
+   "n": 100,
+   "alice": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "carPad": null
+    }
+   }
+  }
+ ]
+}

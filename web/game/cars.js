@@ -12,7 +12,7 @@
 // flames: models/car.js stepCarAnim) is advanced once a frame in solids().
 import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
-import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
+import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
 import { poseFrames, rayModel } from "../gen/boxmodel.js";
@@ -29,7 +29,7 @@ export const carItem = (id) => CAR_ITEMS.find((it) => it.id === id) || null;
 // Our own car from a self-snapshot's "cb" (cars.go carExact) as sim.Car.
 export const simCar = (cb) => ({ pos: [...cb.p], vel: [...cb.v], yaw: cb.y, yawVel: cb.yv, pitch: cb.pt, roll: cb.rl, steer: cb.st, onGround: !!cb.g, contact: cb.wc | 0, comp: [...cb.wz], hp: cb.hp | 0, wet: !!cb.wet,
   boost: cb.bo || 0, slip: cb.sl || 0, engine: cb.en | 0, tyres: cb.ty | 0,
-  q: cb.q ? [...cb.q] : [0, 0, 0, 0], w: cb.w ? [...cb.w] : [0, 0, 0], hold: cb.ho || 0, flip: cb.fl || 0 });
+  q: cb.q ? [...cb.q] : [0, 0, 0, 0], w: cb.w ? [...cb.w] : [0, 0, 0], hold: cb.ho || 0, flip: cb.fl || 0, pad: cb.pd || 0, padV: cb.pv || 0 });
 
 // A car's parts with its damage on them: smoke, fire; a wreck charred and burning.
 function withDamage(parts, d) {
@@ -44,11 +44,12 @@ export function carFxOf(car, f, b) {
   if (b & BTN.BOOST && car.boost > 0) fx |= FX_BOOST | FX_THROTTLE;
   if (car.slip > 0) fx |= FX_SLIP;
   if (f < 0 || b & BTN.JUMP) fx |= FX_BRAKE;
+  if (car.pad > 0) fx |= FX_PAD;
   return fx;
 }
 
 // deps (sounds; all optional): engine(sp, kind) -> {update(sp), stop()} | null,
-// spatial(pos) -> {pan, gain}, sfx {carBoostOn(sp), carPit(sp)};
+// spatial(pos) -> {pan, gain}, sfx {carBoostOn(sp), carPadOn(sp), carPit(sp)};
 // clock(now) -> the server tick drawn at now (net.js remotes.drawTick: the
 // remotes' interpolation clock; null: the newest snapshot's cars as they are).
 export const ENGINE_RANGE = 45; // m: engines further away aren't heard (nor started)
@@ -57,6 +58,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
   const hist = new Map(); // car id -> [{tick, c}] oldest first (carAt)
   const engines = new Map(); // car id -> its engine's sound handle
   const boosting = new Map(); // car id -> boosting last frame (the boost's whump on the edge)
+  const padding = new Map(); // car id -> a boost pad's push on last frame (its zap on the edge: carPadOn)
   const anims = new Map(); // car id -> its animation phases
   const animOf = (id) => { let a = anims.get(id); if (!a) anims.set(id, (a = newCarAnim())); return a; };
   const cars = {
@@ -78,19 +80,21 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         const mine = own && own.id === c.id, p = mine ? own.car.pos : c.p;
         const d = Math.hypot(p[0] - listener[0], p[1] - listener[1], p[2] - listener[2]);
         const fx = mine ? own.fx | 0 : c.fx | 0, fwd = mine ? own.fwd : c.f;
-        const boost = (fx & FX_BOOST) !== 0;
+        const boost = (fx & FX_BOOST) !== 0, pad = (fx & FX_PAD) !== 0;
         if (boost && !boosting.get(c.id) && d < ENGINE_RANGE) sfx.carBoostOn?.(spatial ? spatial(p) : undefined);
-        boosting.set(c.id, boost);
+        if (pad && !padding.get(c.id) && d < ENGINE_RANGE) sfx.carPadOn?.(mine ? undefined : spatial ? spatial(p) : undefined); // a boost pad's push starting
+        boosting.set(c.id, boost); padding.set(c.id, pad);
         if (!engine || c.hp <= 0 || d > ENGINE_RANGE || (!c.d && !mine)) continue; // a wreck or an empty car: quiet
         seen.add(c.id);
         const sp = spatial ? spatial(p) : { pan: 0, gain: 1 }, rev = Math.min(1, Math.abs(fwd) / (spec.topSpeed || 20));
-        const out = { pan: mine ? 0 : sp.pan, gain: (mine ? 0.5 : sp.gain) * (0.3 + 0.3 * rev + (boost ? 0.15 : 0)) * Math.min(1, (ENGINE_RANGE - d) / 8), rev, boost: boost ? 1 : 0 };
+        const out = { pan: mine ? 0 : sp.pan, gain: (mine ? 0.5 : sp.gain) * (0.3 + 0.3 * rev + (boost ? 0.15 : 0)) * Math.min(1, (ENGINE_RANGE - d) / 8), rev, boost: boost ? 1 : 0, pad: pad ? 1 : 0 };
         const h = engines.get(c.id);
         if (h) h.update(out);
         else { const n = engine(out, spec.id); if (n) engines.set(c.id, n); }
       }
       for (const [id, h] of engines) if (!seen.has(id)) { h.stop(); engines.delete(id); }
       for (const id of boosting.keys()) if (!live.some((c) => c.id === id)) boosting.delete(id);
+      for (const id of padding.keys()) if (!live.some((c) => c.id === id)) padding.delete(id);
       if (pit && now - pitAt > 700) { pitAt = now; sfx.carPit?.(); }
     },
     // A full snapshot's cars, at its server tick (undefined: no timeline, drawn
@@ -258,7 +262,7 @@ export function carHud(me, cars, reach, pitLanes = []) {
     const sp = carSpec(me.carType), c = me.carState, g = me.carGear || {};
     const item = (id, n) => (id ? { id, name: carItem(id)?.name || id, n: n | 0, kind: carItem(id)?.kind || "" } : null);
     return { role: "driver", name: sp?.name || me.carType, kmh: Math.round(Math.hypot(c.vel[0], c.vel[2]) * 3.6), hp: c.hp, maxHP: g.mhp || sp?.hp || c.hp,
-      front: item(g.fi, g.fn), rear: item(g.ri, g.rn), boost: Math.round(c.boost * 10) / 10, slip: c.slip > 0,
+      front: item(g.fi, g.fn), rear: item(g.ri, g.rn), boost: Math.round(c.boost * 10) / 10, slip: c.slip > 0, ...(c.pad > 0 ? { pad: true } : {}), // a boost pad's push on (sim Car.Pad): the speedo flashes
       ...((pitLanes || []).some((z) => c.pos.every((v, i) => v >= z.min[i] && v <= z.max[i])) ? { pit: true } : {}),
       ...((cars || []).some((x) => x.id === me.car && x.sh) ? { shield: true } : {}), // a Code Freeze (pickups.go)
       ...(me.cl ? { locked: true } : {}) }; // a race is on: getting out is refused (race.go carLocked; OUT greys)
@@ -274,7 +278,7 @@ export function carFields(me) {
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   const c = me.car && me.carState;
   if (!c) return {};
-  return { car: me.car, carPos: c.pos.map(r4), carVel: c.vel.map(r4), carYaw: r4(c.yaw), carGround: c.onGround, carWet: c.wet, carHP: c.hp, carBoost: r4(c.boost || 0) };
+  return { car: me.car, carPos: c.pos.map(r4), carVel: c.vel.map(r4), carYaw: r4(c.yaw), carGround: c.onGround, carWet: c.wet, carHP: c.hp, carBoost: r4(c.boost || 0), ...(c.pad > 0 ? { carPad: r4(c.pad) } : {}) };
 }
 
 // How far each seated driver among players (as drawn: {id, p}) is from its

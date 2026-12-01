@@ -137,6 +137,8 @@ type carExact struct {
 	W    []float64 `json:"w,omitempty" net:"hot,self,exact"`
 	Hold float64   `json:"ho,omitempty" net:"hot,self,exact"`
 	Flip float64   `json:"fl,omitempty" net:"hot,self,exact"`
+	Pad  float64   `json:"pd,omitempty" net:"hot,self,exact"` // seconds of a boost pad's push left (sim.Car.Pad)
+	PadV float64   `json:"pv,omitempty" net:"hot,self,exact"` // the speed it pushes up to (sim.Car.PadV)
 	// The equipment and its charges left this lap (carcombat.go): server
 	// only, shown on the HUD.
 	Front string `json:"fi,omitempty" net:"hot,self"`
@@ -192,6 +194,7 @@ const (
 	carFxBoost    = 2
 	carFxSlip     = 4
 	carFxBrake    = 8
+	carFxPad      = 16 // a boost pad's push on (sim.Car.Pad): the flames, the streaks, the hum
 )
 
 // carFx: the looks of car c under its driver's command b (f: the forward axis).
@@ -208,6 +211,9 @@ func carFx(c *sim.Car, f float64, b int) int {
 	}
 	if f < 0 || b&BtnJump != 0 {
 		fx |= carFxBrake
+	}
+	if c.Pad > 0 {
+		fx |= carFxPad
 	}
 	return fx
 }
@@ -311,7 +317,7 @@ func (s *Server) carFlipped(c *Car) {
 	}
 	sc := &c.sim
 	sc.Q = [4]float64{} // upright again, from its heading
-	sc.Pitch, sc.Roll, sc.Flip, sc.Vel, sc.W = 0, 0, 0, sim.Vec3{}, sim.Vec3{}
+	sc.Pitch, sc.Roll, sc.Flip, sc.Vel, sc.W, sc.Pad, sc.PadV = 0, 0, 0, sim.Vec3{}, sim.Vec3{}, 0, 0
 	sc.Pos[1] += 1
 	sc.OnGround = false
 }
@@ -398,7 +404,7 @@ func (s *Server) carExactOf(p *Player) *carExact {
 	sc := &c.sim
 	ce := &carExact{Type: c.Type, Pos: sc.Pos, Vel: sc.Vel, Yaw: sc.Yaw, YawVel: sc.YawVel, Pitch: sc.Pitch, Roll: sc.Roll, Steer: sc.Steer, OnGround: sc.OnGround, Contact: sc.Contact, Comp: sc.Comp[:], HP: sc.HP, Wet: sc.Wet,
 		Boost: sc.Boost, Slip: sc.Slip, Engine: sc.Engine, Tyres: sc.Tyres, MaxHP: c.MaxHP, Front: c.cs.front, Rear: c.cs.rear, FN: c.cs.fn, RN: c.cs.rn,
-		Q: nil, W: nil, Hold: sc.Hold, Flip: sc.Flip}
+		Q: nil, W: nil, Hold: sc.Hold, Flip: sc.Flip, Pad: sc.Pad, PadV: sc.PadV}
 	if sc.Q != [4]float64{} {
 		ce.Q, ce.W = []float64{sc.Q[0], sc.Q[1], sc.Q[2], sc.Q[3]}, []float64{sc.W[0], sc.W[1], sc.W[2]}
 	}
@@ -511,4 +517,7 @@ func (s *Server) carCaseState(p *Player, m map[string]any) {
 	m["carVel"] = []float64{r(sc.Vel[0]), r(sc.Vel[1]), r(sc.Vel[2])}
 	m["carYaw"] = r(sc.Yaw)
 	m["carBoost"] = r(sc.Boost)
+	if sc.Pad > 0 { // a boost pad's push (only while on: every other case's trace stays as it was)
+		m["carPad"] = r(sc.Pad)
+	}
 }

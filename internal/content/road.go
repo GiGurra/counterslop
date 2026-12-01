@@ -52,7 +52,9 @@ type RoadProfile struct {
 // look and the bots ("straight", "turn", "loop", "roll", "wall", "kicker",
 // ...); MinSpeed is the speed (m/s) a car needs coming into it (0: none);
 // Boost makes the piece's deck a boost pad: a car with a wheel on it is pushed
-// forwards up to Boost m/s (0: none; the deck drawn as BoostPad).
+// forwards (for sim.CarPadTime after it) up to Boost m/s or its own top speed
+// + sim.CarPadOver if more, BoostCap: exactly up to Boost (a stunt's pad, the
+// corkscrew's: tuned for that speed) (0: none; the deck drawn as BoostPad).
 type RoadPiece struct {
 	Kind     string  `json:"kind"`
 	Len      float64 `json:"len"`
@@ -63,6 +65,7 @@ type RoadPiece struct {
 	Profile  int     `json:"profile"`
 	MinSpeed float64 `json:"minSpeed"`
 	Boost    float64 `json:"boost,omitempty"`
+	BoostCap bool    `json:"boostCap,omitempty"`
 }
 
 // Road parts: which part of the cross-section a hull is.

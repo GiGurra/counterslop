@@ -31,8 +31,11 @@ const (
 	carProbeUp   = 0.5  // m: the wheel probes start this far over the wheel's travel
 	carComY      = 0.4  // of the car's height: its centre of mass over its floor point (Pos)
 	carBump      = 10.0 // the bump stop past the travel: this many times the spring
-	carBoostA    = 40.0 // m/s²: a boost pad's push
+	carBoostA    = 70.0 // m/s²: a boost pad's push (Car.Pad: it lasts carPadTime after the pad)
 	carBoostFade = 2.0  // m/s: ... fading out over the last of these under its speed
+	CarPadTime   = 2.5  // s: a pad's boost lasts this long after the last wheel left it
+	carPadFade   = 0.5  // s: ... its push fading out over the last of these
+	CarPadOver   = 8.0  // m/s: a pad pushes a car up to this over its top speed (or the pad's speed, if more)
 	carApproach  = 0.5  // the body's floor past the axles rises this much per m (a 27° approach angle)
 	carRestit    = 0.15 // the body bouncing off a road, a box, a car
 	carBodyMu    = 0.5  // the body scraping along one
@@ -303,21 +306,38 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		torque = vAdd(torque, vCross(r, vScale(up, f)), 1)
 		cnt++
 		load += f
-		boost = math.Max(boost, bst)
+		if bst < 0 { // a capped pad: its own speed
+			boost = math.Max(boost, -bst)
+		} else if bst > 0 {
+			boost = math.Max(boost, math.Max(bst, top+CarPadOver))
+		}
 		bn = vAdd(bn, n, 1)
 	}
 	c.OnGround = cnt > 0
-	// A boost pad under a wheel: pushed along the car's way over it (the
-	// surface's plane) up to its speed, fading over the last carBoostFade.
+	// A boost pad under a wheel sets the pad's boost going (Car.Pad, PadV: the
+	// pad's speed or the car's top + CarPadOver if more; a capped pad's own):
+	// for CarPadTime, refreshed while on it and by the next pad, the car is
+	// pushed along its way over the ground (the surface's plane; wheels down
+	// only: in the air the clock runs on) up to PadV, fading over the last
+	// carBoostFade under it and over the boost's last carPadFade.
 	if boost > 0 {
-		bl := vLen(bn)
-		nn := vScale(bn, 1/bl)
-		ff := vAdd(fw, nn, -vDot(fw, nn))
-		if l := vLen(ff); l > 1e-6 {
-			ff = vScale(ff, 1/l)
-			if vf := vDot(c.Vel, ff); vf < boost {
-				force = vAdd(force, ff, float64(float64(b.m*carBoostA)*clamp01((boost-vf)/carBoostFade)))
+		c.Pad, c.PadV = CarPadTime, boost
+	}
+	if c.Pad > 0 {
+		if cnt > 0 {
+			nn := vScale(bn, 1/vLen(bn))
+			ff := vAdd(fw, nn, -vDot(fw, nn))
+			if l := vLen(ff); l > 1e-6 {
+				ff = vScale(ff, 1/l)
+				if vf := vDot(c.Vel, ff); vf < c.PadV {
+					a := float64(float64(carBoostA*clamp01((c.PadV-vf)/carBoostFade)) * clamp01(c.Pad/carPadFade))
+					force = vAdd(force, ff, float64(b.m*a))
+				}
 			}
+		}
+		c.Pad = math.Max(0, c.Pad-h)
+		if c.Pad == 0 {
+			c.PadV = 0
 		}
 	}
 	c.Hold = load / b.m
@@ -454,8 +474,8 @@ func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 
 // stuntRay is the nearest road hull, box or wedge the ray o + t·d (d a unit
 // direction) meets within maxT: the distance, its surface's normal, the
-// road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none)
-// and whether it met one.
+// road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
+// negative: a capped pad's, Hull.BoostCap) and whether it met one.
 func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float64, bool) {
 	t, bi, n := Ray(w.Boxes, o, d, maxT)
 	best, bn, bk, bb, ok := maxT, n, 0.0, 0.0, bi >= 0
@@ -473,6 +493,9 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float
 		if th, f, hit := road.RayHull(hl, o, d, best); hit && (!ok || th < best) {
 			pl := hl.P[f]
 			best, bn, bk, bb, ok = th, Vec3{pl[0], pl[1], pl[2]}, hl.K, hl.Boost, true
+			if hl.BoostCap {
+				bb = -hl.Boost
+			}
 		}
 	}
 	return best, bn, bk, bb, ok
