@@ -56,7 +56,9 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 	const q = math.Pi / 4 // an eighth of a turn
 	// The pieces up to the crossing (a fixed point on the bridge, ilCross m along it).
 	toCross := prefabs.RoadPieces(
-		prefabs.RoadStraight(60), // the start straight (the grid behind it, on the last one)
+		prefabs.RoadStraight(25),     // the start straight (the grid behind it, on the last one) ...
+		prefabs.RoadBoostCap(20, 25), // ... its pad: every car into the loop near 25 m/s, lap 1 off the grid too (capped: the loop holds speed, faster is over 10 g)
+		prefabs.RoadStraight(15),
 		prefabs.RoadLoop(9, 18, 20),
 		prefabs.RoadStraight(25),
 		turn(-q), // half right: north-east
