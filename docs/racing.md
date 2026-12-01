@@ -217,7 +217,7 @@ gate's spot from a standing start).
   the standings) and their car is its grid slot's stock car again, back on the
   slot: never a car upgraded from a gone player's garage. A reload is a clean
   fresh start (a new player: start money, an empty garage), not a restore.
-- The end: everyone finished, 30 s after the winner crossed the line, or the
+- The end: everyone finished, 30 s after the winner crossed the line (on a long track 2/3 of the winner's average lap if that is longer: `raceFinishWait`; a wreck costs more on a lap over 45 s), or the
   10-minute limit. Placement points (10, 8, 6, 5, 4, 3, 2, then 1) go to each
   finisher's score; the winner's team (the leader's if nobody finished) takes
   the round; the results, then the map vote.

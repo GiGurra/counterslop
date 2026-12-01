@@ -289,3 +289,17 @@ func TestAIWithoutAGridSlotStands(t *testing.T) {
 		t.Fatalf("%d bots watching, want 2", watching)
 	}
 }
+
+// The race goes on 30 s after the winner finishes, or 2/3 of the winner's
+// average lap on a long track (a lap over 45 s).
+func TestRaceFinishWait(t *testing.T) {
+	for _, c := range []struct {
+		t    float64
+		laps int
+		want float64
+	}{{140, 4, 30}, {90, 2, 30}, {180, 4, 30}, {150, 2, 50}, {90, 1, 60}, {90, 0, 60}} {
+		if got := raceFinishWait(c.t, c.laps); got != c.want {
+			t.Errorf("raceFinishWait(%v, %d) = %v, want %v", c.t, c.laps, got, c.want)
+		}
+	}
+}

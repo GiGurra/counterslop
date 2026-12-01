@@ -32,8 +32,9 @@ import (
 //     car's HP at 0) is back after raceRespawnSecs in their car, repaired,
 //     on the last gate they passed (its Spawn, facing its Yaw), keeping the
 //     lap. During the race a racer can't get out of the car (CarExits).
-//   - The end: everyone finished, raceFinishWaitSecs after the winner
-//     crossed the line, or the race's time limit (raceTimeSecs). Placement
+//   - The end: everyone finished, raceFinishWait after the winner crossed
+//     the line (raceFinishWaitSecs, or 2/3 of the winner's average lap on
+//     a long track), or the race's time limit (raceTimeSecs). Placement
 //     points (racePoints) go to each finisher's score; the winner's team
 //     takes the round. The results show, then the map vote.
 //
@@ -432,11 +433,23 @@ func (s *Server) raceFinish(now time.Time, rs *racerState) {
 		s.pay(p, money, "finished "+ordinal(place))
 	}
 	if place == 1 {
-		if end := now.Add(secs(raceFinishWaitSecs)); end.Before(r.endsAt) {
+		if end := now.Add(secs(raceFinishWait(rs.Time, s.raceLaps()))); end.Before(r.endsAt) {
 			r.endsAt = end
 		}
 	}
 	s.sendAll(raceEvent{T: "race", Ev: "finish", ID: rs.ID, Place: place, Time: rs.Time})
+}
+
+// raceFinishWait: how long the race goes on after the winner finishes (in
+// time t over laps laps): raceFinishWaitSecs, or 2/3 of the winner's
+// average lap where that is longer. A wreck costs more on a long lap
+// (rc_infinite_loop: over a minute); on the short tracks (laps under 45 s)
+// it is the 30 s as ever.
+func raceFinishWait(t float64, laps int) float64 {
+	if laps < 1 {
+		laps = 1
+	}
+	return math.Max(raceFinishWaitSecs, float64(2*t)/float64(3*laps))
 }
 
 // racePointsFor: the score points for finishing place.
