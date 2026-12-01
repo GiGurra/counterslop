@@ -512,6 +512,40 @@ What it says for a track: the jump wants its run-in pad (racecar and tank clear 
 within 1 m/s of their top speed); the corkscrew and the loop want the car near its top
 speed (a pad a few seconds before them); the hovercraft lifts for the spiral.
 
+## P6d: rc_infinite_loop on the rigid cars
+
+rc_infinite_loop runs the rigid model (`CarModel "rigid"`); its stunts rebuilt for it from
+the table above:
+
+- **The corkscrew** (`RoadCorkscrew(8, 1.1, 0.3)`) replaces the barrel roll on the bridge,
+  a 30 m/s pad 20 m before it (it needs ~14 m/s upside down).
+- **The wall ride** is the west lobe's south-east corner: `RoadWallCurve(20, π/2, 1.4, 20)`,
+  banked to 80° over the void (16-17 m/s on it; no dip).
+- **The jump**: a 30 m/s pad 10 m before the kicker; the landing sized from the cars'
+  measured flights off it (with the pilot's air control): 9 m on, 0.4 m under the lip,
+  level, then a knoll (`prefabs.RoadKnoll`: bending down at a constant 0.024 rad/m to a
+  1:2 slope), held 8 m, levelled over 24 m. The slowest flights (tank, racecar) clear its
+  edge by 0.6 m and come down 14 m past the lip, the hovercraft 32 m on; each meets the
+  hill at most 0.17 rad steeper than it (a straight slope under their arcs: 0.32), 3-4 m/s
+  into the deck (TestInfiniteLoopLandings: under 7).
+- **No straight over 120 m** (TestInfiniteLoopStraights): the closure's free lengths are
+  split round rolls in the vertical: a crest on the bridge past the crossing (5 m), the
+  underpass climbing 3 m out past the crossing, the west leg dipping 5 m under the deck
+  and over a crest. The lap is ~2.3 km, 90-99 s on the pilot.
+- **The pilot's air control** (`pilot.Pilot.Rigid`): in the air on a rigid map, throttle
+  and brake pitch the car (as a player's would); the pilot brings its nose to the slope of
+  the road 0.4 s ahead, damped by its pitch rate. Held flat out through a flight, the
+  throttle pitched the buggy 40° nose up onto the landing (a bounce and a roll).
+- **The world's bounds count the roads** (server `outOfWorld`): they were the boxes'
+  alone, and the corkscrew's top (y 63) is over every box: the server sent every bot
+  riding it home mid-stunt (TestOutOfWorldCountsRoads).
+- **A car hung still off its wheels is a wreck** (`carHung`, rigid maps, in a race): 3 s
+  still with a wheel off the ground (a tank bumped onto a rail at 26 m/s sat there on two
+  wheels; neither the bots' back-off nor a player frees that) puts its driver back on
+  the last gate, as a car on its roof does (TestCarHungIsAWreck).
+- The closure solver starts from the pinned solution (from zero it ran to NaN on the new
+  layout; TestInfiniteLoopClosure fails on a NaN now).
+
 ## P2b: roads are solid to everything else
 
 - On foot (internal/sim hulls.go, after each sub-step's box moves): the body's box is

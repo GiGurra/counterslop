@@ -119,7 +119,7 @@ func carPredictionRealtime(t *testing.T, mapName string, link rideLink, race boo
 	car := s.carByID(p.car)
 	w := s.simWorld()
 	cl := &carClient{spec: car.spec, car: car.sim, body: *p.body}
-	pl := pilot.Pilot{L: pilot.FromRoads(s.Map.Roads)}
+	pl := pilot.Pilot{L: pilot.FromRoads(s.Map.Roads), Rigid: s.Map.CarModel == "rigid"}
 	const lag = 5 // ticks each way
 	type snap struct {
 		at     int

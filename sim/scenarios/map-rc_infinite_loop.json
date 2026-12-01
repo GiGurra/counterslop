@@ -1,5 +1,5 @@
 {
- "description": "rc_infinite_loop (race mode on stunt roads, docs/stunt-racing.md P4, P5): the paddock from the spawn, the whole figure of eight from above, then the loop on the start straight, the crossing (the north-east diagonal's bridge over the north-west underpass), the barrel roll on the bridge, the jump over the gap, the wall ride in the dip and the spiral over the data sea (changelevel from the console); the radar on the start straight (the roads around alice), then the whole lap while she holds the scoreboard; the overview's probe pixel is the lap or the sea, not fog (its far plane past the renderer's 400 m)",
+ "description": "rc_infinite_loop (race mode on stunt roads, docs/stunt-racing.md P4, P5): the paddock from the spawn, the whole figure of eight from above, then the loop on the start straight, the crossing (the north-east diagonal's bridge over the north-west underpass), the corkscrew on the bridge, the jump over the gap onto its knoll, the wall ride (a corner banked to 80°) and the spiral over the data sea (changelevel from the console); the radar on the start straight (the roads around alice), then the whole lap while she holds the scoreboard; the overview's probe pixel is the lap or the sea, not fog (its far plane past the renderer's 400 m)",
  "clients": [
   "alice",
   "bob"
@@ -175,12 +175,12 @@
    "args": [
     {
      "eye": [
-      272,
-      52,
-      -306
+      300,
+      74,
+      -452
      ],
-     "yaw": 0.67,
-     "pitch": -0.12
+     "yaw": 2.71,
+     "pitch": -0.22
     }
    ]
   },
@@ -196,12 +196,12 @@
    "args": [
     {
      "eye": [
-      372,
-      50,
-      -248
+      352,
+      53,
+      -311
      ],
-     "yaw": 0.85,
-     "pitch": -0.12
+     "yaw": -2.67,
+     "pitch": -0.25
     }
    ]
   },
@@ -217,12 +217,12 @@
    "args": [
     {
      "eye": [
-      -152,
-      33,
-      -192
+      -199,
+      40,
+      -53
      ],
-     "yaw": -2.34,
-     "pitch": -0.1
+     "yaw": 1.9,
+     "pitch": -0.3
     }
    ]
   },

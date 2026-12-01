@@ -161,7 +161,14 @@ type Pilot struct {
 	L     *Line
 	I     int  // its place
 	Known bool // I was found before
+	// Rigid: the car runs the rigid-body stunt model (Map.CarModel "rigid"): in
+	// the air its throttle and brake pitch it (air control), so the pilot uses
+	// them to meet the road ahead nose along it, as a player would.
+	Rigid bool
 }
+
+// airAhead: how far ahead (s) the pilot looks for the slope it lands on.
+const airAhead = 0.4
 
 // Input is the controls for car c (type sp) on the line, at most top m/s
 // (the car's top speed times a skill; 0: its top speed). It also returns the
@@ -175,7 +182,6 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 	p.Known = true
 	f := l.F[p.I]
 	rt, _, fw := sim.CarAxes(c)
-	_ = rt
 	v := math.Sqrt(sq(c.Vel[0]) + sq(c.Vel[1]) + sq(c.Vel[2]))
 	head := math.Atan2(dot(road.Vec3(fw), f.R), dot(road.Vec3(fw), f.F))
 	d := road.Vec3{c.Pos[0] - f.P[0], c.Pos[1] - f.P[1], c.Pos[2] - f.P[2]}
@@ -212,6 +218,22 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 		vt = math.Max(vt, 6)
 	}
 	fwd := c.Vel[0]*fw[0] + c.Vel[1]*fw[1] + c.Vel[2]*fw[2]
+	if p.Rigid && c.Contact == 0 && !c.OnGround {
+		// In the air: the nose to the slope of the road it will come down on,
+		// damped by its pitch rate (nose up: a turn about its right axis > 0).
+		j := p.I
+		for k := 0; k < len(l.F) && l.F[j].S < f.S+v*airAhead; k++ {
+			n := p.next(j)
+			if n == j || l.F[n].S < l.F[j].S {
+				break
+			}
+			j = n
+		}
+		e := math.Asin(math.Max(-1, math.Min(1, l.F[j].F[1]))) - math.Asin(math.Max(-1, math.Min(1, fw[1])))
+		wp := c.W[0]*rt[0] + c.W[1]*rt[1] + c.W[2]*rt[2]
+		in.Throttle = math.Max(-1, math.Min(1, 4*e-1.2*wp))
+		return in, sp.TopSpeed
+	}
 	if l.Floor[p.I] > 0 || l.Stunt[p.I] {
 		in.Throttle = 1 // a stunt or its run-in: flat out, whatever the skill
 		return in, sp.TopSpeed

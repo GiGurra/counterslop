@@ -909,15 +909,20 @@ func (s *Server) outOfWorld(pos sim.Vec3) bool {
 	if len(s.Map.Boxes) == 0 {
 		return false
 	}
-	if key := &s.Map.Boxes[0]; s.bounds.of != key || s.bounds.n != len(s.Map.Boxes) || s.bounds.mv != len(s.Map.Movers) { // the map changed
+	if key := &s.Map.Boxes[0]; s.bounds.of != key || s.bounds.n != len(s.Map.Boxes) || s.bounds.mv != len(s.Map.Movers) || s.bounds.rd != len(s.Map.Roads) { // the map changed
 		s.bounds.lo, s.bounds.hi = MapBounds(s.Map.Boxes)
+		for _, h := range s.simWorld().Hulls { // the stunt roads are the world too (a corkscrew over every box)
+			for a := range 3 {
+				s.bounds.lo[a], s.bounds.hi[a] = math.Min(s.bounds.lo[a], h.Min[a]), math.Max(s.bounds.hi[a], h.Max[a])
+			}
+		}
 		for i := range s.Map.Movers { // a ship's flight is part of the world (its riders are in it)
 			lo, hi := sim.MoverSweep(&s.Map.Movers[i])
 			for a := range 3 {
 				s.bounds.lo[a], s.bounds.hi[a] = math.Min(s.bounds.lo[a], lo[a]), math.Max(s.bounds.hi[a], hi[a])
 			}
 		}
-		s.bounds.of, s.bounds.n, s.bounds.mv = key, len(s.Map.Boxes), len(s.Map.Movers)
+		s.bounds.of, s.bounds.n, s.bounds.mv, s.bounds.rd = key, len(s.Map.Boxes), len(s.Map.Movers), len(s.Map.Roads)
 	}
 	for i := range 3 {
 		lo := s.bounds.lo[i] - outOfWorldMargin

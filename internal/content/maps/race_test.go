@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	c "github.com/gigurra/counterslop/internal/content"
+	"github.com/gigurra/counterslop/internal/content/prefabs"
 	"github.com/gigurra/counterslop/internal/pilot"
 	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
@@ -149,7 +150,7 @@ func driveRoadLap(t *testing.T, m *c.Map, sp *sim.CarSpec) {
 	w := sim.NewWorld(m)
 	g := m.Cars[0]
 	car := sim.NewCar(sp, sim.Vec3(g.Pos), g.Yaw)
-	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
+	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads), Rigid: m.CarModel == "rigid"}
 	cps := m.Checkpoints
 	passed := 0
 	const dt = 0.01
@@ -371,6 +372,9 @@ func TestInfiniteLoopClosure(t *testing.T) {
 	got := ilSolution
 	ilSolution = keep
 	for i := range got {
+		if math.IsNaN(got[i]) {
+			t.Fatalf("the closure diverged: %v (from %v)", got, keep)
+		}
 		if math.Abs(got[i]-keep[i]) > 1e-9 {
 			s := ""
 			for _, v := range got {
@@ -386,10 +390,34 @@ func TestInfiniteLoopClosure(t *testing.T) {
 	}
 }
 
-// rc_infinite_loop's jump: every type, on the pilot, clears the gap with room to
-// spare (its centre a metre or more onto the landing road) and comes down on the
-// landing's slope nearly along it (under 11 m/s into the deck; a 0.3 kicker onto a
-// short landing put them down on the flat at 9-14 m/s). The only flight of the lap.
+// rc_infinite_loop has no long dead straights (the operator: flat, up and down
+// flowing): no run of straight pieces over 120 m, the lap's join included (the
+// last straight runs on into the start straight).
+func TestInfiniteLoopStraights(t *testing.T) {
+	up, down := InfiniteLoopRoads()
+	ps := append(append([]c.RoadPiece(nil), up.Pieces...), down.Pieces...)
+	n := len(ps)
+	ps = append(ps, ps...) // round the join
+	run, from := 0.0, 0
+	for i, p := range ps {
+		if p.Kind != prefabs.KindStraight || p.Boost > 0 {
+			run = 0
+			continue
+		}
+		if run == 0 {
+			from = i % n
+		}
+		if run += p.Len; run > 120 {
+			t.Fatalf("a straight run of %.0f m from piece %d", run, from)
+		}
+	}
+}
+
+// rc_infinite_loop's jump: every type, on the pilot (its air control on the
+// rigid cars), clears the gap and comes down on the landing's knoll nearly along
+// it: every touch on it (a skip or two: the first on two wheels) under 7 m/s into
+// the deck (a straight slope under their arcs met the buggy 0.32 rad steeper;
+// the glued cars on a 0.3 kicker onto a short landing: 9-14 m/s on the flat).
 func TestInfiniteLoopLandings(t *testing.T) {
 	b, err := os.ReadFile("../../../web/assets/cars.json")
 	if err != nil {
@@ -405,8 +433,8 @@ func TestInfiniteLoopLandings(t *testing.T) {
 	for _, sp := range f.Cars {
 		w := sim.NewWorld(&m)
 		car := sim.NewCar(sp, sim.Vec3(m.Cars[0].Pos), m.Cars[0].Yaw)
-		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
-		flights, airFrom, wasGround := 0, 0, true
+		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads), Rigid: m.CarModel == "rigid"}
+		flights, jumps, airFrom, wasGround := 0, 0, 0, true
 		for tick := range 6000 {
 			in, _ := pl.Input(sp, car, 0)
 			v := car.Vel
@@ -426,15 +454,20 @@ func TestInfiniteLoopLandings(t *testing.T) {
 				slope := math.Asin(-fr.F[1])
 				fall := math.Atan2(-v[1], math.Hypot(v[0], v[2]))
 				into := math.Sqrt(v[0]*v[0]+v[1]*v[1]+v[2]*v[2]) * math.Sin(fall-slope)
-				t.Logf("%s: down %.0f m onto the landing road, %.1f m/s into the deck", sp.ID, fr.S, into)
-				if bd > 8 || fr.S < 1 || into > 11 {
+				f0 := fs[0]
+				before := (car.Pos[0]-f0.P[0])*f0.F[0]+(car.Pos[1]-f0.P[1])*f0.F[1]+(car.Pos[2]-f0.P[2])*f0.F[2] < 0
+				if bd <= 8 && fr.S <= 60 && !before { // on the jump's landing (not a hop on the kicker, a crest, the corkscrew)
+					jumps++
+					t.Logf("%s: down %.0f m onto the landing road, %.1f m/s into the deck", sp.ID, fr.S, into)
+				}
+				if bd <= 8 && fr.S <= 60 && !before && into > 7 {
 					t.Errorf("%s: came down at %v (%.0f m onto the landing, %.1f m off its line), %.1f m/s into the deck", sp.ID, car.Pos, fr.S, bd, into)
 				}
 			}
 			wasGround = car.OnGround
 		}
-		if flights != 1 {
-			t.Errorf("%s: %d flights over 0.2 s in a minute (the jump only)", sp.ID, flights)
+		if jumps < 1 || jumps > 3 {
+			t.Errorf("%s: came down on the jump's landing %d times in a minute (%d flights in all)", sp.ID, jumps, flights)
 		}
 	}
 }

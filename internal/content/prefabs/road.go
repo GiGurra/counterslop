@@ -225,6 +225,12 @@ func RoadLanding(a, l float64) []c.RoadPiece {
 	return []c.RoadPiece{{Kind: KindLanding, Len: l, Pitch: a, Ease: 0.5}}
 }
 
+// RoadKnoll bends a road down by a over l m at a constant rate (no ease): a
+// jump's landing hill, steepening under the cars' flights as they fall.
+func RoadKnoll(a, l float64) []c.RoadPiece {
+	return []c.RoadPiece{{Kind: KindLanding, Len: l, Pitch: -a}}
+}
+
 // RoadPieces joins piece lists.
 func RoadPieces(ls ...[]c.RoadPiece) []c.RoadPiece {
 	var out []c.RoadPiece

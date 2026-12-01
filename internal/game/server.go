@@ -235,10 +235,10 @@ type Server struct {
 		of   *content.NavNode
 		comp []int
 	}
-	bounds struct { // outOfWorld's cache of MapBounds(Map.Boxes) and the movers' sweeps
-		of     *content.Box
-		n, mv  int // boxes, movers (their sweeps count too)
-		lo, hi [3]float64
+	bounds struct { // outOfWorld's cache of MapBounds(Map.Boxes), the movers' sweeps and the roads' hulls
+		of        *content.Box
+		n, mv, rd int // boxes, movers (their sweeps count too), roads
+		lo, hi    [3]float64
 	}
 	Version    string      // git SHA of this binary, for display
 	Build      string      // hash of the client assets; clients reload when theirs differs

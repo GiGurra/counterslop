@@ -99,6 +99,7 @@ type Car struct {
 	spawn  int          `net:"-"` // its start in Map.Cars (-1: spawned by car_set)
 	cs     carState     `net:"-"` // combat: equipment, charges, wreck, rams (carcombat.go)
 	parked bool         `net:"-"` // in the pit stop with its racer (pitstop.go): out of the world, not sent
+	hung   float64      `net:"-"` // seconds it has sat still off its wheels (carHung)
 }
 
 // CarComp packs the four suspension values (0..1) a byte each, wheel i in byte i.
@@ -283,6 +284,9 @@ func (s *Server) tickCars(dt float64) {
 		if c.sim.Flip >= w.CarFlipLimit() && c.sim.HP > 0 { // on its roof or side (the stunt model)
 			s.carFlipped(c)
 		}
+		if s.carHung(c, w.Rigid, dt) {
+			s.wreckCar(c, nil, "wreck")
+		}
 		c.sync()
 	}
 	now := s.clock()
@@ -310,6 +314,28 @@ func (s *Server) carFlipped(c *Car) {
 	sc.Pitch, sc.Roll, sc.Flip, sc.Vel, sc.W = 0, 0, 0, sim.Vec3{}, sim.Vec3{}
 	sc.Pos[1] += 1
 	sc.OnGround = false
+}
+
+// carHungWreck: seconds a racer's car may sit still off its wheels (hung on
+// a rail, wedged on a curb) before it is a wreck, as one on its roof is.
+const carHungWreck = 3.0
+
+// carHung: car c, a racer's on a rigid-body map, has sat still (under 0.5
+// m/s) with a wheel off the ground for carHungWreck seconds: it is a wreck
+// (its driver back on the last gate, race.go). The rigid cars can come to rest
+// on a rail on two wheels (a bump into it at speed), where neither the bots'
+// back-off nor a player can free them; nothing else wrecks them (not on their
+// roof). Callers hold s.mu.
+func (s *Server) carHung(c *Car, rigid bool, dt float64) bool {
+	if !rigid || !s.raceMode() || c.Driver == 0 || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || sim.CarSpeed(&c.sim) > 0.5 {
+		c.hung = 0
+		return false
+	}
+	if c.hung += dt; c.hung < carHungWreck {
+		return false
+	}
+	c.hung = 0
+	return true
 }
 
 // carHome puts car c back at its start (a spawned one: where it is, over

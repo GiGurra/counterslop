@@ -67,13 +67,21 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 	up := c.Road{Name: "start", Pos: [3]float64{0, InfiniteLoopY, 0}, Profiles: []c.RoadProfile{pf, rails}}
 	upPieces := func(a float64) []c.RoadPiece {
 		return prefabs.RoadPieces(toCross,
-			prefabs.RoadStraight(a), // over the crossing, on to the roll
-			prefabs.RoadBarrelRoll(7, 0.35, 12),
+			// Over the crossing and a crest (up ilCrest and down) on to the corkscrew.
+			prefabs.RoadStraight(math.Max(10, (a-100)/2)),
+			prefabs.RoadRamp(40, ilCrest),
+			prefabs.RoadStraight(20),
+			prefabs.RoadRamp(40, -ilCrest),
+			prefabs.RoadStraight(math.Max(10, (a-100)/2)),
+			prefabs.RoadBoost(20, 30),          // a pad: every car into the corkscrew near 30 m/s
+			prefabs.RoadCorkscrew(8, 1.1, 0.3), // (it needs 14 m/s upside down: docs/stunt-racing.md)
 			prefabs.RoadStraight(30),
 			turn(-2*q), // south-east
 			prefabs.RoadStraight(50),
 			turn(-2*q), // south-west
-			prefabs.RoadStraight(60),
+			prefabs.RoadStraight(30),
+			prefabs.RoadBoost(20, 30), // a pad: the jump wants its top speed (docs/stunt-racing.md)
+			prefabs.RoadStraight(10),
 			prefabs.RoadKicker(ilKick, 10),
 		)
 	}
@@ -82,7 +90,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 		sCross += p.Len
 	}
 	gap, drop := ilGap, ilLandDrop
-	down := c.Road{Name: "landing", Pitch: -ilLand, Profiles: []c.RoadProfile{pf, rails}}
+	down := c.Road{Name: "landing", Profiles: []c.RoadProfile{pf, rails}}
 	// x: the last corner's extra angle, the west lobe's two legs (the wall ride's,
 	// the spiral's), the last descent's fix, the bridge's length past the crossing
 	// to the roll (the east lobe's size: its last leg runs under the crossing).
@@ -96,7 +104,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 		down.Yaw = math.Atan2(-lip.F[0], -lip.F[2])
 		// The landing and its run-out, then down to the deck (the landing drops a
 		// little itself: the descent is measured from where it ends).
-		down.Pieces = prefabs.RoadPieces(prefabs.RoadStraight(ilLandRun), prefabs.RoadLanding(ilLand, ilLandLen), prefabs.RoadStraight(30))
+		down.Pieces = prefabs.RoadPieces(prefabs.RoadKnoll(ilKnoll, ilKnollLen), prefabs.RoadStraight(ilLandRun), prefabs.RoadLanding(ilKnoll, ilLandLen), prefabs.RoadStraight(30))
 		y0 := road.End(&down).P[1]
 		head := prefabs.RoadPieces(
 			down.Pieces,
@@ -113,16 +121,20 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 		u, pc := road.End(&down), frameAt(&up, sCross).P
 		l1 := math.Max(10, ((pc[0]-u.P[0])*u.F[0]+(pc[2]-u.P[2])*u.F[2])/math.Hypot(u.F[0], u.F[2])+ilPast)
 		down.Pieces = prefabs.RoadPieces(head,
-			prefabs.RoadStraight(l1), // under the bridge
-			turn(2*q),                // south-west
-			prefabs.RoadStraight(20+w/2),
-			prefabs.RoadRamp(40, -ilDip), // down into the dip
+			prefabs.RoadStraight(l1-ilPast),  // under the bridge to the crossing
+			prefabs.RoadRamp(ilPast, ilRise), // and up out of the underpass
+			turn(2*q),                        // south-west
+			// The west lobe's south-west leg (the closure's free length, w): down
+			// into a dip, up out of it and over a crest, straights between.
+			prefabs.RoadStraight(math.Max(10, (20+w/2-170)/3)),
+			prefabs.RoadRamp(40, -ilRise-ilDip),
 			prefabs.RoadStraight(30),
-			prefabs.RoadWallRide(1.4, 15, 40),
-			prefabs.RoadStraight(20),
-			prefabs.RoadRamp(40, ilDip), // and up out of it
-			prefabs.RoadStraight(10+w/2),
-			turn(2*q), // south-east
+			prefabs.RoadRamp(40, ilDip),
+			prefabs.RoadStraight(math.Max(10, (20+w/2-170)/3)),
+			prefabs.RoadRamp(30, ilCrest),
+			prefabs.RoadRamp(30, -ilCrest),
+			prefabs.RoadStraight(math.Max(10, (20+w/2-170)/3)),
+			prefabs.RoadWallCurve(ilWallR, 2*q, 1.4, 20), // the wall ride: the lobe's left, banked to 80° (south-east; its low edge over the void)
 			prefabs.RoadStraight(30+e),
 			railed(prefabs.RoadSpiral(28, 1, 12, 0.15, 10)),
 			prefabs.RoadStraight(20),
@@ -149,7 +161,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 				e.P[0] - up.Pos[0], e.P[2] - up.Pos[2], e.P[1] - up.Pos[1],
 				(u.F[0]*dz - u.F[2]*dx) / h, // across the underpass
 			}
-		}, []float64{0, 0, 0, 0, 40})
+		}, append([]float64(nil), ilSolution...)) // from the pinned one: an edit moves it a little
 	}
 	build(ilSolution)
 	return up, down
@@ -160,7 +172,7 @@ func InfiniteLoopRoads() (c.Road, c.Road) {
 // built on demand (the map list, the vote, a changelevel). TestInfiniteLoopClosure
 // solves it again (ilSolving) and fails, printing the new one, when the layout
 // changes.
-var ilSolution = []float64{5.193034857278955e-15, 81.48793905269153, -18.52042304230187, -2.041678278407922, 91.30446711129956}
+var ilSolution = []float64{0.0018603443235803013, 614.2358091690634, -4.570231137710506, -2.0169205273046815, 196.86607449014804}
 
 // ilSolving: InfiniteLoopRoads solves the closure (into ilSolution) instead of using it.
 var ilSolving = false
@@ -169,25 +181,41 @@ var ilSolving = false
 const ilCross = 30.0
 
 // The jump (TestInfiniteLoopLandings): the kicker noses up by ilKick, the landing
-// starts ilGap m on and ilLandDrop m under the lip, sloping down by ilLand for
-// ilLandRun m before it levels out over ilLandLen m. Its slope holds where the cars
-// come down (the buggy a couple of metres on, the hovercraft some 17 m), so they
-// meet it nearly along it, not past it on the flat (a 0.3 kicker and a short
-// landing put every type down on the flat, 9-14 m/s into the deck).
+// starts ilGap m on and ilLandDrop m under the lip, level, and bends down at a
+// constant rate (a knoll: ilKnoll over ilKnollLen m, to a slope of 1:2), holds
+// that for ilLandRun m and levels out over ilLandLen m. Sized from the cars'
+// measured flights off the pad (rigid model, the pilot's air control): the
+// slowest (the tank, the racecar) clears the landing's edge by 0.6 m and comes
+// down 14 m past the lip, the highest (the hovercraft) 32 m on, near the knoll's
+// foot, each at most 0.17 rad steeper than the hill under it (a straight slope
+// under their arcs: 0.32).
 const (
 	ilKick     = 0.2
-	ilGap      = 14.0
-	ilLandDrop = 0.3
-	ilLand     = 0.32
-	ilLandRun  = 6.0
+	ilGap      = 9.0
+	ilLandDrop = 0.4
+	ilKnollLen = 19.3 // 0.024 rad/m
+	ilLandRun  = 8.0
 	ilLandLen  = 24.0
 )
 
-// ilDip: how far the wall ride's leg dips under the deck (the pit is 8 m under it).
-const ilDip = 5.0
+// ilKnoll: the knoll's bend, to a slope of 1:2.
+var ilKnoll = math.Atan(0.5)
 
-// ilPast: the underpass's length past the crossing.
+// ilWallR: the wall ride's radius where it holds its 80° bank (the west lobe's
+// south-east corner: a car needs some 16 m/s on it, docs/stunt-racing.md).
+const ilWallR = 20.0
+
+// ilPast: the underpass's length past the crossing (climbing ilRise).
 const ilPast = 50.0
+
+// The lap's rolls in the vertical (no straight over ~110 m): ilCrest, the
+// crests' height (the bridge's, the west leg's), ilRise the underpass's climb
+// out, ilDip how far the west leg dips under the deck (the pit is 8 m under it).
+const (
+	ilCrest = 5.0
+	ilRise  = 3.0
+	ilDip   = 5.0
+)
 
 // ilLast: the last straight's length, from the last corner to the start line
 // (the grid stands on it).
@@ -290,17 +318,17 @@ func RcInfiniteLoop() c.Map {
 	gate("start", 12, &up)
 	gate("loop", ilAfter(&up, prefabs.KindLoop, 1)+20, &up)           // after the loop
 	gate("climb", ilAfter(&up, prefabs.KindTurn, 1)+12, &up)          // out of the half right, at the climb's foot
-	gate("roll", ilAfter(&up, prefabs.KindRoll, 1)+20, &up)           // after the barrel roll, on the bridge
+	gate("roll", ilAfter(&up, prefabs.KindRoll, 1)+20, &up)           // after the corkscrew, on the bridge
 	gate("south-west", ilAfter(&up, prefabs.KindTurn, 3)+12, &up)     // out of the east lobe's second right, the jump's run-in
-	gate("jump", ilAfter(&down, prefabs.KindLanding, 1)+20, &down)    // on the landing's run-out
+	gate("jump", ilAfter(&down, prefabs.KindLanding, 2)+20, &down)    // on the landing's run-out
 	gate("underpass", ilAfter(&down, prefabs.KindTurn, 1)+12, &down)  // out of the right onto the underpass
-	gate("wall", ilAfter(&down, prefabs.KindWall, 1)+6, &down)        // after the wall ride, in the dip (its spawn on the flat, before the climb)
+	gate("wall", ilAfter(&down, prefabs.KindWall, 1)+12, &down)       // after the wall ride (its spawn on the flat)
 	gate("spiral", ilAfter(&down, prefabs.KindSpiral, 1)+15, &down)   // after the spiral
-	gate("north-east", ilAfter(&down, prefabs.KindTurn, 4)+12, &down) // out of the west lobe's last left
+	gate("north-east", ilAfter(&down, prefabs.KindTurn, 3)+12, &down) // out of the west lobe's last left
 	// Power-ups as on the other tracks, but none on a stunt, its run-in or its
 	// exit (TestInfiniteLoopPickups): on the climb, the south-east leg, after
-	// the jump's descent, in the underpass, on the wall ride's leg before and
-	// after the dip, and on the north-east straight.
+	// the jump's descent, in the underpass, on the west leg (twice: its start,
+	// its dip), and on the north-east straight.
 	pick := func(kind string, rd *c.Road, s float64) {
 		p := frameAt(rd, s).P
 		b.Pickup(kind, p[0], p[1], p[2])
@@ -310,8 +338,8 @@ func RcInfiniteLoop() c.Map {
 	pick(c.PickupFreeze, &down, ilAfter(&down, prefabs.KindRamp, 1)+10) // down off the jump
 	pick(c.PickupFlag, &down, ilAfter(&down, prefabs.KindTurn, 1)+40)   // the underpass
 	pick(c.PickupBonus, &down, ilAfter(&down, prefabs.KindTurn, 2)+20)  // the wall ride's leg
-	pick(c.PickupBonus, &down, ilAfter(&down, prefabs.KindRamp, 3)+15)  // up out of the dip
-	pick(c.PickupHotfix, &down, ilAfter(&down, prefabs.KindTurn, 4)+15) // the north-east straight
+	pick(c.PickupBonus, &down, ilAfter(&down, prefabs.KindRamp, 3)+15)  // in the west leg's dip
+	pick(c.PickupHotfix, &down, ilAfter(&down, prefabs.KindTurn, 3)+15) // the north-east straight
 	// The bots' racing line (Map.RaceLine: positions, the HUD's next gate): the
 	// roads' centre line every 10 m (on a stunt road the bots steer with the
 	// roads themselves: internal/pilot).
@@ -333,12 +361,14 @@ func RcInfiniteLoop() c.Map {
 	// to the start straight's edge (x -ilWidth/2: no rails there) so a player
 	// walks onto the grid (mapcheck CarWalkProblems).
 	b.Add(c.B(-34, y-1, -6, -ilWidth/2, y, 22, c.Concrete))
-	return b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
+	m := b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
 		TeamSpawns(c.Artisan, [3]float64{-17, y, 0}, [3]float64{-17, y, 5}, [3]float64{-17, y, 10}, [3]float64{-17, y, 15}).
 		BuyAroundSpawns(2).
-		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a barrel roll up on the bridge, a jump over a gap, a wall ride in a dip and a climbing spiral. Two laps; keep your speed up.", 8).
+		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a corkscrew up on the bridge, a jump over a gap, a wall ride banked to 80° and a climbing spiral. Two laps; keep your speed up.", 8).
 		Category(c.Racing).
 		Map()
+	m.CarModel = "rigid" // rigid-body cars (docs/stunt-racing.md)
+	return m
 }
 
 // frameAt is road rd's centre-line frame at s m from its start.
