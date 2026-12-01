@@ -1,0 +1,287 @@
+{
+ "description": "Boost pads (tk_959e7aa7): alice drives lab_stunt's tank down the roll lane over its (capped) pad with the chase camera, bob watches from beside the pad. Before it nothing; on it the pad's timed push (sim Car.Pad, the fx bit FX_PAD) shows for both: long lime flames and speed streaks off the car (alice's own and bob's remote), the speedo flashing lime and the view's FOV kick for alice (the zap and the hum are the engine loop's: not captured); the pad itself bright chevrons racing forwards. Some 2.5 s after the pad (through the corkscrew) it is all off again",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      109.6,
+      0.6,
+      146.0
+     ],
+     "yaw": 0,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      124,
+      0.6,
+      0
+     ],
+     "yaw": 1.2,
+     "pitch": -0.1
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 3
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 360
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      128,
+      4,
+      6
+     ],
+     "yaw": 1.07,
+     "pitch": -0.14
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.pos.2": [
+      ">",
+      15
+     ],
+     "padKick": 0,
+     "hud.speedoPad": false,
+     "cars.3.fx": [
+      "<",
+      16
+     ]
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.3.fx": [
+      "<",
+      16
+     ],
+     "cars.3.pad": [
+      "<",
+      0.05
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "before-pad",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.pos.2": [
+      "<",
+      0
+     ],
+     "padKick": [
+      ">",
+      0.5
+     ],
+     "hud.speedoPad": true,
+     "cars.3.fx": [
+      ">",
+      15
+     ],
+     "cars.3.pad": [
+      ">",
+      0.5
+     ]
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.3.fx": [
+      ">",
+      15
+     ],
+     "cars.3.pad": [
+      ">",
+      0.5
+     ],
+     "cars.3.flame": [
+      ">",
+      0.9
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "on-pad",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "padKick": [
+      "<",
+      0.1
+     ],
+     "hud.speedoPad": false,
+     "cars.3.fx": [
+      "<",
+      16
+     ]
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "cars.3.fx": [
+      "<",
+      16
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "after",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

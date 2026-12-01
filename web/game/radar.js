@@ -43,12 +43,13 @@ export function radarLayout(map) {
 // Pure: the roads (their hulls: engine/roadmesh.js roadHulls) as the radar draws them:
 // each hull's outline from above (the convex hull of its corners in x, z), its top (the
 // highest corner) and whether it is a curb or a wall (drawn darker), lowest first: a loop
-// or a road over another paints over what is under it.
+// or a road over another paints over what is under it; a boost pad's deck is marked
+// (boost: drawn lime).
 export function radarRoads(hulls) {
   const out = hulls.map((h) => {
     let top = -Infinity;
     for (const v of h.v) top = Math.max(top, v[1]);
-    return { pts: outline(h.v.map((v) => [v[0], v[2]])), top, edge: h.part !== 0 };
+    return { pts: outline(h.v.map((v) => [v[0], v[2]])), top, edge: h.part !== 0, ...(h.boost > 0 && h.part === 0 ? { boost: true } : {}) };
   }).filter((r) => r.pts.length >= 3);
   return out.sort((a, b) => a.top - b.top);
 }
@@ -105,7 +106,7 @@ export function createRadar() {
     }
     for (const r of layout.roads) { // the roads over the floor plan, low to high
       const v = radarShade(r.top - layout.base) * (r.edge ? 0.7 : 1);
-      g.fillStyle = css([v, v * 1.02, v * 1.08]);
+      g.fillStyle = r.boost ? css(P.neonLime) : css([v, v * 1.02, v * 1.08]); // a boost pad: lime
       g.beginPath();
       r.pts.forEach(([x, z], i) => (i ? g.lineTo(px(x), pz(z)) : g.moveTo(px(x), pz(z))));
       g.closePath();

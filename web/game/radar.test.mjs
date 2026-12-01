@@ -44,6 +44,8 @@ test("roads on the radar: each hull's outline from above, lowest first, curbs an
   assert.ok(rs.length > hs.length * 0.9); // (a hull standing edge-on from above has no outline)
   for (let i = 1; i < rs.length; i++) assert.ok(rs[i].top >= rs[i - 1].top);
   assert.ok(rs.some((r) => r.edge) && rs.some((r) => !r.edge));
+  // The roll lane's boost pad: its deck marked (drawn lime), never a curb or wall.
+  assert.ok(rs.some((r) => r.boost && !r.edge) && rs.every((r) => !r.boost || !r.edge));
   // A flat deck hull: a convex outline, counter-clockwise (x right, z down the page).
   const r = rs.find((q) => !q.edge && Math.abs(q.top - 0.6) < 1e-9);
   let area = 0;

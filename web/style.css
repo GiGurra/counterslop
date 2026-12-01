@@ -561,6 +561,9 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 .car-badge.near { border-left: none; font-size: 15px; }
 .car-badge .speedo b { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
 .car-badge .speedo span { font-size: 13px; opacity: 0.7; margin-left: 4px; }
+/* a boost pad's push on (cars.js carHud pad): the speed flashes lime */
+.car-badge .speedo.padboost b { color: #8cff26; text-shadow: 0 0 10px #8cff26aa; animation: padboost 0.18s infinite alternate; }
+@keyframes padboost { from { opacity: 1; } to { opacity: 0.55; } }
 .car-badge .cb-name { font-weight: 700; letter-spacing: 0.08em; font-size: 13px; text-transform: uppercase; }
 .car-badge .bb-keys { font-size: 13px; opacity: 0.9; }
 .car-badge .bb-keys i { opacity: 0.5; font-style: normal; }

@@ -1,13 +1,15 @@
 // The cars' sounds (race mode, docs/racing.md phase 4). All synthesized; sp =
 // spatial options (dest). One loop with a handle per car:
-//   carEngine(sp, kind) -> {update({pan, gain, rev, boost}), stop()}   kind: buggy|racecar|tank|hovercraft,
-//     rev 0 (idle) .. 1 (top speed), boost 0..1 (the jet roar on top)
+//   carEngine(sp, kind) -> {update({pan, gain, rev, boost, pad}), stop()}   kind: buggy|racecar|tank|hovercraft,
+//     rev 0 (idle) .. 1 (top speed), boost 0..1 (the jet roar on top), pad 0..1 (a boost pad's
+//     push: an electric hum, two detuned saws through a sweeping band, rising with the speed)
 // and one-shots for the items and the hits:
 //   carBeam  the Linter Beam's zap        carRocket(sp, heavy)  a launch and its whoosh
 //   carOrb   Synergy Orbs' chime            carDrop(sp, kind)     spikes rattle, oil glugs, a mine clunks and beeps
 //   carBoom  a rocket or a mine going off   carWreck              a car exploding: bigger, with bits raining
 //   carRam   a crunch of panels             carSkid               tyres squealing (spikes, oil)
 //   carBoostOn  the boost lighting up       carPit                the pit lane's repair ratchet
+//   carPadOn    a boost pad's push starting (the engine loop's pad: its hum while it lasts)
 import { live, now, rnd, dest, env, osc, noise, filter, audioCtx, stopLoop } from "../../gen/synth/core.js";
 
 // Each type's engine: the base note at idle and at the top, the waveforms, the
@@ -47,15 +49,23 @@ export function carEngine(sp = { pan: 0, gain: 0.5, rev: 0, boost: 0 }, kind = "
   const roar = noise(t, 3600, "lowpass", 900, 0.6, true), rg = ctx.createGain(), whistle = ctx.createOscillator(), wg = ctx.createGain();
   rg.gain.value = 0.0001; whistle.type = "sine"; whistle.frequency.value = 1800; wg.gain.value = 0.0001;
   roar.connect(rg).connect(g); whistle.connect(wg).connect(g);
-  a.start(t); b.start(t); lfo.start(t); whistle.start(t);
-  const srcs = [a, b, lfo, whistle, air.src, roar.src];
-  let last = { pan: sp.pan, gain: sp.gain, rev: sp.rev || 0, boost: 0 };
+  // A boost pad's push: a charged hum (two detuned saws, a band that wobbles), faded in and out.
+  const h1 = ctx.createOscillator(), h2 = ctx.createOscillator(), hb = ctx.createBiquadFilter(), hg = ctx.createGain();
+  const hw = ctx.createOscillator(), hwg = ctx.createGain();
+  h1.type = h2.type = "sawtooth"; h1.frequency.value = 220; h2.frequency.value = 223.5;
+  hb.type = "bandpass"; hb.Q.value = 4; hb.frequency.value = 1400; hg.gain.value = 0.0001;
+  hw.frequency.value = 9; hwg.gain.value = 500; hw.connect(hwg).connect(hb.frequency); // the band's wobble
+  h1.connect(hb); h2.connect(hb); hb.connect(hg).connect(g);
+  a.start(t); b.start(t); lfo.start(t); whistle.start(t); h1.start(t); h2.start(t); hw.start(t);
+  const srcs = [a, b, lfo, whistle, air.src, roar.src, h1, h2, hw];
+  let last = { pan: sp.pan, gain: sp.gain, rev: sp.rev || 0, boost: 0, pad: 0 };
   return {
     // Every frame; only an audible change schedules anything (AudioParam events pile up).
     update(s) {
-      const rev = s.rev ?? last.rev, boost = s.boost ?? last.boost;
-      if (Math.abs(s.gain - last.gain) < 0.01 && Math.abs(s.pan - last.pan) < 0.01 && Math.abs(rev - last.rev) < 0.02 && Math.abs(boost - last.boost) < 0.05) return;
-      last = { pan: s.pan, gain: s.gain, rev, boost };
+      const rev = s.rev ?? last.rev, boost = s.boost ?? last.boost, pad = s.pad ?? last.pad;
+      if (Math.abs(s.gain - last.gain) < 0.01 && Math.abs(s.pan - last.pan) < 0.01 && Math.abs(rev - last.rev) < 0.02 && Math.abs(boost - last.boost) < 0.05 && Math.abs(pad - last.pad) < 0.05) return;
+      const rising = pad > last.pad;
+      last = { pan: s.pan, gain: s.gain, rev, boost, pad };
       const k = audioCtx().currentTime;
       g.gain.setTargetAtTime(Math.max(0.0001, s.gain), k, 0.1);
       p.pan.setTargetAtTime(s.pan, k, 0.1);
@@ -67,6 +77,8 @@ export function carEngine(sp = { pan: 0, gain: 0.5, rev: 0, boost: 0 }, kind = "
       rg.gain.setTargetAtTime(Math.max(0.0001, 0.35 * boost), k, 0.08);
       wg.gain.setTargetAtTime(Math.max(0.0001, 0.03 * boost), k, 0.08);
       whistle.frequency.setTargetAtTime(1500 + 900 * rev, k, 0.2);
+      hg.gain.setTargetAtTime(Math.max(0.0001, 0.3 * pad), k, rising ? 0.03 : 0.15);
+      h1.frequency.setTargetAtTime(180 + 160 * rev, k, 0.2); h2.frequency.setTargetAtTime((180 + 160 * rev) * 1.016, k, 0.2);
     },
     stop(fade = 0.5) { stopLoop(g.gain, srcs, fade); },
   };
@@ -159,6 +171,16 @@ export function carBoostOn(sp) {
   const t = now(), o = dest(sp);
   env(osc("sine", 70, 140, t, 0.25), t, 0.5, 0.005, 0.22).connect(o);
   env(noise(t, 0.6, "bandpass", 800, 0.8), t, 0.35, 0.15, 0.4).connect(o);
+}
+
+// A boost pad's push starting: an electric zap sweeping up (a saw through a
+// rising band), a whoosh of air past and a low thump.
+export function carPadOn(sp) {
+  if (!live()) return;
+  const t = now(), o = dest(sp);
+  env(osc("sine", 90, 45, t, 0.3), t, 0.45, 0.004, 0.26).connect(o);
+  filter(env(osc("sawtooth", 160, 1400, t, 0.4), t, 0.22, 0.01, 0.38), "bandpass", 1200, 2).connect(o);
+  env(noise(t, 0.9, "highpass", 1500, 0.7), t, 0.3, 0.12, 0.7).connect(o);
 }
 
 // The pit lane: an impact wrench's ratchet.

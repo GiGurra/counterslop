@@ -1567,6 +1567,8 @@ function specCamProbe(t, first, eye, frame, now) {
 let chaseFrame = null;
 // seatQ: the stunt car orientation our seated body turns with (null: on foot, a classic car).
 const seatQ = (b) => { const q = b && b.car && !b.dead && b.carState?.q; return q && (q[0] || q[1] || q[2] || q[3]) ? q : null; };
+let padKick = 0; // 0..1: a boost pad's FOV kick, eased (render)
+const PAD_FOV_KICK = 0.1; // the view widens by this much (of BASE_FOV) at a pad's full push
 let chaseAim = null; // [yaw, pitch]: the world aim of our last command under the chase camera (buildCmd)
 let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
 const stuntCam = {};
@@ -2164,15 +2166,20 @@ function render(now, alpha, latch, dt = 0) {
 
   // Scope state is read live (a toggle is immediate input, not sim state).
   const scoped = !!viewmodel && !watched && arsenal.scoped, scope = scoped && arsenal.weapon()?.scope;
+  // A boost pad's push on our car (sim Car.Pad): the view widens a little (eased in fast, out slow).
+  const padOn = !!(me && me.car && !me.dead && me.carState?.pad > 0 && !observing());
+  padKick += ((padOn ? 1 : 0) - padKick) * Math.min(1, dt * (padOn ? 8 : 2.5));
+  const viewFov = scope ? scope.fov : padKick > 0.01 ? BASE_FOV * (1 + PAD_FOV_KICK * padKick) : undefined;
+  if (TEST) testCtl.padKick = Math.round(padKick * 100) / 100;
   const overlay = viewmodel && !scoped && !(editor.active && !watched) ? viewmodelParts(eye, yaw, pitch, viewmodel, viewmodel.id) : [];
   // GPU Drop: the box you (or the player you watch in first person) carry, under the left arm.
   const handId = watchFirst ? watched?.id : myId;
   if (viewmodel && !scoped && rounds.state?.gpus?.some((g) => g.st === "carried" && g.by === handId)) overlay.push(...gpuHandParts(eye, yaw, pitch, viewmodel, time));
   if (!testCtl.camera) eye = rounds.shakeEye(eye);
   prof.end();
-  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: scope ? scope.fov : undefined, far: camFar, haze: camHaze, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
+  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: viewFov, far: camFar, haze: camHaze, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
     moverTime: moverTime(now, alpha), noGL: TEST && testCtl.noGL });
-  gfxCam = { eye, yaw, pitch, frame, fov: scope ? scope.fov : undefined };
+  gfxCam = { eye, yaw, pitch, frame, fov: viewFov };
   if (!(TEST && testCtl.noGL)) gfxDrawn();
   prof.begin("hud"); // radar, screen effects, name tags (the Preact HUD renders on its own: section ui)
   const hs = hud.get(), cfg = settings.get();
