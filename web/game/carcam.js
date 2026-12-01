@@ -67,11 +67,16 @@ export function roadUpAt(rf, pos) {
   return up;
 }
 
-// tiltTarget: the up the view turns to for reference up ref (the horizon lock: within
+// tiltWeight: how much of the road's up the view takes (0 within TILT_LOCK of the world's,
+// 1 past TILT_FULL, smoothstep between). tiltTarget: the up the view turns to for reference up ref (the horizon lock: within
 // TILT_LOCK of the world's the world's, past TILT_FULL ref's, smoothly between). Pure.
-export function tiltTarget(ref) {
+export function tiltWeight(ref) {
   const a = Math.acos(Math.max(-1, Math.min(1, ref[1])));
-  const x = Math.max(0, Math.min(1, (a - TILT_LOCK) / (TILT_FULL - TILT_LOCK))), w = x * x * (3 - 2 * x);
+  const x = Math.max(0, Math.min(1, (a - TILT_LOCK) / (TILT_FULL - TILT_LOCK)));
+  return x * x * (3 - 2 * x);
+}
+export function tiltTarget(ref) {
+  const w = tiltWeight(ref);
   if (w <= 0) return [0, 1, 0];
   if (w >= 1) return ref;
   const u = [ref[0] * w, 1 - w + ref[1] * w, ref[2] * w], n = Math.hypot(...u);
@@ -106,7 +111,7 @@ export function damp(x, v, target, tau, dt) {
 // turn goes on over its top, the roll's over its own). st: the state kept between frames
 // ({} to start). null: level (the plain chase camera).
 export function stuntFrame(st, q, dt, road) {
-  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; st.v = null; st.ref = null; st.tgt = null; st.air = 0; return null; }
+  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; st.v = null; st.ref = null; st.pref = null; st.air = 0; return null; }
   let up;
   if (road) {
     let ref;
@@ -119,17 +124,18 @@ export function stuntFrame(st, q, dt, road) {
       ref = road.air ? [0, 1, 0] : road.up || [0, 1, 0];
       st.ref = ref;
     }
-    const tgt = tiltTarget(ref);
+    const tgt = tiltTarget(ref), w = tiltWeight(ref);
     if (!st.up) { up = tgt; st.v = [0, 0, 0]; }
     else {
-      // The road's own turn is smooth (its geometry): carried through as it comes (a loop's
-      // turn doesn't lag 2·TILT_TAU behind); a step in the target (the horizon lock letting
-      // go, a jump's air, onto another road) is what the damping smooths.
-      const prev = st.tgt || tgt, turn = Math.acos(Math.max(-1, Math.min(1, prev[0] * tgt[0] + prev[1] * tgt[1] + prev[2] * tgt[2])));
-      const from = turn < TILT_FF_MAX * Math.max(dt, 1e-3) ? st.up.map((v, i) => v + tgt[i] - prev[i]) : st.up;
+      // The road's own turn is smooth (its geometry): carried through as it comes, weighted
+      // as the lock lets it in (a loop's turn doesn't lag 2·TILT_TAU behind); the rest of the
+      // target's move (the lock letting go or taking hold, the air, onto another road: a
+      // turn faster than TILT_FF_MAX) is what the damping smooths: no step in the view.
+      const prev = st.pref || ref, turn = Math.acos(Math.max(-1, Math.min(1, prev[0] * ref[0] + prev[1] * ref[1] + prev[2] * ref[2])));
+      const from = turn < TILT_FF_MAX * Math.max(dt, 1e-3) ? st.up.map((v, i) => v + (ref[i] - prev[i]) * w) : st.up;
       [up, st.v] = damp(from, st.v || [0, 0, 0], tgt, TILT_TAU, dt);
     }
-    st.tgt = tgt;
+    st.pref = ref;
   } else {
     const u = QRot(q, [0, 1, 0]);
     const k = st.up ? 1 - Math.exp(-dt * STUNT_CAM_RATE) : 1;
