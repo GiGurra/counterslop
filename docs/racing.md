@@ -172,6 +172,10 @@ history keeps each car's yaw as sent (1e-4 rad) so the two interpolate the same
 bits. What still corrects a driver: being hit (a gun, an item: the server's word),
 commands the server skips (a client clock over 3% fast for a second: the backlog
 trimmed, the anti-speedhack; commands lost for good). Case `car-bump` (go, js, e2e).
+Those are eased out, not snapped: driving, a correction smaller than what the car
+covers in 0.15 s (`CAR_SNAP_S`, at most 5 m; never less than the on-foot 0.5 m) goes
+into the smoothing offset and decays at 20/s (3 m to 5 cm in ~200 ms), so the view
+doesn't jump back a car length (predict.js `snapSize`).
 
 **MCP debugger**: `car_set` (move a car, put it home, spawn one of a type, list
 them all with speed, ground, wet and driver).

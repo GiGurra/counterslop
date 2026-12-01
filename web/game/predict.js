@@ -22,6 +22,17 @@ const MAX_PENDING = 1024; // 10 s of commands at 100 Hz (beyond that the link is
 export const SNAP_M = 0.5, STUCK_M = 0.05, STUCK_MS = 300;
 // How fast the smoothing offset decays (1/s): e^(-15 t).
 const DECAY = 15;
+// Driving, a correction is eased out up to what the car covers in CAR_SNAP_S
+// (at most CAR_SNAP_MAX m) instead of snapped at SNAP_M: at 25 m/s a few
+// commands lost or a hit's knock are metres, and a one-frame jump back of the
+// whole view read as rubber banding. Faster decay (CAR_DECAY: 3 m to 5 cm in
+// ~200 ms), so the drawn car is never long away from the predicted one.
+export const CAR_SNAP_S = 0.15, CAR_SNAP_MAX = 5, CAR_DECAY = 20;
+// The correction size that snaps for body me (in a car: by its speed).
+export function snapSize(me) {
+  const v = me.car && me.carState ? me.carState.vel : null;
+  return v ? Math.max(SNAP_M, Math.min(CAR_SNAP_MAX, CAR_SNAP_S * Math.hypot(v[0], v[1], v[2]))) : SNAP_M;
+}
 
 // The other players' bodies our body collides with (internal/sim/peers.go),
 // from a snapshot's player list: as the server's peersOf, alive players on a
@@ -118,6 +129,7 @@ export function createPredictor(phys) {
   const err = [0, 0, 0]; // visual correction offset, decays to zero
   const stats = { corrections: 0, lastError: 0, pending: 0, ackDelta: 0, resyncs: 0, lastResync: null };
   let stuckSince = null; // when the smoothing offset last went above STUCK_M
+  let snapAt = SNAP_M, decayRate = DECAY; // as of the last reconcile (snapSize: driving, by the car's speed)
   let snappedThrough = 0; // commands up to this seq were drawn before the last re-sync: their drawn place is stale
   const clear = () => { err[0] = err[1] = err[2] = 0; stuckSince = null; };
   let pr = null;
@@ -210,9 +222,10 @@ export function createPredictor(phys) {
       stats.lastError = len;
       if (len > 1e-4) stats.corrections++;
       if (teleport || !watch) { if (len < 2) for (let i = 0; i < 3; i++) err[i] += e[i]; else clear(); return; } // a move: snap; not playing: nothing to watch
-      if (len >= SNAP_M || drawnGap >= SNAP_M) return resync(len >= SNAP_M ? "correction" : "drawn", Math.max(len, drawnGap));
+      snapAt = snapSize(me); decayRate = me.car && me.carState ? CAR_DECAY : DECAY;
+      if (len >= snapAt || drawnGap >= snapAt) return resync(len >= snapAt ? "correction" : "drawn", Math.max(len, drawnGap));
       for (let i = 0; i < 3; i++) err[i] += e[i]; // smooth small corrections
-      if (Math.hypot(...err) < SNAP_M) { pr.watch(now); return; }
+      if (Math.hypot(...err) < snapAt) { pr.watch(now); return; }
       resync("offset", Math.hypot(...err)); // small ones piling up
     },
     // The stuck-offset check (also run on every reconcile): above STUCK_M for
@@ -227,7 +240,7 @@ export function createPredictor(phys) {
     // playing a body (dead, spectating, observing): no offset to draw.
     decay(dt, playing = true, now = performance.now()) {
       if (!playing) { clear(); return; }
-      const k = Math.exp(-dt * DECAY);
+      const k = Math.exp(-dt * decayRate);
       for (let i = 0; i < 3; i++) err[i] = Math.abs(err[i] * k) < 1e-4 ? 0 : err[i] * k;
       pr.watch(now);
     },

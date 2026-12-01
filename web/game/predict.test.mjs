@@ -187,3 +187,32 @@ test("a replay collides each command with the peers it was predicted with (drawn
   pr.reconcile(me, { ack: 1, p: [0, 0, 0], v: [0, 0, 0], g: true, c: false }, 0.01);
   assert.deepEqual(seen, [drawn, newest]);
 });
+
+// Driving at speed: a correction of metres (commands lost, a hit's knock) is
+// eased out quickly instead of snapping the view back (the stunt car's
+// "rubber band"); standing still it snaps at SNAP_M as on foot.
+test("driving: a correction is eased out up to what the car covers in 0.15 s, gone within ~200 ms", async () => {
+  const { snapSize, SNAP_M } = await import("./predict.js");
+  const pr = createPredictor({ step() {}, drive() {} });
+  const fired = [];
+  pr.onResync = (r) => fired.push(r);
+  const cb = (p, v) => ({ k: "buggy", p, v, y: 0, yv: 0, pt: 0, rl: 0, st: 0, g: true, wc: 15, wz: [0.5, 0.5, 0.5, 0.5], hp: 100 });
+  const me = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, car: 1, carState: { vel: [0, 0, -25] } };
+  assert.equal(snapSize(me), 3.75);
+  assert.equal(snapSize({ car: 0 }), SNAP_M);
+  assert.equal(snapSize({ car: 1, carState: { vel: [0, 0, 1] } }), SNAP_M); // slow: as on foot
+  assert.equal(snapSize({ car: 1, carState: { vel: [0, 0, 90] } }), 5);
+  const c = { seq: 1, f: 1, r: 0, yaw: 0, b: 0, speed: 1 };
+  pr.push(c); me.pos = [0, 0, -2]; c.pos = [0, 0, -2];
+  pr.reconcile(me, { ack: 1, p: [0, 0, 0], v: [0, 0, 0], g: true, c: true, car: 1, cb: cb([0, 0, 0], [0, 0, -25]) }, 0.01, { now: 0 });
+  assert.equal(fired.length, 0, JSON.stringify(fired));
+  assert.ok(Math.abs(pr.error[2] + 2) < 1e-9); // drawn where it was: no jump
+  for (let t = 1; t <= 13; t++) pr.decay(1 / 60, true, t * 16.7);
+  assert.ok(Math.hypot(...pr.error) < 0.05, `offset ${pr.error[2]}`);
+  assert.equal(fired.length, 0);
+  // Stopped: 0.6 m snaps as on foot.
+  const c2 = { seq: 2, f: 0, r: 0, yaw: 0, b: 0, speed: 1 };
+  pr.push(c2); me.pos = [0, 0, 0.6]; c2.pos = [0, 0, 0.6];
+  pr.reconcile(me, { ack: 2, p: [0, 0, 0], v: [0, 0, 0], g: true, c: true, car: 1, cb: cb([0, 0, 0], [0, 0, 0]) }, 0.01, { now: 300 });
+  assert.equal(fired.length, 1);
+});
