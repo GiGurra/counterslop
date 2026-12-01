@@ -143,6 +143,16 @@ or at build time by a generator script checked into this repo.
   one-letter flags, and `--help` lists each flag's env var (`COUNTERSLOP_ADDR`, ...).
 - Check `go vet ./...` and load the page in a browser before pushing.
 
+## Standing rule: one game, different maps
+
+- Physics, vehicles, weapons and rendering are shared engine code: no branch on a map's name,
+  a map kind or "a map with roads" in them. A car, a player or a weapon behaves the same on
+  every map; a map only supplies data (geometry, pads, spawns, which car types it allows).
+- A map may change physics only through named environment parameters it declares on purpose
+  (gravity, air density/drag, surface traction for weather), applied to everything by the same model.
+- Vehicle code works in the vehicle's own frame (its quaternion: right/up/forward), never the
+  world's up plus a yaw: eyes, seats, weapons, hit boxes, drops and effects included.
+
 ## Where things go
 
 Keep **algorithms** (reusable, pure, seeded, no game state) apart from **definitions**
