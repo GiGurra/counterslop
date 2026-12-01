@@ -493,19 +493,19 @@ export function World_StepDeck(w, b, s, d, in_, dt) {
 }
 
 // NewCar is a car of type sp standing at pos facing yaw.
-// car.go:163
+// car.go:164
 export function NewCar(sp, pos, yaw) {
   return { pos: pos.slice(), vel: [0, 0, 0], yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: [0.5, 0.5, 0.5, 0.5], hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: [0, 0, 0, 0], w: [0, 0, 0], hold: 0, flip: 0, pad: 0, padV: 0 };
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
-// car.go:168
+// car.go:169
 export function CarSpeed(c) {
   return detmath.Hypot(c.vel[0], c.vel[2]);
 }
 
 // CarForward is the car's speed along its heading (m/s; < 0 reversing).
-// car.go:171
+// car.go:172
 export function CarForward(c) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -514,7 +514,7 @@ export function CarForward(c) {
 }
 
 // CarDiscs appends the car's three wall discs (as World.Cars takes them).
-// car.go:177
+// car.go:178
 export function CarDiscs(sp, c, out) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -529,7 +529,7 @@ export function CarDiscs(sp, c, out) {
 }
 
 // StepCar moves car c of type sp by one step of dt with the driver's input.
-// car.go:189
+// car.go:190
 export function World_StepCar(w, sp, c, in_, dt) {
   if ((w.hulls?.length ?? 0) > 0) {
     World_stepCarStunt(w, sp, c, in_, dt);
@@ -551,7 +551,7 @@ export function World_StepCar(w, sp, c, in_, dt) {
 // the engine and tyres make of it this step: the throttle, the top speed and
 // acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
 // whether it slips. Both car models (car.go, carstunt.go) drive with it.
-// car.go:210
+// car.go:211
 export function carControl(sp, c, in_, dt) {
   let thr = clampAbs(in_.throttle, 1);
   let st = clampAbs(in_.steer, 1);
@@ -600,7 +600,7 @@ export function carControl(sp, c, in_, dt) {
 // The heading turns first and the velocity stays: the tyres' grip then takes
 // the sideways part away (turned into speed along the heading: it carves) or,
 // sliding, mostly lets it be (it drifts).
-// car.go:240
+// car.go:241
 export function World_carDrive(w, sp, c, in_, dt) {
   const $1 = carControl(sp, c, in_, dt);
   let thr = $1[0];
@@ -662,7 +662,7 @@ export function World_carDrive(w, sp, c, in_, dt) {
 
 // carTurn is the yaw rate the steering asks for (rad/s; right, Steer > 0,
 // turns right: yaw falls) at speed fwd along the heading.
-// car.go:293
+// car.go:294
 export function carTurn(sp, c, turnRate, fwd, top, grounded, slide) {
   let tracks = sp.drive === DriveTracks;
   let hover = sp.drive === DriveHover;
@@ -686,7 +686,7 @@ export function carTurn(sp, c, turnRate, fwd, top, grounded, slide) {
 
 // carLong is the speed along the heading after the engine, the brakes and
 // coasting (eng: the engine's share, 1 on dry ground).
-// car.go:315
+// car.go:316
 export function carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt) {
   $sw1: {
     if (slide) {
@@ -719,7 +719,7 @@ export function carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt) {
 }
 
 // towards is v moved by up to d (>= 0) towards to.
-// car.go:346
+// car.go:347
 export function towards(v, to, d) {
   if (v > to) {
     return Math.max(to, v - d);
@@ -729,7 +729,7 @@ export function towards(v, to, d) {
 
 // carMove moves the car by its velocity: the walls, then the ground under it
 // (on it, following it, or falling).
-// car.go:355
+// car.go:356
 export function World_carMove(w, sp, c, dt) {
   let y0 = c.pos[1];
   c.pos[0] += c.vel[0] * dt;
@@ -847,27 +847,41 @@ export function World_carMove(w, sp, c, dt) {
 
 // carGround is the highest solid top (a wedge: its slope) at x, z that is no
 // higher than top; the hover: water surfaces too. -Inf: none (off the edge).
-// car.go:466
+// car.go:467
 export function World_carGround(w, x, z, top, hover) {
   let best = -Infinity;
-  for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
-    let b = w.boxes[i];
-    if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2]) {
-      continue;
+  if (w.boxTree != null) {
+    let n = spatial.Tree_OverlapBox(w.boxTree, x, -Infinity, z, x, top, z);
+    for (let k = 0; k < n; k++) {
+      best = groundOf(w.boxes[w.boxTree.buf[k]], x, z, top, best);
     }
-    {
-      let t = TopAt(b, x, z);
-      if (t <= top && t > best) {
-        best = t;
-      }
+  } else {
+    for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
+      best = groundOf(w.boxes[i], x, z, top, best);
     }
   }
   if (hover) {
     for (let i$1 = 0, $2 = w.water?.length ?? 0; i$1 < $2; i$1++) {
-      let b$1 = w.water[i$1];
-      if (x >= b$1.min[0] && x <= b$1.max[0] && z >= b$1.min[2] && z <= b$1.max[2] && b$1.max[1] <= top && b$1.max[1] > best) {
-        best = b$1.max[1];
+      let b = w.water[i$1];
+      if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2] && b.max[1] <= top && b.max[1] > best) {
+        best = b.max[1];
       }
+    }
+  }
+  return best;
+}
+
+// groundOf is best raised to box b's top at x, z (a wedge: its slope) when b
+// is over x, z and its top no higher than top.
+// car.go:492
+export function groundOf(b, x, z, top, best) {
+  if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2]) {
+    return best;
+  }
+  {
+    let t = TopAt(b, x, z);
+    if (t <= top && t > best) {
+      return t;
     }
   }
   return best;
@@ -876,7 +890,7 @@ export function World_carGround(w, x, z, top, hover) {
 // carWalls pushes the car's discs out of the map's boxes that are walls to it
 // (their top over its ground by more than carStepUp) and out of the other
 // cars (World.Cars), taking away its speed into them.
-// car.go:491
+// car.go:505
 export function World_carWalls(w, sp, c) {
   let wnx = 0;
   let wnz = 0;
@@ -964,7 +978,7 @@ export function World_carWalls(w, sp, c) {
 // normals of the walls it touched this step) along the wall at carWallAlign,
 // towards the side the driver steers (right: yaw falls); not steering, the
 // side it already points (head on: not at all).
-// car.go:557
+// car.go:571
 export function Car_carScrape(c, wnx, wnz, dt) {
   let n = detmath.Hypot(wnx, wnz);
   if (n < 1e-9) {
@@ -1008,7 +1022,7 @@ export function Car_carScrape(c, wnx, wnz, dt) {
 }
 
 // carPush moves the car by push along (nx, nz) and takes its speed into it away.
-// car.go:595
+// car.go:609
 export function Car_carPush(c, nx, nz, push) {
   c.pos[0] += nx * push;
   c.pos[2] += nz * push;
@@ -1026,7 +1040,7 @@ export function Car_carPush(c, nx, nz, push) {
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
 // rational fit good to 1e-5 rad, folded for |x| > 1.
-// car.go:609
+// car.go:623
 export function carAtan(x) {
   if (x > 1) {
     return 1.5707963267948966 /* math.Pi / 2 */ - carAtan(1 / x);
@@ -1044,7 +1058,7 @@ export function carAtan(x) {
 
 // CarSeatWorld is where the driver's feet are in car c of type sp: its seat
 // (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
-// car.go:626
+// car.go:640
 export function CarSeatWorld(sp, c) {
   if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
     return carSeatStunt(sp, c);
@@ -2530,13 +2544,32 @@ export function World_wrapOver(w, s, b0, b1) {
 // roomFor: no solid (static, mover, peer) overlaps box h.
 // gravity.go:343
 export function World_roomFor(w, h) {
-  for (let i = 0, $1 = World_solids(w); i < $1; i++) {
-    let b = World_box(w, i);
-    if (h.max[0] > b.min[0] + eps && h.min[0] < b.max[0] - eps && h.max[1] > b.min[1] + eps && h.min[1] < b.max[1] - eps && h.max[2] > b.min[2] + eps && h.min[2] < b.max[2] - eps) {
+  if (w.boxTree != null) {
+    let n = spatial.Tree_OverlapBox(w.boxTree, h.min[0], h.min[1], h.min[2], h.max[0], h.max[1], h.max[2]);
+    for (let k = 0; k < n; k++) {
+      if (boxesCross(h, w.boxes[w.boxTree.buf[k]])) {
+        return false;
+      }
+    }
+    for (let i = w.boxes?.length ?? 0; i < World_solids(w); i++) {
+      if (boxesCross(h, World_box(w, i))) {
+        return false;
+      }
+    }
+    return true;
+  }
+  for (let i$1 = 0, $1 = World_solids(w); i$1 < $1; i$1++) {
+    if (boxesCross(h, World_box(w, i$1))) {
       return false;
     }
   }
   return true;
+}
+
+// boxesCross: boxes h and b overlap by more than eps on every axis.
+// gravity.go:367
+export function boxesCross(h, b) {
+  return h.max[0] > b.min[0] + eps && h.min[0] < b.max[0] - eps && h.max[1] > b.min[1] + eps && h.min[1] < b.max[1] - eps && h.max[2] > b.min[2] + eps && h.min[2] < b.max[2] - eps;
 }
 
 // wrapTurn: what a wrap from world gravity g to ng over an edge along world
@@ -2544,7 +2577,7 @@ export function World_roomFor(w, h) {
 // turns with the body round the edge (a quarter-turn multiple). The edge's
 // axis is the same line in both frames; the yaw that looks along it in each
 // differs by the turn.
-// gravity.go:358
+// gravity.go:376
 export function wrapTurn(g, ng) {
   let gd = GravDir(g);
   let nd = GravDir(ng);
@@ -2565,7 +2598,7 @@ export function wrapTurn(g, ng) {
 
 // yawAlong: the yaw looking along horizontal unit axis v (frame
 // coordinates): the view looks along (-sin yaw, -cos yaw) in x, z.
-// gravity.go:377
+// gravity.go:395
 export function yawAlong(v) {
   $sw1: {
     if (v[0] < 0) {
@@ -5014,19 +5047,38 @@ export function World_snapRamp(w, s, drop, p0) {
 // onWedge: a hull with its feet at p stands on a walkable wedge's slope.
 // wedge.go:166
 export function World_onWedge(w, p) {
-  for (let i = 0, $1 = World_solids(w); i < $1; i++) {
-    let b = World_box(w, i);
-    if (IsWedge(b) && Walkable(b) && p[0] + R > b.min[0] && p[0] - R < b.max[0] && p[2] + R > b.min[2] && p[2] - R < b.max[2] && Math.abs(wedgeTop(b, p[0], p[2], R) - p[1]) < 1e-6) {
+  if (w.boxTree != null) {
+    let n = spatial.Tree_OverlapBox(w.boxTree, p[0] - R, p[1] - 1e-6, p[2] - R, p[0] + R, p[1] + 1e-6, p[2] + R);
+    for (let k = 0; k < n; k++) {
+      if (World_onSlope(w, p, w.boxes[w.boxTree.buf[k]])) {
+        return true;
+      }
+    }
+    for (let i = w.boxes?.length ?? 0; i < World_solids(w); i++) {
+      if (World_onSlope(w, p, World_box(w, i))) {
+        return true;
+      }
+    }
+    return false;
+  }
+  for (let i$1 = 0, $1 = World_solids(w); i$1 < $1; i$1++) {
+    if (World_onSlope(w, p, World_box(w, i$1))) {
       return true;
     }
   }
   return false;
 }
 
+// onSlope: a hull with its feet at p stands on wedge b's slope (walkable).
+// wedge.go:190
+export function World_onSlope(w, p, b) {
+  return IsWedge(b) && Walkable(b) && p[0] + R > b.min[0] && p[0] - R < b.max[0] && p[2] + R > b.min[2] && p[2] - R < b.max[2] && Math.abs(wedgeTop(b, p[0], p[2], R) - p[1]) < 1e-6;
+}
+
 // RaySolid is the ray o + t·d's entry and exit distance through the solid
 // (a box or a wedge) and the face it went in through: 0, 1, 2 an axis face,
 // 3 the slope, -1 o is inside (t0 0). t0 < 0: a miss.
-// wedge.go:180
+// wedge.go:198
 export function RaySolid(o, d, b) {
   let t0 = 0;
   let t1 = Infinity;
@@ -5144,7 +5196,7 @@ export function RaySolid(o, d, b) {
 
 // FaceNormal is the outward normal of face (RaySolid's) of b hit by a ray
 // along d.
-// wedge.go:231
+// wedge.go:249
 export function FaceNormal(b, face, d) {
   let n = [0, 0, 0];
   if (face === 3) {
@@ -5162,7 +5214,7 @@ export function FaceNormal(b, face, d) {
 // Ray is the nearest solid of boxes the ray o + t·d meets within maxT: the
 // distance, the box's index and the face's outward normal (index -1: none).
 // A ray starting inside a solid doesn't hit that one.
-// wedge.go:248
+// wedge.go:266
 export function Ray(boxes, o, d, maxT) {
   let best = maxT;
   let bi = -1;
@@ -5202,14 +5254,14 @@ export function Ray(boxes, o, d, maxT) {
 
 // AboveSlope: that hull's bottom edge is on or above the wedge's slope (it
 // came in through the slope if it is in the wedge now).
-// wedge.go:264
+// wedge.go:282
 export function AboveSlope(b, x, y, z, r) {
   return slopeDepth(b, x, y, z, r) <= 0;
 }
 
 // HullTop is the highest point of the solid under a player's hull standing
 // at x,z (a wedge: its slope under the hull's uphill edge): where it stands.
-// wedge.go:268
+// wedge.go:286
 export function HullTop(b, x, z) {
   return wedgeTop(b, x, z, R);
 }

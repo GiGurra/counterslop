@@ -3,6 +3,7 @@ package sim
 import (
 	"math"
 
+	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/detmath"
 )
 
@@ -465,13 +466,14 @@ func (w *World) carMove(sp *CarSpec, c *Car, dt float64) {
 // higher than top; the hover: water surfaces too. -Inf: none (off the edge).
 func (w *World) carGround(x, z, top float64, hover bool) float64 {
 	best := math.Inf(-1)
-	for i := range w.Boxes {
-		b := &w.Boxes[i]
-		if x < b.Min[0] || x > b.Max[0] || z < b.Min[2] || z > b.Max[2] {
-			continue
+	if w.BoxTree != nil { // the boxes over x, z from the tree (tk_70f1e58b), in the same order
+		n := w.BoxTree.OverlapBox(x, math.Inf(-1), z, x, top, z)
+		for k := 0; k < n; k++ {
+			best = groundOf(&w.Boxes[w.BoxTree.Buf[k]], x, z, top, best)
 		}
-		if t := TopAt(b, x, z); t <= top && t > best {
-			best = t
+	} else {
+		for i := range w.Boxes {
+			best = groundOf(&w.Boxes[i], x, z, top, best)
 		}
 	}
 	if hover {
@@ -481,6 +483,18 @@ func (w *World) carGround(x, z, top float64, hover bool) float64 {
 				best = b.Max[1]
 			}
 		}
+	}
+	return best
+}
+
+// groundOf is best raised to box b's top at x, z (a wedge: its slope) when b
+// is over x, z and its top no higher than top.
+func groundOf(b *content.Box, x, z, top, best float64) float64 {
+	if x < b.Min[0] || x > b.Max[0] || z < b.Min[2] || z > b.Max[2] {
+		return best
+	}
+	if t := TopAt(b, x, z); t <= top && t > best {
+		return t
 	}
 	return best
 }

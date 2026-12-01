@@ -164,14 +164,32 @@ func (w *World) snapRamp(s *Body, drop float64, p0 Vec3) {
 
 // onWedge: a hull with its feet at p stands on a walkable wedge's slope.
 func (w *World) onWedge(p Vec3) bool {
+	if w.BoxTree != nil { // the static boxes from the tree (tk_70f1e58b), then the movers' and the peers'
+		n := w.BoxTree.OverlapBox(p[0]-R, p[1]-1e-6, p[2]-R, p[0]+R, p[1]+1e-6, p[2]+R)
+		for k := 0; k < n; k++ {
+			if w.onSlope(p, &w.Boxes[w.BoxTree.Buf[k]]) {
+				return true
+			}
+		}
+		for i := len(w.Boxes); i < w.solids(); i++ {
+			if w.onSlope(p, w.box(i)) {
+				return true
+			}
+		}
+		return false
+	}
 	for i := range w.solids() {
-		b := w.box(i)
-		if IsWedge(b) && Walkable(b) && p[0]+R > b.Min[0] && p[0]-R < b.Max[0] && p[2]+R > b.Min[2] && p[2]-R < b.Max[2] &&
-			math.Abs(wedgeTop(b, p[0], p[2], R)-p[1]) < 1e-6 {
+		if w.onSlope(p, w.box(i)) {
 			return true
 		}
 	}
 	return false
+}
+
+// onSlope: a hull with its feet at p stands on wedge b's slope (walkable).
+func (w *World) onSlope(p Vec3, b *content.Box) bool {
+	return IsWedge(b) && Walkable(b) && p[0]+R > b.Min[0] && p[0]-R < b.Max[0] && p[2]+R > b.Min[2] && p[2]-R < b.Max[2] &&
+		math.Abs(wedgeTop(b, p[0], p[2], R)-p[1]) < 1e-6
 }
 
 // RaySolid is the ray o + t·d's entry and exit distance through the solid

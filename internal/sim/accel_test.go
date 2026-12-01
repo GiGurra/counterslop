@@ -134,3 +134,58 @@ func TestStepTreeIsScanDense(t *testing.T) {
 	}
 	t.Logf("%d steps identical", steps)
 }
+
+// The read-only queries over the box tree answer as the scan over every box:
+// onWedge (a body's feet on a slope), roomFor (a box free of solids) and
+// carGround (the highest top under a point), on random points in packed
+// worlds of boxes and wedges, many exactly on a top or a slope.
+func TestQueriesTreeIsScan(t *testing.T) {
+	r := rand.New(rand.NewSource(13))
+	hits := [3]int{}
+	for world := 0; world < 200; world++ {
+		var bs []content.Box
+		for range 60 {
+			c := Vec3{(r.Float64() - 0.5) * 10, r.Float64() * 4, (r.Float64() - 0.5) * 10}
+			e := Vec3{0.1 + r.Float64()*1.5, 0.05 + r.Float64()*1.2, 0.1 + r.Float64()*1.5}
+			b := content.Box{Min: Vec3{c[0] - e[0], c[1] - e[1], c[2] - e[2]}, Max: Vec3{c[0] + e[0], c[1] + e[1], c[2] + e[2]}, Kind: content.Concrete}
+			if r.Intn(2) == 0 {
+				b.Ramp = 1 + r.Intn(4)
+			}
+			bs = append(bs, b)
+		}
+		m := content.Map{Boxes: bs}
+		wt, ws := NewWorld(&m), NewWorld(&m)
+		ws.BoxTree = nil
+		for q := 0; q < 200; q++ {
+			x, z := (r.Float64()-0.5)*12, (r.Float64()-0.5)*12
+			b := &bs[r.Intn(len(bs))]
+			y := r.Float64() * 5
+			switch r.Intn(3) {
+			case 0: // on a top or a slope
+				y = TopAt(b, x, z)
+			case 1:
+				x, z = b.Min[0]+r.Float64()*(b.Max[0]-b.Min[0]), b.Min[2]+r.Float64()*(b.Max[2]-b.Min[2])
+				y = wedgeTop(b, x, z, R)
+			}
+			p := Vec3{x, y, z}
+			if a, s := wt.onWedge(p), ws.onWedge(p); a != s {
+				t.Fatalf("world %d onWedge(%v): tree %v, scan %v", world, p, a, s)
+			} else if a {
+				hits[0]++
+			}
+			h := content.Box{Min: Vec3{x - R, y, z - R}, Max: Vec3{x + R, y + r.Float64()*2, z + R}}
+			if a, s := wt.roomFor(&h), ws.roomFor(&h); a != s {
+				t.Fatalf("world %d roomFor(%v): tree %v, scan %v", world, h, a, s)
+			} else if !a {
+				hits[1]++
+			}
+			hover := r.Intn(2) == 0
+			if a, s := wt.carGround(x, z, y, hover), ws.carGround(x, z, y, hover); math.Float64bits(a) != math.Float64bits(s) {
+				t.Fatalf("world %d carGround(%v, %v, %v): tree %v, scan %v", world, x, z, y, a, s)
+			} else if !math.IsInf(a, -1) {
+				hits[2]++
+			}
+		}
+	}
+	t.Logf("40000 queries each identical; on a slope %d, no room %d, ground found %d", hits[0], hits[1], hits[2])
+}

@@ -341,13 +341,31 @@ func (w *World) wrapOver(s *Body, b0, b1 *content.Box) int {
 
 // roomFor: no solid (static, mover, peer) overlaps box h.
 func (w *World) roomFor(h *content.Box) bool {
+	if w.BoxTree != nil { // the static boxes from the tree (tk_70f1e58b), then the movers' and the peers'
+		n := w.BoxTree.OverlapBox(h.Min[0], h.Min[1], h.Min[2], h.Max[0], h.Max[1], h.Max[2])
+		for k := 0; k < n; k++ {
+			if boxesCross(h, &w.Boxes[w.BoxTree.Buf[k]]) {
+				return false
+			}
+		}
+		for i := len(w.Boxes); i < w.solids(); i++ {
+			if boxesCross(h, w.box(i)) {
+				return false
+			}
+		}
+		return true
+	}
 	for i := range w.solids() {
-		b := w.box(i)
-		if h.Max[0] > b.Min[0]+eps && h.Min[0] < b.Max[0]-eps && h.Max[1] > b.Min[1]+eps && h.Min[1] < b.Max[1]-eps && h.Max[2] > b.Min[2]+eps && h.Min[2] < b.Max[2]-eps {
+		if boxesCross(h, w.box(i)) {
 			return false
 		}
 	}
 	return true
+}
+
+// boxesCross: boxes h and b overlap by more than eps on every axis.
+func boxesCross(h, b *content.Box) bool {
+	return h.Max[0] > b.Min[0]+eps && h.Min[0] < b.Max[0]-eps && h.Max[1] > b.Min[1]+eps && h.Min[1] < b.Max[1]-eps && h.Max[2] > b.Min[2]+eps && h.Min[2] < b.Max[2]-eps
 }
 
 // wrapTurn: what a wrap from world gravity g to ng over an edge along world
