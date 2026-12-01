@@ -545,12 +545,36 @@ export function cubeFace(v) {
   return v[2] > 0 ? 4 : 5;
 }
 
-// The views a shadowed light renders: one for a spot (its cone plus a margin, at
-// most 170 degrees), six for a point. Each {vp (world -> clip), texel: the
+// A spot shadows in one perspective tile (its cone plus a margin) up to SPOT_TILE_FOV.
+// Wider, one tile's texels grow too coarse (2 tan(fov/2) / size at its centre, 1/cos²
+// more off axis: de_rackmount's 70-degree spots in one 148.6-degree tile had 0.47 m
+// texels on a wall 17 m off, 0.86 m where the shadow fell), so it takes the cube faces
+// its cone reaches, as a point light (a ceiling spot pointing down: all but the up face).
+export const SPOT_TILE_FOV = (120 * Math.PI) / 180;
+const CUBE_CORNER = Math.atan(Math.SQRT2 * Math.tan(CUBE_FOV / 2)); // a face's corner, off its axis
+// The cube faces (0..5, +x -x +y -y +z -z) a light's shadow uses as a bit mask: 0 for a
+// spot's one tile, 63 for a point light; the shader reads it from the base tile
+// (gen/glsl/lights.js lightShadow).
+export function faceMask(l) {
+  if (l.kind !== "spot") return 63;
+  const { dir, outer } = coneOf(l);
+  if (2 * outer + 0.15 <= SPOT_TILE_FOV) return 0;
+  let m = 0;
+  CUBE.forEach((f, i) => {
+    const c = f.dir[0] * dir[0] + f.dir[1] * dir[1] + f.dir[2] * dir[2];
+    if (Math.acos(Math.max(-1, Math.min(1, c))) < outer + CUBE_CORNER + 0.02) m |= 1 << i;
+  });
+  return m;
+}
+const bits = (m) => { let n = 0; for (let i = 0; i < 6; i++) n += (m >> i) & 1; return n; };
+
+// The views a shadowed light renders: one for a spot (its cone plus a margin) up to
+// SPOT_TILE_FOV, else one per cube face in its faceMask, in face order. Each {vp (world -> clip), texel: the
 // shadow-map texel's size in metres per metre of distance at tileSize}.
 export function shadowViews(l, tileSize) {
   const far = Math.max(l.range, SHADOW_NEAR * 10);
-  if (l.kind === "spot") {
+  const mask = faceMask(l);
+  if (!mask) {
     const { dir, outer } = coneOf(l);
     const fov = Math.min(2 * outer + 0.15, (170 * Math.PI) / 180);
     const up = Math.abs(dir[1]) > 0.99 ? [0, 0, 1] : [0, 1, 0];
@@ -558,7 +582,7 @@ export function shadowViews(l, tileSize) {
     return [{ vp: mul(perspective(fov, 1, SHADOW_NEAR, far), view), texel: (2 * Math.tan(fov / 2)) / tileSize }];
   }
   const proj = perspective(CUBE_FOV, 1, SHADOW_NEAR, far);
-  return CUBE.map((f) => ({
+  return CUBE.filter((f, i) => (mask >> i) & 1).map((f) => ({
     vp: mul(proj, lookAt(l.pos, [l.pos[0] + f.dir[0], l.pos[1] + f.dir[1], l.pos[2] + f.dir[2]], f.up)),
     texel: (2 * Math.tan(CUBE_FOV / 2)) / tileSize,
   }));
@@ -566,8 +590,8 @@ export function shadowViews(l, tileSize) {
 
 // ---- static shadow atlas + live player shadows ----
 
-// Tiles a shadowed light needs: a spot one view, a point light six (cube faces).
-export const tilesOf = (l) => (l.kind === "spot" ? 1 : 6);
+// Tiles a shadowed light needs: a spot one view, a point light six, a wider spot its faces (faceMask).
+export const tilesOf = (l) => { const m = faceMask(l); return m ? bits(m) : 1; };
 
 // Static atlas layout: every shadowed light gets consecutive tiles (base[i], -1 for
 // unshadowed lights). The tile size is the largest of sizes whose atlas fits in

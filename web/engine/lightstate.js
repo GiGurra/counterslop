@@ -7,7 +7,7 @@
 //     planning, the packed uniform arrays
 //   createLampShadows: which shadowed lamps bake, and which get live tiles with
 //     the players drawn in (the GPU work through dev hooks)
-import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward, LAMP_MODES, insideBox, lampPool, allocLamp, lampPick, importance } from "./lights.js";
+import { computeLightGrid, activeLights, shadowViews, sphereInFrustum, atlasLayout, tileXY, tilesOf, dynamicScore, pickDynamic, allocTiles, fadeToward, LAMP_MODES, insideBox, lampPool, allocLamp, lampPick, importance, faceMask } from "./lights.js";
 import { MAX_DYN_LIGHTS, MASK, MAX_SHADOW_SLOTS, LIST_W } from "../gen/glsl/lights.js";
 import { indoorAmbient } from "../gen/glsl/lighting.js";
 import { createLightPool, createMaskCache, planShadows } from "./dynlights.js";
@@ -79,9 +79,11 @@ export function createLightGridState(hooks, enabled) {
   const reach = (eye) => (zones ? activeLights(grid, zones, lights, eye, null, CULL_STEPS) : null);
   const stats = () => ({ lights: lights.length, lightsActive: active.length, lightEntries: entries, lightBuildMs: buildMs, lightGpuKB: Math.round(gpuBytes / 1024) });
 
-  // A light's shadow tiles: texel 3 = (cos inner, static base tile, live base tile, live weight); -1 none.
+  // A light's shadow tiles: texel 3 = (cos inner, static base tile + its face mask / 64
+  // (lights.js faceMask), live base tile, live weight); -1 none.
   function setShadow(li, base, dyn, w) {
     const o = li * 16 + 13;
+    if (base >= 0) base += faceMask(lights[li]) / 64;
     if (!data || (data[o] === base && data[o + 1] === dyn && data[o + 2] === w)) return;
     data[o] = base; data[o + 1] = dyn; data[o + 2] = w;
     hooks.updateRow(li, data);

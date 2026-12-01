@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   buildGrid, gridCell, SKY_MAX_CELLS, LIT_MAX_CELLS, skyVisibility, floodLight, buildLightLists, lightsAt, packLights, falloff, cellOf, cellIndex,
   buildZones, reachZones, activeLights, sphereInFrustum, shadowPick, importance, MAX_PER_CELL, CELL, allocLamp, lampPool, lampPick, insideBox, LAMP_COUNT_MAX,
-  cubeFace, shadowViews, atlasLayout, tileXY, dynamicScore, pickDynamic, allocTiles, fadeToward, contactBlobs,
+  cubeFace, shadowViews, atlasLayout, tileXY, dynamicScore, pickDynamic, allocTiles, fadeToward, contactBlobs, tilesOf, faceMask,
   computeLightGrid, lightGridBuffers,
 } from "./lights.js";
 import { perspective, mul, fpsView } from "./math.js";
@@ -228,7 +228,7 @@ test("spot shadows: one view covering the cone", () => {
 });
 
 test("static atlas: every shadowed light gets tiles, the tile size shrinks to fit", () => {
-  const spot = { kind: "spot", shadow: true }, point = { kind: "point", shadow: true }, off = { kind: "spot" };
+  const spot = { kind: "spot", cone: 30, shadow: true }, point = { kind: "point", shadow: true }, off = { kind: "spot", cone: 30 };
   const a = atlasLayout([spot, off, point, spot]);
   assert.deepEqual([...a.base], [0, -1, 1, 7]);
   assert.equal(a.tiles, 8);
@@ -243,6 +243,29 @@ test("static atlas: every shadowed light gets tiles, the tile size shrinks to fi
   assert.equal(tooMany.base[1024], -1, "beyond 32 x 32 tiles: no shadow");
   assert.deepEqual(tileXY(17, 16), [1, 1]);
   assert.deepEqual(atlasLayout([off]).tiles, 0);
+});
+
+test("a spot wider than SPOT_TILE_FOV shadows as the cube faces its cone reaches: a cube face's texel, not one tile many times coarser", () => {
+  const at = (cone, dir = [0, -1, 0]) => ({ kind: "spot", cone, pos: [0, 0, 0], range: 10, dir });
+  const point = { kind: "point", pos: [0, 0, 0], range: 10 };
+  assert.equal(faceMask(point), 63);
+  assert.equal(tilesOf(point), 6);
+  for (const c of [30, 45, 55]) {
+    assert.equal(faceMask(at(c)), 0, `${c} degrees: one tile`);
+    assert.equal(tilesOf(at(c)), 1);
+  }
+  for (const c of [57, 70, 80]) {
+    assert.equal(faceMask(at(c)), 63 & ~(1 << 2), `${c} degrees down: every face but up (+y)`);
+    assert.equal(tilesOf(at(c)), 5);
+    const v = shadowViews(at(c), 256);
+    assert.equal(v.length, 5);
+    assert.ok(v.every((x) => Math.abs(x.texel - shadowViews(point, 256)[0].texel) < 1e-9), "a cube face's texel (0.0085 m/m at 256)");
+  }
+  assert.ok(shadowViews(at(70), 256)[0].texel * 3 < 2 * Math.tan((2 * 70 * Math.PI) / 180 / 2 + 0.075) / 256, "3x finer than one 148.6-degree tile at its centre");
+  assert.equal(tilesOf(at(80, [1, 0, 0])), 5, "sideways: every face but -x");
+  // the faces in the mask are the views, in face order: what the shader indexes (gen/glsl/lights.js lightShadow)
+  const v = shadowViews(at(80), 256), all = shadowViews(point, 256);
+  assert.deepEqual(v.map((x) => [...x.vp]), [0, 1, 3, 4, 5].map((f) => [...all[f].vp]));
 });
 
 test("live shadows: scored by players in range, near the camera and on screen; sticky; tiles and fades", () => {
@@ -397,7 +420,7 @@ test("lampPick: by importance among the wanted and reached, held ones kept at th
   assert.deepEqual(lampPick(lights, Uint8Array.from([0, 1, 1, 1]), null, [0, 1.6, 0], 1, () => false), [1]);
   assert.deepEqual(lampPick(lights, want, null, [14.8, 1.6, 0], 1, (i) => i === 2), [2], "held: 30% more than the slightly nearer one");
   assert.deepEqual(lampPick(lights, want, null, [0, 1.6, 0], 0, () => false), []);
-  const lay = atlasLayout([{ kind: "spot", shadow: true }, { kind: "point" }], 4096, [512, 256], (l) => l.shadow, 24);
+  const lay = atlasLayout([{ kind: "spot", cone: 30, shadow: true }, { kind: "point" }], 4096, [512, 256], (l) => l.shadow, 24);
   assert.deepEqual([lay.fixed, lay.tiles, lay.tile, lay.base[0], lay.base[1]], [1, 25, 512, 0, -1]);
   assert.equal(insideBox([{ min: [0, 0, 0], max: [1, 1, 1] }], [0.5, 0.5, 0.5]), true);
   assert.equal(insideBox([{ min: [0, 0, 0], max: [1, 1, 1] }], [0.5, 1, 0.5]), false, "on the face: out");

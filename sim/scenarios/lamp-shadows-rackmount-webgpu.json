@@ -236,10 +236,10 @@
      "gfx.lights": 21,
      "gfx.lightShadowMode": "near",
      "gfx.lightShadowLamps": 21,
-     "gfx.lightShadowBaked": 21,
-     "gfx.lightShadowTiles": 76,
+     "gfx.lightShadowBaked": 16,
+     "gfx.lightShadowTiles": 96,
      "gfx.lightShadowQueued": 0,
-     "gfx.lightShadowPool": 0
+     "gfx.lightShadowPool": 16
     }
    ]
   },
@@ -360,7 +360,7 @@
      "gfx.lightShadowMode": "all",
      "gfx.lightShadowLamps": 21,
      "gfx.lightShadowBaked": 21,
-     "gfx.lightShadowTiles": 76,
+     "gfx.lightShadowTiles": 116,
      "gfx.lightShadowQueued": 0,
      "gfx.lightShadowPool": 0
     }

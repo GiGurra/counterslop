@@ -703,11 +703,26 @@ alike) turns the movers' drawn boxes at the time they are drawn
   drawn on top, per tile (a point lamp's cube face) only where a caster is or
   was last frame (the rest keep their copy). Off screen a lamp's shadow lands nowhere seen, so it isn't
   redrawn. The nearest lamps first, up to `MOVER_TEXELS` (4 M texels, 8 MB of
-  live tiles; de_rackmount at 256² tiles: up to 64 spot tiles or 10 point lamps).
+  live tiles; de_rackmount at 256² tiles: 64 tiles, 10 point lamps or 12 of its wide spots).
   The overlay's lamp line says how many (`movers: N lamps live`).
 
 Cost (de_rackmount, 1920x1080, AMD Renoir iGPU, `-gpu hw`; 11 lamps live in the sled view):
 lamps +0.3-0.4 ms GPU, +0.2-0.7 ms CPU (WebGL / WebGPU); the sun's cascades about the same.
+
+The lamps' shadow maps themselves (`lights.js` `shadowViews`, `faceMask`; `gen/glsl/lights.js`
+`lightShadow`; tk_71e03dbd): a spot whose cone fits a 120-degree frustum renders one tile; a
+wider one (de_rackmount's 70-degree ceiling spots, gs_megabyte's, de_stack's and cq_moonshot's
+80-degree panels) renders the cube faces its cone reaches, as a point light renders all six
+(a spot pointing down: five). One 148.6-degree tile had 0.47 m texels on a wall 17 m off (0.86 m
+where the shadow fell): blocky edges that crawled in texel steps as a mover went by, and a
+normal offset of 2-4 of those texels put the lookup in front of a caster near its receiver,
+so the sled's shadow lightened as it neared the panel. The bias is now one texel along the
+normal (two at grazing angles) and half towards the light, no constant depth bias; the
+atlas stays 16-bit on WebGL. Scenario `lamp-shadows-contact` (+ `-webgpu`, `-pathtrace` the
+reference): the panel in the sled's shadow at 2, 1 and 0.25 m must not lighten (0.047 / 0.015 /
+0.015, the tracer 0.047 / 0.023 / 0.015; before 0.018 / 0.026 / 0.048). Cost: de_rackmount
+76 -> 116 tiles ("near": 16 of its 21 lamps, the pool's 96 tiles), gs_megabyte flagged 160 tiles
+at 256² -> 788 at 128² (a face's texel at 128² is still 4.6x finer than its 168.6-degree tile's at 256²).
 
 The tracer has always traced them (`docs/raytrace.md`: the dynamic BVH). Scenario:
 `mover-shadows` / `-webgpu` (lab_crusher's pusher in the sun, de_rackmount's sled

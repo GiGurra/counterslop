@@ -173,7 +173,7 @@ export function installTestApi(g) {
     async draw({ bake = false } = {}) {
       await api.mapReady();
       return withGL(() => {
-        if (bake) unfenced(() => { for (let i = 0; i < 300 && g.gfx.stats().lightShadowQueued > 0; i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); } });
+        if (bake) unfenced(() => { for (let i = 0; i < 300 && (i === 0 || g.gfx.stats().lightShadowQueued > 0); i++) { g.gfx.bakeLightShadows(); g.frame(performance.now(), 0, true); } }); // one frame at least: the "near" pool picks its lamps in a frame, so after a camera move the queue is a frame stale
         return api.step(1, 0);
       });
     },

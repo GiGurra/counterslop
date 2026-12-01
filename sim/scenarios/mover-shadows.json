@@ -1,5 +1,5 @@
 {
- "description": "Movers cast shadows in raster (tk_19be43bd), WebGL: lab_crusher's pusher block in the sun at t 0.66 (east end) and 5.66 (west): its floor shadow (lum, dark) is where the block is and gone (bright) where it was; de_rackmount's hot-swap sled (a slide mover 4 m up) under its lamps (r_lamp_shadows near) at t 6.29 (against the side panel: a band under it) and 9.29 (3 m out: its shadow down the panel). The map's mesh and the lamps' baked tiles hold no mover: the lamps with one in range are live each frame (gfx.lightShadowMoverLamps). Compare mover-shadows-webgpu and the tracer's",
+ "description": "Movers cast shadows in raster (tk_19be43bd), WebGL: lab_crusher's pusher block in the sun at t 0.66 (east end) and 5.66 (west): its floor shadow (lum, dark) is where the block is and gone (bright) where it was; de_rackmount's hot-swap sled (a slide mover 4 m up) under its lamps (r_lamp_shadows near) at t 6.29 (against the side panel: a band under it) and 9.29 (3 m out: its shadow down the panel). The map's mesh and the lamps' baked tiles hold no mover: the lamps with one in range are live each frame (gfx.lightShadowMoverLamps). Compare mover-shadows-webgpu and the tracer's. The panel below the band: 0.062 since wide spots shadow in cube faces (tk_71e03dbd; the tracer ~0.060, before 0.082)",
  "clients": [
   "alice"
  ],
@@ -283,7 +283,7 @@
       ]
      ],
      "gfx.lightShadowMode": "near",
-     "gfx.lightShadowBaked": 21,
+     "gfx.lightShadowBaked": 16,
      "gfx.lightShadowQueued": 0,
      "gfx.lightShadowMoverLamps": [
       ">",
@@ -318,7 +318,7 @@
       0.56,
       0.44
      ],
-     "min": 0.065
+     "min": 0.055
     }
    ]
   },

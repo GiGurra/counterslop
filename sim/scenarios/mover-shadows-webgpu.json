@@ -1,5 +1,5 @@
 {
- "description": "mover-shadows' views and checks on WebGPU: compare its PNGs with mover-shadows'",
+ "description": "mover-shadows' views and checks on WebGPU: compare its PNGs with mover-shadows'. The panel below the band: 0.062 since wide spots shadow in cube faces (tk_71e03dbd; the tracer ~0.060, before 0.082)",
  "clients": [
   "alice"
  ],
@@ -283,7 +283,7 @@
       ]
      ],
      "gfx.lightShadowMode": "near",
-     "gfx.lightShadowBaked": 21,
+     "gfx.lightShadowBaked": 16,
      "gfx.lightShadowQueued": 0,
      "gfx.lightShadowMoverLamps": [
       ">",
@@ -318,7 +318,7 @@
       0.56,
       0.44
      ],
-     "min": 0.065
+     "min": 0.055
     }
    ]
   },

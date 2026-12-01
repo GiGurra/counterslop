@@ -1,0 +1,265 @@
+{
+ "description": "Lamp shadows stay dark as their caster nears the receiver (tk_71e03dbd), WebGPU: de_rackmount's hot-swap sled (a slide mover) under the ceiling spots and mid-air lamps (r_lamp_shadows near), 2 m, 1 m and 0.25 m off the side panel; the panel's luminance in its shadow must not rise as it nears (lum notAbove the farther one's). Before the fix the spots' 148-degree tiles (0.47 m texels at 17 m) and a 2-4 texel normal offset put the lookup in front of the sled: 0.047 -> 0.052 while the tracer stays at 0.016. Compare lamp-shadows-contact / -webgpu / -pathtrace",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_rackmount"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_rackmount",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -32,
+      0,
+      0
+     ],
+     "yaw": 0,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -1,
+      3,
+      13
+     ],
+     "yaw": 3.14159,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "movers.t": [
+      "~",
+      [
+       0.66,
+       0.05
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "movers.t": [
+      "~",
+      [
+       4.0,
+       0.05
+      ]
+     ],
+     "gfx.lightShadowMoverLamps": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "sled-gap-2m",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.44,
+     0.15,
+     0.58,
+     0.35
+    ],
+    "name": "gap-2m"
+   }
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "movers.t": [
+      "~",
+      [
+       5.0,
+       0.05
+      ]
+     ],
+     "gfx.lightShadowMoverLamps": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "sled-gap-1m",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.42,
+     0.15,
+     0.58,
+     0.26
+    ],
+    "name": "gap-1m",
+    "notAbove": "gap-2m",
+    "tol": 0.004
+   }
+  },
+  {
+   "step": 45
+  },
+  {
+   "client": "alice",
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "movers.t": [
+      "~",
+      [
+       5.75,
+       0.05
+      ]
+     ],
+     "gfx.lightShadowMoverLamps": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "sled-gap-0.25m",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.42,
+     0.15,
+     0.58,
+     0.21
+    ],
+    "name": "gap-0.25m",
+    "notAbove": "gap-1m",
+    "tol": 0.004
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadows flagged"
+   ]
+  }
+ ],
+ "renderer": "webgpu"
+}

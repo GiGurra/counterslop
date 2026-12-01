@@ -13,7 +13,10 @@ export const MAX_DYN_LIGHTS = 8;
 export const MASK = 40;
 // Lamp shadows: every Shadow light has static tiles (the map, baked after load) in one
 // atlas; up to MAX_SHADOW_SLOTS lights at a time also have live tiles (players drawn
-// in). A spot uses one tile, a point light six (cube faces).
+// in). A spot uses one tile, a point light six (cube faces), a spot too wide for one
+// tile the cube faces its cone reaches (engine/lights.js faceMask): the light's static
+// base tile carries them as base + mask/64 (mask 0: one tile; bit f: face f has a tile,
+// in face order).
 export const MAX_SHADOW_SLOTS = 8;
 
 // The local lights' sum as a GLSL function, name, with the lamps' shadows or without;
@@ -56,7 +59,7 @@ ${shadowed ? `#ifdef RT_SHADOWS
     if (x.y >= 0.0) att *= rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); // a shadow ray to the lamp (the tracer marks the lamps it traces: x.y >= 0)
 #endif
 #else
-    if (x.y >= 0.0) att *= lightShadow(x, s.w > -1.5, world, n, L, d);
+    if (x.y >= 0.0) att *= lightShadow(x, world, n, L, d);
 #endif
 ` : ""}    sum += b.rgb * (ndl * att);
   }
@@ -148,7 +151,7 @@ float flicker(float seed){
   return h > 0.88 ? 0.15 + 0.5*hash(vec2(seed, floor(uTime*31.0))) : hum;
 }
 
-float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist);
+float lightShadow(vec4 sh, vec3 world, vec3 n, vec3 toLight, float dist);
 
 // Dynamic lights (engine/dynlights.js): up to MAX_DYN_LIGHTS point lights (flashes, and
 // moving ones: rockets, orbs), or line lights (beams: uDynPos.w < 0, -range; the segment
@@ -205,12 +208,13 @@ ${localLightFn("localLightW", false, true)}#endif
 // the tracer's localLight casts its own shadow rays (rtShadowL): no lightShadow
 #ifndef RT_SHADOWS
 #ifndef HAS_LIGHT_SHADOWS
-float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){ return 1.0; }
+float lightShadow(vec4 sh, vec3 world, vec3 n, vec3 toLight, float dist){ return 1.0; }
 #else
-// sh = the light's texel 3: (cos inner, static base tile, live base tile, live weight).
-// The tile is the spot's one view, or the cube face looking towards the point
-// (engine/lights.js cubeFace); its matrix is row base + face of uLSMat (texels 0-3
-// the world -> clip matrix, texel 4 .x the texel size in metres per metre).
+// sh = the light's texel 3: (cos inner, static base tile + face mask/64, live base tile, live weight).
+// The tile is the spot's one view (mask 0), or the cube face looking towards the point
+// (engine/lights.js cubeFace), the k-th of the faces in the mask; its matrix is row
+// base + k of uLSMat (texels 0-3 the world -> clip matrix, texel 4 .x the texel size in
+// metres per metre).
 uniform highp sampler2DShadow uLShadow; uniform highp sampler2DShadow uLShadowDyn; uniform highp sampler2D uLSMat;
 uniform int uLSOn; uniform float uLSTile; uniform vec2 uLSAtlas; uniform int uLSCols; uniform vec2 uLDAtlas; uniform int uLDCols;
 mat4 lsMat(int r){
@@ -224,20 +228,30 @@ float lsTap(highp sampler2DShadow tex, vec2 atlas, int cols, int t, vec3 s){
   vec2 lo = tile*size + tx*2.5, hi = (tile + 1.0)*size - tx*2.5, uv = (tile + s.xy)*size;
   float sum = 0.0;
   for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++)
-    sum += texture(tex, vec3(clamp(uv + (vec2(x, y) - 0.5)*tx*1.5, lo, hi), s.z - 0.00005));
+    sum += texture(tex, vec3(clamp(uv + (vec2(x, y) - 0.5)*tx*1.5, lo, hi), s.z));
   return sum * 0.25;
 }
-float lightShadow(vec4 sh, bool spot, vec3 world, vec3 n, vec3 toLight, float dist){
+float lightShadow(vec4 sh, vec3 world, vec3 n, vec3 toLight, float dist){
   if (uLSOn == 0) return 1.0;
-  int face = 0;
-  if (!spot) {
+  float base = floor(sh.y);
+  int mask = int(fract(sh.y)*64.0 + 0.5), face = 0;
+  if (mask != 0) {
     vec3 v = -toLight, a = abs(v);
-    face = a.x >= a.y && a.x >= a.z ? (v.x > 0.0 ? 0 : 1) : a.y >= a.z ? (v.y > 0.0 ? 2 : 3) : (v.z > 0.0 ? 4 : 5);
+    int f = a.x >= a.y && a.x >= a.z ? (v.x > 0.0 ? 0 : 1) : a.y >= a.z ? (v.y > 0.0 ? 2 : 3) : (v.z > 0.0 ? 4 : 5);
+    if (((mask >> f) & 1) == 0) return 1.0; // a face out of the cone: no tile (and no light there)
+    for (int k = 0; k < 6; k++) if (k < f && ((mask >> k) & 1) != 0) face++;
   }
-  int row = int(sh.y) + face;
-  // Normal offset of ~2 texels at this distance, more at grazing angles.
+  int row = int(base) + face;
+  // The bias, in metres of this tile's texel at this distance (te): a normal offset of one
+  // texel (two at grazing angles) and half a texel towards the light, besides the tiles'
+  // own slope-scaled one; no constant depth bias (0.00005 of depth was 14 cm at 17 m). Half
+  // a texel is above a 16-bit depth step (1.5e-4 d² m: 4.4 cm at 17 m, where a 256² face's
+  // texel is 14 cm), and the lookup stays inside any caster thicker than a texel or two, so
+  // a shadow stays dark up to the contact (lamp-shadows-contact: 2-4 texels of a wide
+  // spot's one tile, up to 1.5 m, put it in front of a sled 0.25 m off a wall: lit).
   float ndl = clamp(dot(n, toLight), 0.0, 1.0);
-  vec3 p = world + n * texelFetch(uLSMat, ivec2(4, row), 0).x * dist * (2.0 + 2.0*(1.0 - ndl));
+  float te = texelFetch(uLSMat, ivec2(4, row), 0).x * dist;
+  vec3 p = world + n * te * (2.0 - ndl) + toLight * te * 0.5;
   vec4 c = lsMat(row) * vec4(p, 1.0);
   vec3 s = c.xyz / c.w * 0.5 + 0.5;
   if (c.w <= 0.0 || s.z >= 1.0) return 1.0;

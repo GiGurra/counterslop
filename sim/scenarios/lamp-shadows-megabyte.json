@@ -135,7 +135,7 @@
    "args": [
     {
      "map": "gs_megabyte",
-     "gfx.lightShadowTiles": 160,
+     "gfx.lightShadowTiles": 788,
      "gfx.lightShadowQueued": 0,
      "gfx.lightShadows": [
       ">",

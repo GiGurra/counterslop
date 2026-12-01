@@ -52,6 +52,8 @@ import (
 //	                                                   picture (fractions x0 y0 x1 y1 of its width/height, from the
 //	                                                   top left) must be within min/max; drawn even with -no-shots
 //	  {"snapshot": "name", "lums": [{"rect": ..., "min": 0.5}, ...]}  ... several rects
+//	  {"snapshot": "name", "lum": {"rect": ..., "name": "far"}}  ... kept as "far" (per client) for a later
+//	  {"snapshot": "name", "lum": {"rect": ..., "notAbove": "far", "tol": 0.005}}  ... at most far's + tol
 //	  {"viewport": [390, 640]}                         resize the viewport (CSS px) for the rest of the run
 //	  {"draw": true}                                   draw one frame on the GPU (lockstep frames don't), before asserting gfx stats
 //	  {"draw": true, "bake": true}                     ... after baking the lamp shadows, as a snapshot does
@@ -572,6 +574,8 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	}
 
 	shot := 0
+	// per client: named luminances (lumCheck.Name)
+	lumSeen := map[string]map[string]float64{}
 	defer func() { // a failed step: every client's state at that moment, as fail-<client>.png/.json
 		if err != nil {
 			for _, c := range sc.Clients {
@@ -714,6 +718,12 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 				for _, l := range lums {
 					v, err := l.check(filepath.Join(out, file) + ".png")
 					log.Printf("   %s: mean luminance %.3f in %v", file, v, l.Rect)
+					if err == nil {
+						if lumSeen[c] == nil {
+							lumSeen[c] = map[string]float64{}
+						}
+						err = l.relate(v, lumSeen[c])
+					}
 					if err != nil {
 						return fmt.Errorf("step %d snapshot %s: %w", i, file, err)
 					}

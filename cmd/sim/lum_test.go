@@ -37,3 +37,19 @@ func TestLumCheck(t *testing.T) {
 		t.Fatal("black under min passed")
 	}
 }
+
+func TestLumRelate(t *testing.T) {
+	seen := map[string]float64{}
+	if err := (&lumCheck{Name: "far"}).relate(0.05, seen); err != nil || seen["far"] != 0.05 {
+		t.Fatalf("name: %v %v", err, seen)
+	}
+	if err := (&lumCheck{NotAbove: "far", Tol: 0.01}).relate(0.059, seen); err != nil {
+		t.Fatalf("within tol: %v", err)
+	}
+	if err := (&lumCheck{NotAbove: "far", Tol: 0.01}).relate(0.061, seen); err == nil {
+		t.Fatal("over far + tol passed")
+	}
+	if err := (&lumCheck{NotAbove: "near"}).relate(0, seen); err == nil {
+		t.Fatal("an unknown name passed")
+	}
+}

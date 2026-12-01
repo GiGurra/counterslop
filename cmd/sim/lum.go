@@ -14,6 +14,29 @@ type lumCheck struct {
 	Rect [4]float64 `json:"rect"`
 	Min  *float64   `json:"min,omitempty"`
 	Max  *float64   `json:"max,omitempty"`
+	// Name keeps this value for later checks in the run (per client); NotAbove names an
+	// earlier one this value may exceed by at most Tol (a shadow that must not lighten
+	// as its caster nears: lamp-shadows-contact).
+	Name     string  `json:"name,omitempty"`
+	NotAbove string  `json:"notAbove,omitempty"`
+	Tol      float64 `json:"tol,omitempty"`
+}
+
+// relate checks v against the earlier named values (seen) and records it under Name.
+func (l *lumCheck) relate(v float64, seen map[string]float64) error {
+	if l.NotAbove != "" {
+		ref, ok := seen[l.NotAbove]
+		if !ok {
+			return fmt.Errorf("notAbove %q: no earlier luminance by that name", l.NotAbove)
+		}
+		if v > ref+l.Tol {
+			return fmt.Errorf("mean luminance %.3f in %v, want <= %q's %.3f + %.3f", v, l.Rect, l.NotAbove, ref, l.Tol)
+		}
+	}
+	if l.Name != "" {
+		seen[l.Name] = v
+	}
+	return nil
 }
 
 func (l *lumCheck) check(path string) (float64, error) {
