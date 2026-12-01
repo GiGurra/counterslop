@@ -998,6 +998,7 @@ body.touch-drive { --du: min(1vh, 1vw, 5.5px); }
 .t-dfire { width: calc(var(--u) * 19); height: calc(var(--u) * 19); bottom: calc(var(--u) * 42 + var(--sb)); right: calc(var(--u) * 4 + var(--sr)); }
 .t-front { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 26 + var(--sr)); bottom: calc(var(--u) * 41 + var(--sb)); font-size: calc(var(--u) * 2.8) !important; }
 .t-rear { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 44 + var(--sr)); bottom: calc(var(--u) * 40 + var(--sb)); font-size: calc(var(--u) * 2.8) !important; }
+.t-reset { width: calc(var(--u) * 10); height: calc(var(--u) * 8); right: calc(var(--u) * 60 + var(--sr)); bottom: calc(var(--u) * 53 + var(--sb)); font-size: calc(var(--u) * 2.4) !important; border-color: #ffd84f88 !important; } /* carreset: over R */
 .t-dreload { width: calc(var(--u) * 10); height: calc(var(--u) * 10); right: calc(var(--u) * 60 + var(--sr)); bottom: calc(var(--u) * 41 + var(--sb)); }
 /* the HUD around them (testapi noTouchOverlap checks it at phone and tablet sizes): the top-left
    in one row (GARAGE, money; no team or map line), the standings under it, the radar under the top

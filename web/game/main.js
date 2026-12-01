@@ -1015,6 +1015,7 @@ function action(cmd) {
   if (cmd === "messagemode" || cmd === "messagemode2") { openChat(cmd === "messagemode2" ? "team" : "all"); return; }
   if (cmd === "radio") { if (me && !spectating() && !me.dead) hud.set({ radioOpen: !hud.get().radioOpen, radioKey: keyFor("radio") }); return; }
   if (cmd === "toggleconsole") { con.toggle(); return; }
+  if (cmd === "carreset") { if (me && me.car && !me.dead) net.send({ t: "carreset" }); return; } // the server rights it (cars.go carReset; cooldown)
   if (cmd === "carcam") { settings.set({ cl_carcam: settings.get().cl_carcam ? 0 : 1 }); con.print(`cl_carcam ${settings.get().cl_carcam} (${settings.get().cl_carcam ? "chase" : "first person"})`, "dim"); return; }
   controls.action(cmd);
 }
@@ -1228,7 +1229,7 @@ input.onKey = (code, isDown) => {
   const binds = settings.get().binds;
   // Driving: a key the car's layer binds does the car's action (binds.js CAR), not its on-foot one.
   const carCmd = me && me.car && !me.dead ? binds[CAR + code] : undefined;
-  if (carCmd) { if (isDown) controls.pressHeld(carCmd); return; }
+  if (carCmd) { if (isDown) { if (carCmd[0] === "+") controls.pressHeld(carCmd); else con.exec(carCmd); } return; }
   const cmd = code.startsWith(TOUCH) ? code.slice(TOUCH.length) : binds[code]; // a touch control's code names its command (engine/touch.js)
   if (!cmd) return;
   if (cmd[0] === "+") {

@@ -602,6 +602,12 @@ the table above:
   rc_infinite_loop's rail-less start straight falls (TestCarsFallOffEdges); a sweep over
   rc_infinite_loop's and lab_stunt's roads found cars resting hung only on the railed
   corners' curbs and rails, which this now frees.
+- **`carreset`** (Backspace while driving, the car's bind layer; the touch drive layer's
+  RESET over R): the driver's own way out, `{t: "carreset"}` to the server (`carReset`):
+  as `carUnstick` (out of a race righted, beside a road onto its centre line; in a race a
+  wreck: the driver back on the last gate, the time a wreck costs, so no shortcut), at most
+  once per `carResetCooldown` (5 s), never while frozen (TestCarReset,
+  TestCarResetInARaceIsAWreck; sim/case `car-reset` through the real key).
 - **The loop under load** (TestInfiniteLoopLoopLoad, `Car.Hold` in g, on the pilot from
   the grid): over the top every type is held on by 1.4-3.2 g, near v²/r − g at the top's
   7.2 m radius (the centre of mass rides inside it: the tall tank more), and the peak is

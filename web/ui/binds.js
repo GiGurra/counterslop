@@ -30,6 +30,7 @@ export const ACTIONS = [
   { cmd: "+carfront", label: "Car: fire the front weapon (along the car's heading; while driving)", def: "car:KeyQ", car: true },
   { cmd: "+carrear", label: "Car: drop the rear item (mines, spikes, oil; while driving)", def: "car:KeyC", car: true },
   { cmd: "+boost", label: "Car: boost (while driving)", def: "car:ShiftLeft", car: true },
+  { cmd: "carreset", label: "Car: reset when stuck (back on its wheels, onto the road; in a race a wreck: back on the last gate)", def: "car:Backspace", car: true },
   { cmd: "drop", label: "Drop weapon", def: "KeyG" },
   { cmd: "slot1", label: "Primary weapon", def: "Digit1" },
   { cmd: "slot2", label: "Sidearm", def: "Digit2" },

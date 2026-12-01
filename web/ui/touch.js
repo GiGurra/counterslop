@@ -58,6 +58,7 @@ function DriveControls({ s, pad, menu }) {
       <${Btn} pad=${pad} cmd="carcam" mode="tap" cls="t-cam" label="CAM" />
       <${Btn} pad=${pad} cmd="+use" cls=${`t-out${car?.locked ? " t-locked" : ""}`} label="OUT" />
     </div>
+    <${Btn} pad=${pad} cmd="carreset" mode="tap" cls="t-reset" label="RESET" />
     <${Btn} pad=${pad} cmd="+jump" cls="t-hand" label="HAND­BRAKE" />
     <${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire t-dfire" label="FIRE" />
     <${Btn} pad=${pad} cmd="+carfront" cls="t-front" label=${html`FRONT${charges(car?.front)}`} />

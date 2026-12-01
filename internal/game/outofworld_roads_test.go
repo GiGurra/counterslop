@@ -145,3 +145,70 @@ func TestCarHungOutOfARaceIsRighted(t *testing.T) {
 		t.Fatalf("righted beside the road facing %.2f, the road %.2f", c.sim.Yaw, math.Atan2(-fr.F[0], -fr.F[2]))
 	}
 }
+
+// carreset (the driver's reset: Backspace while driving, the touch RESET): out of a race
+// the car is righted, beside a road back on it; again inside carResetCooldown, refused;
+// after it, done again. In a race it is a wreck (the driver back on the last gate, the
+// time a wreck costs): no free teleport. A car nobody drives: nothing.
+func TestCarReset(t *testing.T) {
+	s := authServer(t)
+	s.Map = maps.LabStunt()
+	s.resetCars()
+	p := s.join("10.0.0.1")
+	p.Name, p.ready, p.Team = "alice", true, "vibe"
+	s.queueCmds(p, []Cmd{{Seq: 1}})
+	for range 4 {
+		s.Step(1)
+	}
+	c := s.cars[1] // the wall lane's racecar, on the road at x 50 heading -z
+	if s.carReset(p) {
+		t.Fatal("reset a car alice doesn't drive")
+	}
+	if err := s.seatInCar(p, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	s.Step(1)
+	c.sim.Pos, c.sim.Q = sim.Vec3{maps.StuntWallX + 10, 0, 130}, [4]float64{0, 1, 0, 0} // on its roof on the floor beside the road
+	if !s.carReset(p) {
+		t.Fatal("carreset refused")
+	}
+	if math.Abs(c.sim.Pos[0]-maps.StuntWallX) > 0.5 || c.sim.Q != [4]float64{} {
+		t.Fatalf("not back on the road: %.2f q %v", c.sim.Pos, c.sim.Q)
+	}
+	if s.carReset(p) {
+		t.Fatal("a second carreset at once: not refused")
+	}
+	for range int(carResetCooldown.Seconds()*SimHz) + 2 {
+		s.Step(1)
+	}
+	if !s.carReset(p) {
+		t.Fatal("carreset after the cooldown: refused")
+	}
+}
+
+func TestCarResetInARaceIsAWreck(t *testing.T) {
+	s := authServer(t)
+	s.Map = maps.RcInfiniteLoop()
+	s.Seed(1)
+	s.round = newRound()
+	s.cvars["mp_respawn"] = "0"
+	s.cvars["mp_warmup_time"] = "0"
+	s.cvars["mp_race_races"] = "1"
+	p := s.join("10.0.0.1")
+	p.Name, p.ready, p.Team = "alice", true, "vibe"
+	s.queueCmds(p, []Cmd{{Seq: 1}})
+	for range 4 {
+		s.Step(1)
+	}
+	c := s.carByID(p.car)
+	if c == nil {
+		t.Fatalf("alice not in a car (phase %q)", s.round.Phase)
+	}
+	for s.frozen() {
+		s.Step(1)
+	}
+	s.Step(1)
+	if !s.carReset(p) || c.sim.HP > 0 {
+		t.Fatalf("carreset in a race: not a wreck (hp %d)", c.sim.HP)
+	}
+}

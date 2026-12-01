@@ -948,6 +948,9 @@ func (s *Server) handle(p *Player, m inbound) {
 		if p.inv != nil {
 			s.drop(p)
 		}
+	case "carreset": // the driver's carreset: its car back on its wheels (cars.go carReset)
+		s.active(p)
+		s.carReset(p)
 	case "bot": // console bot_* commands: admin commands like any other
 		s.adminCommand(p, "bot_"+m.Cmd, []string{m.Arg})
 	case "vote": // map vote

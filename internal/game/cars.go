@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"time"
 
 	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
@@ -94,14 +95,15 @@ type Car struct {
 	// The orientation (w, x, y, z) of a car in the stunt model (a map with
 	// roads, sim carstunt.go): drawn by it instead of Yaw, Pitch, Roll (it
 	// can be upside down); none elsewhere.
-	Q      []Angle      `json:"q,omitempty" net:"hot,angle"`
-	sim    sim.Car      `net:"-"`
-	spec   *sim.CarSpec `net:"-"`
-	spawn  int          `net:"-"` // its start in Map.Cars (-1: spawned by car_set)
-	cs     carState     `net:"-"` // combat: equipment, charges, wreck, rams (carcombat.go)
-	parked bool         `net:"-"` // in the pit stop with its racer (pitstop.go): out of the world, not sent
-	hung   float64      `net:"-"` // seconds it has sat still off its wheels (carHung)
-	trying bool         `net:"-"` // its driver's last command drove it (throttle or steering): out of a race only such a car is stuck (carHung)
+	Q       []Angle      `json:"q,omitempty" net:"hot,angle"`
+	sim     sim.Car      `net:"-"`
+	spec    *sim.CarSpec `net:"-"`
+	spawn   int          `net:"-"` // its start in Map.Cars (-1: spawned by car_set)
+	cs      carState     `net:"-"` // combat: equipment, charges, wreck, rams (carcombat.go)
+	parked  bool         `net:"-"` // in the pit stop with its racer (pitstop.go): out of the world, not sent
+	hung    float64      `net:"-"` // seconds it has sat still off its wheels (carHung)
+	resetAt time.Time    `net:"-"` // its driver's last carreset (carResetCooldown)
+	trying  bool         `net:"-"` // its driver's last command drove it (throttle or steering): out of a race only such a car is stuck (carHung)
 }
 
 // CarComp packs the four suspension values (0..1) a byte each, wheel i in byte i.
@@ -377,6 +379,30 @@ func (s *Server) roadBeside(p sim.Vec3) (road.Frame, bool) {
 type roadFrame struct {
 	road.Frame
 	half float64
+}
+
+// carResetCooldown: a car's driver may reset it (carreset) once in this long: a way
+// out of a stuck spot, not a teleport.
+const carResetCooldown = 5 * time.Second
+
+// carReset is p's carreset (bound to Backspace while driving; the touch drive layer's
+// RESET): its car back on its wheels as carUnstick does (in a race a wreck: the driver
+// back on the last gate, costing the time one does; out of one righted, onto the road's
+// centre line beside a road), at most once per carResetCooldown, never while the round
+// is frozen. Reports whether it did. Callers hold s.mu.
+func (s *Server) carReset(p *Player) bool {
+	c := s.carByID(p.car)
+	if c == nil || p.Dead || c.Driver != p.ID || c.sim.HP <= 0 || s.frozen() {
+		return false
+	}
+	now := s.clock()
+	if !c.resetAt.IsZero() && now.Sub(c.resetAt) < carResetCooldown {
+		s.print(p, fmt.Sprintf("carreset: again in %.0f s", (carResetCooldown-now.Sub(c.resetAt)).Seconds()+0.5))
+		return false
+	}
+	c.resetAt = now
+	s.carUnstick(c)
+	return true
 }
 
 // carUnstick: car c sat hung (carHung): a racer's is a wreck (the driver back on the
