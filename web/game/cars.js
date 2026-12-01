@@ -225,6 +225,11 @@ function withShield(c, pos, spec, time, parts) {
 // What the HUD shows about cars (ui/hud.js CarHud): driving: the type, the
 // speed (km/h) and the car's HP; on foot near a free car: the E hint. Pure.
 // me: our body (car, carState, carType, dead); cars: the snapshot's list;
+// leaveRefused: an E (+use, the touch OUT) press in command bits b after prevB that the
+// server refuses (seated, a race on: me.cl, race.go carLocked): main.js says so instead
+// of nothing happening. The press as CarLeaves takes it.
+export const leaveRefused = (me, b, prevB) => !!(me && me.car && !me.dead && me.cl && (b & ~prevB & BTN.USE));
+
 // pitLanes: the map's (a car in one is repaired: pit).
 export function carHud(me, cars, reach, pitLanes = []) {
   if (!me || me.dead) return null;
@@ -234,7 +239,8 @@ export function carHud(me, cars, reach, pitLanes = []) {
     return { role: "driver", name: sp?.name || me.carType, kmh: Math.round(Math.hypot(c.vel[0], c.vel[2]) * 3.6), hp: c.hp, maxHP: g.mhp || sp?.hp || c.hp,
       front: item(g.fi, g.fn), rear: item(g.ri, g.rn), boost: Math.round(c.boost * 10) / 10, slip: c.slip > 0,
       ...((pitLanes || []).some((z) => c.pos.every((v, i) => v >= z.min[i] && v <= z.max[i])) ? { pit: true } : {}),
-      ...((cars || []).some((x) => x.id === me.car && x.sh) ? { shield: true } : {}) }; // a Code Freeze (pickups.go)
+      ...((cars || []).some((x) => x.id === me.car && x.sh) ? { shield: true } : {}), // a Code Freeze (pickups.go)
+      ...(me.cl ? { locked: true } : {}) }; // a race is on: getting out is refused (race.go carLocked; OUT greys)
   }
   for (const c of cars || []) {
     if (!c.d && Math.hypot(c.p[0] - me.pos[0], c.p[2] - me.pos[2]) < reach && Math.abs(c.p[1] - me.pos[1]) < 2.5) return { role: "near", name: carSpec(c.k)?.name || c.k };

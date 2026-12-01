@@ -2073,6 +2073,7 @@ export function installTestApi(g) {
 
         music: g.music ? { ...g.music.state(), raceSaid: g.musicDir?.state().raceSaid ?? [] } : null, // { on, want, loop, playing, last, stingers, segues, tracks } (assets/music) + the director's race stingers (game/music.js)
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
+        carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
         chaseUp: g.testCtl.chaseUp ?? null, // the chase camera's up in a stunt car (carcam.js stuntFrame; null: level, the world's)
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts
@@ -2117,7 +2118,7 @@ export function installTestApi(g) {
           selection: String(getSelection?.() ?? ""), contextMenu },
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
-        touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
+        touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"), outLocked: !!document.querySelector(".t-out.t-locked"), // OUT greyed: a race is on (cars.js carHud locked)
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), drive: g.hud.get().drive ?? null, steer: g.touchPad.axes()?.r ?? null, thumb: g.testCtl.thumbResult ?? null, // the drive layer's steer mode, its analog steer
           pedals: !!document.querySelector(".t-gas"), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
           teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)

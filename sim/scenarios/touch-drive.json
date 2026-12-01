@@ -1,5 +1,5 @@
 {
- "description": "Driving with the touch controls (docs/touch.md \"Driving\") on a phone (844x390 landscape, touch emulation): on rc_infinite_loop in warmup alice walks up to the buggy and taps USE: the layer swaps to the drive layout (pedals left, steering right: touch_steer arrows, the default; the handbrake by the pedals, FIRE / FRONT / REAR / R up the right, \u2630 TAB CAM OUT along the top); a finger on GAS and one on \u25c0 drive her off turning left, sliding them onto BRAKE and \u25b6 swaps the commands without lifting; OUT gets her out and the on-foot layer is back. Then a race on each map with each steer mode, picked in Options \u2192 Controls (uiField .touch-steer): a scripted thumb (testapi thumbDrive: the real layer's pointer events, the tilt as devicemotion gravity) follows the racing line through the first corner (rc_ci_pipeline: gate 2 within 450 frames on arrows, slider and tilt alike; rc_infinite_loop: the run-in to the loop), a shot of the layout mid-corner each. Every shot asserts no overlap (testapi noTouchOverlap: each touch control's box against every visible HUD piece, and the HUD pieces placed around them against each other), also at 667x375 and on a 1180x820 tablet, boarding and mid-race; on touch the garage line says tap GARAGE (no key hints), the car's charges ride on FRONT, REAR and BOOST",
+ "description": "Driving with the touch controls (docs/touch.md \"Driving\") on a phone (844x390 landscape, touch emulation): on rc_infinite_loop in warmup alice walks up to the buggy, looking sideways (90\u00b0 off its heading), and taps USE: the view eases round to the car's heading (cl_carcam_follow auto: on with touch; carcamOff within 5\u00b0 a second in, and within 8\u00b0 mid-corner in every race below): the layer swaps to the drive layout (pedals left, steering right: touch_steer arrows, the default; the handbrake by the pedals, FIRE / FRONT / REAR / R up the right, \u2630 TAB CAM OUT along the top); a finger on GAS and one on \u25c0 drive her off turning left, sliding them onto BRAKE and \u25b6 swaps the commands without lifting; OUT gets her out and the on-foot layer is back (mid-race OUT is greyed, touch.outLocked, and a tap says \"You can't leave the car during a race\" instead of nothing). Then a race on each map with each steer mode, picked in Options \u2192 Controls (uiField .touch-steer): a scripted thumb (testapi thumbDrive: the real layer's pointer events, the tilt as devicemotion gravity) follows the racing line through the first corner (rc_ci_pipeline: gate 2 within 450 frames on arrows, slider and tilt alike; rc_infinite_loop: the run-in to the loop), a shot of the layout mid-corner each. Every shot asserts no overlap (testapi noTouchOverlap: each touch control's box against every visible HUD piece, and the HUD pieces placed around them against each other), also at 667x375 and on a 1180x820 tablet, boarding and mid-race; on touch the garage line says tap GARAGE (no key hints), the car's charges ride on FRONT, REAR and BOOST",
  "clients": [
   "alice"
  ],
@@ -70,7 +70,7 @@
       30,
       0.6
      ],
-     "yaw": 0,
+     "yaw": 1.5708,
      "pitch": -0.1
     }
    ]
@@ -93,7 +93,8 @@
      "me.car": 1,
      "touch.drive": "arrows",
      "touch.pedals": true,
-     "touch.buttons": "+showscores carcam +use +jump +attack +carfront +carrear reload"
+     "touch.buttons": "+showscores carcam +use +jump +attack +carfront +carrear reload",
+     "touch.outLocked": false
     }
    ]
   },
@@ -132,6 +133,13 @@
      "me.pos.2": [
       "<",
       -4
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       5
+      ]
      ]
     }
    ]
@@ -281,6 +289,40 @@
    "client": "alice",
    "call": "uiField",
    "args": [
+    ".carcam-follow",
+    "on"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.cl_carcam_follow": "on"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".carcam-follow",
+    "auto"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.cl_carcam_follow": "auto"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
     ".touch-steer",
     "arrows"
    ]
@@ -361,8 +403,56 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "round.ph": "live",
+     "touch.outLocked": true,
+     "touch.drive": "arrows"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "touchOn": ".t-out"
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": [
+      ">",
+      0
+     ],
+     "touch.drive": "arrows",
+     "feed": [
+      "has",
+      "You can't leave the car during a race"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "out-refused",
+   "clients": [
+    "alice"
    ]
   },
   {
@@ -486,6 +576,13 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
    ]
@@ -611,6 +708,13 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
    ]
@@ -766,6 +870,13 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
    ]
@@ -938,6 +1049,13 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
    ]
@@ -1063,6 +1181,13 @@
      "touch.held": [
       "has",
       "+forward"
+     ],
+     "carcamOff": [
+      "~",
+      [
+       0,
+       8
+      ]
      ]
     }
    ]

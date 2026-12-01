@@ -53,6 +53,23 @@ export function frameHeading(frame, q) {
   return Math.atan2(-v[0], -v[2]);
 }
 
+// Follow (cl_carcam_follow; on by default with the touch controls): seated, the view (the
+// aim: me.yaw/me.pitch, the mouse's path) eases to the car's heading (frameHeading's in a
+// stunt car) and a slight down-look, after boarding and on, the short way round; a look
+// (a drag, the mouse) has it, and FOLLOW_HOLD after the last one it springs back. Without
+// it the view keeps the turn we boarded with. st: kept between frames ({} on boarding:
+// follows at once). Game time only (dt).
+export const FOLLOW_RATE = 4; // 1/s
+export const FOLLOW_HOLD = 1; // s
+export const FOLLOW_PITCH = -0.12; // rad
+export function followView(st, yaw, pitch, heading, dt, looked) {
+  if (looked) { st.idle = 0; return [yaw, pitch]; }
+  st.idle = (st.idle ?? FOLLOW_HOLD) + dt;
+  if (st.idle < FOLLOW_HOLD) return [yaw, pitch];
+  const k = 1 - Math.exp(-dt * FOLLOW_RATE), d = Math.atan2(Math.sin(heading - yaw), Math.cos(heading - yaw));
+  return [yaw + d * k, pitch + (FOLLOW_PITCH - pitch) * k];
+}
+
 // rotation: the mat4 (column-major) turning by a about unit axis x.
 function rotation(x, a) {
   const c = Math.cos(a), s = Math.sin(a), t = 1 - c, [ax, ay, az] = x;

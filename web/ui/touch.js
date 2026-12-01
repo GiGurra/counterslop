@@ -56,7 +56,7 @@ function DriveControls({ s, pad, menu }) {
       <div class="tbtn t-menu" onPointerDown=${(e) => { e.stopPropagation(); e.preventDefault(); menu(); }}><span>☰</span></div>
       <${Btn} pad=${pad} cmd="+showscores" cls="t-score" label="TAB" />
       <${Btn} pad=${pad} cmd="carcam" mode="tap" cls="t-cam" label="CAM" />
-      <${Btn} pad=${pad} cmd="+use" cls="t-out" label="OUT" />
+      <${Btn} pad=${pad} cmd="+use" cls=${`t-out${car?.locked ? " t-locked" : ""}`} label="OUT" />
     </div>
     <${Btn} pad=${pad} cmd="+jump" cls="t-hand" label="HAND­BRAKE" />
     <${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire t-dfire" label="FIRE" />

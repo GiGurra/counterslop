@@ -87,7 +87,10 @@ JS (`CarInputOf`: the move axes are throttle and steer, jump the handbrake).
     Control Centre (the option's help says so).
 - Up the right side, clear of the road: FIRE (the gun; hold and drag aims),
   FRONT (`+carfront`), REAR (`+carrear`), R; along the top ☰, TAB, CAM
-  (`carcam`), OUT (`+use`: gets out where the race allows). Air control on a
+  (`carcam`), OUT (`+use`: gets out where the race allows; mid-race it is
+  greyed, `carHud().locked`, and a tap says why). The view follows the car
+  (`cl_carcam_follow auto`: on with touch; docs/racing.md): a drag (FIRE, or the
+  right half when tilting) looks around, a second after it springs back. Air control on a
   stunt map is the same commands: pitch on the pedals, roll the handbrake with
   a steer, as on the keys.
 - The HUD makes room (`body.touch-drive`): GARAGE and the money top left

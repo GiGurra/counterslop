@@ -1044,3 +1044,5 @@ body.touch .radar { width: min(200px, 30vh); height: min(200px, 30vh); top: calc
 body.touch .mv-card .mn b { display: none; } /* no F-keys: a tap votes */
 /* No keys on a touch screen: the key help goes */
 body.touch .help { display: none; }
+/* OUT while a race is on (cars.js carHud locked): refused, greyed; a tap says why (main.js LEAVE_REFUSED). */
+.touch-layer .tbtn.t-locked { opacity: 0.4; border-style: dashed; }

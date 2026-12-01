@@ -73,10 +73,10 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim, stuntFrame, frameHeading } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
-import { createCars, carHud, carSpec, carFxOf, seatGapProbe } from "./cars.js";
+import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe } from "./cars.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -1550,6 +1550,13 @@ function updateLink() {
 // through a loop or a roll; null: level) and its state between frames.
 let chaseFrame = null;
 const stuntCam = {};
+// cl_carcam_follow (carcam.js followView): seated, the view eases to the car's heading;
+// carFollow its state (null: not seated), looked: a look (mouse, drag, gyro) this frame.
+let carFollow = null, looked = false;
+// The buttons of the last command built (an E press mid-race: leaveRefused).
+let lastCmdB = 0;
+const LEAVE_REFUSED = "You can't leave the car during a race";
+const followOn = () => { const v = settings.get().cl_carcam_follow; return v === "on" || (v === "auto" && input.touch); };
 
 // Sample input into one command (engine/cmd.js has the shape; game/controls.js builds it).
 // frozen (round freeze time) also rides on the command for the prediction: it holds the drink's countdown (Go HoldBoost).
@@ -1561,6 +1568,8 @@ const buildCmd = () => {
     const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch, chaseFrame);
     [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250, chaseFrame);
   }
+  if (leaveRefused(me, cmd.b, lastCmdB)) hud.feed(LEAVE_REFUSED); // E / OUT mid-race: the server keeps us in; say so
+  lastCmdB = cmd.b;
   return cmd;
 };
 
@@ -1803,10 +1812,12 @@ function frameSteps(now, fixedDt, draw) {
     }
     me.yaw -= mx * rpc;
     me.pitch = Math.max(-1.55, Math.min(1.55, me.pitch - my * rpc * inv));
+    looked = mx !== 0 || my !== 0;
   } else {
     // Observing (or attract mode): the mouse and movement keys drive the observer camera.
     const [mx, my] = input.takeMouse();
     input.pressedAt = {}; clickView = null; // no shot from a click made while not in a body
+    looked = false;
     if (observing() && inPlay()) {
       const rpc = radPerCount(), inv = settings.get().m_invert_y ? -1 : 1;
       const d = (cmd) => (down(cmd) ? 1 : 0);
@@ -2008,7 +2019,11 @@ function render(now, alpha, latch, dt = 0) {
       // Our view turns with the car (the gun still aims anywhere: the mouse turns it on top).
       if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(hy - carView.y), Math.cos(hy - carView.y));
       carView = { id: me.car, y: hy };
-    } else { carView = null; chaseFrame = stuntFrame(stuntCam, null, 0); }
+      // Follow: the view eases round to the car's heading (a look holds it a moment).
+      if (carFollow?.id !== me.car) carFollow = { id: me.car };
+      if (followOn() && !testCtl.camera) [me.yaw, me.pitch] = followView(carFollow, me.yaw, me.pitch, hy, dt, looked);
+      if (TEST) testCtl.carcamOff = Math.round(Math.atan2(Math.sin(me.yaw - hy), Math.cos(me.yaw - hy)) * 180 / Math.PI * 10) / 10;
+    } else { carView = null; carFollow = null; chaseFrame = stuntFrame(stuntCam, null, 0); if (TEST) testCtl.carcamOff = null; }
     frame = roll.update(dt, me.grav);
     eye = [pos[0], pos[1] + lerp(pv.eyeH, me.eyeH, alpha) + lerp(pv.eyeOff, me.eyeOff, alpha), pos[2]];
     if (frame) { const u = turn(frame, [0, eye[1] - pos[1], 0]); eye = [pos[0] + u[0], pos[1] + u[1], pos[2] + u[2]]; } // the eye swings round with the roll

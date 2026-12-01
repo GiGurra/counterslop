@@ -142,7 +142,14 @@ the cars as it does the players: `History.CarsAt`). The placeholder box models a
 suspension; the tank's tracks scroll; the hovercraft's skirt and fan). The chase
 camera (`cl_carcam 1`, the default) sits behind and over the car looking where
 you aim, your body drawn in the seat; `cl_carcam 0` is first person from the
-seat; V (`carcam`) toggles. The HUD: the car's HP next to yours, the speedometer
+seat; V (`carcam`) toggles. `cl_carcam_follow` (Options → Controls; `auto`, the
+default: on with the touch controls, off with the mouse, which aims) turns the view
+to the car's heading (its heading in the stunt frame through a loop) and a slight
+down-look, after boarding and on, the short way round (carcam.js `followView`): a
+look (a drag, the mouse, the gyro) has the view, and a second after the last one it
+springs back. It turns the aim, as the mouse does (the command's angles; nothing
+new on the wire). Mid-race E (or OUT) is refused (`me.cl`): the client says so
+("You can't leave the car during a race", cars.js `leaveRefused`). The HUD: the car's HP next to yours, the speedometer
 (km/h) and the car's name with its keys, or "E drive the ..." on foot by a free
 car.
 

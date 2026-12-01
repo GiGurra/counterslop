@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { createCars, carHud, carFields, carSpec, simCar, CAR_TYPES, carFxOf, carAt, seatGaps, seatGapProbe, CAR_TELEPORT_SPEED } from "./cars.js";
+import { createCars, carHud, leaveRefused, carFields, carSpec, simCar, CAR_TYPES, carFxOf, carAt, seatGaps, seatGapProbe, CAR_TELEPORT_SPEED } from "./cars.js";
 import { createRemotes, EXTRAP_MS } from "../engine/net.js";
 import { carParts, unpackComp, CAR_LOOK, newCarAnim, stepCarAnim, damageParts, damageStage, charred, FX_BOOST, FX_THROTTLE, FX_SLIP, FX_BRAKE } from "../assets/models/car.js";
 import { createPredictor, adoptCar } from "./predict.js";
@@ -184,6 +184,10 @@ test("the HUD: driving shows the speed in km/h and the car's HP; near a free car
   assert.equal(carHud(me, [], CarBoardReach, [{ min: [5, -1, -1], max: [9, 4, 1] }]).pit, undefined);
   assert.equal(carHud(me, [snapCar(2, "tank", [0, 0, 0], { sh: true })], CarBoardReach).shield, true, "a Code Freeze on our car");
   assert.equal(carHud(me, [snapCar(2, "tank", [0, 0, 0]), snapCar(3, "tank", [9, 0, 0], { sh: true })], CarBoardReach).shield, undefined, "on someone else's");
+  assert.equal(carHud(me, [], CarBoardReach).locked, undefined, "free to get out");
+  me.cl = true;
+  assert.equal(carHud(me, [], CarBoardReach).locked, true, "a race is on: OUT greys");
+  me.cl = false;
   me.dead = true;
   assert.equal(carHud(me, [], CarBoardReach), null);
   assert.deepEqual(carFields({ car: 0 }), {});
@@ -284,4 +288,14 @@ test("a burning car lights its surroundings: over its engine deck, flickering on
   tick = 133;
   cars.solids(0, 1000);
   assert.notEqual(cars.fireLights[0].intensity, damageLight({ spec, pos: [0, 0, 0], yaw: 0, hp: 10, maxHP: 80, id: 1 }, 1).intensity);
+});
+
+test("getting out refused (a race is on: me.cl): an E press seated says so; not held, not on foot, not free", () => {
+  const use = BTN.USE;
+  assert.equal(leaveRefused({ car: 1, cl: true }, use, 0), true, "the press");
+  assert.equal(leaveRefused({ car: 1, cl: true }, use, use), false, "held: said once");
+  assert.equal(leaveRefused({ car: 1, cl: false }, use, 0), false, "free: it gets out");
+  assert.equal(leaveRefused({ car: 0, cl: true }, use, 0), false, "on foot");
+  assert.equal(leaveRefused({ car: 1, cl: true, dead: true }, use, 0), false, "dead");
+  assert.equal(leaveRefused(null, use, 0), false);
 });

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chaseEye, convergeAim, stuntFrame, frameHeading } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_HOLD, FOLLOW_PITCH } from "./carcam.js";
 import { QuatYPR, QRot } from "../engine/sim.gen.js";
 import { basis } from "../engine/math.js";
 
@@ -86,4 +86,48 @@ test("the chase camera in a stunt car's frame: over the car along its up, behind
   const a = basis(yaw, pitch).fwd, p = e.map((v, i) => v + d[i] * 100), want = p.map((v, i) => v - [0, 10, 0][i]);
   const n = Math.hypot(...want);
   assert.ok(Math.hypot(a[0] - want[0] / n, a[1] - want[1] / n, a[2] - want[2] / n) < 1e-6);
+});
+
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+const run = (st, yaw, pitch, heading, frames, looked = () => false) => {
+  for (let i = 0; i < frames; i++) [yaw, pitch] = followView(st, yaw, pitch, heading, 1 / 60, looked(i));
+  return [yaw, pitch];
+};
+
+test("follow (cl_carcam_follow): boarded facing sideways, the view eases round to the car's heading and a slight down-look", () => {
+  const st = {};
+  const [y1] = run(st, Math.PI / 2, 0.3, 0, 15); // a quarter second: on its way, not snapped
+  assert.ok(y1 > 0.3 && y1 < Math.PI / 2 - 0.1, `turning: ${y1}`);
+  const [y, p] = run(st, y1, 0.3, 0, 120);
+  assert.ok(Math.abs(y) < 0.03, `on the heading: ${y}`);
+  assert.ok(Math.abs(p - FOLLOW_PITCH) < 0.01 && FOLLOW_PITCH < 0, `down-look: ${p}`);
+});
+
+test("follow: the short way round across ±pi, from an unwrapped yaw", () => {
+  for (const [yaw, heading] of [[Math.PI - 0.2, -Math.PI + 0.2], [-Math.PI + 0.2, Math.PI - 0.2], [6 * Math.PI + 3, -3]]) {
+    const st = {}, y0 = yaw, [y1] = run(st, yaw, 0, heading, 6);
+    assert.ok(Math.abs(y1 - y0) < 0.4 + 1e-9, `no long way round: ${y0} -> ${y1}`);
+    const [y] = run(st, y1, 0, heading, 180);
+    assert.ok(Math.abs(wrap(y - heading)) < 0.02, `${y0} reaches ${heading}: ${y}`);
+  }
+});
+
+test("follow: a look holds the view; FOLLOW_HOLD after the last one it springs back", () => {
+  const st = {}, looking = 30; // a drag for half a second
+  let [y, p] = run(st, 0, 0, 0, looking, () => true);
+  assert.equal(y, 0, "the drag has the view");
+  y = 1; p = 0.4; // where the drag left it
+  const hold = Math.round(FOLLOW_HOLD * 60) - 2;
+  [y, p] = run(st, y, p, 0, hold);
+  assert.ok(Math.abs(y - 1) < 1e-9 && p === 0.4, "still where we looked");
+  [y, p] = run(st, y, p, 0, 120);
+  assert.ok(Math.abs(y) < 0.05, `back on the heading: ${y}`);
+});
+
+test("follow: inverted in a loop (stunt frame), the heading in the frame is what it eases to", () => {
+  const q = QuatYPR(0.4, Math.PI - 0.01, 0); // over the loop's top
+  const fr = stuntFrame({}, q, 1 / 60);
+  const h = fr ? frameHeading(fr, q) : 0;
+  const [y] = run({}, h + 1.2, 0, h, 240);
+  assert.ok(Math.abs(wrap(y - h)) < 0.02, `${y} vs ${h}`);
 });
