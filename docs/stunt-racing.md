@@ -478,11 +478,19 @@ it: boost pads, the curved wall ride).
   times its load, is short of its 28.5 (the classic model is untouched).
 - **Bank transitions**: the spiral's bank (now 20°) and climb ease in and out over
   25 m: over 10 m, at 25 m/s the deck rolled out from under the tank and threw it.
-- **The barrel roll, learned**: the corkscrew's centre line at α to its axis goes round
-  the tube at only v·sin α (the note had cos), so inverted it needs v ≥ √(g·R)/sin α:
-  35 m/s for the lab's (R 7, α 0.35). A 40 m/s pad onto it is not enough either: its
-  flat yaw-in (0.35 rad over 12 m) slides a car off at that speed. To be rebuilt
-  (steeper winding, banked yaw-in); `TestStuntBeyondRunUp` pins it until then.
+- **The barrel roll, rebuilt** (`prefabs.RoadCorkscrew(r, al, e)`): the old corkscrew's
+  centre line at α to its axis goes round the tube at only v·sin α (the note had cos), so
+  inverted it needs v ≥ √(g·R)/sin α: 35 m/s for R 7, α 0.35; and its flat yaw-in (a
+  left turn, then up the left wall: no bank fits both) slid cars off at a pad's speed.
+  The new one has no turn into it: the tube's axis lies at α to the entry's heading,
+  one eased helix piece (its rates ramp in and out; still one exact turn about the same
+  axis), leaving on the entry's heading, upright, beside it. Its twist (torsion
+  sin α·cos α/r) is what a car's suspension takes across its wheelbase: at r 7, α 0.8
+  (0.071 rad/m, 11° over the racecar's 2.8 m, more than its 0.15 m of travel) the
+  racecar lifted its diagonal wheel and slid off. The lab's: r 8, α 1.1 (0.054 rad/m),
+  needing 14.2 m/s upside down; a pad before it puts every car on it at 30 m/s, and
+  every type goes round flat out (pad-less, held at 10 a buggy drops off its top, at
+  18 it goes round: `TestStuntCorkscrewSpeed`).
 
 ## P2b: roads are solid to everything else
 

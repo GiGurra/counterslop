@@ -153,6 +153,20 @@ func RoadBarrelRoll(r, al, l float64) []c.RoadPiece {
 	}
 }
 
+// RoadCorkscrew is a barrel roll with no turn into it: the road winds once
+// round a straight tube of radius r whose axis lies at angle al to the
+// entry's heading (to the right of it: the car climbs the tube's left wall,
+// over its top and down its right one), the deck facing the axis. Its rates
+// ease in and out over e of its length (still one exact turn about the same
+// axis: it leaves on its entry's heading, upright, beside it). Round the tube
+// a car goes at v·sin al: upside down it needs v ≥ √(g·r)/sin al (the corner's
+// v²·sin²al/r into the deck at least g) (docs/stunt-racing.md).
+func RoadCorkscrew(r, al, e float64) []c.RoadPiece {
+	s, co := math.Sin(al), math.Cos(al)
+	l := 2 * math.Pi * r / (s * (1 - e)) // eased, its middle at radius r
+	return []c.RoadPiece{{Kind: KindRoll, Len: l, Pitch: 2 * math.Pi * s, Roll: 2 * math.Pi * co, Ease: e}}
+}
+
 // RoadWallRide rolls the road up onto its side by a (+ right side down: a wall on
 // the right) over l m, holds it for hold m, and rolls it back over l m.
 func RoadWallRide(a, l, hold float64) []c.RoadPiece {

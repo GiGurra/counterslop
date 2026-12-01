@@ -176,6 +176,7 @@ func TestStuntLanes(t *testing.T) {
 		lift  map[string]float64 // the speed a type's driver holds there (flat out otherwise)
 	}{
 		{"wall", []string{"wall"}, func(c *Car) bool { _, up, _ := CarAxes(c); return c.OnGround && math.Abs(up[1]) < 0.3 }, nil},
+		{"roll", []string{"roll"}, func(c *Car) bool { _, up, _ := CarAxes(c); return c.OnGround && up[1] < -0.9 }, nil},
 		// The hovercraft lifts to 26 for the spiral (28 m radius, 20° bank): its
 		// thrusters hold about 1.25 times its load sideways, short of its 28.5.
 		{"spiral", []string{"spiral"}, func(c *Car) bool { return c.OnGround && c.Pos[1] > maps.StuntDeck+9.5 }, map[string]float64{"hovercraft": 26}},
@@ -198,20 +199,31 @@ func TestStuntLanes(t *testing.T) {
 	}
 }
 
-// The lab's barrel roll (a 7 m corkscrew at 0.35 rad to its axis: round the
-// tube at only v·sin α, it needs 35 m/s inverted) throws the wheeled cars off
-// even off its 40 m/s pad: its flat yaw-in slides them at that speed (the
-// rigid body: the glued model held them on). Pinned until it is rebuilt
-// (docs/stunt-racing.md), which turns this into a TestStuntLanes row. (The
-// hovercraft, its thrusters holding as much as its load, gets round.)
-func TestStuntBeyondRunUp(t *testing.T) {
-	w, m := stuntWorld(t)
-	for _, lane := range []string{"roll"} {
-		fr := laneFrames(m, lane)
-		for _, typ := range []string{"buggy", "racecar", "tank"} {
-			if c := stuntRun(t, w, m, typ, 0, 0, 20, nil, lane); stuntOut(c, fr[len(fr)-1]) {
-				t.Errorf("%s %s: made it at run-up speed (rebuilt? move it to TestStuntLanes)", lane, typ)
+// The corkscrew without its pad (prefabs.RoadCorkscrew: an 8 m tube at 1.1
+// rad to its axis, no turn into it): round the tube at v·sin al, upside down it
+// needs v ≥ √(g·r)/sin al, 14.2 m/s. Held at 10 the car drops off its top; held
+// at 18 it goes round. (The lab's pad puts every car on it at 30.)
+func TestStuntCorkscrewSpeed(t *testing.T) {
+	m := maps.LabStunt()
+	for i := range m.Roads {
+		for j := range m.Roads[i].Pieces {
+			m.Roads[i].Pieces[j].Boost = 0
+		}
+	}
+	w := NewWorld(&m)
+	fr := laneFrames(m, "roll")
+	for _, k := range []struct {
+		v  float64
+		ok bool
+	}{{10, false}, {18, true}} {
+		inv := false
+		c := stuntRun(t, w, m, "buggy", k.v, 0, 40, func(c *Car) {
+			if _, up, _ := CarAxes(c); c.OnGround && up[1] < -0.9 {
+				inv = true
 			}
+		}, "roll")
+		if out := stuntOut(c, fr[len(fr)-1]); out != k.ok || inv != k.ok {
+			t.Fatalf("corkscrew held at %v m/s: out %v, upside down on it %v; want %v", k.v, out, inv, k.ok)
 		}
 	}
 }

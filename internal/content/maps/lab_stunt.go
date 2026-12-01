@@ -60,7 +60,7 @@ func LabStunt() c.Map {
 		Road(
 			loop,
 			stuntLane("wall", StuntWallX, pf, prefabs.RoadStraight(120), prefabs.RoadRamp(40, 7), prefabs.RoadWallCurve(20, math.Pi, 1.4, 20), prefabs.RoadRamp(60, -7), prefabs.RoadStraight(40)),
-			stuntLane("roll", StuntRollX, pf, prefabs.RoadStraight(stuntRunUp-25), prefabs.RoadBoost(25, 40), prefabs.RoadBarrelRoll(7, 0.35, 12), prefabs.RoadStraight(60)),
+			stuntLane("roll", StuntRollX, pf, prefabs.RoadStraight(stuntRunUp-25), prefabs.RoadBoost(25, 30), prefabs.RoadCorkscrew(8, 1.1, 0.3), prefabs.RoadStraight(60)),
 			jump, land,
 			stuntLane("spiral", StuntSpiralX, pf, prefabs.RoadStraight(120), prefabs.RoadSpiral(28, 1, 10, 0.35, 25), prefabs.RoadStraight(40)),
 			stuntLane("banked", StuntBankedX, pf, prefabs.RoadStraight(100), prefabs.RoadBanked(30, math.Pi/2, 0.35, 10), prefabs.RoadStraight(40)),

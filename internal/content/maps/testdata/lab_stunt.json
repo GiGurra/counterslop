@@ -456,35 +456,15 @@
      "ease": 0,
      "profile": 0,
      "minSpeed": 0,
-     "boost": 40
+     "boost": 30
     },
     {
      "kind": "roll",
-     "len": 12,
-     "yaw": 0.35,
-     "pitch": 0,
-     "roll": 0,
-     "ease": 0.5,
-     "profile": 0,
-     "minSpeed": 0
-    },
-    {
-     "kind": "roll",
-     "len": 128.26648696484068,
+     "len": 80.5736524405525,
      "yaw": 0,
-     "pitch": 2.1544904656681867,
-     "roll": 5.90225282732808,
-     "ease": 0,
-     "profile": 0,
-     "minSpeed": 0
-    },
-    {
-     "kind": "roll",
-     "len": 12,
-     "yaw": -0.35,
-     "pitch": 0,
-     "roll": 0,
-     "ease": 0.5,
+     "pitch": 5.599620990388318,
+     "roll": 2.850028485534835,
+     "ease": 0.3,
      "profile": 0,
      "minSpeed": 0
     },
