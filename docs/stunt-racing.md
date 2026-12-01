@@ -114,6 +114,9 @@ map's roads in Go and through the generated JS and compares the bits.
 
 ### Two car models, chosen by the map
 
+(Built: a map with roads runs the stunt model, the rigid body of P6a; one without, the
+classic car. The plan below, as written before it:)
+
 The stunt model is a new step function, `World.StepCarStunt`, selected by a map rule
 (`Map.Rules["car_model"] = "stunt"`, set by any map with roads). The existing tracks
 keep `StepCar` untouched, so every existing trace and case is bit-identical (simdiff
@@ -410,14 +413,15 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   plus the road's own turn as feed-forward), not at a point ahead: on a curved surface a
   chord to a point ahead points sideways.
 
-## P6a: the rigid-body car (internal/sim carstunt.go, Map.CarModel "rigid")
+## P6a: the rigid-body car (internal/sim carstunt.go)
 
 P2a's glued model (above) held the car on by `Hold` and turned its speed into the
 road's plane: on a wall ride or a steep bank it either stuck or fell off as a wreck, a
 bank change snapped its up, and nothing about a stunt was physics. The rigid body
-replaces it, map by map (`Map.CarModel = "rigid"`; lab_stunt first; rc_infinite_loop
-keeps the glued model, moved verbatim to `carglue.go`, until its stunts are rebuilt for
-it: boost pads, the curved wall ride).
+replaced it map by map (a `Map.CarModel` switch while the stunts were rebuilt for it:
+lab_stunt, then rc_infinite_loop, rc_merge_train and rc_hotfix_highway); with every map
+on it the glued model (`carglue.go`) and the switch are gone: every map with roads runs
+the rigid body, every map without the classic car (untouched).
 
 - A box-inertia body (`inertia` scale in cars.json) stepped in 8 fixed sub-steps per
   tick (semi-implicit Euler, gyroscopic term). Gravity is 20 m/s² straight down,
@@ -494,10 +498,15 @@ it: boost pads, the curved wall ride).
 
 ## P6c: the speeds each stunt takes, measured
 
-`TestStuntMinSpeeds` (internal/sim; CI's slow shard) drives every car type into every
-lab_stunt stunt at every speed (1 m/s steps, held, the pads off) and pins the range it
-clears (`internal/sim/testdata/stunt_minspeed.json`; `UPDATE=1` rewrites it); it checks
-the physics' predictions against it (the wall's bank, the corkscrew upside down).
+`TestStuntMinSpeeds` (internal/sim) pins the speeds each car type clears each lab_stunt
+stunt at, held (the pads off): [least, most] per stunt and type
+(`internal/sim/testdata/stunt_minspeed.json`). It checks the table, not measures it: a
+few runs per entry (the least clears, 1 m/s under it does not, the most or flat out
+clears; 72 runs, ~4 s), and the physics' predictions against it (the wall's bank, the
+corkscrew upside down). `UPDATE=1` measures it again (every speed in 1 m/s steps, ~550
+runs, ~3.5 CPU-min) and rewrites it. (The operator: measuring what a track needs is the
+map maker's tool more than the game's gate; maps loaded from outside should not gate the
+game's CI.)
 
 | stunt  | buggy (top 24) | racecar (25.5) | tank (27) | hovercraft (28.5) |
 |--------|----------------|----------------|-----------|-------------------|
@@ -514,7 +523,7 @@ speed (a pad a few seconds before them); the hovercraft lifts for the spiral.
 
 ## P6d: rc_infinite_loop on the rigid cars
 
-rc_infinite_loop runs the rigid model (`CarModel "rigid"`); its stunts rebuilt for it from
+rc_infinite_loop runs the rigid model; its stunts rebuilt for it from
 the table above:
 
 - **The corkscrew** (`RoadCorkscrew(8, 1.1, 0.3)`) replaces the barrel roll on the bridge,

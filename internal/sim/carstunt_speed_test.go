@@ -48,15 +48,28 @@ func stuntFrom(t *testing.T, w *World, sp *CarSpec, fr []road.Frame, v, s0 float
 	return stuntOut(c, fr[len(fr)-1])
 }
 
-// The speeds each car type clears each lab_stunt stunt at, measured: its
-// driver comes in at a speed and holds it (the pads off), 1 m/s steps up to
-// flat out; the table's entry is [least, most]: every speed between clears
-// (most: its top speed when flat out does; [0, 0]: none). Pinned in testdata
-// (docs/stunt-racing.md has the table); the physics' own predictions are
-// checked against it: the wall's bank (v² ≥ g·r·(tanθ−μ)/(1+μ·tanθ)), the
-// corkscrew upside down (v ≥ √(g·r)/sin al).
+// The speeds each car type clears each lab_stunt stunt at: its driver comes
+// in at a speed and holds it (the pads off). The table's entry is [least,
+// most] (most: its top speed when flat out clears; [0, 0]: none), pinned in
+// testdata (docs/stunt-racing.md has it). The test checks it with a few runs
+// each (stuntSpeedChecks: the least clears, 1 m/s under it does not, the most
+// clears and flat out past it does not), not by measuring it again; UPDATE=1
+// measures it (every speed in 1 m/s steps, ~3.5 CPU-min) and rewrites it. The
+// physics' own predictions are checked against it: the wall's bank (v² ≥
+// g·r·(tanθ−μ)/(1+μ·tanθ)), the corkscrew upside down (v ≥ √(g·r)/sin al).
 func TestStuntMinSpeeds(t *testing.T) {
 	specs := carSpecs(t)
+	update := os.Getenv("UPDATE") != ""
+	var pinned map[string]map[string][2]float64
+	if !update {
+		b, err := os.ReadFile(stuntMinSpeedFile)
+		if err != nil {
+			t.Fatalf("%v (UPDATE=1 go test ./internal/sim -run TestStuntMinSpeeds measures it)", err)
+		}
+		if err := json.Unmarshal(b, &pinned); err != nil {
+			t.Fatal(err)
+		}
+	}
 	lanes := []struct {
 		name  string
 		roads []string
@@ -66,39 +79,52 @@ func TestStuntMinSpeeds(t *testing.T) {
 	var mu sync.Mutex
 	t.Run("lanes", func(t *testing.T) {
 		for _, l := range lanes {
-			t.Run(l.name, func(t *testing.T) {
-				t.Parallel()
-				m := maps.LabStunt()
-				for i := range m.Roads {
-					for j := range m.Roads[i].Pieces {
-						m.Roads[i].Pieces[j].Boost = 0
-					}
-				}
-				w := NewWorld(&m)
-				fr := laneFrames(m, l.roads...)
-				row := map[string][2]float64{}
-				for _, typ := range carTypes {
-					sp := specs[typ]
-					ok := map[float64]bool{}
-					most := 0.0
-					for v := 4.0; v < sp.TopSpeed; v++ {
-						if ok[v] = stuntFrom(t, w, sp, fr, v, l.s0); ok[v] {
-							most = v
+			for _, typ := range carTypes {
+				t.Run(l.name+"/"+typ, func(t *testing.T) {
+					t.Parallel()
+					m := maps.LabStunt()
+					for i := range m.Roads {
+						for j := range m.Roads[i].Pieces {
+							m.Roads[i].Pieces[j].Boost = 0
 						}
 					}
-					if stuntFrom(t, w, sp, fr, 0, l.s0) {
-						most = sp.TopSpeed
+					w := NewWorld(&m)
+					fr := laneFrames(m, l.roads...)
+					sp := specs[typ]
+					run := func(v float64) bool { return stuntFrom(t, w, sp, fr, v, l.s0) }
+					entry := [2]float64{}
+					if !update {
+						entry = pinned[l.name][typ]
+						for _, c := range stuntSpeedChecks(entry, sp.TopSpeed) {
+							if ok := run(c.v); ok != c.clears {
+								t.Errorf("held at %v m/s (0: flat out): clears %v, want %v (the pinned %v; UPDATE=1 measures it again)", c.v, ok, c.clears, entry)
+							}
+						}
+					} else {
+						ok := map[float64]bool{}
+						most := 0.0
+						for v := 4.0; v < sp.TopSpeed; v++ {
+							if ok[v] = run(v); ok[v] {
+								most = v
+							}
+						}
+						if run(0) {
+							most = sp.TopSpeed
+						}
+						least := most
+						for v := math.Ceil(most) - 1; v >= 4 && ok[v]; v-- {
+							least = v
+						}
+						entry = [2]float64{least, most}
 					}
-					least := most
-					for v := math.Ceil(most) - 1; v >= 4 && ok[v]; v-- {
-						least = v
+					mu.Lock()
+					if got[l.name] == nil {
+						got[l.name] = map[string][2]float64{}
 					}
-					row[typ] = [2]float64{least, most}
-				}
-				mu.Lock()
-				got[l.name] = row
-				mu.Unlock()
-			})
+					got[l.name][typ] = entry
+					mu.Unlock()
+				})
+			}
 		}
 	})
 	var rows []string
@@ -110,7 +136,7 @@ func TestStuntMinSpeeds(t *testing.T) {
 		rows = append(rows, r)
 	}
 	t.Logf("speeds cleared (m/s), pads off:\n%s", strings.Join(rows, "\n"))
-	// The physics' predictions: each measured least speed at or a little over them.
+	// The physics' predictions: each least speed at or a little over them.
 	pred := []struct {
 		lane, typ string
 		v         float64
@@ -119,30 +145,40 @@ func TestStuntMinSpeeds(t *testing.T) {
 		{"roll", "buggy", math.Sqrt(CarGrav*8) / math.Sin(1.1)},
 	}
 	for _, p := range pred {
-		if g := got[p.lane][p.typ][0]; g < p.v-0.5 || g > p.v+4 {
+		e, ran := got[p.lane][p.typ]
+		if g := e[0]; ran && (g < p.v-0.5 || g > p.v+4) {
 			t.Errorf("%s %s: least %v m/s, the physics says %.1f", p.lane, p.typ, g, p.v)
 		}
 	}
-	if os.Getenv("UPDATE") != "" {
+	if update {
 		b, _ := json.MarshalIndent(got, "", " ")
 		if err := os.WriteFile(stuntMinSpeedFile, append(b, '\n'), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		return
 	}
-	b, err := os.ReadFile(stuntMinSpeedFile)
-	if err != nil {
-		t.Fatalf("%v (UPDATE=1 go test ./internal/sim -run TestStuntMinSpeeds writes it)", err)
+}
+
+// stuntSpeedCheck: a held speed (0: flat out) and whether the car clears.
+type stuntSpeedCheck struct {
+	v      float64
+	clears bool
+}
+
+// stuntSpeedChecks are the runs that check a pinned [least, most] (top: the
+// car's top speed): the least clears, 1 m/s under it not (above the 4 m/s
+// the table starts at); the most clears (flat out when it is the top speed),
+// and flat out past a lower most not. [0, 0]: flat out does not clear.
+func stuntSpeedChecks(want [2]float64, top float64) []stuntSpeedCheck {
+	least, most := want[0], want[1]
+	if most == 0 {
+		return []stuntSpeedCheck{{0, false}}
 	}
-	var want map[string]map[string][2]float64
-	if err := json.Unmarshal(b, &want); err != nil {
-		t.Fatal(err)
+	cs := []stuntSpeedCheck{{least, true}}
+	if least > 4 {
+		cs = append(cs, stuntSpeedCheck{least - 1, false})
 	}
-	for lane, row := range want {
-		for typ, v := range row {
-			if got[lane][typ] != v {
-				t.Errorf("%s %s: clears %v m/s, pinned %v (UPDATE=1 if on purpose)", lane, typ, got[lane][typ], v)
-			}
-		}
+	if most >= top {
+		return append(cs, stuntSpeedCheck{0, true})
 	}
+	return append(cs, stuntSpeedCheck{most, true}, stuntSpeedCheck{0, false})
 }
