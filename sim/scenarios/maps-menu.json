@@ -1,5 +1,7 @@
 {
   "description": "Map picked from the main menu before PLAY: the menus hold a hidden observer connection (not in the scoreboard or the teams), so the map changes for everyone at once; PLAY then joins on that same connection. In the match, a map picked in the Esc menu closes the menu (the loading screen, then play)",
+  "callTimeout": 180,
+  "callTimeoutReason": "mapPreviews waits (up to 150 s) for map previews drawn in a worker in real time; on a CI runner beside another scenario drawing previews (-j 4) that passed the 60 s default call guard",
   "clients": ["alice", "bob"],
   "steps": [
     {"client": "*", "call": "time", "args": [40]},
@@ -8,7 +10,7 @@
     {"client": "bob", "call": "expectState", "args": [{"screen": "menu", "hud.connected": true, "map": "de_slop"}]},
     {"client": "alice", "call": "expectState", "args": [{"players.length": 0}]},
     {"client": "bob", "call": "ui", "args": ["maps"]},
-    {"client": "bob", "call": "mapPreviews"},
+    {"client": "bob", "call": "mapPreviews", "args": [150000]},
     {"client": "bob", "call": "expectState", "args": [{"thumbs.mapPrograms": ["<", 2], "thumbs.lightGridBuilds": 0}]},
     {"client": "bob", "call": "pickMap", "args": ["de_monorepo"]},
     {"wait": 500},

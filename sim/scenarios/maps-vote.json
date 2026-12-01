@@ -1,11 +1,13 @@
 {
   "description": "Map selector (Esc → MAPS: previews rendered on the client, pick = changelevel) and the end-of-match map vote (F-keys, console vote, live counts; once decided the cards close for a short NEXT MAP line, then the winner loads with no vote on it)",
+  "callTimeout": 180,
+  "callTimeoutReason": "mapPreviews waits (up to 150 s) for map previews drawn in a worker in real time; on a CI runner beside another scenario drawing previews (-j 4) that passed the 60 s default call guard",
   "clients": ["alice", "bob"],
   "steps": [
     {"client": "*", "call": "time", "args": [40]},
     {"join": true},
     {"client": "alice", "call": "ui", "args": ["maps"]},
-    {"client": "alice", "call": "mapPreviews"},
+    {"client": "alice", "call": "mapPreviews", "args": [150000]},
     {"client": "alice", "call": "expectState", "args": [{"hud.mapCats": ["has", "training: de_slop de_monorepo de_standup de_stack de_hello_world | competitive: de_"]}]},
     {"snapshot": "selector", "clients": ["alice"]},
     {"client": "alice", "call": "pickMap", "args": ["de_monorepo"]},
@@ -15,7 +17,7 @@
     {"step": 5},
     {"client": "alice", "call": "exec", "args": ["mapvote 120"]},
     {"wait": 300},
-    {"client": "*", "call": "mapPreviews"},
+    {"client": "*", "call": "mapPreviews", "args": [150000]},
     {"client": "alice", "call": "keyTap", "args": ["F2"]},
     {"client": "bob", "call": "exec", "args": ["vote 2"]},
     {"wait": 300},

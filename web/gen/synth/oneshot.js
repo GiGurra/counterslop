@@ -6,7 +6,8 @@
 // is one buffer source into its bus. Arguments that shape the sound key the buffer
 // (a car pickup's kind); a pitch factor is the buffer's playback rate; a continuous
 // one is rounded (a landing's speed). A key not rendered yet plays synthesised this
-// once and renders for the next time (stats.live counts those).
+// once and renders for the next time (stats.live counts those). Renders run one per
+// idle callback, so the warm-up (~130 renders) never takes a frame's time in a burst.
 //
 // Voices: at most MAX_VOICES at once; a new one past that takes the place of the
 // quietest playing (faded in 5 ms), or is dropped when it is the quietest itself.
@@ -63,11 +64,15 @@ async function pump() {
   busy = true;
   try {
     while (queue.length) {
+      await idle(); // one render per idle slot: never a burst beside the game's frames (maps-vote's previews)
       const job = queue.shift();
       try { await job(); } catch (err) { console.warn("sound render", err); }
     }
   } finally { busy = false; }
 }
+
+// The browser's next idle moment (requestIdleCallback; a timer where there is none).
+const idle = () => new Promise((r) => (globalThis.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 250 }) : setTimeout(r, 0)));
 
 // Renders long enough for the sound: again 3x longer while its tail is still
 // audible (to 8 s), then trims the silence after it.

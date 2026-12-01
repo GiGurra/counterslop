@@ -1,5 +1,7 @@
 {
   "description": "Map previews (maps-previews' first view) drawn by WebGPU in the preview worker (engine/thumbs.js on an OffscreenCanvas) when the game runs WebGPU; compare with maps-previews' top shot",
+  "callTimeout": 180,
+  "callTimeoutReason": "mapPreviews waits (up to 150 s) for map previews drawn in a worker in real time; on a CI runner beside another scenario drawing previews (-j 4) that passed the 60 s default call guard",
   "clients": [
     "bob"
   ],
@@ -20,7 +22,7 @@
     },
     {
       "client": "bob",
-      "call": "mapPreviews"
+      "call": "mapPreviews", "args": [150000]
     },
     {
       "client": "bob",

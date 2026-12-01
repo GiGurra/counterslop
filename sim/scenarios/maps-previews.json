@@ -1,5 +1,7 @@
 {
  "description": "Map previews on the Maps screen: only the cards in view (plus a margin) are drawn, one at a time in page order, each on its card and painted before the next starts (previews.late 0), \"rendering\u2026\" only on the one being drawn, the others showing their top-down placeholder; scrolling down draws the next ones; after a reload they come from this browser's cache (IndexedDB, per build + map data), read for every card at once, and nothing is drawn or queued rc_infinite_loop's card shows its stunt roads (thumbs.roadMaps).",
+ "callTimeout": 180,
+ "callTimeoutReason": "mapPreviews waits (up to 150 s) for map previews drawn in a worker in real time; on a CI runner beside another scenario drawing previews (-j 4) that passed the 60 s default call guard",
  "clients": [
   "bob"
  ],
@@ -20,7 +22,7 @@
   },
   {
    "client": "bob",
-   "call": "mapPreviews"
+   "call": "mapPreviews", "args": [150000]
   },
   {
    "client": "bob",
@@ -90,7 +92,7 @@
   },
   {
    "client": "bob",
-   "call": "mapPreviews"
+   "call": "mapPreviews", "args": [150000]
   },
   {
    "client": "bob",
@@ -118,7 +120,7 @@
   },
   {
    "client": "bob",
-   "call": "mapPreviews"
+   "call": "mapPreviews", "args": [150000]
   },
   {
    "client": "bob",
@@ -151,7 +153,7 @@
   },
   {
    "client": "bob",
-   "call": "mapPreviews"
+   "call": "mapPreviews", "args": [150000]
   },
   {
    "client": "bob",
