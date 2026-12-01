@@ -70,7 +70,7 @@ test("renderer tags: every r_* cvar names its renderers, each one that ignores i
 test("rendererGate: the raster's shadow and AA cvars on the ray tracer, the tracer's on raster, WebGL-only flags", async () => {
   const { rendererGate, CVARS } = await fresh();
   const v = { r_pt_shadows: "hard" };
-  for (const k of ["r_shadow_quality", "r_shadowmap_size", "r_shadow_cascades", "r_shadow_filter", "r_lamp_shadows", "r_lamp_shadow_count", "r_light_shadows", "r_dynlight_shadows", "r_aa"]) {
+  for (const k of ["r_shadow_quality", "r_shadowmap_size", "r_shadow_cascades", "r_shadow_filter", "r_lamp_shadows", "r_lamp_shadow_count", "r_lamp_shadow_filter", "r_light_shadows", "r_dynlight_shadows", "r_aa"]) {
     assert.match(rendererGate(k, "pathtrace", v), /^Not used by the ray tracer: /, k);
     assert.equal(rendererGate(k, "webgpu", v), null, k);
     assert.equal(rendererGate(k, "webgl", v), null, k);

@@ -1,5 +1,5 @@
 {
-  "name": "Lamp shadow maps from the console: r_lamp_shadows takes flagged / near / all (default near, flagged on a software renderer like the headless one); r_lamp_shadow_count takes 4-32 lamps (default 16) and clamps; back to the defaults at the end (Options → Video has both)",
+  "name": "Lamp shadow maps from the console: r_lamp_shadows takes flagged / near / all (default near, flagged on a software renderer like the headless one); r_lamp_shadow_count takes 4-32 lamps (default 16) and clamps; r_lamp_shadow_filter fast / tent (default tent; fast on phones); back to the defaults at the end (Options → Video has all three)",
   "levels": [
     "e2e"
   ],
@@ -101,7 +101,37 @@
     {
       "n": 2,
       "alice": {
-        "exec": "r_lamp_shadows flagged; r_lamp_shadow_count 16"
+        "exec": "r_lamp_shadow_filter"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadow_filter\" = \"tent\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadow_filter fast; r_lamp_shadow_filter"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_lamp_shadow_filter\" = \"fast\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_lamp_shadows flagged; r_lamp_shadow_count 16; r_lamp_shadow_filter tent"
       }
     }
   ]

@@ -270,7 +270,7 @@ export function createLampShadows(dev, lg) {
     lay: null, mats: null, queue: [], baked: 0, bakeAll: false,
     slot: null, base: null, // per light: its tiles in the atlas / baked there (-1: none)
     pool: null, pq: [], framed: false, // "near": {start, used, want, n, count}; its lamps to bake; a frame has picked
-    sel: "flagged:0", setupSel: null, lamps: 0, bakes: 0, evictions: 0,
+    sel: "flagged:0", setupSel: null, filter: 0, lamps: 0, bakes: 0, evictions: 0,
     dynUsed: null, dynCols: 1, dynCap: 0, live: new Map(), // light -> {base, n, w, target, had, mv}
     moverPeak: 0, moverLamps: 0, moverRenders: 0, // the pool's tiles for lamps with a mover in range (most this map), those lamps now, their redraws
     t: null, bakeMs: 0, mapRenders: 0, solidRenders: 0, tileRenders: 0, bytes: 0,
@@ -407,10 +407,11 @@ export function createLampShadows(dev, lg) {
     for (let j = 0; s < 0 && j < out.length; j++) if (ls.slot[out[j][0]] >= 0) { evict(out[j][0]); s = allocLamp(p.used, k); }
     return s < 0 ? -1 : p.start + s;
   }
-  // r_lamp_shadows {mode, n} (lights.js LAMP_MODES), from the renderer's setOptions: a
+  // r_lamp_shadows {mode, n, filter} (lights.js LAMP_MODES; filter: r_lamp_shadow_filter tent, uLSFilter), from the renderer's setOptions: a
   // change lays the atlas out again now (the old lamps unshadowed first), so what is
   // queued reflects it before the next frame.
   function select(sel) {
+    ls.filter = sel?.filter ? 1 : 0; // the shader's PCF (uLSFilter): no layout change
     const k = selKey(sel);
     if (k === ls.sel) return;
     ls.sel = k;
@@ -525,7 +526,7 @@ export function createLampShadows(dev, lg) {
     const lay = ls.lay;
     if (!lay) return { uLSOn: 0 };
     return {
-      uLSOn: ls.baked ? 1 : 0, uLSTile: lay.tile, uLSAtlas: [lay.width, lay.height], uLSCols: lay.cols,
+      uLSOn: ls.baked ? 1 : 0, uLSFilter: ls.filter, uLSTile: lay.tile, uLSAtlas: [lay.width, lay.height], uLSCols: lay.cols,
       uLDAtlas: [ls.dynCols * lay.tile, Math.max(1, Math.ceil(ls.dynCap / ls.dynCols)) * lay.tile], uLDCols: ls.dynCols,
     };
   }

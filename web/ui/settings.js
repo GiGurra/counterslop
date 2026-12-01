@@ -75,6 +75,7 @@ export const CVARS = {
   r_pattern_sharpness: { ...ALL, def: 0, min: 0, max: 100, int: true, help: "sharpness of the surface patterns (bricks, tiles, stripes) in the distance, like a texture LOD bias: 0 = filtered over the whole pixel (default, no shimmer), 100 = sharpest (more shimmer and moire)" },
   r_render_scale: { ...ALL, def: 100, min: 50, max: 200, int: true, help: "render resolution in % of the window: below 100 upscaled (faster on weak GPUs), above 100 supersampled (sharper, smoother, costs GPU)" },
   r_lamp_shadows: { ...LAMPS, def: "near", enum: ["flagged", "near", "all"], help: "which map lamps cast shadows (WebGL and WebGPU; the ray tracer traces every lamp): flagged = only the lamps the map asks for, near = those plus the r_lamp_shadow_count most important other lamps near you (baked as they come into reach), all = every lamp (baked once per map; most memory and bake time). Default flagged on a software renderer (SwiftShader, llvmpipe)" },
+  r_lamp_shadow_filter: { ...LAMPS, def: "tent", enum: ["fast", "tent"], help: "how lamp shadow edges are softened: fast = 4 bilinear taps (an edge in small steps), tent = a smooth 5x5 tent from 9 bilinear taps (default; ~1 ms more on an integrated GPU at 720p in lamp-lit rooms; fast on phones)" },
   r_lamp_shadow_count: { ...LAMPS, def: 16, min: 4, max: 32, int: true, help: "with r_lamp_shadows near: how many other lamps near you get a shadow map (4-32; 6 tiles a lamp in the shadow atlas, up to 32 MB)" },
   r_light_shadows: { ...LAMPS, def: 4, min: 0, max: 8, int: true, help: "lamp shadows of players: the 0-8 shadow-casting map lights with players nearest the camera draw them in (drawn into the lamps that have a shadow map: r_lamp_shadows)" },
   r_decals: { ...ALL, def: 1, bool: true, help: "bullet holes where shots hit the map (they stay for the round)" },
@@ -123,7 +124,7 @@ export const CVARS = {
 // ms a frame, +40..65 %, on a Vega iGPU: docs/profiling.md) and no casing shadows (too
 // small for one 1024² map over the whole map to show; +~1 ms on each muzzle light's
 // cube). Only what the player hasn't set (settings.setDefaults); Options shows and changes each.
-export const PHONE_DEFAULTS = { r_render_scale: 75, r_shadow_quality: 1, r_shadowmap_size: 1024, r_shadow_cascades: 1, r_casing_shadows: 0, r_lamp_shadows: "flagged", r_light_shadows: 0 };
+export const PHONE_DEFAULTS = { r_render_scale: 75, r_shadow_quality: 1, r_shadowmap_size: 1024, r_shadow_cascades: 1, r_casing_shadows: 0, r_lamp_shadows: "flagged", r_lamp_shadow_filter: "fast", r_light_shadows: 0 };
 
 const KEY = "cs.settings";
 const stored = new Set(); // the cvars the player's saved settings set (a changed default doesn't touch them)

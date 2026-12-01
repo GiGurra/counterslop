@@ -216,16 +216,29 @@ float lightShadow(vec4 sh, vec3 world, vec3 n, vec3 toLight, float dist){ return
 // base + k of uLSMat (texels 0-3 the world -> clip matrix, texel 4 .x the texel size in
 // metres per metre).
 uniform highp sampler2DShadow uLShadow; uniform highp sampler2DShadow uLShadowDyn; uniform highp sampler2D uLSMat;
-uniform int uLSOn; uniform float uLSTile; uniform vec2 uLSAtlas; uniform int uLSCols; uniform vec2 uLDAtlas; uniform int uLDCols;
+uniform int uLSOn; uniform float uLSTile; uniform vec2 uLSAtlas; uniform int uLSCols; uniform vec2 uLDAtlas; uniform int uLDCols; uniform int uLSFilter;
 mat4 lsMat(int r){
   return mat4(texelFetch(uLSMat, ivec2(0, r), 0), texelFetch(uLSMat, ivec2(1, r), 0),
               texelFetch(uLSMat, ivec2(2, r), 0), texelFetch(uLSMat, ivec2(3, r), 0));
 }
-// Soft PCF in tile t of an atlas: 4 hardware-filtered taps 1.5 texels apart (a smooth
-// edge about 3 texels wide), clamped inside the tile.
+// PCF in tile t of an atlas, clamped inside the tile. uLSFilter (r_lamp_shadow_filter) 0,
+// fast (phones): 4 hardware-filtered taps 1.5 texels apart (an edge about 3 texels wide,
+// in bilinear steps); 1, tent: a 5x5 tent from 9 bilinear taps (Castaño, as the sun's soft
+// tent, gen/glsl/shadow.js shTent): smooth, no stepped copies.
+float lsAt(highp sampler2DShadow tex, vec2 uv, vec2 lo, vec2 hi, float z){ return texture(tex, vec3(clamp(uv, lo, hi), z)); }
+float lsRow(highp sampler2DShadow tex, vec2 b, vec3 uw, vec3 u, float v, vec2 inv, vec2 lo, vec2 hi, float z){
+  return uw.x*lsAt(tex, b + vec2(u.x, v)*inv, lo, hi, z) + uw.y*lsAt(tex, b + vec2(u.y, v)*inv, lo, hi, z) + uw.z*lsAt(tex, b + vec2(u.z, v)*inv, lo, hi, z);
+}
 float lsTap(highp sampler2DShadow tex, vec2 atlas, int cols, int t, vec3 s){
   vec2 tile = vec2(t % cols, t / cols), tx = 1.0 / atlas, size = uLSTile / atlas;
   vec2 lo = tile*size + tx*2.5, hi = (tile + 1.0)*size - tx*2.5, uv = (tile + s.xy)*size;
+  if (uLSFilter == 1) {
+    vec2 st = uv * atlas, bi = floor(st + 0.5), f = st + 0.5 - bi, b = (bi - 0.5) * tx;
+    vec3 uw = vec3(4.0 - 3.0*f.x, 7.0, 1.0 + 3.0*f.x), vw = vec3(4.0 - 3.0*f.y, 7.0, 1.0 + 3.0*f.y);
+    vec3 u = vec3((3.0 - 2.0*f.x)/uw.x - 2.0, (3.0 + f.x)/7.0, f.x/uw.z + 2.0);
+    vec3 v = vec3((3.0 - 2.0*f.y)/vw.x - 2.0, (3.0 + f.y)/7.0, f.y/vw.z + 2.0);
+    return (vw.x*lsRow(tex, b, uw, u, v.x, tx, lo, hi, s.z) + vw.y*lsRow(tex, b, uw, u, v.y, tx, lo, hi, s.z) + vw.z*lsRow(tex, b, uw, u, v.z, tx, lo, hi, s.z)) / 144.0;
+  }
   float sum = 0.0;
   for (int y = 0; y < 2; y++) for (int x = 0; x < 2; x++)
     sum += texture(tex, vec3(clamp(uv + (vec2(x, y) - 0.5)*tx*1.5, lo, hi), s.z));

@@ -146,7 +146,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
@@ -223,7 +223,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     return infoCache;
   }
 
-  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount }); }
+  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount, filter: opts.lampShadowFilter === "tent" }); }
 
   // Sample counts the GPU can do for an RGBA8 renderbuffer (descending), read once.
   let samplesCache = null;
@@ -517,6 +517,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.uniform1f(loc(gl, p, "uLSTile"), v.uLSTile);
     gl.uniform2f(loc(gl, p, "uLSAtlas"), ...v.uLSAtlas);
     gl.uniform1i(loc(gl, p, "uLSCols"), v.uLSCols);
+    gl.uniform1i(loc(gl, p, "uLSFilter"), v.uLSFilter);
     gl.uniform2f(loc(gl, p, "uLDAtlas"), ...v.uLDAtlas);
     gl.uniform1i(loc(gl, p, "uLDCols"), v.uLDCols);
   }

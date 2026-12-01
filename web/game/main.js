@@ -2360,7 +2360,7 @@ const gfxOptions = (s, gfxBackend) => ({
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,
   // The driver's queue by default; 1 with late latch on WebGPU (engine/inflight.js).
   maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, !!s.r_late_input, !!globalThis.__vclock), finish: !!s.r_finish,
-  aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, dynShadows: s.r_dynlight_shadows,
+  aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, lampShadowFilter: s.r_lamp_shadow_filter, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest, ptAccel: s.r_pt_accel, ptAccelDyn: s.r_pt_accel_dyn, ptAccelDebug: s.r_pt_accel_debug,
 });
 const applyGfx = (s) => gfx.setOptions(gfxOptions(s, gfxBackend));

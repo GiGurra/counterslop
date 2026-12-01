@@ -247,3 +247,30 @@ test("lamp shadows with movers: a point lamp redraws only the faces a mover is i
   frame([{ m: new Float32Array([0.3, 0, 0, 0, 0, 0.3, 0, 0, 0, 0, 0.3, 0, 6, 5, 0, 1]) }]); // now off to +x
   assert.deepEqual([copies.length, draws.length], [2, 1], "the -y face copied clean, the +x face drawn");
 });
+
+// tk_71e03dbd: a wide spot's cube faces reach the shader through its base tile (base + mask/64),
+// and the lamps' PCF (uLSFilter) follows r_shadow_filter without laying the atlas out again.
+test("lamp shadows: the base tile row carries the faces; the filter is a uniform", () => {
+  const lights = [
+    { pos: [0, 3, 0], range: 5, color: [1, 1, 1], kind: "spot", dir: [0, -1, 0], cone: 80, shadow: true },
+    { pos: [10, 3, 0], range: 5, color: [1, 1, 1], kind: "spot", dir: [0, -1, 0], cone: 30, shadow: true },
+    { pos: [20, 3, 0], range: 5, color: [1, 1, 1], kind: "point", shadow: true },
+  ];
+  const rows = [];
+  const lg = createLightGridState({ free() {}, upload: () => 0, updateRow: (li, data) => rows.push([li, data[li * 16 + 13]]) }, () => true);
+  lg.set({ boxes: [{ min: [-5, -1, -5], max: [25, 0, 5] }], lights });
+  const bakes = [], ls = createLampShadows(lampDev(bakes), lg);
+  ls.select({ mode: "flagged", n: 16, filter: true });
+  ls.setup(lights);
+  ls.bakeAll();
+  ls.frame([0, 1.6, 0], [], [], null, 0);
+  assert.equal(bakes.length, 5 + 1 + 6, "the wide spot's five faces (not up), the narrow spot's one tile, the point's six");
+  const at = (li) => rows.filter((r) => r[0] === li).at(-1)[1];
+  assert.equal(at(0), 0 + 59 / 64, "faces 0, 1, 3, 4, 5");
+  assert.equal(at(1), 5, "one tile: no mask");
+  assert.equal(at(2), 6 + 63 / 64);
+  assert.equal(ls.uniformValues().uLSFilter, 1);
+  ls.select({ mode: "flagged", n: 16, filter: false });
+  assert.equal(ls.uniformValues().uLSFilter, 0);
+  assert.equal(bakes.length, 12, "no new layout");
+});

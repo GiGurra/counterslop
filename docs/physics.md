@@ -723,6 +723,9 @@ reference): the panel in the sled's shadow at 2, 1 and 0.25 m must not lighten (
 0.015, the tracer 0.047 / 0.023 / 0.015; before 0.018 / 0.026 / 0.048). Cost: de_rackmount
 76 -> 116 tiles ("near": 16 of its 21 lamps, the pool's 96 tiles), gs_megabyte flagged 160 tiles
 at 256² -> 788 at 128² (a face's texel at 128² is still 4.6x finer than its 168.6-degree tile's at 256²).
+Edges: `r_lamp_shadow_filter` (Options → Video, "Lamp shadow edges"): tent (default) a 5x5 tent
+from 9 bilinear taps, fast (phones) the 4 taps before; the tent costs ~1 ms of frame on an AMD
+Renoir iGPU at 720p in de_rackmount's lamp-lit aisle (WebGL 7.9 -> 8.9-9.5 ms, de_stack 6.0 -> 7.0).
 
 The tracer has always traced them (`docs/raytrace.md`: the dynamic BVH). Scenario:
 `mover-shadows` / `-webgpu` (lab_crusher's pusher in the sun, de_rackmount's sled

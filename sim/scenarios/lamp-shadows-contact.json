@@ -1,5 +1,5 @@
 {
- "description": "Lamp shadows stay dark as their caster nears the receiver (tk_71e03dbd), WebGL: de_rackmount's hot-swap sled (a slide mover) under the ceiling spots and mid-air lamps (r_lamp_shadows near), 2 m, 1 m and 0.25 m off the side panel; the panel's luminance in its shadow must not rise as it nears (lum notAbove the farther one's). Before the fix the spots' 148-degree tiles (0.47 m texels at 17 m) and a 2-4 texel normal offset put the lookup in front of the sled: 0.047 -> 0.052 while the tracer stays at 0.016. Compare lamp-shadows-contact / -webgpu / -pathtrace",
+ "description": "Lamp shadows stay dark as their caster nears the receiver (tk_71e03dbd), WebGL: de_rackmount's hot-swap sled (a slide mover) under the ceiling spots and mid-air lamps (r_lamp_shadows near), 2 m, 1 m and 0.25 m off the side panel; the panel's luminance in its shadow must not rise as it nears (lum notAbove the farther one's). Before the fix the spots' 148-degree tiles (0.47 m texels at 17 m) and a 2-4 texel normal offset put the lookup in front of the sled: 0.047 -> 0.052 while the tracer stays at 0.016. Compare lamp-shadows-contact / -webgpu / -pathtrace. r_lamp_shadow_filter tent is set through Options -> Video (uiField).",
  "clients": [
   "alice"
  ],
@@ -98,6 +98,51 @@
   },
   {
    "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".lamp-shadow-filter",
+    "tent"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_lamp_shadow_filter": "tent"
+    }
+   ]
   },
   {
    "client": "alice",

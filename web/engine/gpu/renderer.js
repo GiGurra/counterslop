@@ -437,7 +437,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
   let haze = 1; // the frame's fog scale (f.haze: an overview of a big map looks through the haze)
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard", ptAccel: "sah", ptAccelDyn: "sah", ptAccelDebug: 0 };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard", ptAccel: "sah", ptAccelDyn: "sah", ptAccelDebug: 0 };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
   let lastPlan = { label: "auto", scale: 1, direct: false, samples: 0, fxaa: false };
@@ -598,7 +598,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     device.queue.writeTexture({ texture: ds.mat.tex }, ds.mats, { bytesPerRow: 80 }, [5, ds.cap * 6, 1]);
   }
 
-  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount }); }
+  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount, filter: opts.lampShadowFilter === "tent" }); }
   function canRender() {
     if (!opts.maxInFlight) return true;
     const ok = inFlight < opts.maxInFlight;

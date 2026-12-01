@@ -776,6 +776,10 @@ export function mountHud(el, actions) {
           <select class="lamp-shadows" value=${v.r_lamp_shadows} onChange=${(e) => set("r_lamp_shadows", e.target.value)} disabled=${!!na("r_lamp_shadows")}>
             <option value="flagged">Map's chosen lamps</option><option value="near">Nearest lamps</option><option value="all">All lamps</option>
           </select></div>
+        <div ...${gate("r_lamp_shadow_filter")}><span>Lamp shadow edges</span>${whyOf("r_lamp_shadow_filter")}
+          <select class="lamp-shadow-filter" value=${v.r_lamp_shadow_filter} onChange=${(e) => set("r_lamp_shadow_filter", e.target.value)} disabled=${!!na("r_lamp_shadow_filter")}>
+            <option value="fast">Fast</option><option value="tent">Smooth (tent)</option>
+          </select></div>
         <div ...${gate("r_lamp_shadow_count")}><span>Nearest lamps with shadows</span>${whyOf("r_lamp_shadow_count")}
           <select class="lamp-shadow-count" value=${String(v.r_lamp_shadow_count)} onChange=${(e) => set("r_lamp_shadow_count", e.target.value)} disabled=${v.r_lamp_shadows !== "near" || !!na("r_lamp_shadow_count")}>
             ${[4, 8, 12, 16, 24, 32].map((n) => html`<option value=${String(n)}>${n} lamps</option>`)}
