@@ -1,0 +1,197 @@
+{
+ "description": "lab_stunt's roads drawn (docs/stunt-racing.md P3): the road hulls the cars drive on (internal/road, web/engine/roadmesh.js) in the map's mesh: deck, curbs and walls with their materials, lit and shadowed as the rest of the map; an overview of the six lanes, then the loop, the wall ride, the barrel roll, the jump's kicker and landing and the spiral up close",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      60,
+      60,
+      230
+     ],
+     "yaw": 0.0,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "overview",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      262,
+      6,
+      22
+     ],
+     "yaw": -0.35,
+     "pitch": -0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "loop",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      25,
+      10,
+      10
+     ],
+     "yaw": -0.5,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "wall-ride",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      90,
+      8,
+      0
+     ],
+     "yaw": -0.35,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "barrel-roll",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      150,
+      10,
+      -20
+     ],
+     "yaw": -0.5,
+     "pitch": -0.2
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "jump",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -20,
+      25,
+      40
+     ],
+     "yaw": 0.6,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "spiral",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

@@ -427,3 +427,19 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - Case `foot-stunt-road` (go, js, e2e): into a road's side, jump on, along it, up a ramp.
 - Not yet: grenades bouncing off roads (they fly through the hulls; P4, with the items
   kept off the stunt runs).
+
+## P3a: roads drawn (raster, WebGL 2 and WebGPU)
+
+- `web/engine/roadmesh.js`: the client compiles the map's roads (`roadHulls`: road.gen.js,
+  the hulls the physics uses, once per map) and `roadMesh` turns every hull face into a
+  triangle fan in boxMesh's vertex layout, joined into the map mesh before a cut's lid
+  (both renderers' `setMap`). So the map programs, materials, sun shadows and the
+  chunked shadow/lamp draws take roads with no change.
+- Face uv in the road's frame (along, across, up: hull.t), from the least over the whole
+  road part, sized by the part: material edges sit on the road's edges, not every hull's.
+- Normals smoothed at corners shared by faces of one road part within 30° (a loop shades
+  round; deck edges and curbs stay sharp).
+- lab_stunt: 8.5k hulls, 102k triangles, ~250 ms to build in the page.
+- Scenarios `stunt-roads` (WebGL: overview and every lane) and `stunt-roads-webgpu`.
+- Not yet: the ray tracer (its BVH holds boxes and wedges: roads need a hull primitive,
+  P3b), the radar's road outlines (P3c), the light grid's occlusion of lamps by roads.

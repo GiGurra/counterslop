@@ -30,6 +30,7 @@ import { chunkMesh, chunkRanges } from "../meshchunks.js";
 import { prof } from "../prof.js";
 import { drawnMoverParts, replacedByMover, moverCasters } from "../movers.js";
 import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
+import { roadHulls, roadMesh, joinMesh } from "../roadmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
 import { buildStatic, staticBoxes, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG, PT_ACCELS, PT_ACCELS_DYN, ACCEL_DEBUG_MAX, heatShadowMode, walkOf, accelFor } from "./raytrace.js";
@@ -701,12 +702,15 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const { below, lid } = splitCut(solids, mapCut);
     solids = below;
     const kindOf = (b) => { if (b.kind in kindIndex) return kindIndex[b.kind]; unknown.add(b.kind); return -1; };
-    mapCutCount = lid.length ? boxMesh([...solids, ...surfaces], kindOf, belts.floor).idx.length : 0;
-    const m = boxMesh([...solids, ...surfaces, ...lid], kindOf, belts.floor);
+    // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
+    const hulls = preview ? [] : roadHulls(map);
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), roadMesh(hulls, (h) => kindOf({ kind: h.mat })));
+    mapCutCount = lid.length ? under.idx.length : 0;
+    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
     belts.movers = movers;
     if (PT && !preview) rtSetMap(map);
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);
-    usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...movers.map((mv) => ({ kind: mv.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
+    usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...hulls.map((h) => ({ kind: h.mat })), ...movers.map((mv) => ({ kind: mv.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
     usedKey = preview ? "all" : [...usedKinds].sort((a, b) => a - b).join(",");
     if (mapB) for (const b of Object.values(mapB)) b.destroy?.();
     chunkB?.destroy();

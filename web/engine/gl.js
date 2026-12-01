@@ -12,6 +12,7 @@ import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
 import { drawnMoverParts, replacedByMover, moverCasters } from "./movers.js";
 import { splitCut, boxMesh, lowestFloor } from "./boxmesh.js";
+import { roadHulls, roadMesh, joinMesh } from "./roadmesh.js";
 import { LIST_W, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "./meshchunks.js";
 
@@ -623,11 +624,14 @@ export function createRenderer(canvas, look, ctx = {}) {
       unknown.add(b.kind);
       return -1; // magenta: the shader's fallback
     };
-    mapCutCount = lid.length ? boxMesh([...solids, ...surfaces], kindOf, belts.floor).idx.length : 0;
-    const m = boxMesh([...solids, ...surfaces, ...lid], kindOf, belts.floor);
+    // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
+    const hulls = preview ? [] : roadHulls(map);
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), roadMesh(hulls, (h) => kindOf({ kind: h.mat })));
+    mapCutCount = lid.length ? under.idx.length : 0;
+    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
     belts.movers = movers;
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);
-    usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...movers.map((m) => ({ kind: m.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
+    usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...hulls.map((h) => ({ kind: h.mat })), ...movers.map((m) => ({ kind: m.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));
     usedKey = preview ? "all" : [...usedKinds].sort((a, b) => a - b).join(",");
     if (mapVao) gl.deleteVertexArray(mapVao);
     mapVao = gl.createVertexArray();

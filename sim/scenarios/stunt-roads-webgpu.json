@@ -1,0 +1,120 @@
+{
+ "description": "stunt-roads on the WebGPU renderer (r_renderer webgpu, docs/webgpu.md): the road hulls in its map mesh as in WebGL's, the loop and the wall ride up close",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      60,
+      60,
+      230
+     ],
+     "yaw": 0.0,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      262,
+      6,
+      22
+     ],
+     "yaw": -0.35,
+     "pitch": -0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "loop",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      25,
+      10,
+      10
+     ],
+     "yaw": -0.5,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "wall-ride",
+   "clients": [
+    "alice"
+   ]
+  }
+ ],
+ "renderer": "webgpu"
+}
