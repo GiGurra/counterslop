@@ -1,0 +1,282 @@
+{
+ "description": "First person in a stunt car (cl_carcam 0, tk_4b641950): alice drives lab_stunt's loop lane in the driver's seat; the view is the driver's eye in the car's frame (carcam.js carFrame): its forward within 8 deg of the car's, its up the car's (upside down over the loop's top: up.y < -0.9), the eye in the car (within 1.6 m of its middle), never outside the tube",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      229.6,
+      0.6,
+      144.2
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.4
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_carcam 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1,
+     "fpCam.upOff": [
+      "<",
+      8
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 420
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "fpCam.upOff": [
+      "<",
+      8
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "run-in",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 75
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "fpCam.up.1": [
+      "<",
+      0.2
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "up-the-side",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "fpCam.up.1": [
+      "<",
+      -0.9
+     ],
+     "me.pos.1": [
+      ">",
+      12
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "over-the-top",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 27
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "fpCam.up.1": [
+      "<",
+      0.2
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "down-the-far-side",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 45
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "fpCam.upOff": [
+      "<",
+      8
+     ],
+     "fpCam.off": [
+      "<",
+      8
+     ],
+     "fpCam.eyeIn": [
+      "<",
+      1.6
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "out",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_carcam 1"
+   ]
+  }
+ ]
+}

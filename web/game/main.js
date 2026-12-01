@@ -73,7 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded, carFrame } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
@@ -1586,6 +1586,8 @@ let chaseAim = null; // [yaw, pitch]: the world aim of our last command under th
 let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
 const stuntCam = {};
 const chaseOcc = {};
+const fpCam = {}; // first person in a stunt car: the car's orientation, lightly smoothed (carcam.js carFrame)
+let fpFrame = null; // its frame this frame (null: not first person in a stunt car)
 let camCar = null; // {id, pos}: the car the camera framed last frame (a jump: a respawn or reset, CAM_JUMP)
 const CAM_JUMP = 8; // m in a frame: no car drives that (100 m/s at 12 fps) // the chase eye's reach in front of what hides the car (carcam.js unoccluded)
 // cl_carcam_tilt road: the stunt chase camera's reference, the road under the car at pos
@@ -1609,6 +1611,10 @@ const buildCmd = () => {
     const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch, chaseFrame);
     [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250, chaseFrame);
     chaseAim = [cmd.yaw, cmd.pitch]; // the world aim (the server's p.Yaw/p.Pitch): our body in the seat is drawn with it
+  } else if (me && me.car && fpFrame) { // first person in a stunt car: me.yaw/me.pitch are in its frame; the command's aim is the world's
+    const f = basis(me.yaw, me.pitch, fpFrame).fwd;
+    cmd.yaw = Math.atan2(-f[0], -f[2]); cmd.pitch = Math.asin(Math.max(-1, Math.min(1, f[1])));
+    chaseAim = [cmd.yaw, cmd.pitch];
   } else chaseAim = null;
   if (leaveRefused(me, cmd.b, lastCmdB)) hud.feed(LEAVE_REFUSED); // E / OUT mid-race: the server keeps us in; say so
   lastCmdB = cmd.b;
@@ -2070,11 +2076,16 @@ function render(now, alpha, latch, dt = 0) {
       // and its heading taken in that frame (the world heading flips over a loop's top).
       // A new car or the car put somewhere else (a respawn at the last gate, carreset, put home:
       // more than CAM_JUMP in a frame): the camera starts over there, lined up with the car.
-      const jumped = !camCar || camCar.id !== me.car || Math.hypot(...c.pos.map((v, i) => v - camCar.pos[i])) > CAM_JUMP;
-      if (jumped) { stuntFrame(stuntCam, null, 0); chaseOcc.reach = null; carView = null; carFollow = null; }
-      camCar = { id: me.car, pos: [...c.pos] };
+      // First person in a stunt car (cl_carcam 0): the view in the car's own frame (carcam.js
+      // carFrame: our yaw/pitch a look off its forward; it pitches and rolls with the car).
+      const stuntQ = c.q && (c.q[0] || c.q[1] || c.q[2] || c.q[3]), fp = !settings.get().cl_carcam && !testCtl.camera && !!stuntQ;
+      const camMode = fp ? "first" : "chase"; // switching: me.yaw changes frame, so the view starts over too
+      const jumped = !camCar || camCar.id !== me.car || camCar.mode !== camMode || Math.hypot(...c.pos.map((v, i) => v - camCar.pos[i])) > CAM_JUMP;
+      if (jumped) { stuntFrame(stuntCam, null, 0); carFrame(fpCam, null); chaseOcc.reach = null; carView = null; carFollow = null; }
+      camCar = { id: me.car, pos: [...c.pos], mode: camMode };
       chaseFrame = settings.get().cl_carcam && !testCtl.camera ? stuntFrame(stuntCam, c.q, dt, tiltRoad(c.pos, !c.onGround)) : null;
-      const hy = chaseFrame ? frameHeading(chaseFrame, c.q) : y;
+      fpFrame = fp ? carFrame(fpCam, c.q, dt) : carFrame(fpCam, null);
+      const hy = chaseFrame ? frameHeading(chaseFrame, c.q) : fpFrame ? frameHeading(fpFrame, c.q) : y;
       if (jumped && !testCtl.camera) { me.yaw = hy; me.pitch = FOLLOW_PITCH; }
       // Our view turns with the car (the gun still aims anywhere: the mouse turns it on top).
       if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(hy - carView.y), Math.cos(hy - carView.y));
@@ -2083,10 +2094,19 @@ function render(now, alpha, latch, dt = 0) {
       if (carFollow?.id !== me.car) carFollow = { id: me.car };
       if (followOn() && !testCtl.camera) [me.yaw, me.pitch] = followView(carFollow, me.yaw, me.pitch, hy, dt, looked);
       if (TEST) testCtl.carcamOff = Math.round(Math.atan2(Math.sin(me.yaw - hy), Math.cos(me.yaw - hy)) * 180 / Math.PI * 10) / 10;
-    } else { carView = null; carFollow = null; camCar = null; chaseFrame = stuntFrame(stuntCam, null, 0); if (TEST) testCtl.carcamOff = null; }
+    } else { carView = null; carFollow = null; camCar = null; chaseFrame = stuntFrame(stuntCam, null, 0); fpFrame = carFrame(fpCam, null); if (TEST) testCtl.carcamOff = null; }
     frame = roll.update(dt, me.grav);
+    if (fpFrame) frame = fpFrame; // first person in a stunt car: the car's frame (the eye over the seat along its up, below)
     eye = [pos[0], pos[1] + lerp(pv.eyeH, me.eyeH, alpha) + lerp(pv.eyeOff, me.eyeOff, alpha), pos[2]];
     if (frame) { const u = turn(frame, [0, eye[1] - pos[1], 0]); eye = [pos[0] + u[0], pos[1] + u[1], pos[2] + u[2]]; } // the eye swings round with the roll
+    if (TEST) { // first person in a stunt car: the view's forward off the car's (deg), its up, the eye's distance from the car's centre (m)
+      if (fpFrame) {
+        const f = basis(me.yaw, me.pitch, fpFrame).fwd, cf = QRot(me.carState.q, [0, 0, -1]), cu = QRot(me.carState.q, [0, 1, 0]);
+        const ang = (a, b) => Math.round((Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]))) * 180) / Math.PI * 10) / 10;
+        const cc = ownCar?.car.pos ?? me.carState.pos, mid = cc.map((v, i) => v + cu[i] * 0.6);
+        testCtl.fpCam = { off: ang(f, cf), upOff: ang([fpFrame[4], fpFrame[5], fpFrame[6]], cu), up: [fpFrame[4], fpFrame[5], fpFrame[6]].map((v) => Math.round(v * 1e3) / 1e3), eyeIn: Math.round(Math.hypot(...eye.map((v, i) => v - mid[i])) * 100) / 100 };
+      } else testCtl.fpCam = null;
+    }
     const punch = arsenal.viewPunch(arsenal.tickN + alpha, recoilScale(), !!me.crouched);
     const fl = flinch(hurtHits, fxClock); // view only: aim stays me.yaw/me.pitch
     yaw = me.yaw - punch[1] + fl.yaw; pitch = me.pitch + punch[0] + fl.pitch;

@@ -18,6 +18,27 @@ export function chaseEye(spec, carPos, yaw, pitch, frame = null) {
   return eye;
 }
 
+// carFrame: first person in a stunt car (cl_carcam 0): the view's frame is the car's own
+// orientation q (the driver's eye turns, pitches and rolls with it: upside down over a
+// loop's top), followed lightly (FP_RATE: a suspension's jiggle smoothed, nothing more).
+// st keeps the smoothed orientation; null q: none (and st forgets it).
+export const FP_RATE = 25; // 1/s
+export function carFrame(st, q, dt) {
+  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.q = null; return null; }
+  let s = st.q;
+  if (!s) s = [...q];
+  else {
+    const dot = s[0] * q[0] + s[1] * q[1] + s[2] * q[2] + s[3] * q[3], sg = dot < 0 ? -1 : 1; // q and -q: one turn
+    const k = 1 - Math.exp(-Math.max(0, dt || 0) * FP_RATE);
+    s = s.map((v, i) => v + (sg * q[i] - v) * k);
+  }
+  const n = Math.hypot(...s);
+  s = n > 1e-9 && Number.isFinite(n) ? s.map((v) => v / n) : [...q];
+  st.q = s;
+  const x = QRot(s, [1, 0, 0]), y = QRot(s, [0, 1, 0]), z = QRot(s, [0, 0, 1]);
+  return new Float32Array([x[0], x[1], x[2], 0, y[0], y[1], y[2], 0, z[0], z[1], z[2], 0, 0, 0, 0, 1]);
+}
+
 // unoccluded: the chase camera's eye pulled in front of whatever is between the car and
 // where it wants to be (want), so the car and the road ahead stay in view (a look up swung
 // it under a loop's deck). from: a point in the car (its centre, a metre up along its own

@@ -2075,6 +2075,7 @@ export function installTestApi(g) {
         music: g.music ? { ...g.music.state(), raceSaid: g.musicDir?.state().raceSaid ?? [] } : null, // { on, want, loop, playing, last, stingers, segues, tracks } (assets/music) + the director's race stingers (game/music.js)
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
+        fpCam: g.testCtl.fpCam ?? null, // first person in a stunt car (cl_carcam 0, main.js): {off: the view's forward off the car's (deg), upOff, up, eyeIn: the eye from the car's middle (m)}
         chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}
         seatPoses: g.testCtl.seatPoses ?? null, // seated bodies in stunt cars as drawn (cars.js seatPose): {own, remotes: [{id, off: degrees from the car's up, hit: region first hit from above, carUp}]}

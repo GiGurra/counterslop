@@ -787,6 +787,12 @@ the table above:
   new car or one put elsewhere (boarding, a respawn at the last gate, a reset, put home:
   more than 8 m in a frame) the camera starts over, lined up with the car's heading at
   the default down-look (scenario stunt-cam-reset).
+- First person in a stunt car (`cl_carcam 0`, tk_4b641950): the view's frame is the car's
+  own orientation (carcam.js `carFrame`, smoothed at 25/s against suspension jiggle only):
+  our yaw/pitch are a look off the car's forward, the eye over the seat along the car's
+  up, so it pitches and rolls with the car and is upside down over a loop's top, inside
+  the tube; the command's aim is that look's world yaw/pitch. Switching camera modes
+  restarts the view like a car jump (me.yaw changes frame). Scenario stunt-firstperson.
 - Race length: the map pins `mp_race_laps 2` (a map Rule, docs/physics.md "Rules"): a lap
   is ~90 s, so two laps run about as long as four of a short track's; its Meta says so.
 - The jump's landing (rc_infinite_loop, TestInfiniteLoopLandings): a 0.2 kicker over a
