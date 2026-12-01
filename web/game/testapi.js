@@ -2,6 +2,7 @@
 // Installed only when the server runs with -test AND the page has ?test=1, so
 // it never exists in prod. Every call returns plain JSON; expect*/rateCheck
 // throw on failure, which fails the scenario.
+import { stats as oneShotStats, pendingRenders, voiceCount } from "../gen/synth/oneshot.js";
 import { mulberry32 } from "../gen/rng.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { overview } from "./observer.js";
@@ -967,6 +968,16 @@ export function installTestApi(g) {
       g.testCtl.driveSummary = { ticks: sum("ticks"), dropped: sum("dropped"), replays: sum("replays"), skips: sum("skips"), corrections: sum("corrections"), resyncs: sum("resyncs"), worstMs: Math.max(0, ...out.map((x) => x.worstMs || 0)), diffs: g.predictor.stats.diffs };
       g.testCtl.driveProbe = out;
       return out;
+    },
+    // The peak at the master (after the volume, compressor, limiter) of these sounds
+    // played together, rendered offline: [name, ...args] each (assets/sounds W, the
+    // recipes). State sfxPeak: {peak, unlimited} (unlimited: the same without the limiter).
+    async sfxPeak(list, volume = 1) {
+      const core = await import("../gen/synth/core.js"), { W } = await import("../assets/sounds/index.js");
+      const all = () => { for (const [n, ...a] of list) W[n].recipe(...a); };
+      const peak = async (limit) => { const b = await core.renderOffline(all, 4, { master: volume, limit }); let p = 0; const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); return Math.round(p * 1000) / 1000; };
+      g.testCtl.sfxPeak = { peak: await peak(true), unlimited: await peak(false) };
+      return g.testCtl.sfxPeak;
     },
     // The predictor's counters from now on (state predict: since this mark).
     markPredict() { const st = g.predictor.stats; predictMark = { replays: st.replays, skips: st.skips, corrections: st.corrections, resyncs: st.resyncs }; return predictMark; },
@@ -2117,6 +2128,8 @@ export function installTestApi(g) {
         predict: (({ replays, skips, corrections, resyncs, lastError, pending }, m) => ({ replays: replays - m.replays, skips: skips - m.skips, corrections: corrections - m.corrections, resyncs: resyncs - m.resyncs, lastError: Math.round((lastError || 0) * 1000) / 1000, pending }))(g.predictor.stats, predictMark), // the predictor's counters (predict.js: commands replayed, reconciles that needed none)
         driveProbe: g.testCtl.driveProbe ?? null, // driveProbe's samples (tk_e6e1b1f1)
         driveSummary: g.testCtl.driveSummary ?? null, // ... and their totals
+        sfxPeak: g.testCtl.sfxPeak ?? null, // sfxPeak's last measure
+        oneShots: { ...oneShotStats, pending: pendingRenders(), voices: voiceCount() }, // gen/synth/oneshot.js: buffered/live plays, renders, voices
         carAim: g.testCtl.carAim ?? null, // the car front weapon's aim reticle (main.js updateCarReticle): {at, t, hit, item, screen, rayOff, elOff, px}
         chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}

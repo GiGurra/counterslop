@@ -1,18 +1,57 @@
 // WebAudio synthesis primitives. Sound recipes in assets/sounds build on these;
 // nothing here knows about the game.
-let ctx = null, out = null, noiseBuf = null, volume = 0.5;
+let ctx = null, out = null, noiseBuf = null, volume = 0.5, rendering = false;
 
-// Must run from a user gesture (browsers start audio suspended).
+// The master bus after the volume: the old compressor (the mix as it was), then a
+// soft-clip limiter: linear to 0.7, a smooth knee up to 0.97 and never past it, so
+// stacked layers (a pickup on a boost pad's push) bend instead of clipping (the
+// crackle on phones). The same chain in an offline render (masterPeak).
+export function masterChain(c, vol, limit = true) {
+  const g = c.createGain(), comp = c.createDynamicsCompressor(), lim = c.createWaveShaper ? c.createWaveShaper() : null;
+  g.gain.value = vol;
+  g.connect(comp);
+  if (lim && limit) { lim.curve = softClipCurve(); lim.oversample = "2x"; comp.connect(lim).connect(c.destination); } else comp.connect(c.destination);
+  return g;
+}
+export const LIMIT = 0.97;
+export function softClipCurve(n = 2049) {
+  const c = new Float32Array(n), knee = 0.7;
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+    const y = a <= knee ? a : knee + (LIMIT - knee) * Math.tanh((a - knee) / (LIMIT - knee));
+    c[i] = Math.sign(x) * y;
+  }
+  return c;
+}
+
+// Must run from a user gesture (browsers start audio suspended). On a touch
+// device the context asks for "playback" latency: bigger buffers, no underruns
+// (crackles) on a busy phone; a sound starts a little later.
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
-  ctx = new AudioContext();
-  const comp = ctx.createDynamicsCompressor();
-  out = ctx.createGain();
-  out.gain.value = volume;
-  out.connect(comp).connect(ctx.destination);
-  noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
-  const d = noiseBuf.getChannelData(0);
+  const touch = !!globalThis.matchMedia?.("(pointer: coarse)")?.matches;
+  ctx = touch ? new AudioContext({ latencyHint: "playback" }) : new AudioContext();
+  out = masterChain(ctx, volume);
+  noiseBuf = makeNoise(ctx);
+}
+function makeNoise(c) {
+  const b = c.createBuffer(1, c.sampleRate * 0.5, c.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  return b;
+}
+
+// Runs a recipe (fn, synchronous: it builds its graph at now() = 0) into an
+// OfflineAudioContext of `seconds` instead of the live one; resolves to the
+// rendered AudioBuffer. master: through the master chain at this volume (to
+// measure what reaches the speakers) instead of straight out.
+export function renderOffline(fn, seconds, { master: vol = null, limit = true, channels = 1 } = {}) {
+  const sr = ctx?.sampleRate || 48000;
+  const off = new OfflineAudioContext(channels, Math.max(1, Math.ceil(seconds * sr)), sr);
+  const keep = [ctx, out, noiseBuf, rendering];
+  ctx = off; out = vol === null ? off.destination : masterChain(off, vol, limit); rendering = true;
+  noiseBuf = keep[2] && keep[2].sampleRate === sr ? keep[2] : makeNoise(off);
+  try { fn(); } finally { [ctx, out, noiseBuf, rendering] = keep; }
+  return off.startRendering();
 }
 
 export function setVolume(v) {
@@ -20,7 +59,7 @@ export function setVolume(v) {
   if (out) out.gain.value = v;
 }
 
-export const live = () => ctx && ctx.state === "running";
+export const live = () => rendering || (ctx && ctx.state === "running");
 // "none" until the first gesture creates the context, then its state.
 export const audioState = () => (ctx ? ctx.state : "none");
 // The context and master bus, for gen/synth/fx.js and buffer playback.

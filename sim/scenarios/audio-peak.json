@@ -1,0 +1,136 @@
+{
+ "description": "tk_e6e1b1f1: what a race stacks up, rendered offline through the master bus at full volume (gen/synth/core.js masterChain: volume, compressor, soft-clip limiter): a power-up pickup on a boost pad's push with the Shift boost lit (0.65 before the limiter too), and a pileup (two pads, a boom, a wreck, an HE blast, two pickups, a ram: 1.09 without the limiter, a clipped crackle) both peak under 0 dBFS",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "join": true
+  },
+  {
+   "wait": 300
+  },
+  {
+   "client": "alice",
+   "call": "sfxPeak",
+   "args": [
+    [
+     [
+      "carPadOn",
+      null
+     ],
+     [
+      "carBoostOn",
+      null
+     ],
+     [
+      "carPickup",
+      null,
+      "bonus"
+     ],
+     [
+      "carPickup",
+      null,
+      "caffeine"
+     ],
+     [
+      "carRam",
+      null
+     ]
+    ],
+    1
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "sfxPeak.peak": [
+      "<",
+      0.98
+     ],
+     "sfxPeak.unlimited": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "pickup-on-pad",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "sfxPeak",
+   "args": [
+    [
+     [
+      "carPadOn",
+      null
+     ],
+     [
+      "carPadOn",
+      null
+     ],
+     [
+      "carBoostOn",
+      null
+     ],
+     [
+      "carBoom",
+      null
+     ],
+     [
+      "carWreck",
+      null
+     ],
+     [
+      "heBlast",
+      null
+     ],
+     [
+      "carPickup",
+      null,
+      "bonus"
+     ],
+     [
+      "carPickup",
+      null,
+      "caffeine"
+     ],
+     [
+      "carRam",
+      null
+     ]
+    ],
+    1
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "sfxPeak.peak": [
+      "<",
+      0.98
+     ],
+     "sfxPeak.unlimited": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "pileup",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

@@ -1,29 +1,97 @@
 // Every game sound, by name. Recipes live next to this file; primitives in gen/synth.
-export { initAudio, setVolume, audioState } from "../../gen/synth/core.js";
-import { footstep, jump, launch, land, splash, hookFire, hookMiss, hookRelease, gravFlip } from "./movement.js";
+// The game plays one-shots from buffers rendered when audio starts (gen/synth/oneshot.js:
+// no synthesis at play time); CATALOG (the gallery) plays the recipes themselves.
+import { initAudio as initCore } from "../../gen/synth/core.js";
+import { oneShot, warmAll } from "../../gen/synth/oneshot.js";
+export { setVolume, audioState } from "../../gen/synth/core.js";
+import * as movement from "./movement.js";
 import { outboard } from "./boat.js";
-import { carEngine, carBeam, carRocket, carOrb, carDrop, carBoom, carWreck, carRam, carSkid, carBoostOn, carPadOn, carPit, carPickup } from "./cars.js";
-import { pew, click, reload, bonk, stubShot, promptShot, linterShot, reviewShot, keyboardSwing, deploy, boltCycle,
-  duckShot, hotfixShot, autocompleteShot, copypasteShot, tokenShot, contextShot } from "./weapons.js";
-import { honk } from "./ui.js";
-import { hurtFlesh, hurtArmor, heartbeat } from "./hurt.js";
-import { hitBody, hitHead, hitArmor, killConfirm } from "./hitconfirm.js";
-import { plantClick, ciBeep, revertTick, reverted, mergeBoom, roundEnd } from "./bigdiff.js";
-import { nadeThrow, nadeBounce, heBlast, flashBang, flashRing, smokePop, fireBurst, fireCrackle, fireOut } from "./grenades.js";
-import { impactStone, impactMetal, impactWood, impactGlass, impactDirt, impactCardboard, bulletImpact, casingBrass, casingShell } from "./impacts.js";
-import { gpuGrab, gpuRestock, gpuSecure, paChime, PA_CHIME_SECONDS, escalatorHum, scannerBeep } from "./store.js";
+import * as cars from "./cars.js";
+import * as weapons from "./weapons.js";
+import * as ui from "./ui.js";
+import * as hurt from "./hurt.js";
+import * as hitconfirm from "./hitconfirm.js";
+import * as bigdiff from "./bigdiff.js";
+import * as grenades from "./grenades.js";
+import * as impacts from "./impacts.js";
+import * as store from "./store.js";
+const { footstep, jump, launch, land, splash, hookFire, hookMiss, hookRelease, gravFlip } = movement;
+const { carEngine, carBeam, carRocket, carOrb, carDrop, carBoom, carWreck, carRam, carSkid, carBoostOn, carPadOn, carPit, carPickup } = cars;
+const { pew, click, reload, bonk, stubShot, promptShot, linterShot, reviewShot, keyboardSwing, deploy, boltCycle,
+  duckShot, hotfixShot, autocompleteShot, copypasteShot, tokenShot, contextShot } = weapons;
+const { honk } = ui;
+const { hurtFlesh, hurtArmor, heartbeat } = hurt;
+const { hitBody, hitHead, hitArmor, killConfirm } = hitconfirm;
+const { plantClick, ciBeep, revertTick, reverted, mergeBoom, roundEnd } = bigdiff;
+const { nadeThrow, nadeBounce, heBlast, flashBang, flashRing, smokePop, fireBurst, fireCrackle, fireOut } = grenades;
+const { impactStone, impactMetal, impactWood, impactGlass, impactDirt, impactCardboard, casingBrass, casingShell } = impacts;
+const { gpuGrab, gpuRestock, gpuSecure, paChime, PA_CHIME_SECONDS, escalatorHum, scannerBeep } = store;
 
-export { hookFire, hookMiss, hookRelease, gravFlip };
-export { outboard };
-export { carEngine, carBeam, carRocket, carOrb, carDrop, carBoom, carWreck, carRam, carSkid, carBoostOn, carPadOn, carPit, carPickup };
-export { footstep, jump, launch, land, splash, pew, click, reload, bonk, honk, stubShot, promptShot, linterShot, reviewShot, keyboardSwing, deploy, boltCycle,
-  duckShot, hotfixShot, autocompleteShot, copypasteShot, tokenShot, contextShot };
-export { plantClick, ciBeep, revertTick, reverted, mergeBoom, roundEnd };
-export { hurtFlesh, hurtArmor, heartbeat };
-export { hitBody, hitHead, hitArmor, killConfirm };
-export { nadeThrow, nadeBounce, heBlast, flashBang, flashRing, smokePop, fireBurst, fireCrackle, fireOut };
-export { gpuGrab, gpuRestock, gpuSecure, paChime, PA_CHIME_SECONDS, escalatorHum, scannerBeep };
-export { impactStone, impactMetal, impactWood, impactGlass, impactDirt, impactCardboard, bulletImpact, casingBrass, casingShell };
+// Starts (or resumes) audio and, the first time, renders the one-shots.
+let warmed = false;
+export function initAudio() { initCore(); if (!warmed) { warmed = true; warmAll(); } }
+
+// Keys for the arguments that shape a sound (oneshot.js). A pitch factor p plays
+// the buffer at that rate; a speed or a duration rounds (presentation only).
+const q = (v, step) => Math.round(v / step) * step;
+const asIs = (rest) => ({ key: JSON.stringify(rest), args: rest, rate: 1 });
+const byFirst = (dflt, f = (v) => v) => (rest) => { const v = f(rest[0] ?? dflt); return { key: String(v), args: [v], rate: 1 }; };
+const pitched = (rest) => ({ key: "", args: [], rate: rest[0] ?? 1 }); // (sp, p)
+const speedK = byFirst(8, (v) => q(Math.min(15, Math.max(0, v)), 3)), SPEEDS = [0, 3, 6, 9, 12, 15].map((v) => [v]); // every key: rendered at start
+const S = (fn, o) => oneShot(fn, o);
+const M = (fn, o) => oneShot(fn, { sp: -1, ...o }); // to the master: no spatial argument
+
+export const W = {
+  footstep: S(footstep, { variants: 4 }), jump: M(jump), launch: S(launch), land: M(land, { key: speedK, warm: SPEEDS }),
+  splash: M(splash, { key: speedK, warm: SPEEDS }), hookFire: S(hookFire), hookMiss: S(hookMiss), hookRelease: S(hookRelease), gravFlip: S(gravFlip),
+  carBeam: S(carBeam), carRocket: S(carRocket, { key: byFirst(false, Boolean), warm: [[false], [true]] }), carOrb: S(carOrb),
+  carDrop: S(carDrop, { key: byFirst("mine"), warm: [["mine"], ["spikes"], ["oil"]] }), carBoom: S(carBoom), carWreck: S(carWreck), carRam: S(carRam),
+  carSkid: S(carSkid), carBoostOn: S(carBoostOn), carPadOn: S(carPadOn, { seconds: 3 }), carPit: S(carPit),
+  carPickup: S(carPickup, { key: byFirst("bonus"), warm: ["bonus", "hotfix", "reorg", "caffeine", "freeze", "flag"].map((k) => [k]) }),
+  pew: S(pew, { variants: 3 }), click: M(click), reload: M(reload, { key: byFirst(1.6, (v) => q(v, 0.05)), warm: [] }), bonk: M(bonk),
+  stubShot: S(stubShot), promptShot: S(promptShot), linterShot: S(linterShot), reviewShot: S(reviewShot), keyboardSwing: S(keyboardSwing), deploy: M(deploy),
+  boltCycle: M(boltCycle, { key: byFirst(1.1, (v) => q(v, 0.05)), warm: [] }), duckShot: S(duckShot), hotfixShot: S(hotfixShot),
+  autocompleteShot: S(autocompleteShot), copypasteShot: S(copypasteShot), tokenShot: S(tokenShot), contextShot: S(contextShot),
+  honk: M(honk), hurtFlesh: M(hurtFlesh, { variants: 3 }), hurtArmor: M(hurtArmor, { variants: 3 }), heartbeat: M(heartbeat),
+  hitBody: M(hitBody), hitHead: M(hitHead), hitArmor: M(hitArmor), killConfirm: M(killConfirm, { key: byFirst(false, Boolean), warm: [[false], [true]] }),
+  plantClick: S(plantClick), ciBeep: S(ciBeep, { key: byFirst(0, (v) => q(v, 0.1)), warm: [[0]] }), revertTick: S(revertTick), reverted: M(reverted, { seconds: 3 }),
+  mergeBoom: S(mergeBoom, { seconds: 3 }), roundEnd: M(roundEnd, { key: byFirst(true, Boolean), warm: [[true], [false]], seconds: 3 }),
+  nadeThrow: S(nadeThrow), nadeBounce: S(nadeBounce, { variants: 3 }), heBlast: S(heBlast, { seconds: 3 }), flashBang: S(flashBang, { seconds: 3 }),
+  flashRing: M(flashRing, { key: byFirst(3, (v) => q(v, 0.25)), warm: [], seconds: 4 }), smokePop: S(smokePop, { seconds: 3 }), fireBurst: S(fireBurst),
+  fireCrackle: S(fireCrackle, { variants: 3 }), fireOut: S(fireOut),
+  impactStone: S(impactStone, { key: pitched, variants: 3 }), impactMetal: S(impactMetal, { variants: 3, key: (r) => ({ key: String(r[1] ?? "r"), args: r[1] === undefined ? [] : [1, r[1]], rate: r[0] ?? 1 }), warm: [[], [1, false], [1, true]] }),
+  impactWood: S(impactWood, { key: pitched, variants: 3 }), impactGlass: S(impactGlass, { key: pitched, variants: 3 }), impactDirt: S(impactDirt, { key: pitched, variants: 3 }),
+  impactCardboard: S(impactCardboard, { key: pitched, variants: 3 }),
+  casingBrass: S(casingBrass, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }), warm: [[true], [false]] }),
+  casingShell: S(casingShell, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }), warm: [[true], [false]] }),
+  gpuGrab: S(gpuGrab), gpuRestock: S(gpuRestock), gpuSecure: S(gpuSecure), paChime: S(paChime, { seconds: 3 }), scannerBeep: S(scannerBeep),
+};
+const IMPACT = { stone: W.impactStone, metal: W.impactMetal, wood: W.impactWood, glass: W.impactGlass, dirt: W.impactDirt, cardboard: W.impactCardboard };
+// The impact for a sound surface (impactsfx.js impactSound).
+export const bulletImpact = (surface, sp, p) => (IMPACT[surface] || W.impactStone)(sp, p);
+
+// The loops are handles (update, stop): synthesised, their parameters follow the game.
+export { outboard, carEngine, escalatorHum, PA_CHIME_SECONDS };
+const {
+  footstep: footstepW, jump: jumpW, launch: launchW, land: landW, splash: splashW, hookFire: hookFireW,
+  hookMiss: hookMissW, hookRelease: hookReleaseW, gravFlip: gravFlipW, carBeam: carBeamW,
+  carRocket: carRocketW, carOrb: carOrbW, carDrop: carDropW, carBoom: carBoomW, carWreck: carWreckW,
+  carRam: carRamW, carSkid: carSkidW, carBoostOn: carBoostOnW, carPadOn: carPadOnW, carPit: carPitW,
+  carPickup: carPickupW, pew: pewW, click: clickW, reload: reloadW, bonk: bonkW, stubShot: stubShotW,
+  promptShot: promptShotW, linterShot: linterShotW, reviewShot: reviewShotW, keyboardSwing: keyboardSwingW,
+  deploy: deployW, boltCycle: boltCycleW, duckShot: duckShotW, hotfixShot: hotfixShotW,
+  autocompleteShot: autocompleteShotW, copypasteShot: copypasteShotW, tokenShot: tokenShotW,
+  contextShot: contextShotW, honk: honkW, hurtFlesh: hurtFleshW, hurtArmor: hurtArmorW, heartbeat: heartbeatW,
+  hitBody: hitBodyW, hitHead: hitHeadW, hitArmor: hitArmorW, killConfirm: killConfirmW,
+  plantClick: plantClickW, ciBeep: ciBeepW, revertTick: revertTickW, reverted: revertedW,
+  mergeBoom: mergeBoomW, roundEnd: roundEndW, nadeThrow: nadeThrowW, nadeBounce: nadeBounceW,
+  heBlast: heBlastW, flashBang: flashBangW, flashRing: flashRingW, smokePop: smokePopW, fireBurst: fireBurstW,
+  fireCrackle: fireCrackleW, fireOut: fireOutW, impactStone: impactStoneW, impactMetal: impactMetalW,
+  impactWood: impactWoodW, impactGlass: impactGlassW, impactDirt: impactDirtW,
+  impactCardboard: impactCardboardW, casingBrass: casingBrassW, casingShell: casingShellW, gpuGrab: gpuGrabW,
+  gpuRestock: gpuRestockW, gpuSecure: gpuSecureW, paChime: paChimeW, scannerBeep: scannerBeepW
+} = W;
+export { footstepW as footstep, jumpW as jump, launchW as launch, landW as land, splashW as splash, hookFireW as hookFire, hookMissW as hookMiss, hookReleaseW as hookRelease, gravFlipW as gravFlip, carBeamW as carBeam, carRocketW as carRocket, carOrbW as carOrb, carDropW as carDrop, carBoomW as carBoom, carWreckW as carWreck, carRamW as carRam, carSkidW as carSkid, carBoostOnW as carBoostOn, carPadOnW as carPadOn, carPitW as carPit, carPickupW as carPickup, pewW as pew, clickW as click, reloadW as reload, bonkW as bonk, stubShotW as stubShot, promptShotW as promptShot, linterShotW as linterShot, reviewShotW as reviewShot, keyboardSwingW as keyboardSwing, deployW as deploy, boltCycleW as boltCycle, duckShotW as duckShot, hotfixShotW as hotfixShot, autocompleteShotW as autocompleteShot, copypasteShotW as copypasteShot, tokenShotW as tokenShot, contextShotW as contextShot, honkW as honk, hurtFleshW as hurtFlesh, hurtArmorW as hurtArmor, heartbeatW as heartbeat, hitBodyW as hitBody, hitHeadW as hitHead, hitArmorW as hitArmor, killConfirmW as killConfirm, plantClickW as plantClick, ciBeepW as ciBeep, revertTickW as revertTick, revertedW as reverted, mergeBoomW as mergeBoom, roundEndW as roundEnd, nadeThrowW as nadeThrow, nadeBounceW as nadeBounce, heBlastW as heBlast, flashBangW as flashBang, flashRingW as flashRing, smokePopW as smokePop, fireBurstW as fireBurst, fireCrackleW as fireCrackle, fireOutW as fireOut, impactStoneW as impactStone, impactMetalW as impactMetal, impactWoodW as impactWood, impactGlassW as impactGlass, impactDirtW as impactDirt, impactCardboardW as impactCardboard, casingBrassW as casingBrass, casingShellW as casingShell, gpuGrabW as gpuGrab, gpuRestockW as gpuRestock, gpuSecureW as gpuSecure, paChimeW as paChime, scannerBeepW as scannerBeep };
 
 // Catalog for the dev gallery: name -> play with representative arguments.
 export const CATALOG = {

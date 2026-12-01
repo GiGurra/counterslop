@@ -213,7 +213,9 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
   `recoil` spray pattern: keyframes [shot, up, right] + `recoveryTime` / `recoveryTimeCrouch`, CS2 seconds to 10%, internal/game/recoil_shared.go), plus
   its target bands in `internal/game/testdata/balance_bands.json` (`TestBalanceBands` fails
   without them). `make balance` prints the time-to-kill tables (also in the CI summary).
-- New sound: a recipe in `web/assets/sounds/`, exported and listed in `CATALOG`.
+- New sound: a recipe in `web/assets/sounds/`, listed in `CATALOG` (the gallery plays the recipe) and, a one-shot,
+  wrapped in `W` in its index.js (`oneShot`: the game plays it from a buffer rendered when audio starts, never
+  synthesised at play time; key the arguments that shape it, `warm` every key; gen/synth/oneshot.js). Loops are handles.
 - New announcer line: add it to `LINES` in `web/assets/voice/lines.js` (hand-written ARPAbet,
   tune it in the gallery's SlopVox panel); it shows up in the gallery and `say_announcer`.
   Kill triggers live in `web/game/announcer.js` (`onKill({headshot})`, `onDeath`, `onRoundStart`).

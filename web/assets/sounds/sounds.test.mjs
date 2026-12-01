@@ -16,7 +16,7 @@ class Param {
   cancelScheduledValues(t) { fin(t, "cancel time"); this.events = this.events.filter((e) => e[1] < t); }
 }
 class Node {
-  constructor(kind) { this.kind = kind; this.outs = []; this.gain = new Param(); this.frequency = new Param(); this.Q = new Param(); this.pan = new Param(); nodes.push(this); }
+  constructor(kind) { this.kind = kind; this.outs = []; this.gain = new Param(); this.frequency = new Param(); this.Q = new Param(); this.pan = new Param(); this.playbackRate = new Param(); this.playbackRate.value = 1; nodes.push(this); }
   connect(n) { assert.ok(n, `${this.kind} connects to nothing`); this.outs.push(n); return n; }
   start(t = 0) { fin(t, `${this.kind} start`); assert.ok(t >= 0, `${this.kind} starts at ${t}`); this.started = true; }
   stop(t) { fin(t, `${this.kind} stop`); this.stopAt = Math.min(this.stopAt ?? Infinity, t); }
@@ -31,9 +31,22 @@ class FakeContext {
   createBufferSource() { return new Node("source"); }
   createBiquadFilter() { return new Node("filter"); }
   createConvolver() { return new Node("convolver"); }
-  createBuffer(ch, len) { const d = new Float32Array(len); return { getChannelData: () => d, length: len }; }
+  createBuffer(ch, len, sr = this.sampleRate) { return fakeBuffer(new Float32Array(len), sr); }
 }
 globalThis.AudioContext = FakeContext;
+// An offline render: the recipe's graph, then a buffer with a 0.2 s blip in it.
+let renders = 0;
+class FakeOffline extends FakeContext {
+  constructor(ch, len, sr) { super(); this.currentTime = 0; this.sampleRate = sr; this.len = len; }
+  startRendering() {
+    renders++;
+    const d = new Float32Array(this.len);
+    for (let i = 0; i < Math.min(this.len, this.sampleRate * 0.2); i++) d[i] = 0.5 * Math.sin(i);
+    return Promise.resolve(fakeBuffer(d, this.sampleRate));
+  }
+}
+const fakeBuffer = (d, sr) => ({ getChannelData: () => d, length: d.length, sampleRate: sr, numberOfChannels: 1, duration: d.length / sr, copyToChannel(src) { d.set(src); } });
+globalThis.OfflineAudioContext = FakeOffline;
 
 const { CATALOG, initAudio } = await import("./index.js");
 initAudio();
@@ -108,4 +121,40 @@ test("looped sounds stop all their sources and stay faded out", async () => {
     const last = out.gain.events.reduce((a, e) => (e[1] >= a[1] ? e : a)); // the latest in time (AudioParam events run in time order)
     assert.ok(last[0] === "target" && last[2] <= 0.0001, `${name}: after stop() the gain's last event is ${JSON.stringify(last)} (a fade-in ramp back up)`);
   }
+});
+
+// tk_e6e1b1f1: the game's one-shots play from buffers rendered when audio starts
+// (gen/synth/oneshot.js); a play builds a buffer source and its bus, nothing else:
+// no oscillator, no filter, no buffer made (the crackle on phones: a pickup on a
+// boost pad built ~30 nodes mid-frame).
+const settle = async () => { const { pendingRenders } = await import("../../gen/synth/oneshot.js"); for (let i = 0; i < 2000 && pendingRenders(); i++) await new Promise((r) => setTimeout(r, 0)); };
+test("one-shots play pre-rendered buffers: no synthesis inside a play", async () => {
+  const s = await import("./index.js");
+  await settle();
+  assert.ok(renders > 50, `rendered at start: ${renders}`);
+  const ctx = (await import("../../gen/synth/core.js")).audioCtx(), made = [];
+  for (const k of ["createOscillator", "createBiquadFilter", "createBuffer", "createConvolver"]) { const f = ctx[k]; ctx[k] = (...a) => { made.push(k); return f.apply(ctx, a); }; }
+  try {
+    const before = nodes.length;
+    s.carPickup({ pan: 0.2, gain: 0.8 }, "freeze"); s.carPadOn(undefined); s.carBoostOn({ pan: 0, gain: 1 });
+    s.footstep({ pan: -0.3, gain: 0.4 }); s.land(11.2); s.killConfirm(true); s.bulletImpact("metal", { pan: 0, gain: 0.5 }, 1.07); s.casingBrass({ pan: 0, gain: 0.5 }, false, 0.93);
+    assert.deepEqual(made, [], "synthesised at play time");
+    const srcs = nodes.slice(before).filter((n) => n.kind === "source");
+    assert.equal(srcs.length, 8);
+    for (const n of srcs) assert.ok(n.buffer && n.started && reaches(n));
+    assert.equal(srcs[6].playbackRate.value, 1.07, "an impact's pitch factor is its playback rate");
+  } finally { for (const k of ["createOscillator", "createBiquadFilter", "createBuffer", "createConvolver"]) delete ctx[k]; }
+});
+
+test("voices are capped: past the cap the quietest playing is stolen, and a quieter new one is dropped", async () => {
+  const s = await import("./index.js"), o = await import("../../gen/synth/oneshot.js");
+  await settle();
+  const before = nodes.length, st = { ...o.stats };
+  for (let i = 0; i < o.MAX_VOICES + 4; i++) s.carBeam({ pan: 0, gain: 0.5 + i * 0.01 }); // each louder than the last
+  assert.ok(o.voiceCount() <= o.MAX_VOICES);
+  assert.ok(o.stats.stolen - st.stolen >= 4, "the quietest made room");
+  const first = nodes.slice(before).find((n) => n.kind === "source");
+  assert.ok(first.stopAt < Infinity, "the quietest (the first) was stopped");
+  s.carBeam({ pan: 0, gain: 0.01 });
+  assert.equal(o.stats.dropped - st.dropped, 1, "a new one quieter than every voice is dropped");
 });
