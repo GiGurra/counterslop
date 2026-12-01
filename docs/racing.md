@@ -577,9 +577,10 @@ decks, low rails, pillars, arches, signs, gates with each track's own look):
   either way). The longest: about 1.1 km a lap. The bots go round.
 
 - `rc_infinite_loop`: stunt roads (docs/stunt-racing.md: road pieces compiled to
-  hulls, the stunt car model): a loop, a barrel roll, a jump over a 14 m gap, a wall
-  ride, a spiral, banked corners, 30 m over the data sea. About 1.9 km; bots drive it
-  with internal/pilot.
+  hulls, the stunt car model): a figure of eight on the diagonals, the north-east one on
+  a bridge over the north-west one; a loop, a barrel roll, a jump over a 14 m gap, a
+  wall ride in a dip, a climbing spiral, railed banked corners, 30 m over the data sea.
+  About 2.2 km; bots drive it with internal/pilot.
 
 Every rotation race map has a racing line (`TestDriveTheTracks` drives it in
 every car with a simple autopilot; `lab_race`, without one, has a line in

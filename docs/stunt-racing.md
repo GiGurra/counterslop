@@ -510,3 +510,21 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - The spectators' overview camera frames roads too. Scenario `map-rc_infinite_loop`.
 - Not yet: pickups and hazards on the track (to keep off the stunts' run-ins), a look
   of its own (it borrows the floating-road tracks' tarmac, curbs and data sea), P5 tuning.
+
+## P5: the figure of eight (rc_infinite_loop's layout)
+
+- The lap is a figure of eight on the diagonals (P4's was an axis-aligned rectangle): the
+  north-east diagonal climbs 14 m (`InfiniteLoopHigh`) onto a bridge, crosses over the
+  north-west diagonal's underpass and carries on, high, into the barrel roll; the east lobe
+  turns right round to the south-west diagonal, the kicker and the gap, and descends back
+  to the deck; under the bridge; the west lobe turns left: the wall ride in a 5 m dip
+  (`ilDip`; the pit is 8 m under the deck), the spiral climbing 12 m and the descent off
+  it, onto the start straight and the loop. ~2.2 km, a lap 88-94 s on the pilot.
+- The closure is solved by Newton's method on five unknowns (`ilClose`, a
+  finite-difference Jacobian): the last corner's angle, the west lobe's two legs, the
+  last descent and the bridge's length past the crossing, against the end's heading,
+  place and height and the crossing (the bridge's point `ilCross` m along its level deck
+  on the underpass's centre line, seen from above). The underpass runs `ilPast` m past
+  that point; the descent after the landing is measured from where the landing ends.
+- Ten gates: after each stunt and each corner run that ends a leg; the wall's gate sits
+  on the dip's flat (its spawn must hold a standing car: TestRaceRespawnSpots).

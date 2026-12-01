@@ -22,14 +22,17 @@ test("overview: stunt roads are played on too (rc_infinite_loop: the lap is fram
   const { readFileSync } = await import("node:fs");
   const map = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop.json", import.meta.url)));
   const o = overview(map);
-  // The lap spans about 330 x 540 m: the camera sits over its middle, high enough to see it all.
+  // The figure of eight spans about 630 x 580 m: the camera sits over its middle
+  // (the paddock and the lap's hulls), high enough to see it all.
+  const mid = (b) => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
   assert.ok(o.eye[1] > 400, `eye ${o.eye}`);
-  assert.ok(o.eye[0] > 100 && o.eye[0] < 250 && o.eye[2] < -100, `eye ${o.eye}`);
+  const [cx, cz] = mid(playBounds(map));
+  assert.ok(Math.abs(o.eye[0] - cx) < 1 && Math.abs(o.eye[2] - cz) < 1 && cz < -100, `eye ${o.eye}`);
   // Past the renderer's 400 m far plane: the camera carries its own, far enough for the lap's corners.
   const b = playBounds(map), corner = Math.hypot(o.eye[1] - 30, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2);
   assert.ok(o.far >= corner, `far ${o.far} < ${corner}`);
   // The sea (24 m under the deck) is backdrop: the bounds are the lap's and the paddock's.
-  assert.ok(b.x0 > -40 && b.z1 < 120 && b.z0 > -480, `bounds ${JSON.stringify(b)}`);
+  assert.ok(b.x0 > -260 && b.x1 < 420 && b.z1 < 150 && b.z0 > -480, `bounds ${JSON.stringify(b)}`);
   // A small map keeps the renderer's far plane.
   assert.equal(overview({ boxes: [box(-20, -1, -20, 20, 0, 20)], spawns: [[0, 0, 0]] }).far, undefined);
   assert.equal(playBounds({ boxes: [] }), null);
