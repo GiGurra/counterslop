@@ -252,9 +252,9 @@ func (s *Server) fireFront(p *Player, car *Car, it *CarItem) {
 		s.sendAll(carEvent{T: "car", Ev: "beam", Item: it.ID, At: o, To: &end, Car: car.ID, By: p.ID})
 	case "rocket", "orb":
 		v := Vec3{d[0] * it.Speed, d[1] * it.Speed, d[2] * it.Speed}
-		sv := car.sim.Vel // it leaves with the car's speed too (along the heading)
-		if f := sv[0]*d[0] + sv[2]*d[2]; f > 0 {
-			v[0], v[2] = v[0]+d[0]*f, v[2]+d[2]*f
+		sv := car.sim.Vel // it leaves with the car's speed too (along its nose, in 3D: up a loop's side too; a level car's as ever)
+		if f := sv[0]*d[0] + sv[1]*d[1] + sv[2]*d[2]; f > 0 {
+			v[0], v[1], v[2] = v[0]+d[0]*f, v[1]+d[1]*f, v[2]+d[2]*f
 		}
 		s.addGear(&carGear{Item: it.ID, Pos: o, Vel: v, it: it, by: p.ID, car: car.ID, Armed: true})
 		s.sendAll(carEvent{T: "car", Ev: "fire", Item: it.ID, At: o, Car: car.ID, By: p.ID})

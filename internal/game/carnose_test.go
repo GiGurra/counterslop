@@ -268,3 +268,40 @@ func TestCarSpeedInCarFrame(t *testing.T) {
 		}
 	}
 }
+
+// tk_3102fae6: a rocket fired from a stunt car leaves with the car's speed
+// along its nose (up a loop's side too: the car's speed in the ground plane
+// is near 0 there, and only that was added).
+func TestRocketCarriesCarSpeedInLoop(t *testing.T) {
+	s := authServer(t)
+	s.Test = true
+	if err := s.ResetWorldOn("lab_stunt"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	car := s.cars[0]
+	it := CarItemOf("hotfix_missiles")
+	p := &Player{ID: 1}
+	m := s.Map
+	w := sim.NewWorld(&m)
+	checked := 0
+	for i := range 1400 {
+		w.StepCar(car.spec, &car.sim, sim.CarInput{Throttle: 1}, 0.01)
+		_, up, fw := sim.CarAxes(&car.sim)
+		if math.Abs(up[1]) > 0.3 || i%5 != 0 { // up (or down) a loop's side
+			continue
+		}
+		s.fireFront(p, car, it)
+		g := s.gear[len(s.gear)-1]
+		along := g.Vel[0]*fw[0] + g.Vel[1]*fw[1] + g.Vel[2]*fw[2]
+		cv := car.sim.Vel[0]*fw[0] + car.sim.Vel[1]*fw[1] + car.sim.Vel[2]*fw[2]
+		if math.Abs(along-(it.Speed+math.Max(0, cv))) > 1e-6 {
+			t.Fatalf("step %d: the rocket %.1f m/s along the nose, want %.1f + the car's %.1f", i, along, it.Speed, cv)
+		}
+		checked++
+	}
+	if checked == 0 {
+		t.Fatal("never up a loop's side")
+	}
+}
