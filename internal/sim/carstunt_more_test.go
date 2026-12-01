@@ -119,3 +119,29 @@ func TestStuntCorners(t *testing.T) {
 		t.Fatal("carAtan2")
 	}
 }
+
+// Off a kicker's lip from any phase of the step: a front wheel's probe just
+// past the edge (the car pitched up: the probe leans back) finds the road's
+// vertical end face; that is no ground, so the car leaves the lip still
+// climbing, never turned straight down (rc_infinite_loop's racecar: off the
+// lip at -12 m/s down, into the gap).
+func TestStuntLipEndFace(t *testing.T) {
+	w, m := stuntWorld(t)
+	for _, typ := range carTypes {
+		sp := carSpecs(t)[typ]
+		fr := laneFrames(m, "jump")
+		for k := range 40 {
+			c := NewCar(sp, vAdd(fr[0].P, fr[0].F, 2+float64(k)*0.031), 0)
+			d := &stuntDriver{fr: fr, sp: sp}
+			for range 1200 {
+				w.StepCar(sp, c, d.input(c), 0.01)
+				if !c.OnGround && c.Pos[1] > 5 {
+					break
+				}
+			}
+			if c.OnGround || c.Vel[1] < 2 {
+				t.Fatalf("%s, offset %d: off the lip at %v going %v (ground %v)", typ, k, c.Pos, c.Vel, c.OnGround)
+			}
+		}
+	}
+}

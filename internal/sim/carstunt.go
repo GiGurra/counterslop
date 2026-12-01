@@ -25,6 +25,7 @@ import (
 // pushed out of hulls and boxes; the other cars as in the classic model.
 const (
 	carSlopeG    = 0.5   // of gravity along the road's surface (the classic model's slope pull)
+	carProbeFace = 0.5   // the least cosine between a wheel's probe and the face it finds
 	carProbeUp   = 0.5   // m: the wheel probes start this far over the wheel's travel
 	carAlign     = 40.0  // per second: the body's up turns onto the road's
 	carRight     = 12.0  // per second: after a scrappy landing
@@ -270,7 +271,11 @@ func (w *World) stuntMove(sp *CarSpec, c *Car, dt float64) {
 		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top)
 		t, n, k, ok := w.stuntRay(o, down, reach)
 		e[i] = t - top // the ground's distance under the car's floor plane
-		if ok && e[i] <= sp.Travel+snap {
+		// A face nearly along the car's up (a road's end, a box's side, seen
+		// from a wheel just past an edge: the probe leans with the car) is
+		// no ground: driving off a kicker's lip, its end face would turn the
+		// car's speed straight down.
+		if ok && e[i] <= sp.Travel+snap && -vDot(n, down) >= carProbeFace {
 			c.Contact |= 1 << i
 			nsum = vAdd(nsum, n, 1)
 			ksum += k
