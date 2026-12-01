@@ -2129,6 +2129,7 @@ export function installTestApi(g) {
         driveProbe: g.testCtl.driveProbe ?? null, // driveProbe's samples (tk_e6e1b1f1)
         driveSummary: g.testCtl.driveSummary ?? null, // ... and their totals
         sfxPeak: g.testCtl.sfxPeak ?? null, // sfxPeak's last measure
+        lateCompiles: g.gfx?.stats?.().lateCompiles ?? null, // WebGPU: pipelines made mid-game (a frame waits on the driver: a spike)
         oneShots: { ...oneShotStats, pending: pendingRenders(), voices: voiceCount() }, // gen/synth/oneshot.js: buffered/live plays, renders, voices
         carAim: g.testCtl.carAim ?? null, // the car front weapon's aim reticle (main.js updateCarReticle): {at, t, hit, item, screen, rayOff, elOff, px}
         chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)

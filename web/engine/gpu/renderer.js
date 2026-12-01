@@ -205,6 +205,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const progs = [];
   // The background compiles since the last setMap (loadStep: "compiling shaders n/m").
   const compiles = { gen: 0, total: 0, done: 0 };
+  const lateCompiles = []; // pipelines created synchronously while no map was loading (frame spikes)
   function compileStarted() {
     const gen = compiles.gen;
     compiles.total++;
@@ -268,8 +269,10 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
         .catch((err) => { p.failed = String(err.message || err); console.error(`WebGPU pipeline ${p.name}:`, p.failed); }).finally(fin);
       return null;
     }
+    const t0 = performance.now();
     e = { pipe: device.createRenderPipeline(desc) };
     p.pipes.set(key, e);
+    if (!isLoading() && lateCompiles.length < 64) lateCompiles.push({ name: p.name, key, ms: Math.round((performance.now() - t0) * 10) / 10 }); // made mid-game: a frame waits on the driver (stats lateCompiles)
     return e.pipe;
   }
   function bind0(p) {
@@ -1294,6 +1297,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
+      lateCompiles: [...lateCompiles],
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),

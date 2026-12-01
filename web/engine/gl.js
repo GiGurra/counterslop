@@ -73,17 +73,25 @@ export function createRenderer(canvas, look, ctx = {}) {
   // The background compiles since the last setMap (loadStep: "compiling shaders n/m").
   let compiling = [];
   const compiled = (p) => { if (p.pending) compiling.push(p); return p; };
+  // Programs compiled while no map loads (a variant first needed mid-game: the first
+  // dynamic light, a lamp's shadows): async (KHR_parallel_shader_compile) or a frame
+  // waiting on the driver (stats lateCompiles: frame spikes, tk_e6e1b1f1).
+  const lateCompiles = [];
+  let initDone = false; // set when the renderer is built (its own first programs aren't late)
+  const late = (name, p, ms) => { if (initDone && !loading && !gridStep && lateCompiles.length < 64) lateCompiles.push({ name, async: !!p.pending, ms: Math.round(ms * 10) / 10 }); return p; };
   function variant(lights, shadows, async = true) {
     const key = `${+lights}${+shadows}`;
     if (!variants[key]) {
       const defs = [...(lights ? ["HAS_LIGHTS"] : []), ...(shadows ? ["HAS_LIGHT_SHADOWS"] : [])];
-      variants[key] = { defs, maps: {}, solid: compiled(program(gl, SOLID_VS, solidFS(pal, defs), async ? par : null)) };
+      const t0 = performance.now(), solid = compiled(program(gl, SOLID_VS, solidFS(pal, defs), async ? par : null));
+      variants[key] = { defs, maps: {}, solid: late(`solid${key}`, solid, performance.now() - t0) };
     }
     const v = variants[key];
     if (usedKinds && !v.maps[usedKey]) {
       const t0 = performance.now();
       v.maps[usedKey] = compiled(program(gl, MAP_VS, mapFS(pal, look.materials, v.defs, usedKinds), async ? par : null));
       loadMs.compile += performance.now() - t0;
+      late(`map${key}`, v.maps[usedKey], performance.now() - t0);
     }
     return { map: v.maps[usedKey] || null, solid: v.solid, defs: v.defs, key: usedKey };
   }
@@ -553,7 +561,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     const q = mapVao ? opts.shadowQuality : 0;
     return {
       shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
-      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris,
+      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris, lateCompiles: [...lateCompiles],
       drawn, aa: lastPlan.label, renderScale: lastPlan.scale, target: lastPlan.direct ? null : [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
@@ -971,6 +979,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
   // destroyed(): destroy() ran and the context / device really has ended (tests: no leak).
+  initDone = true;
   return { setMap, setOptions, frame, project, stats, canRender, info, sync, addDynamicLight, bakeLightShadows, loading: () => loading || !!gridStep, loadStep, pollGpu: pollTimers, probe, destroy, destroyed: () => destroyed && gl.isContextLost() };
 }
 

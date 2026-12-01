@@ -254,3 +254,13 @@ section largest first. `sv_prof reset` measures afresh.
 
 The server reads the wall clock only in `profClock` (allowed in `TestWallNowOnlyWhereAllowed`:
 a report of how long work took); tests inject a scripted clock (`Server.prof.now`).
+
+## Shader compiles mid-game: `lateCompiles`
+
+Both renderers list the programs (WebGL) or pipelines (WebGPU, those created
+synchronously) made while no map was loading, in `gfx.stats().lateCompiles` (and the test
+state's `lateCompiles`): a variant first needed mid-game (the first dynamic light, a
+render state not seen before) is a frame that waits on the driver, a spike on a phone
+(tk_e6e1b1f1). race-pickups and stunt-boostpad assert none on the way through power-ups and
+boost pads; a settings change that needs a new variant (race-fx-lights-webgpu) lists its own.
+
