@@ -19,19 +19,25 @@ const OVERHEAD_M = 3, CEILING_FRAC = 0.25;
 
 // Pure: the map's footprint, its floor-level boxes in drawing order (low to
 // high) and its overhead boxes (`over`, also low to high), ceilings left out.
+//
+// Heights are counted from the map's floor (`base`: its lowest spawn's feet, 0
+// without spawns): a map played 30 m up (rc_infinite_loop's deck over the data
+// sea) shades and sorts as one on the ground does.
 export function radarLayout(map) {
-  const boxes = (map?.boxes || []).filter((b) => b.max[1] > -0.5);
+  const ys = (map?.spawns || []).map((p) => p[1]);
+  const base = ys.length ? Math.min(...ys) : 0;
+  const boxes = (map?.boxes || []).filter((b) => b.max[1] > base - 0.5);
   const roads = radarRoads(roadHulls(map));
   if (!boxes.length && !roads.length) return null;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const b of boxes) { x0 = Math.min(x0, b.min[0]); z0 = Math.min(z0, b.min[2]); x1 = Math.max(x1, b.max[0]); z1 = Math.max(z1, b.max[2]); }
   for (const r of roads) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
   const area = (x1 - x0) * (z1 - z0), byTop = (a, b) => a.max[1] - b.max[1];
-  const high = (b) => b.min[1] >= OVERHEAD_M;
+  const high = (b) => b.min[1] >= base + OVERHEAD_M;
   const ceiling = (b) => high(b) && (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]) > CEILING_FRAC * area;
   const order = boxes.filter((b) => !high(b)).sort(byTop);
   const over = boxes.filter((b) => high(b) && !ceiling(b)).sort(byTop);
-  return { x0, z0, x1, z1, w: x1 - x0, d: z1 - z0, order, over, roads };
+  return { x0, z0, x1, z1, w: x1 - x0, d: z1 - z0, order, over, roads, base };
 }
 
 // Pure: the roads (their hulls: engine/roadmesh.js roadHulls) as the radar draws them:
@@ -92,13 +98,13 @@ export function createRadar() {
     const g = bg.getContext("2d");
     const px = (x) => (x - layout.x0) * PX_PER_M, pz = (z) => (z - layout.z0) * PX_PER_M;
     for (const b of layout.order) {
-      const v = radarShade(b.max[1]);
+      const v = radarShade(b.max[1] - layout.base);
       g.fillStyle = css([v, v * 1.02, v * 1.08]);
       g.fillRect(px(b.min[0]), pz(b.min[2]), (b.max[0] - b.min[0]) * PX_PER_M, (b.max[2] - b.min[2]) * PX_PER_M);
-      if (b.max[1] > 0.15) { g.strokeStyle = "rgba(0,0,0,0.35)"; g.lineWidth = 1; g.strokeRect(px(b.min[0]) + 0.5, pz(b.min[2]) + 0.5, (b.max[0] - b.min[0]) * PX_PER_M - 1, (b.max[2] - b.min[2]) * PX_PER_M - 1); }
+      if (b.max[1] - layout.base > 0.15) { g.strokeStyle = "rgba(0,0,0,0.35)"; g.lineWidth = 1; g.strokeRect(px(b.min[0]) + 0.5, pz(b.min[2]) + 0.5, (b.max[0] - b.min[0]) * PX_PER_M - 1, (b.max[2] - b.min[2]) * PX_PER_M - 1); }
     }
     for (const r of layout.roads) { // the roads over the floor plan, low to high
-      const v = radarShade(r.top) * (r.edge ? 0.7 : 1);
+      const v = radarShade(r.top - layout.base) * (r.edge ? 0.7 : 1);
       g.fillStyle = css([v, v * 1.02, v * 1.08]);
       g.beginPath();
       r.pts.forEach(([x, z], i) => (i ? g.lineTo(px(x), pz(z)) : g.moveTo(px(x), pz(z))));
@@ -197,5 +203,6 @@ export function createRadar() {
     else { g.font = "13px ui-monospace, monospace"; g.fillStyle = "#fffa"; g.textAlign = "left"; g.fillText(mapName, 8, 14); }
   }
 
-  return { draw, get seen() { return [...lastSeen.keys()]; } };
+  // seen: the enemies shown; roads: the road outlines drawn (the stunt roads' hulls).
+  return { draw, get seen() { return [...lastSeen.keys()]; }, get roads() { return layout?.roads.length || 0; } };
 }

@@ -1151,7 +1151,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (f.noGL) {
       resize();
       fov = f.fov ?? 1.3;
-      vp = mul(perspective(fov, aspect, 0.05, 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
+      vp = mul(perspective(fov, aspect, 0.05, f.far || 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
       lastPlan = plan();
       pickPrograms(lastPlan.samples); // starts their compiles
       isLoading();
@@ -1170,7 +1170,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     resize();
     fov = f.fov ?? 1.3;
     const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
-    vp = mul(perspective(fov, aspect, 0.05, 400), view);
+    vp = mul(perspective(fov, aspect, 0.05, f.far || 400), view);
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     prof.end();

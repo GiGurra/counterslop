@@ -132,17 +132,28 @@ export function createObserver({ raycast }) {
 export const BACKDROP_BELOW = 20; // m under the lowest spawn: a box topping out lower is backdrop (a sea, a void's floor)
 
 export function overview(map) {
-  if (!map?.boxes?.length) return { eye: [0, 75, 0.01], yaw: 0, pitch: -1.5 };
-  // Frame what is played on: a backdrop far below (rc_ci_pipeline's data sea,
-  // 520 m across) would put the camera past the far plane.
+  const b = playBounds(map);
+  if (!b) return { eye: [0, 75, 0.01], yaw: 0, pitch: -1.5 };
+  const { x0, x1, z0, z1 } = b, size = Math.max(x1 - x0, z1 - z0), h = size * 0.95;
+  // far: past the renderer's 400 m when the map is that big (rc_infinite_loop's lap),
+  // so its far corners are drawn, not clipped to sky.
+  return { eye: [(x0 + x1) / 2, h, (z0 + z1) / 2 + 0.01], yaw: 0, pitch: -1.5, ...(h * 1.5 > 400 ? { far: Math.ceil(h * 1.5) } : {}) };
+}
+
+// The footprint of what is played on (x0, x1, z0, z1, y1: the highest top), or null for
+// no geometry: the boxes, but a backdrop far below (rc_ci_pipeline's data sea, 520 m
+// across) left out, and the stunt roads (their hulls). The overview and the Maps
+// screen's previews (maps.js) frame it.
+export function playBounds(map) {
+  if (!map?.boxes?.length && !map?.roads?.length) return null;
   const ys = (map.spawns || []).map((p) => p[1]);
   const floor = ys.length ? Math.min(...ys) - BACKDROP_BELOW : -Infinity;
-  const play = map.boxes.filter((b) => b.max[1] >= floor);
-  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const b of [...(play.length ? play : map.boxes), ...roadHulls(map)]) { // (stunt roads: their hulls)
+  const boxes = map.boxes || [], play = boxes.filter((b) => b.max[1] >= floor);
+  let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y1 = -Infinity;
+  for (const b of [...(play.length ? play : boxes), ...roadHulls(map)]) {
     x0 = Math.min(x0, b.min[0]); x1 = Math.max(x1, b.max[0]);
     z0 = Math.min(z0, b.min[2]); z1 = Math.max(z1, b.max[2]);
+    y1 = Math.max(y1, b.max[1]);
   }
-  const size = Math.max(x1 - x0, z1 - z0);
-  return { eye: [(x0 + x1) / 2, size * 0.95, (z0 + z1) / 2 + 0.01], yaw: 0, pitch: -1.5 };
+  return x0 < Infinity ? { x0, x1, z0, z1, y1 } : null;
 }

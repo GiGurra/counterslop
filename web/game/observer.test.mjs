@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overview, BACKDROP_BELOW } from "./observer.js";
+import { overview, playBounds, BACKDROP_BELOW } from "./observer.js";
 
 const box = (x0, y0, z0, x1, y1, z1) => ({ min: [x0, y0, z0], max: [x1, y1, z1] });
 
@@ -25,4 +25,12 @@ test("overview: stunt roads are played on too (rc_infinite_loop: the lap is fram
   // The lap spans about 330 x 540 m: the camera sits over its middle, high enough to see it all.
   assert.ok(o.eye[1] > 400, `eye ${o.eye}`);
   assert.ok(o.eye[0] > 100 && o.eye[0] < 250 && o.eye[2] < -100, `eye ${o.eye}`);
+  // Past the renderer's 400 m far plane: the camera carries its own, far enough for the lap's corners.
+  const b = playBounds(map), corner = Math.hypot(o.eye[1] - 30, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2);
+  assert.ok(o.far >= corner, `far ${o.far} < ${corner}`);
+  // The sea (24 m under the deck) is backdrop: the bounds are the lap's and the paddock's.
+  assert.ok(b.x0 > -40 && b.z1 < 120 && b.z0 > -480, `bounds ${JSON.stringify(b)}`);
+  // A small map keeps the renderer's far plane.
+  assert.equal(overview({ boxes: [box(-20, -1, -20, 20, 0, 20)], spawns: [[0, 0, 0]] }).far, undefined);
+  assert.equal(playBounds({ boxes: [] }), null);
 });

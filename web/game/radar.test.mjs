@@ -54,3 +54,14 @@ test("roads on the radar: each hull's outline from above, lowest first, curbs an
   assert.ok(l.x1 >= nob.x1 && l.z0 <= nob.z0);
   assert.deepEqual(radarLayout({ boxes: [] }), null);
 });
+
+test("radarLayout counts heights from the lowest spawn: a map 30 m up shades and sorts as one on the ground", () => {
+  const box = (x, y0, y1) => ({ min: [x, y0, 0], max: [x + 4, y1, 4] });
+  const up = radarLayout({ spawns: [[0, 30, 0], [5, 31, 0]], boxes: [box(0, 29, 30), box(8, 30, 32), box(16, 34, 35), box(24, -40, -38)] });
+  assert.equal(up.base, 30);
+  assert.deepEqual(up.order.map((b) => b.min[0]), [0, 8]); // the floor and a wall, not overhead; the sea far below left out
+  assert.deepEqual(up.over.map((b) => b.min[0]), [16]);
+  const ground = radarLayout({ boxes: [box(0, -1, 0), box(8, 0, 2)] });
+  assert.equal(ground.base, 0);
+  assert.equal(radarShade(up.order[0].max[1] - up.base), radarShade(ground.order[0].max[1] - ground.base));
+});

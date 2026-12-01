@@ -11,6 +11,7 @@ import { createWorkerThumbnailer } from "../engine/thumbs.js";
 import { afterPaint, createPreviewQueue } from "./previewqueue.js";
 import { openPreviewCache, previewKey, hashString } from "./previewcache.js";
 import { radarLayout, radarShade } from "./radar.js";
+import { playBounds } from "./observer.js";
 
 const W = 384, H = 216;
 
@@ -30,18 +31,17 @@ export function createMapCatalog(look, { build = "", onPreview = () => {}, onSta
   const find = async (name) => (await load()).find((x) => x.name === name);
   const hashOf = (m) => (hashes[m.name] ??= hashString(JSON.stringify(m)));
 
-  // Three-quarter view from the south, the whole map in frame.
+  // Three-quarter view from the south, the whole map in frame: what is played on
+  // (observer.js playBounds: the stunt roads in, a backdrop far below out).
   function camera(m) {
-    let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity, y1 = 0;
-    for (const b of m.boxes) {
-      x0 = Math.min(x0, b.min[0]); x1 = Math.max(x1, b.max[0]);
-      z0 = Math.min(z0, b.min[2]); z1 = Math.max(z1, b.max[2]);
-      y1 = Math.max(y1, b.max[1]);
-    }
+    const b = playBounds(m) || { x0: 0, x1: 0, z0: 0, z1: 0, y1: 0 };
+    const { x0, x1, z0, z1 } = b, y1 = Math.max(0, b.y1);
     // Fit the width (16:9 frame) or the depth, whichever needs more distance.
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Math.max((x1 - x0) * 0.62, (z1 - z0) * 0.95);
-    return { eye: [cx, d * 0.78 + y1 * 0.4, cz + d * 0.62], yaw: 0, pitch: -0.9, fov: 0.85 };
+    const far = d * 1.6 > 400 ? { far: Math.ceil(d * 1.6) } : {}; // a big map's far side: past the renderer's 400 m
+    return { eye: [cx, d * 0.78 + y1 * 0.4, cz + d * 0.62], yaw: 0, pitch: -0.9, fov: 0.85, ...far };
   }
+
 
   // One preview drawn (and stored in the background: the card doesn't wait
   // for storage). The queue runs one at a time.
@@ -100,7 +100,7 @@ export function createMapCatalog(look, { build = "", onPreview = () => {}, onSta
     g.fillStyle = "#14181f"; g.fillRect(0, 0, c.width, c.height);
     const k = Math.min((c.width - 8) / lay.w, (c.height - 8) / lay.d), ox = (c.width - lay.w * k) / 2, oz = (c.height - lay.d * k) / 2;
     const rect = (b) => g.fillRect(ox + (b.min[0] - lay.x0) * k, oz + (b.min[2] - lay.z0) * k, Math.max(1, (b.max[0] - b.min[0]) * k), Math.max(1, (b.max[2] - b.min[2]) * k));
-    for (const b of lay.order) { const v = radarShade(b.max[1]); g.fillStyle = `rgb(${Math.round(v * 150)},${Math.round(v * 175)},${Math.round(v * 205)})`; rect(b); }
+    for (const b of lay.order) { const v = radarShade(b.max[1] - lay.base); g.fillStyle = `rgb(${Math.round(v * 150)},${Math.round(v * 175)},${Math.round(v * 205)})`; rect(b); }
     g.globalAlpha = 0.35; g.fillStyle = "#c8d4e6";
     for (const b of lay.over) rect(b);
     return (holders[name] = c.toDataURL("image/png"));

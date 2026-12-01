@@ -1,5 +1,5 @@
 {
- "description": "rc_infinite_loop (race mode on stunt roads, docs/stunt-racing.md P4): the paddock from the spawn, the whole lap from above, then the loop and the barrel roll on the start leg, the jump over the gap, the wall ride and the spiral over the data sea (changelevel from the console)",
+ "description": "rc_infinite_loop (race mode on stunt roads, docs/stunt-racing.md P4): the paddock from the spawn, the whole lap from above, then the loop and the barrel roll on the start leg, the jump over the gap, the wall ride and the spiral over the data sea (changelevel from the console; the radar on the start straight (the roads around alice), then the whole lap while she holds the scoreboard; the overview's probe pixel is the lap or the sea, not fog (its far plane past the renderer's 400 m)",
  "clients": [
   "alice",
   "bob"
@@ -112,7 +112,12 @@
       ">",
       0
      ],
-     "renderer.shaderErrors.length": 0
+     "renderer.shaderErrors.length": 0,
+     "gfx.probe.fog": false,
+     "radar.roads": [
+      ">",
+      5000
+     ]
     }
    ]
   },
@@ -204,6 +209,85 @@
    "snapshot": "spiral",
    "clients": [
     "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      30.6,
+      -40
+     ],
+     "yaw": 0,
+     "pitch": -0.1
+    }
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "radar.small": true,
+     "radar.roads": [
+      ">",
+      5000
+     ],
+     "gfx.probe.fog": false
+    }
+   ]
+  },
+  {
+   "snapshot": "radar",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "Tab"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "radar.big": true
+    }
+   ]
+  },
+  {
+   "snapshot": "radar-full",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
    ]
   }
  ]

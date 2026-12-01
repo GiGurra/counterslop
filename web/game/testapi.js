@@ -1953,7 +1953,7 @@ export function installTestApi(g) {
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts
         thumbs: (({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors }))(), // map previews: shaders compiled, light grids built, the renderer drawing them
         prediction: g.predictor && { ...g.predictor.stats, lastError: round(g.predictor.stats.lastError * 1e6) / 1e6 },
-        radar: g.radar && { spot: [...g.spot], shown: g.radar.seen, small: document.querySelector(".radar")?.style.display === "block", big: document.querySelector(".radar-big")?.style.display === "block" },
+        radar: g.radar && { spot: [...g.spot], shown: g.radar.seen, roads: g.radar.roads, small: document.querySelector(".radar")?.style.display === "block", big: document.querySelector(".radar-big")?.style.display === "block" },
         nades: g.nades && { live: g.nades.list.map((n) => ({ w: n.w, st: n.st, p: n.p })), blasts: g.nades.blastCount, events: g.nades.events, log: g.nades.log, white: +g.nades.whiteout(performance.now()).toFixed(2) },
         settings: g.settings.get(), // client cvars ("settings.fps_max_unlocked")
         map: h.map, pendingMap: h.pendingMap ?? null, vote: h.vote && { options: h.vote.options, votes: h.vote.votes, mine: h.vote.mine, done: !!h.vote.done, winner: h.vote.winner }, voteCards: document.querySelectorAll(".map-vote .mv-card").length, voteLine: document.querySelector(".map-vote .mv-title")?.textContent.replace(/\s+/g, " ").trim() ?? "",

@@ -159,7 +159,9 @@ func RcInfiniteLoop() c.Map {
 		}
 	}
 	b.Pit("void", -400, -200, -700, 700, y-8, 400)
-	b.Add(c.B(-120, y-70, -560, 450, y-68, 200, c.DataSea)) // the sea, far below, round the lap (drawn; the pit is far above it)
+	// The sea round the lap, 24 m under the deck (drawn: close enough to see from the
+	// paddock's edge within the renderer's 400 m; the pit is above it).
+	b.Add(c.B(-120, y-26, -560, 450, y-24, 200, c.DataSea))
 	// The paddock: a platform beside the grid where players stand before
 	// they are put in their cars (and watch from when every car is taken).
 	b.Add(c.B(-34, y-1, -6, -10, y, 22, c.Concrete))

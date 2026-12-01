@@ -793,7 +793,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     if (f.noGL) { // the camera (project) and the map's load state, no GPU work (lockstep harness frames)
       resize();
       fov = f.fov ?? 1.3;
-      vp = mul(perspective(fov, aspect, 0.05, 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
+      vp = mul(perspective(fov, aspect, 0.05, f.far || 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
       pickPrograms();
       lastPlan = plan(); // the AA path this frame would take (stats: aa, renderScale)
       return;
@@ -805,7 +805,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     pass("lights");
     resize();
     fov = f.fov ?? 1.3; // vertical, radians; scopes zoom by passing less
-    const proj = perspective(fov, aspect, 0.05, 400);
+    const proj = perspective(fov, aspect, 0.05, f.far || 400);
     const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
     vp = mul(proj, view);
     lg.cull(f.eye, vp);
