@@ -184,7 +184,7 @@ func (s *Server) addCar(spec *sim.CarSpec, pos sim.Vec3, yaw float64, spawn int)
 func (c *Car) sync() {
 	sc := &c.sim
 	c.Pos, c.Yaw, c.Pitch, c.Roll, c.Vel = Vec3(sc.Pos), Angle(sc.Yaw), Angle(sc.Pitch), Angle(sc.Roll), Vec3(sc.Vel)
-	c.Fwd, c.Steer, c.Contact, c.Comp, c.HP, c.Wet = Angle(sim.CarForward(sc)), Angle(sc.Steer), sc.Contact, CarComp(sc.Comp), sc.HP, sc.Wet
+	c.Fwd, c.Steer, c.Contact, c.Comp, c.HP, c.Wet = Angle(CarFwdSpeed(sc)), Angle(sc.Steer), sc.Contact, CarComp(sc.Comp), sc.HP, sc.Wet
 	c.YawVel = Angle(sc.YawVel)
 	c.Q = nil
 	if sc.Q != [4]float64{} {
@@ -429,7 +429,7 @@ const carHungWreck = 3.0
 // back-off nor a player can free them; nothing else wrecks them (not on their
 // roof). Callers hold s.mu.
 func (s *Server) carHung(c *Car, roads bool, dt float64) bool {
-	if !roads || c.Driver == 0 || (!s.raceMode() && !c.trying) || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || sim.CarSpeed(&c.sim) > 0.5 {
+	if !roads || c.Driver == 0 || (!s.raceMode() && !c.trying) || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || CarSpeedOf(&c.sim) > 0.5 { // its own speed (up a loop's side too)
 		c.hung = 0
 		return false
 	}

@@ -82,6 +82,26 @@ func CarToWorld(c *sim.Car, l Vec3) Vec3 {
 	return Vec3{c.Pos[0] + r[0], c.Pos[1] + r[1], c.Pos[2] + r[2]}
 }
 
+// CarFwdSpeed is car c's speed along its forward (m/s; < 0 reversing): a
+// stunt car's along its real nose (up a loop's side too: tk_3102fae6), a
+// level car's without q along its heading (sim.CarForward, the same bits).
+func CarFwdSpeed(c *sim.Car) float64 {
+	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 && c.Pitch == 0 && c.Roll == 0 {
+		return sim.CarForward(c)
+	}
+	f := sim.QRot(CarQ(c), sim.Vec3{0, 0, -1})
+	return float64(c.Vel[0]*f[0]) + float64(c.Vel[1]*f[1]) + float64(c.Vel[2]*f[2])
+}
+
+// CarSpeedOf is car c's speed (m/s): a stunt car's in 3D (up a loop's side
+// too), a classic car's on the ground (sim.CarSpeed).
+func CarSpeedOf(c *sim.Car) float64 {
+	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 {
+		return sim.CarSpeed(c)
+	}
+	return math.Sqrt(float64(c.Vel[0]*c.Vel[0]) + float64(c.Vel[1]*c.Vel[1]) + float64(c.Vel[2]*c.Vel[2]))
+}
+
 // CarLeave puts the driver of car c out over its seat, standing on top of
 // its roof (along the car's up: CarToWorld; upside down in a loop that is
 // under it, in the loop's air), moving with it (cars are solid to bodies on

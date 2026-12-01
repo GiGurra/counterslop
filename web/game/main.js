@@ -64,7 +64,7 @@ import { createConsole } from "../ui/console.js";
 import { installTestApi } from "./testapi.js";
 import { wireBox, wireBoxIn } from "../engine/debugdraw.js";
 import { WEAPONS, FIRE_SOUND, muzzleLight as muzzleLightOf } from "../assets/weapons/index.js";
-import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach, SeatEye } from "./shared.gen.js";
+import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach, SeatEye, CarFwdSpeed } from "./shared.gen.js";
 import { createObserver, MODE_NAMES } from "./observer.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { NET_SCHEMA_HASH } from "../engine/netdelta.js";
@@ -2087,7 +2087,7 @@ function render(now, alpha, latch, dt = 0) {
     if (me.car && me.carState && !me.dead) { // driving: our car where we predict it, between the last two commands
       const c = me.carState, pc = pv.car?.id === me.car ? pv.car : c;
       const y = lerpAngle(pc.yaw, c.yaw, alpha);
-      ownCar = { id: me.car, fwd: -Math.sin(c.yaw) * c.vel[0] - Math.cos(c.yaw) * c.vel[2], fx: ownCarFx,
+      ownCar = { id: me.car, fwd: CarFwdSpeed(c), fx: ownCarFx, // fwd: along its real nose (shared: up a loop's side too)
         car: { ...c, pos: pc.pos.map((v, i) => lerp(v, c.pos[i], alpha) + predictor.error[i]), yaw: y, pitch: lerp(pc.pitch, c.pitch, alpha), roll: lerp(pc.roll, c.roll, alpha), steer: lerp(pc.steer, c.steer, alpha) } };
       // A stunt car under the chase camera: the view's frame turned with it (carcam.js stuntFrame),
       // and its heading taken in that frame (the world heading flips over a loop's top).

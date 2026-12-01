@@ -17,7 +17,7 @@ import { chain, translate, scale, wrapPi } from "../engine/math.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
-import { CarQOf } from "./shared.gen.js";
+import { CarQOf, CarSpeedOf } from "./shared.gen.js";
 
 const NO_Q = [0, 0, 0, 0];
 import { poseFrames, rayModel } from "../gen/boxmodel.js";
@@ -286,7 +286,7 @@ export function carHud(me, cars, reach, pitLanes = []) {
   if (me.car && me.carState) {
     const sp = carSpec(me.carType), c = me.carState, g = me.carGear || {};
     const item = (id, n) => (id ? { id, name: carItem(id)?.name || id, n: n | 0, kind: carItem(id)?.kind || "" } : null);
-    return { role: "driver", name: sp?.name || me.carType, kmh: Math.round(Math.hypot(c.vel[0], c.vel[2]) * 3.6), hp: c.hp, maxHP: g.mhp || sp?.hp || c.hp,
+    return { role: "driver", name: sp?.name || me.carType, kmh: Math.round(CarSpeedOf(c) * 3.6), hp: c.hp, maxHP: g.mhp || sp?.hp || c.hp,
       front: item(g.fi, g.fn), rear: item(g.ri, g.rn), boost: Math.round(c.boost * 10) / 10, slip: c.slip > 0, ...(c.pad > 0 ? { pad: true } : {}), // a boost pad's push on (sim Car.Pad): the speedo flashes
       ...((pitLanes || []).some((z) => c.pos.every((v, i) => v >= z.min[i] && v <= z.max[i])) ? { pit: true } : {}),
       ...((cars || []).some((x) => x.id === me.car && x.sh) ? { shield: true } : {}), // a Code Freeze (pickups.go)

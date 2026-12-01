@@ -236,3 +236,35 @@ func TestRaceRivalInCarFrame(t *testing.T) {
 		t.Fatal("never upside down")
 	}
 }
+
+// tk_3102fae6: a stunt car's speed and its speed along its nose are the
+// car's own through a loop (every type): up a loop's side the ground-plane
+// speed is near 0 while the car goes on at speed (the speedo, the wheels'
+// spin, a bot's stuck check, the hung check read it).
+func TestCarSpeedInCarFrame(t *testing.T) {
+	m := maps.Find("lab_stunt")()
+	w := sim.NewWorld(&m)
+	lane := m.Cars[0]
+	for _, sp := range CarTypes {
+		c := sim.NewCar(sp, sim.Vec3(lane.Pos), lane.Yaw)
+		bad, flatMin, ownMin := 0, math.Inf(1), math.Inf(1)
+		for range 1400 {
+			w.StepCar(sp, c, sim.CarInput{Throttle: 1}, 0.01)
+			_, up, fw := sim.CarAxes(c)
+			if up[1] < 0.3 && up[1] > -0.3 { // up a loop's side
+				flatMin, ownMin = math.Min(flatMin, sim.CarSpeed(c)), math.Min(ownMin, CarSpeedOf(c))
+			}
+			v := math.Sqrt(c.Vel[0]*c.Vel[0] + c.Vel[1]*c.Vel[1] + c.Vel[2]*c.Vel[2])
+			along := c.Vel[0]*fw[0] + c.Vel[1]*fw[1] + c.Vel[2]*fw[2]
+			if math.Abs(CarSpeedOf(c)-v) > 1e-9 || math.Abs(CarFwdSpeed(c)-along) > 1e-9 {
+				bad++
+			}
+		}
+		if bad > 0 {
+			t.Errorf("%s: the speed off the car's own %d of 1400 steps", sp.ID, bad)
+		}
+		if !(ownMin > 2*flatMin) { // what the speedo and the stuck check read before
+			t.Errorf("%s: up the loop's side the ground-plane speed %.1f, the car's %.1f", sp.ID, flatMin, ownMin)
+		}
+	}
+}

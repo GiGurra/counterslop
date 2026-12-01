@@ -302,7 +302,7 @@ func (s *Server) aiRoad(p *Player, car *Car, c Cmd) Cmd {
 	rs.pl.L = s.aiRoadLine
 	in, _ := rs.pl.Input(car.spec, &car.sim, car.spec.TopSpeed*raceSkill[s.aiDifficulty()])
 	thr, steer := in.Throttle, in.Steer
-	speed := sim.CarSpeed(&car.sim)
+	speed := CarSpeedOf(&car.sim) // its own (up a loop's side the ground-plane speed is near 0: not stuck)
 	if rs.back > 0 {
 		rs.back--
 		thr, steer = -1, -rs.steer
