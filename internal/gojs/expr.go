@@ -651,8 +651,9 @@ func (t *tr) composite(x *ast.CompositeLit) string {
 // per-iteration like Go 1.22's.
 func (t *tr) funcLit(x *ast.FuncLit) string {
 	sig := t.info.Types[x].Type.(*types.Signature)
-	saved, savedBrk := t.out, t.brk
-	t.out, t.brk = &bytes.Buffer{}, nil
+	saved, savedBrk, savedRet := t.out, t.brk, t.ret
+	t.out, t.brk, t.ret = &bytes.Buffer{}, nil, ""
+	defer func() { t.ret = savedRet }()
 	params := t.params(sig)
 	t.ind++
 	t.stmts(x.Body.List)

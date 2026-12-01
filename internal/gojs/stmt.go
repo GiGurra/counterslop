@@ -35,7 +35,24 @@ func (t *tr) stmt(s ast.Stmt) {
 			for _, r := range s.Results {
 				parts = append(parts, t.returnExpr(r))
 			}
-			t.line("return [%s];", strings.Join(parts, ", "))
+			if t.ret == "" {
+				t.line("return [%s];", strings.Join(parts, ", "))
+				break
+			}
+			// every value first (one may call this function again), then into the array
+			t.line("{")
+			t.ind++
+			tmps := make([]string, len(parts))
+			for i, p := range parts {
+				tmps[i] = t.temp()
+				t.line("const %s = %s;", tmps[i], p)
+			}
+			for i, v := range tmps {
+				t.line("%s[%d] = %s;", t.ret, i, v)
+			}
+			t.line("return %s;", t.ret)
+			t.ind--
+			t.line("}")
 		}
 	case *ast.BlockStmt:
 		t.line("{")

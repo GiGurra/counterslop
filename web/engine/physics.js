@@ -83,7 +83,8 @@ export function createPhysics() {
     hasMovers: () => (world.movers?.length ?? 0) > 0,
     // How far a car's front shot from o along d gets within max through the map (its boxes
     // and roads): the server's own (car_shared.go CarShotWorld; carreticle.js aims with it).
-    carShot(o, d, max) { bounds ??= MapBounds(world.boxes); return CarShotWorld(world, world.boxes, bounds[0], bounds[1], o, d, max); },
+    carShot(o, d, max) { bounds ??= [...MapBounds(world.boxes)]; // kept: a copy (a multi-result function returns its one reused array)
+      return CarShotWorld(world, world.boxes, bounds[0], bounds[1], o, d, max); },
     // Where a ray first meets a road within maxT (maxT: none): bullets stop there.
     rayRoads: (o, d, maxT) => World_RayRoads(world, o, d, maxT)[0],
   };

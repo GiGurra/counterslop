@@ -85,11 +85,17 @@ func qNorm(q [4]float64) [4]float64 {
 }
 
 // QRot is v turned by the unit quaternion q.
+// t = 2 (u x v), the result v + w t + u x t (u = q's vector part, w its
+// scalar), written out in scalars: the same operations in the same order as
+// with vCross/vScale, without four arrays a call in JS (tk_e6e1b1f1).
 func QRot(q [4]float64, v Vec3) Vec3 {
-	u := Vec3{q[1], q[2], q[3]}
-	t := vScale(vCross(u, v), 2)
-	ut := vCross(u, t)
-	return Vec3{v[0] + float64(q[0]*t[0]) + ut[0], v[1] + float64(q[0]*t[1]) + ut[1], v[2] + float64(q[0]*t[2]) + ut[2]}
+	t0 := float64((float64(q[2]*v[2]) - float64(q[3]*v[1])) * 2)
+	t1 := float64((float64(q[3]*v[0]) - float64(q[1]*v[2])) * 2)
+	t2 := float64((float64(q[1]*v[1]) - float64(q[2]*v[0])) * 2)
+	ut0 := float64(q[2]*t2) - float64(q[3]*t1)
+	ut1 := float64(q[3]*t0) - float64(q[1]*t2)
+	ut2 := float64(q[1]*t1) - float64(q[2]*t0)
+	return Vec3{v[0] + float64(q[0]*t0) + ut0, v[1] + float64(q[0]*t1) + ut1, v[2] + float64(q[0]*t2) + ut2}
 }
 
 // CarAxes is car c's right, up and forward (the stunt model; Q set).
@@ -490,8 +496,9 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float
 	hi := Vec3{math.Max(o[0], e[0]), 0, math.Max(o[2], e[2])}
 	slo := road.Vec3{math.Min(o[0], e[0]), math.Min(o[1], e[1]), math.Min(o[2], e[2])}
 	shi := road.Vec3{math.Max(o[0], e[0]), math.Max(o[1], e[1]), math.Max(o[2], e[2])}
-	for _, i := range w.Grid.Near(lo, hi) {
-		hl := &w.Hulls[i]
+	nn := w.Grid.NearN(lo, hi)
+	for k := 0; k < nn; k++ {
+		hl := &w.Hulls[w.Grid.Buf[k]]
 		if !road.InBounds(hl, slo, shi) { // the ray's segment misses its bounds: no hit (the loop's stacked hulls, tk_20e0417d)
 			continue
 		}
@@ -539,19 +546,25 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 		}
 		pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
 		if w.Grid != nil {
-			for _, i := range w.Grid.Near(pt, pt) {
-				hh := &w.Hulls[i]
+			nn := w.Grid.NearN(pt, pt)
+			for k := 0; k < nn; k++ {
+				hh := &w.Hulls[w.Grid.Buf[k]]
 				if !road.InBounds(hh, road.Vec3(pt), road.Vec3(pt)) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
 					continue
 				}
-				best, bn := math.Inf(-1), Vec3{0, 0, 0}
+				best, bq := math.Inf(-1), -1
 				for q := range hh.P {
-					pl := hh.P[q]
+					pl := &hh.P[q] // read in place: no copy per plane (tk_e6e1b1f1)
 					if dd := float64(pl[0]*pt[0]) + float64(pl[1]*pt[1]) + float64(pl[2]*pt[2]) - pl[3]; dd > best {
-						best, bn = dd, Vec3{pl[0], pl[1], pl[2]}
+						best, bq = dd, q
 					}
 				}
 				if best < 0 {
+					bn := Vec3{0, 0, 0}
+					if bq >= 0 {
+						pl := &hh.P[bq]
+						bn = Vec3{pl[0], pl[1], pl[2]}
+					}
 					pt = c.stuntHit(&b, pt, bn, -best, comY)
 				}
 			}

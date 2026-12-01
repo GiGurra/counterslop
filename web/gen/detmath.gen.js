@@ -5,6 +5,7 @@ export const pi4B = 3.774894707930798e-8;
 export const pi4C = 2.6951514290790595e-15;
 export const reduceMax = 536870912; // 1 << 29
 export const twoPi = 6.283185307179586; // 2 * math.Pi
+const reduce$r = [];
 export let sinC = [
   1.5896230157654656e-10,
   -2.5050747762857807e-8,
@@ -37,7 +38,13 @@ export function reduce(x) {
   }
   j %= 8;
   let z = x - y * pi4A - y * pi4B - y * pi4C;
-  return [j, z];
+  {
+    const $1 = j;
+    const $2 = z;
+    reduce$r[0] = $1;
+    reduce$r[1] = $2;
+    return reduce$r;
+  }
 }
 
 // detmath.go:66

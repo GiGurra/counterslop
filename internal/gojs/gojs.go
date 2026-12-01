@@ -193,6 +193,7 @@ type tr struct {
 	locals   map[types.Object]bool
 	tmp      int
 	brk      []string // break target per enclosing breakable stmt ("" = native)
+	ret      string   // the function's multi-result array (retScratch), "" in a closure
 }
 
 func (t *tr) errf(n ast.Node, format string, a ...any) {
@@ -340,6 +341,7 @@ func (t *tr) emit() {
 			}
 		}
 	}
+	t.retScratches()
 	t.packageVars()
 	for _, f := range t.files {
 		for _, d := range f.Decls {
@@ -511,9 +513,39 @@ func (t *tr) funcDecl(d *ast.FuncDecl) {
 	t.line("// %s", t.pos(d))
 	t.line("%sfunction %s(%s) {", exportKw(d.Name.Name), t.funcJSName(obj), strings.Join(params, ", "))
 	t.ind++
+	t.ret = retScratch(t, obj)
 	t.stmts(d.Body.List)
+	t.ret = ""
 	t.ind--
 	t.line("}")
+}
+
+// retScratch: a function with several results returns them in one array of
+// its own, reused by every call (name$r), not a new one per call: the caller
+// takes the values out of it at once (assign: const $n = f(); a = $n[0] ...),
+// before anything could call the function again. (The sim's hot paths return
+// tuples per hull tested: most of a car step's garbage, tk_e6e1b1f1.) Closures
+// return new arrays.
+func retScratch(t *tr, f *types.Func) string {
+	if f.Type().(*types.Signature).Results().Len() < 2 {
+		return ""
+	}
+	return t.funcJSName(f) + "$r"
+}
+
+// retScratches declares every multi-result function's array, before the
+// package's vars (whose initialisers may call them).
+func (t *tr) retScratches() {
+	for _, f := range t.files {
+		for _, d := range f.Decls {
+			if fd, ok := d.(*ast.FuncDecl); ok {
+				o := t.info.Defs[fd.Name]
+				if r := retScratch(t, o.(*types.Func)); r != "" && t.emitted[o] && t.dirs[o].extern == "" {
+					t.line("const %s = [];", r)
+				}
+			}
+		}
+	}
 }
 
 func (t *tr) params(sig *types.Signature) []string {

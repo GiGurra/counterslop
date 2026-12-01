@@ -12,10 +12,15 @@ export const hullCell = 8;
 
 /** @typedef {{min: number[], max: number[], v: ?number[][], t: ?number[][], p: ?number[][], f: ??number[][], part: number, road: number, piece: number, mat: string, kind: string, minSpeed: number, boost: number, boostCap: boolean, k: number}} Hull */
 
-/** @typedef {{cells: Object<string, ?number[]>, lo: number[], hi: number[]}} Grid */
+/** @typedef {{cells: Object<string, ?number[]>, lo: number[], hi: number[], buf: ?number[]}} Grid */
+const roadPart$r = [];
+const convexHull$r = [];
+const RayHull$r = [];
+const Grid_span$r = [];
+const Grid_Ray$r = [];
 
 // Start is road rd's start frame.
-// road.go:83
+// road.go:86
 export function Start(rd) {
   let sy = detmath.Sin(rd.yaw);
   let cy = detmath.Cos(rd.yaw);
@@ -26,7 +31,7 @@ export function Start(rd) {
 
 // roadEase is the share of a piece's turn done by t (0..1) with ease e: the
 // integral of a trapezoid rate rising over [0, e], flat, falling over [1-e, 1].
-// road.go:92
+// road.go:95
 export function roadEase(t, e) {
   if (e <= 0) {
     return t;
@@ -46,7 +51,7 @@ export function roadEase(t, e) {
 // roadTurn turns frame fr by the body rotation (pitch about R, yaw about U,
 // roll about F; radians): Rodrigues about the world axis they make, then the
 // basis made orthonormal again.
-// road.go:111
+// road.go:114
 export function roadTurn(fr, pitch, yaw, roll) {
   let ax = [
     pitch * fr.r[0] + yaw * fr.u[0] + roll * fr.f[0],
@@ -69,7 +74,7 @@ export function roadTurn(fr, pitch, yaw, roll) {
 
 // rodrigues is v turned about the unit axis k by the angle whose sine and
 // cosine are s and c.
-// road.go:132
+// road.go:135
 export function rodrigues(v, k, s, c) {
   let kv = vcross(k, v);
   let d = vdot(k, v) * (1 - c);
@@ -80,17 +85,17 @@ export function rodrigues(v, k, s, c) {
   ];
 }
 
-// road.go:142
+// road.go:145
 export function vdot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-// road.go:146
+// road.go:149
 export function vcross(a, b) {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
-// road.go:150
+// road.go:153
 export function vnorm(a) {
   let l = Math.sqrt(vdot(a, a));
   if (l < 1e-300) {
@@ -103,7 +108,7 @@ export function vnorm(a) {
 // piece), in steps of at most roadStep: each step turns half its rotation,
 // moves along the chord (for a circular arc exactly: ds * sinc(half angle)
 // along the half-turned forward), then turns the other half.
-// road.go:162
+// road.go:165
 export function roadAdvance(from, pc, t0, t1) {
   let fr = $clone_Frame(from);
   let n = Math.trunc(Math.ceil(pc.len * (t1 - t0) / roadStep));
@@ -136,7 +141,7 @@ export function roadAdvance(from, pc, t0, t1) {
 }
 
 // roadSections is how many sections piece pc is cut into.
-// road.go:192
+// road.go:195
 export function roadSections(pc) {
   let n = Math.trunc(Math.ceil(pc.len / roadMeshStep));
   let turn = Math.sqrt(pc.pitch * pc.pitch + pc.yaw * pc.yaw + pc.roll * pc.roll);
@@ -146,7 +151,7 @@ export function roadSections(pc) {
 
 // Frames is road rd's sections: the start, then per piece its sections'
 // ends (pieces of no length are skipped). The last is the road's end.
-// road.go:201
+// road.go:204
 export function Frames(rd) {
   let fr = Start(rd);
   let out = [$clone_Frame(fr)];
@@ -165,7 +170,7 @@ export function Frames(rd) {
 }
 
 // End is road rd's end frame.
-// road.go:219
+// road.go:222
 export function End(rd) {
   let f = Frames(rd);
   return $clone_Frame(f[(f?.length ?? 0) - 1]);
@@ -174,7 +179,7 @@ export function End(rd) {
 // roadPart is part p of profile pf as a rectangle across the road (x0..x1,
 // + right) and over the deck's surface (y0..y1); ok false: the profile has no
 // such part.
-// road.go:227
+// road.go:230
 export function roadPart(pf, p) {
   let hw = pf.width / 2;
   let y0 = -pf.thick;
@@ -186,22 +191,94 @@ export function roadPart(pf, p) {
   $sw1: {
     const $2 = p;
     if ($2 === 0 /* content.RoadDeck */) {
-      return [-hw, hw, y0, 0, pf.width > 0 && pf.thick > 0];
+      {
+        const $3 = -hw;
+        const $4 = hw;
+        const $5 = y0;
+        const $6 = 0;
+        const $7 = pf.width > 0 && pf.thick > 0;
+        roadPart$r[0] = $3;
+        roadPart$r[1] = $4;
+        roadPart$r[2] = $5;
+        roadPart$r[3] = $6;
+        roadPart$r[4] = $7;
+        return roadPart$r;
+      }
     } else if ($2 === 1 /* content.RoadCurbL */) {
-      return [-hw - cw, -hw, y0, pf.curbH, curb];
+      {
+        const $8 = -hw - cw;
+        const $9 = -hw;
+        const $10 = y0;
+        const $11 = pf.curbH;
+        const $12 = curb;
+        roadPart$r[0] = $8;
+        roadPart$r[1] = $9;
+        roadPart$r[2] = $10;
+        roadPart$r[3] = $11;
+        roadPart$r[4] = $12;
+        return roadPart$r;
+      }
     } else if ($2 === 2 /* content.RoadCurbR */) {
-      return [hw, hw + cw, y0, pf.curbH, curb];
+      {
+        const $13 = hw;
+        const $14 = hw + cw;
+        const $15 = y0;
+        const $16 = pf.curbH;
+        const $17 = curb;
+        roadPart$r[0] = $13;
+        roadPart$r[1] = $14;
+        roadPart$r[2] = $15;
+        roadPart$r[3] = $16;
+        roadPart$r[4] = $17;
+        return roadPart$r;
+      }
     } else if ($2 === 3 /* content.RoadWallL */) {
-      return [-hw - cw - pf.wallT, -hw - cw, y0, pf.wallL, pf.wallL > 0 && pf.wallT > 0];
+      {
+        const $18 = -hw - cw - pf.wallT;
+        const $19 = -hw - cw;
+        const $20 = y0;
+        const $21 = pf.wallL;
+        const $22 = pf.wallL > 0 && pf.wallT > 0;
+        roadPart$r[0] = $18;
+        roadPart$r[1] = $19;
+        roadPart$r[2] = $20;
+        roadPart$r[3] = $21;
+        roadPart$r[4] = $22;
+        return roadPart$r;
+      }
     } else if ($2 === 4 /* content.RoadWallR */) {
-      return [hw + cw, hw + cw + pf.wallT, y0, pf.wallR, pf.wallR > 0 && pf.wallT > 0];
+      {
+        const $23 = hw + cw;
+        const $24 = hw + cw + pf.wallT;
+        const $25 = y0;
+        const $26 = pf.wallR;
+        const $27 = pf.wallR > 0 && pf.wallT > 0;
+        roadPart$r[0] = $23;
+        roadPart$r[1] = $24;
+        roadPart$r[2] = $25;
+        roadPart$r[3] = $26;
+        roadPart$r[4] = $27;
+        return roadPart$r;
+      }
     }
   }
-  return [0, 0, 0, 0, false];
+  {
+    const $28 = 0;
+    const $29 = 0;
+    const $30 = 0;
+    const $31 = 0;
+    const $32 = false;
+    roadPart$r[0] = $28;
+    roadPart$r[1] = $29;
+    roadPart$r[2] = $30;
+    roadPart$r[3] = $31;
+    roadPart$r[4] = $32;
+    return roadPart$r;
+  }
 }
 
 // roadMat is the material of part p.
-// road.go:251
+// road.go:254
 export function roadMat(pf, p) {
   $sw1: {
     const $2 = p;
@@ -215,7 +292,7 @@ export function roadMat(pf, p) {
 }
 
 // roadAt is the point x across and y over the deck at frame fr.
-// road.go:262
+// road.go:265
 export function roadAt(fr, x, y) {
   return [
     fr.p[0] + fr.r[0] * x + fr.u[0] * y,
@@ -226,7 +303,7 @@ export function roadAt(fr, x, y) {
 
 // Compile is the hulls of every road, in order: road by road, piece by
 // piece, section by section, part by part.
-// road.go:272
+// road.go:275
 export function Compile(roads) {
   let out = null;
   for (let ri = 0, $1 = roads?.length ?? 0; ri < $1; ri++) {
@@ -322,7 +399,7 @@ export function Compile(roads) {
 // convexHull is the convex hull of pts (tex: each point's texture frame): its
 // planes from every triple of points with no point outside (duplicates within
 // hullEps merged), its faces, its bounds. ok false: degenerate (flat).
-// road.go:348
+// road.go:351
 export function convexHull(pts, tex) {
   let h = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], v: null, t: null, p: null, f: null, part: 0, road: 0, piece: 0, mat: "", kind: "", minSpeed: 0, boost: 0, boostCap: false, k: 0 };
   for (let i = 0, $1 = pts?.length ?? 0; i < $1; i++) {
@@ -345,7 +422,13 @@ export function convexHull(pts, tex) {
   }
   let nv = h.v?.length ?? 0;
   if (nv < 4) {
-    return [h, false];
+    {
+      const $3 = h;
+      const $4 = false;
+      convexHull$r[0] = $3;
+      convexHull$r[1] = $4;
+      return convexHull$r;
+    }
   }
   for (let i$1 = 0; i$1 < nv; i$1++) {
     for (let j$1 = i$1 + 1; j$1 < nv; j$1++) {
@@ -374,13 +457,13 @@ export function convexHull(pts, tex) {
           continue;
         }
         if (above > 0) {
-          const $3 = [-n[0], -n[1], -n[2]];
-          const $4 = -d$1;
-          n = $3;
-          d$1 = $4;
+          const $5 = [-n[0], -n[1], -n[2]];
+          const $6 = -d$1;
+          n = $5;
+          d$1 = $6;
         }
         let dup$1 = false;
-        for (let q = 0, $5 = h.p?.length ?? 0; q < $5; q++) {
+        for (let q = 0, $7 = h.p?.length ?? 0; q < $7; q++) {
           let pq = h.p[q].slice();
           if (Math.abs(pq[0] - n[0]) < hullEps && Math.abs(pq[1] - n[1]) < hullEps && Math.abs(pq[2] - n[2]) < hullEps && Math.abs(pq[3] - d$1) < hullEps) {
             dup$1 = true;
@@ -394,17 +477,29 @@ export function convexHull(pts, tex) {
     }
   }
   if ((h.p?.length ?? 0) < 4) {
-    return [h, false];
+    {
+      const $8 = h;
+      const $9 = false;
+      convexHull$r[0] = $8;
+      convexHull$r[1] = $9;
+      return convexHull$r;
+    }
   }
-  for (let q$1 = 0, $6 = h.p?.length ?? 0; q$1 < $6; q$1++) {
+  for (let q$1 = 0, $10 = h.p?.length ?? 0; q$1 < $10; q$1++) {
     (h.f ??= []).push(hullFace(h, q$1));
   }
-  return [h, true];
+  {
+    const $11 = h;
+    const $12 = true;
+    convexHull$r[0] = $11;
+    convexHull$r[1] = $12;
+    return convexHull$r;
+  }
 }
 
 // hullFace is the vertices on plane q of h, counter-clockwise seen from
 // outside (sorted by a pseudo-angle round their centroid).
-// road.go:424
+// road.go:427
 export function hullFace(h, q) {
   let pl = h.p[q].slice();
   let n = [pl[0], pl[1], pl[2]];
@@ -444,7 +539,7 @@ export function hullFace(h, q) {
 
 // pseudoAngle orders directions (x, y) by their angle from +x towards +y,
 // 0..4 (a diamond angle: monotonic in the true one, no trigonometry).
-// road.go:457
+// road.go:460
 export function pseudoAngle(x, y) {
   let ax = Math.abs(x);
   let ay = Math.abs(y);
@@ -464,19 +559,26 @@ export function pseudoAngle(x, y) {
 // RayHull is where the ray from o along d (any length; t in its units) enters
 // hull h within tmax: t and the plane it enters through. A ray starting
 // inside doesn't hit it (as RaySolid: a shadow ray from a face touching it).
-// road.go:475
+// road.go:478
 export function RayHull(h, o, d, tmax) {
   let t0 = 0;
   let t1 = tmax;
   let face = -1;
   for (let i = 0, $1 = h.p?.length ?? 0; i < $1; i++) {
-    let pl = h.p[i].slice();
-    let n = [pl[0], pl[1], pl[2]];
-    let dn = vdot(n, d);
-    let dist = pl[3] - vdot(n, o);
+    let pl = h.p[i];
+    let dn = pl[0] * d[0] + pl[1] * d[1] + pl[2] * d[2];
+    let dist = pl[3] - (pl[0] * o[0] + pl[1] * o[1] + pl[2] * o[2]);
     if (Math.abs(dn) < 1e-12) {
       if (dist < 0) {
-        return [0, -1, false];
+        {
+          const $2 = 0;
+          const $3 = -1;
+          const $4 = false;
+          RayHull$r[0] = $2;
+          RayHull$r[1] = $3;
+          RayHull$r[2] = $4;
+          return RayHull$r;
+        }
       }
       continue;
     }
@@ -490,17 +592,41 @@ export function RayHull(h, o, d, tmax) {
       t1 = t;
     }
     if (t0 > t1) {
-      return [0, -1, false];
+      {
+        const $5 = 0;
+        const $6 = -1;
+        const $7 = false;
+        RayHull$r[0] = $5;
+        RayHull$r[1] = $6;
+        RayHull$r[2] = $7;
+        return RayHull$r;
+      }
     }
   }
   if (face < 0) {
-    return [0, -1, false];
+    {
+      const $8 = 0;
+      const $9 = -1;
+      const $10 = false;
+      RayHull$r[0] = $8;
+      RayHull$r[1] = $9;
+      RayHull$r[2] = $10;
+      return RayHull$r;
+    }
   }
-  return [t0, face, true];
+  {
+    const $11 = t0;
+    const $12 = face;
+    const $13 = true;
+    RayHull$r[0] = $11;
+    RayHull$r[1] = $12;
+    RayHull$r[2] = $13;
+    return RayHull$r;
+  }
 }
 
 // InHull: point x is inside h (within eps of its faces counts).
-// road.go:507
+// road.go:509
 export function InHull(h, x, eps) {
   for (let i = 0, $1 = h.p?.length ?? 0; i < $1; i++) {
     let pl = h.p[i].slice();
@@ -511,12 +637,12 @@ export function InHull(h, x, eps) {
   return true;
 }
 
-// road.go:517
+// road.go:519
 export function hullCellOf(v) {
   return Math.trunc(Math.floor(v / hullCell));
 }
 
-// road.go:519
+// road.go:521
 export function hullKey(ix, iz) {
   return (ix + 32768) * 65536 + iz + 32768;
 }
@@ -525,7 +651,7 @@ export function hullKey(ix, iz) {
 // margin): a point inside h, or a segment meeting it, is within them, so a
 // hull it misses can be skipped exactly. A vertical loop stacks hundreds of
 // hulls in each grid cell (the grid is x, z): this keeps a step there cheap.
-// road.go:525
+// road.go:527
 export function InBounds(h, lo, hi) {
   const m = 1e-6;
   return lo[0] <= h.max[0] + m && hi[0] >= h.min[0] - m && lo[1] <= h.max[1] + m && hi[1] >= h.min[1] - m && lo[2] <= h.max[2] + m && hi[2] >= h.min[2] - m;
@@ -534,10 +660,16 @@ export function InBounds(h, lo, hi) {
 // span is the cells lo..hi (m) covers, clamped to mn..mx (cells) before
 // they are made ints (an infinite or huge bound is the grid's edge); NaN or
 // lo > hi: none (1, 0).
-// road.go:533
+// road.go:535
 export function Grid_span(g, lo, hi, mn, mx) {
   if (!(lo <= hi)) {
-    return [1, 0];
+    {
+      const $1 = 1;
+      const $2 = 0;
+      Grid_span$r[0] = $1;
+      Grid_span$r[1] = $2;
+      return Grid_span$r;
+    }
   }
   let a = Math.floor(lo / hullCell);
   let b = Math.floor(hi / hullCell);
@@ -548,15 +680,27 @@ export function Grid_span(g, lo, hi, mn, mx) {
     b = mx;
   }
   if (a > b) {
-    return [1, 0];
+    {
+      const $3 = 1;
+      const $4 = 0;
+      Grid_span$r[0] = $3;
+      Grid_span$r[1] = $4;
+      return Grid_span$r;
+    }
   }
-  return [Math.trunc(a), Math.trunc(b)];
+  {
+    const $5 = Math.trunc(a);
+    const $6 = Math.trunc(b);
+    Grid_span$r[0] = $5;
+    Grid_span$r[1] = $6;
+    return Grid_span$r;
+  }
 }
 
 // NewGrid is the broadphase over hs.
-// road.go:551
+// road.go:553
 export function NewGrid(hs) {
-  let g = { cells: {}, lo: [1, 1], hi: [0, 0] };
+  let g = { cells: {}, lo: [1, 1], hi: [0, 0], buf: null };
   for (let i = 0, $1 = hs?.length ?? 0; i < $1; i++) {
     let h = hs[i];
     if (i === 0 || hullCellOf(h.min[0]) < g.lo[0]) {
@@ -582,10 +726,25 @@ export function NewGrid(hs) {
 }
 
 // Near is the indices of the hulls whose bounds may touch the
-// box lo..hi (x, z; every hull in a cell it touches), ascending, each once.
-// road.go:579
+// box lo..hi (x, z; every hull in a cell it touches), ascending, each once: a
+// new slice (NearN for the hot paths).
+// road.go:582
 export function Grid_Near(g, lo, hi) {
-  let out = null;
+  let n = Grid_NearN(g, lo, hi);
+  let out = new Array(n).fill(0);
+  for (let k = 0; k < n; k++) {
+    out[k] = g.buf[k];
+  }
+  return out;
+}
+
+// NearN is Near into g.Buf[:n], returning n: no allocation once Buf has
+// grown. Buf is g's one buffer, so a loop over it must not query g again
+// before it is done (the sim's three callers test hulls only; one World
+// is stepped by one goroutine).
+// road.go:595
+export function Grid_NearN(g, lo, hi) {
+  let n = 0;
   const $1 = Grid_span(g, lo[0], hi[0], g.lo[0], g.hi[0]);
   let x0 = $1[0];
   let x1 = $1[1];
@@ -597,29 +756,32 @@ export function Grid_Near(g, lo, hi) {
       let c = $get(g.cells, hullKey(ix, iz), null);
       for (let $3 = 0, $4 = c?.length ?? 0; $3 < $4; $3++) {
         const i = c[$3];
-        let j = out?.length ?? 0;
-        while (j > 0 && out[j - 1] > i) {
+        let j = n;
+        while (j > 0 && g.buf[j - 1] > i) {
           j--;
         }
-        if (j > 0 && out[j - 1] === i) {
+        if (j > 0 && g.buf[j - 1] === i) {
           continue;
         }
-        (out ??= []).push(0);
-        for (let m = (out?.length ?? 0) - 1; m > j; m--) {
-          out[m] = out[m - 1];
+        if (n === (g.buf?.length ?? 0)) {
+          (g.buf ??= []).push(0);
         }
-        out[j] = i;
+        for (let m = n; m > j; m--) {
+          g.buf[m] = g.buf[m - 1];
+        }
+        g.buf[j] = i;
+        n++;
       }
     }
   }
-  return out;
+  return n;
 }
 
 // Ray is the nearest of hulls hs (g's) that the ray o + t·d meets within
 // maxT: t, the hull's index and the plane it enters through (index -1:
 // none, t = maxT). It walks g's cells along the ray's x, z (a 2D DDA) and
 // stops after the cell that holds a hit nearer than the next cell's entry.
-// road.go:610
+// road.go:629
 export function Grid_Ray(g, hs, o, d, maxT) {
   let best = maxT;
   let bi = -1;
@@ -686,7 +848,15 @@ export function Grid_Ray(g, hs, o, d, maxT) {
       tz += dz;
     }
   }
-  return [best, bi, bf];
+  {
+    const $6 = best;
+    const $7 = bi;
+    const $8 = bf;
+    Grid_Ray$r[0] = $6;
+    Grid_Ray$r[1] = $7;
+    Grid_Ray$r[2] = $8;
+    return Grid_Ray$r;
+  }
 }
 
 // Frame_fromJSON builds a Frame from parsed JSON (missing fields get Go's zero values).
@@ -708,6 +878,7 @@ export function Grid_fromJSON(v) {
     cells: v.cells ?? null,
     lo: v.lo ?? [0, 0],
     hi: v.hi ?? [0, 0],
+    buf: null,
   };
 }
 

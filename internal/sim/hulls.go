@@ -66,8 +66,9 @@ func (w *World) hullsOut(s *Body, stepping bool) bool {
 		lo := Vec3{s.Pos[0] - R, s.Pos[1], s.Pos[2] - R}
 		hi := Vec3{s.Pos[0] + R, s.Pos[1] + s.H, s.Pos[2] + R}
 		hit := false
-		for _, i := range w.Grid.Near(lo, hi) {
-			h := &w.Hulls[i]
+		nn := w.Grid.NearN(lo, hi)
+		for k := 0; k < nn; k++ {
+			h := &w.Hulls[w.Grid.Buf[k]]
 			lo = Vec3{s.Pos[0] - R, s.Pos[1], s.Pos[2] - R}
 			hi = Vec3{s.Pos[0] + R, s.Pos[1] + s.H, s.Pos[2] + R}
 			depth, n, top := roadOverlap(h, lo, hi)

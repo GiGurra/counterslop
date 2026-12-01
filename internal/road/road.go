@@ -77,6 +77,9 @@ type Grid struct {
 	// infinity) is a bounded walk, never a frozen frame (tk_20e0417d).
 	Lo [2]int `json:"lo"`
 	Hi [2]int `json:"hi"`
+	// Buf: NearN's result, reused by every call (no slice per query: in JS each
+	// was a new array, a car step's main garbage, tk_e6e1b1f1).
+	Buf []int `json:"-"`
 }
 
 // Start is road rd's start frame.
@@ -475,10 +478,9 @@ func pseudoAngle(x, y float64) float64 {
 func RayHull(h *Hull, o, d Vec3, tmax float64) (float64, int, bool) {
 	t0, t1, face := 0.0, tmax, -1
 	for i := range h.P {
-		pl := h.P[i]
-		n := Vec3{pl[0], pl[1], pl[2]}
-		dn := vdot(n, d)
-		dist := pl[3] - vdot(n, o) // > 0: o is inside this plane
+		pl := &h.P[i] // read in place (a copy and a normal per plane were most of a car step's garbage in JS: tk_e6e1b1f1)
+		dn := float64(pl[0]*d[0]) + float64(pl[1]*d[1]) + float64(pl[2]*d[2])
+		dist := pl[3] - (float64(pl[0]*o[0]) + float64(pl[1]*o[1]) + float64(pl[2]*o[2])) // > 0: o is inside this plane
 		if math.Abs(dn) < 1e-12 {
 			if dist < 0 {
 				return 0, -1, false
@@ -575,9 +577,23 @@ func NewGrid(hs []Hull) *Grid {
 }
 
 // Near is the indices of the hulls whose bounds may touch the
-// box lo..hi (x, z; every hull in a cell it touches), ascending, each once.
+// box lo..hi (x, z; every hull in a cell it touches), ascending, each once: a
+// new slice (NearN for the hot paths).
 func (g *Grid) Near(lo, hi Vec3) []int {
-	var out []int
+	n := g.NearN(lo, hi)
+	out := make([]int, n)
+	for k := range n {
+		out[k] = g.Buf[k]
+	}
+	return out
+}
+
+// NearN is Near into g.Buf[:n], returning n: no allocation once Buf has
+// grown. Buf is g's one buffer, so a loop over it must not query g again
+// before it is done (the sim's three callers test hulls only; one World
+// is stepped by one goroutine).
+func (g *Grid) NearN(lo, hi Vec3) int {
+	n := 0
 	x0, x1 := g.span(lo[0], hi[0], g.Lo[0], g.Hi[0])
 	z0, z1 := g.span(lo[2], hi[2], g.Lo[1], g.Hi[1])
 	for ix := x0; ix <= x1; ix++ {
@@ -585,22 +601,25 @@ func (g *Grid) Near(lo, hi Vec3) []int {
 			c := g.Cells[hullKey(ix, iz)]
 			for _, i := range c {
 				// insert sorted, once
-				j := len(out)
-				for j > 0 && out[j-1] > i {
+				j := n
+				for j > 0 && g.Buf[j-1] > i {
 					j--
 				}
-				if j > 0 && out[j-1] == i {
+				if j > 0 && g.Buf[j-1] == i {
 					continue
 				}
-				out = append(out, 0)
-				for m := len(out) - 1; m > j; m-- {
-					out[m] = out[m-1]
+				if n == len(g.Buf) {
+					g.Buf = append(g.Buf, 0)
 				}
-				out[j] = i
+				for m := n; m > j; m-- {
+					g.Buf[m] = g.Buf[m-1]
+				}
+				g.Buf[j] = i
+				n++
 			}
 		}
 	}
-	return out
+	return n
 }
 
 // Ray is the nearest of hulls hs (g's) that the ray o + t·d meets within

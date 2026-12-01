@@ -172,11 +172,35 @@ export const spaceSpeed = 6;
 /** @typedef {{b1: Box, d: number[], dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
 
 /** @typedef {{model: number, airAccel: number, autoBhop: boolean, hook: HookRules}} MoveRules */
+const BoatHeading$r = [];
+const carControl$r = [];
+const World_carWalls$r = [];
+const sinCos$r = [];
+const CarAxes$r = [];
+const carSpring$r = [];
+const World_stuntRay$r = [];
+const boxDist$r = [];
+const ClockJump$r = [];
+const World_moverRay$r = [];
+const roadOverlap$r = [];
+const World_RayRoads$r = [];
+const MoverSweep$r = [];
+const sweepHit$r = [];
+const rampAxis$r = [];
+const RaySolid$r = [];
+const Ray$r = [];
+const World_zoneRules$r = [];
 
 // BoatHeading is the unit vector the boat at yaw points along (x, z).
 // boat.go:55
 export function BoatHeading(yaw) {
-  return [-detmath.Sin(yaw), -detmath.Cos(yaw)];
+  {
+    const $1 = -detmath.Sin(yaw);
+    const $2 = -detmath.Cos(yaw);
+    BoatHeading$r[0] = $1;
+    BoatHeading$r[1] = $2;
+    return BoatHeading$r;
+  }
 }
 
 // StepBoat moves b by one step of dt.
@@ -480,7 +504,21 @@ export function carControl(sp, c, in_, dt) {
     st = clampAbs(st + carSlipSteer * detmath.Sin(c.slip * carSlipWobble), 1);
   }
   c.steer += (st - c.steer) * Math.min(1, carSteerK * dt);
-  return [thr, top, acc, turnRate, tyres, slipping];
+  {
+    const $3 = thr;
+    const $4 = top;
+    const $5 = acc;
+    const $6 = turnRate;
+    const $7 = tyres;
+    const $8 = slipping;
+    carControl$r[0] = $3;
+    carControl$r[1] = $4;
+    carControl$r[2] = $5;
+    carControl$r[3] = $6;
+    carControl$r[4] = $7;
+    carControl$r[5] = $8;
+    return carControl$r;
+  }
 }
 
 // carDrive applies the steering, then the engine, the brakes and the grip.
@@ -838,7 +876,13 @@ export function World_carWalls(w, sp, c) {
       }
     }
   }
-  return [wnx, wnz];
+  {
+    const $4 = wnx;
+    const $5 = wnz;
+    World_carWalls$r[0] = $4;
+    World_carWalls$r[1] = $5;
+    return World_carWalls$r;
+  }
 }
 
 // carScrape turns a car nosed into a wall (wnx, wnz: the summed outward
@@ -959,7 +1003,13 @@ export function qAxis(k, a) {
 
 // carstunt.go:69
 export function sinCos(a) {
-  return [detmath.Sin(a), detmath.Cos(a)];
+  {
+    const $1 = detmath.Sin(a);
+    const $2 = detmath.Cos(a);
+    sinCos$r[0] = $1;
+    sinCos$r[1] = $2;
+    return sinCos$r;
+  }
 }
 
 // carstunt.go:73
@@ -979,52 +1029,62 @@ export function qNorm(q) {
 }
 
 // QRot is v turned by the unit quaternion q.
-// carstunt.go:88
+// t = 2 (u x v), the result v + w t + u x t (u = q's vector part, w its
+// scalar), written out in scalars: the same operations in the same order as
+// with vCross/vScale, without four arrays a call in JS (tk_e6e1b1f1).
+// carstunt.go:91
 export function QRot(q, v) {
-  let u = [q[1], q[2], q[3]];
-  let t = vScale(vCross(u, v), 2);
-  let ut = vCross(u, t);
-  return [
-    v[0] + q[0] * t[0] + ut[0],
-    v[1] + q[0] * t[1] + ut[1],
-    v[2] + q[0] * t[2] + ut[2],
-  ];
+  let t0 = (q[2] * v[2] - q[3] * v[1]) * 2;
+  let t1 = (q[3] * v[0] - q[1] * v[2]) * 2;
+  let t2 = (q[1] * v[1] - q[2] * v[0]) * 2;
+  let ut0 = q[2] * t2 - q[3] * t1;
+  let ut1 = q[3] * t0 - q[1] * t2;
+  let ut2 = q[1] * t1 - q[2] * t0;
+  return [v[0] + q[0] * t0 + ut0, v[1] + q[0] * t1 + ut1, v[2] + q[0] * t2 + ut2];
 }
 
 // CarAxes is car c's right, up and forward (the stunt model; Q set).
-// carstunt.go:96
+// carstunt.go:102
 export function CarAxes(c) {
-  return [QRot(c.q, [1, 0, 0]), QRot(c.q, [0, 1, 0]), QRot(c.q, [0, 0, -1])];
+  {
+    const $1 = QRot(c.q, [1, 0, 0]);
+    const $2 = QRot(c.q, [0, 1, 0]);
+    const $3 = QRot(c.q, [0, 0, -1]);
+    CarAxes$r[0] = $1;
+    CarAxes$r[1] = $2;
+    CarAxes$r[2] = $3;
+    return CarAxes$r;
+  }
 }
 
-// carstunt.go:100
+// carstunt.go:106
 export function vDot(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-// carstunt.go:104
+// carstunt.go:110
 export function vCross(a, b) {
   return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
-// carstunt.go:108
+// carstunt.go:114
 export function vScale(a, k) {
   return [a[0] * k, a[1] * k, a[2] * k];
 }
 
 // vAdd is a + b·k.
-// carstunt.go:113
+// carstunt.go:119
 export function vAdd(a, b, k) {
   return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 }
 
-// carstunt.go:117
+// carstunt.go:123
 export function vLen(a) {
   return Math.sqrt(vDot(a, a));
 }
 
 // qTurn is q turned about the world axis ax (any length) by |ax|·dt.
-// carstunt.go:120
+// carstunt.go:126
 export function qTurn(q, ax, dt) {
   let l = vLen(ax);
   if (l < 1e-12) {
@@ -1034,7 +1094,7 @@ export function qTurn(q, ax, dt) {
 }
 
 // carAtan2 is atan2(y, x), deterministic (carAtan).
-// carstunt.go:129
+// carstunt.go:135
 export function carAtan2(y, x) {
   if (x > 0) {
     return carAtan(y / x);
@@ -1055,7 +1115,7 @@ export function carAtan2(y, x) {
 }
 
 // stepCarStunt is StepCar on a map with roads: carSub sub-steps of the rigid body.
-// carstunt.go:149
+// carstunt.go:155
 export function World_stepCarStunt(w, sp, c, in_, dt) {
   if (c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0) {
     c.q = QuatYPR(c.yaw, c.pitch, c.roll);
@@ -1079,7 +1139,7 @@ export function World_stepCarStunt(w, sp, c, in_, dt) {
 
 // carAngles sets Yaw, Pitch and Roll from Q (the heading's, the nose's over
 // the horizon, the roll about the nose; straight up or down the yaw stays).
-// carstunt.go:169
+// carstunt.go:175
 export function carAngles(c) {
   const $1 = CarAxes(c);
   let r = $1[0];
@@ -1098,7 +1158,7 @@ export function carAngles(c) {
   c.roll = carAtan2(-vDot(r, u0), vDot(r, r0)) + 0;
 }
 
-// carstunt.go:190
+// carstunt.go:196
 export function carRigidOf(sp, c) {
   let m = sp.mass;
   let k = m / 12;
@@ -1113,7 +1173,7 @@ export function carRigidOf(sp, c) {
 
 // inv is the inverse inertia applied to a world vector (a torque or an
 // angular impulse): into the body's axes, divided, back.
-// carstunt.go:202
+// carstunt.go:208
 export function carRigid_inv(b, v) {
   let qc = [b.q[0], -b.q[1], -b.q[2], -b.q[3]];
   let l = QRot(qc, v);
@@ -1121,7 +1181,7 @@ export function carRigid_inv(b, v) {
 }
 
 // gyro is W x (I W): the torque-free turn of a spinning body (world).
-// carstunt.go:209
+// carstunt.go:215
 export function carRigid_gyro(b, wv) {
   let qc = [b.q[0], -b.q[1], -b.q[2], -b.q[3]];
   let l = QRot(qc, wv);
@@ -1129,7 +1189,7 @@ export function carRigid_gyro(b, wv) {
 }
 
 // impulse applies impulse j at r (from the centre of mass) to car c.
-// carstunt.go:216
+// carstunt.go:222
 export function carRigid_impulse(b, c, r, j) {
   c.vel = vAdd(c.vel, j, 1 / b.m);
   c.w = vAdd(c.w, carRigid_inv(b, vCross(r, j)), 1);
@@ -1137,23 +1197,29 @@ export function carRigid_impulse(b, c, r, j) {
 
 // meff is the car's mass as felt at r along unit d (an impulse along d at r
 // changes the speed there along d by impulse / meff).
-// carstunt.go:223
+// carstunt.go:229
 export function carRigid_meff(b, r, d) {
   let rd = vCross(r, d);
   return 1 / (1 / b.m + vDot(rd, carRigid_inv(b, rd)));
 }
 
 // carSpring is the wheels' spring rate (N/m each) and their damping (N·s/m).
-// carstunt.go:237
+// carstunt.go:243
 export function carSpring(sp) {
   let om = 6.283185307179586 /* 2 * math.Pi */ * sp.freq;
   let k = sp.mass / 4 * (om * om);
-  return [k, 2 * sp.damping * Math.sqrt(k * (sp.mass / 4))];
+  {
+    const $1 = k;
+    const $2 = 2 * sp.damping * Math.sqrt(k * (sp.mass / 4));
+    carSpring$r[0] = $1;
+    carSpring$r[1] = $2;
+    return carSpring$r;
+  }
 }
 
 // carSag is how far the springs are compressed standing (m): the wheels
 // hang this far under Pos fully out, so a standing car's Pos is on the ground.
-// carstunt.go:245
+// carstunt.go:251
 export function carSag(sp) {
   let om = 6.283185307179586 /* 2 * math.Pi */ * sp.freq;
   return CarGrav / (om * om);
@@ -1162,7 +1228,7 @@ export function carSag(sp) {
 // stuntStep is one sub-step: the wheels' springs, gravity, aero and air
 // control as forces; then the tyres as impulses; the move; the body's
 // contacts as impulses.
-// carstunt.go:253
+// carstunt.go:259
 export function World_stuntStep(w, sp, c, in_, h) {
   const $1 = carControl(sp, c, in_, h);
   let thr = $1[0];
@@ -1406,7 +1472,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
 
 // carAirCap is air control's angular acceleration a while the turn rate w
 // about its axis is short of carAirRate that way (0 past it).
-// carstunt.go:466
+// carstunt.go:472
 export function carAirCap(a, w) {
   if (a > 0 && w >= carAirRate || a < 0 && w <= -2.5 /* -carAirRate */) {
     return 0;
@@ -1414,7 +1480,7 @@ export function carAirCap(a, w) {
   return a;
 }
 
-// carstunt.go:473
+// carstunt.go:479
 export function clamp01(x) {
   return Math.max(0, Math.min(1, x));
 }
@@ -1423,7 +1489,7 @@ export function clamp01(x) {
 // direction) meets within maxT: the distance, its surface's normal, the
 // road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
-// carstunt.go:479
+// carstunt.go:485
 export function World_stuntRay(w, o, d, maxT) {
   const $1 = Ray(w.boxes, o, d, maxT);
   let t = $1[0];
@@ -1438,25 +1504,36 @@ export function World_stuntRay(w, o, d, maxT) {
     best = t;
   }
   if (w.grid == null) {
-    return [best, bn, bk, bb, ok];
+    {
+      const $2 = best;
+      const $3 = bn;
+      const $4 = bk;
+      const $5 = bb;
+      const $6 = ok;
+      World_stuntRay$r[0] = $2;
+      World_stuntRay$r[1] = $3;
+      World_stuntRay$r[2] = $4;
+      World_stuntRay$r[3] = $5;
+      World_stuntRay$r[4] = $6;
+      return World_stuntRay$r;
+    }
   }
   let e = vAdd(o, d, maxT);
   let lo = [Math.min(o[0], e[0]), 0, Math.min(o[2], e[2])];
   let hi = [Math.max(o[0], e[0]), 0, Math.max(o[2], e[2])];
   let slo = [Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2])];
   let shi = [Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2])];
-  const $2 = road.Grid_Near(w.grid, lo, hi);
-  for (let $3 = 0, $4 = $2?.length ?? 0; $3 < $4; $3++) {
-    const i = $2[$3];
-    let hl = w.hulls[i];
+  let nn = road.Grid_NearN(w.grid, lo, hi);
+  for (let k = 0; k < nn; k++) {
+    let hl = w.hulls[w.grid.buf[k]];
     if (!road.InBounds(hl, slo, shi)) {
       continue;
     }
     {
-      const $5 = road.RayHull(hl, o, d, best);
-      let th = $5[0];
-      let f = $5[1];
-      let hit = $5[2];
+      const $7 = road.RayHull(hl, o, d, best);
+      let th = $7[0];
+      let f = $7[1];
+      let hit = $7[2];
       if (hit && (!ok || th < best)) {
         let pl = hl.p[f].slice();
         best = th;
@@ -1470,7 +1547,19 @@ export function World_stuntRay(w, o, d, maxT) {
       }
     }
   }
-  return [best, bn, bk, bb, ok];
+  {
+    const $8 = best;
+    const $9 = bn;
+    const $10 = bk;
+    const $11 = bb;
+    const $12 = ok;
+    World_stuntRay$r[0] = $8;
+    World_stuntRay$r[1] = $9;
+    World_stuntRay$r[2] = $10;
+    World_stuntRay$r[3] = $11;
+    World_stuntRay$r[4] = $12;
+    return World_stuntRay$r;
+  }
 }
 
 // stuntBody bounces the car's body off the hulls, the boxes and the other
@@ -1481,7 +1570,7 @@ export function World_stuntRay(w, o, d, maxT) {
 // crest). Each point
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
-// carstunt.go:517
+// carstunt.go:524
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
   const $1 = CarAxes(c);
@@ -1515,46 +1604,50 @@ export function World_stuntBody(w, sp, c) {
     }
     let pt = vAdd(vAdd(vAdd(c.pos, rt, sx), up, sy), fw, sz);
     if (w.grid != null) {
-      const $4 = road.Grid_Near(w.grid, pt, pt);
-      for (let $5 = 0, $6 = $4?.length ?? 0; $5 < $6; $5++) {
-        const i = $4[$5];
-        let hh = w.hulls[i];
+      let nn = road.Grid_NearN(w.grid, pt, pt);
+      for (let k$1 = 0; k$1 < nn; k$1++) {
+        let hh = w.hulls[w.grid.buf[k$1]];
         if (!road.InBounds(hh, pt, pt)) {
           continue;
         }
         let best = -Infinity;
-        let bn = [0, 0, 0];
-        for (let q = 0, $7 = hh.p?.length ?? 0; q < $7; q++) {
-          let pl = hh.p[q].slice();
+        let bq = -1;
+        for (let q = 0, $4 = hh.p?.length ?? 0; q < $4; q++) {
+          let pl = hh.p[q];
           {
             let dd = pl[0] * pt[0] + pl[1] * pt[1] + pl[2] * pt[2] - pl[3];
             if (dd > best) {
               best = dd;
-              bn = [pl[0], pl[1], pl[2]];
+              bq = q;
             }
           }
         }
         if (best < 0) {
+          let bn = [0, 0, 0];
+          if (bq >= 0) {
+            let pl$1 = hh.p[bq];
+            bn = [pl$1[0], pl$1[1], pl$1[2]];
+          }
           pt = Car_stuntHit(c, b, pt, bn, -best, comY);
         }
       }
     }
-    for (let i$1 = 0, $8 = w.boxes?.length ?? 0; i$1 < $8; i$1++) {
-      let bx = w.boxes[i$1];
+    for (let i = 0, $5 = w.boxes?.length ?? 0; i < $5; i++) {
+      let bx = w.boxes[i];
       if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
         continue;
       }
       {
-        const $9 = boxDist(bx, pt);
-        let best$1 = $9[0];
-        let bn$1 = $9[1];
+        const $6 = boxDist(bx, pt);
+        let best$1 = $6[0];
+        let bn$1 = $6[1];
         if (best$1 < 0) {
           pt = Car_stuntHit(c, b, pt, bn$1, -best$1, comY);
         }
       }
     }
-    for (let i$2 = 0, $10 = w.cars?.length ?? 0; i$2 < $10; i$2++) {
-      let q$1 = w.cars[i$2];
+    for (let i$1 = 0, $7 = w.cars?.length ?? 0; i$1 < $7; i$1++) {
+      let q$1 = w.cars[i$1];
       if (pt[1] <= q$1.y0 || pt[1] >= q$1.y1) {
         continue;
       }
@@ -1577,7 +1670,7 @@ export function World_stuntBody(w, sp, c) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:591
+// carstunt.go:604
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1610,7 +1703,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:617
+// carstunt.go:630
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1648,11 +1741,17 @@ export function boxDist(b, p) {
       }
     }
   }
-  return [best, bn];
+  {
+    const $2 = best;
+    const $3 = bn;
+    boxDist$r[0] = $2;
+    boxDist$r[1] = $3;
+    return boxDist$r;
+  }
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:642
+// carstunt.go:655
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];
@@ -1831,10 +1930,22 @@ export function ClockJump(movers, zones, s, t0, t1) {
   for (let $2 = 0, $3 = $1?.length ?? 0; $2 < $3; $2++) {
     const b = $1[$2];
     if (p[0] + R > b.min[0] + eps$1 && p[0] - R < b.max[0] - eps$1 && p[2] + R > b.min[2] + eps$1 && p[2] - R < b.max[2] - eps$1 && p[1] + s.h > b.min[1] + eps$1 && p[1] < b.max[1] - eps$1) {
-      return [p, false];
+      {
+        const $4 = p;
+        const $5 = false;
+        ClockJump$r[0] = $4;
+        ClockJump$r[1] = $5;
+        return ClockJump$r;
+      }
     }
   }
-  return [p, true];
+  {
+    const $6 = p;
+    const $7 = true;
+    ClockJump$r[0] = $6;
+    ClockJump$r[1] = $7;
+    return ClockJump$r;
+  }
 }
 
 // GravDir is the unit vector gravity g pulls along.
@@ -2478,9 +2589,29 @@ export function World_moverRay(w, o, d, maxT, out) {
     }
   }
   if (bi < 0) {
-    return [maxT, -1, 0, [0, 0, 0]];
+    {
+      const $4 = maxT;
+      const $5 = -1;
+      const $6 = 0;
+      const $7 = [0, 0, 0];
+      World_moverRay$r[0] = $4;
+      World_moverRay$r[1] = $5;
+      World_moverRay$r[2] = $6;
+      World_moverRay$r[3] = $7;
+      return World_moverRay$r;
+    }
   }
-  return [best, bi, bu, FaceNormal(out, bf, d)];
+  {
+    const $8 = best;
+    const $9 = bi;
+    const $10 = bu;
+    const $11 = FaceNormal(out, bf, d);
+    World_moverRay$r[0] = $8;
+    World_moverRay$r[1] = $9;
+    World_moverRay$r[2] = $10;
+    World_moverRay$r[3] = $11;
+    return World_moverRay$r;
+  }
 }
 
 // treadU is tread U's u at time t (treadBox).
@@ -2549,7 +2680,15 @@ export function roadOverlap(h, lo, hi) {
     let d1 = hi[a] - h.min[a];
     let d2 = h.max[a] - lo[a];
     if (d1 <= 0 || d2 <= 0) {
-      return [0, bn, -1];
+      {
+        const $1 = 0;
+        const $2 = bn;
+        const $3 = -1;
+        roadOverlap$r[0] = $1;
+        roadOverlap$r[1] = $2;
+        roadOverlap$r[2] = $3;
+        return roadOverlap$r;
+      }
     }
     if (d1 < best) {
       best = d1;
@@ -2566,12 +2705,20 @@ export function roadOverlap(h, lo, hi) {
   let e = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
   let top = -1;
   let ny = 0;
-  for (let q = 0, $1 = h.p?.length ?? 0; q < $1; q++) {
+  for (let q = 0, $4 = h.p?.length ?? 0; q < $4; q++) {
     let pl = h.p[q].slice();
     let r = Math.abs(pl[0]) * e[0] + Math.abs(pl[1]) * e[1] + Math.abs(pl[2]) * e[2];
     let d = pl[3] - (pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] - r);
     if (d <= 0) {
-      return [0, bn, -1];
+      {
+        const $5 = 0;
+        const $6 = bn;
+        const $7 = -1;
+        roadOverlap$r[0] = $5;
+        roadOverlap$r[1] = $6;
+        roadOverlap$r[2] = $7;
+        return roadOverlap$r;
+      }
     }
     if (d < best) {
       best = d;
@@ -2582,7 +2729,15 @@ export function roadOverlap(h, lo, hi) {
       ny = pl[1];
     }
   }
-  return [best, bn, top];
+  {
+    const $8 = best;
+    const $9 = bn;
+    const $10 = top;
+    roadOverlap$r[0] = $8;
+    roadOverlap$r[1] = $9;
+    roadOverlap$r[2] = $10;
+    return roadOverlap$r;
+  }
 }
 
 // hullsOut pushes body s out of the road hulls (one pass, then a second for
@@ -2595,16 +2750,15 @@ export function World_hullsOut(w, s, stepping) {
     let lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
     let hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
     let hit = false;
-    const $2 = road.Grid_Near(w.grid, lo, hi);
-    for (let $3 = 0, $4 = $2?.length ?? 0; $3 < $4; $3++) {
-      const i = $2[$3];
-      let h = w.hulls[i];
+    let nn = road.Grid_NearN(w.grid, lo, hi);
+    for (let k = 0; k < nn; k++) {
+      let h = w.hulls[w.grid.buf[k]];
       lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
       hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
-      const $5 = roadOverlap(h, lo, hi);
-      let depth = $5[0];
-      let n = $5[1];
-      let top = $5[2];
+      const $2 = roadOverlap(h, lo, hi);
+      let depth = $2[0];
+      let n = $2[1];
+      let top = $2[2];
       if (depth <= 0) {
         continue;
       }
@@ -2635,7 +2789,7 @@ export function World_hullsOut(w, s, stepping) {
 
 // hullsStep is the sub-step's end against the roads: out of them, and
 // walking off a road's surface downhill it stays on it (within snap below).
-// hulls.go:101
+// hulls.go:102
 export function World_hullsStep(w, s, wasGround, snap) {
   if (w.grid == null || (w.hulls?.length ?? 0) === 0) {
     return;
@@ -2657,10 +2811,18 @@ export function World_hullsStep(w, s, wasGround, snap) {
 // (maxT: none), the hull's index and the face it enters (-1, -1: none).
 // Bullets, sight lines and grenades' lines stop there (roads are solid,
 // never shot through).
-// hulls.go:122
+// hulls.go:123
 export function World_RayRoads(w, o, d, maxT) {
   if (w.grid == null || (w.hulls?.length ?? 0) === 0) {
-    return [maxT, -1, -1];
+    {
+      const $1 = maxT;
+      const $2 = -1;
+      const $3 = -1;
+      World_RayRoads$r[0] = $1;
+      World_RayRoads$r[1] = $2;
+      World_RayRoads$r[2] = $3;
+      return World_RayRoads$r;
+    }
   }
   return road.Grid_Ray(w.grid, w.hulls, o, d, maxT);
 }
@@ -2834,7 +2996,13 @@ export function MoverSweep(m) {
       hi[i$1] = Math.max(hi[i$1], m.max[i$1] + m.move[i$1]);
     }
   }
-  return [lo, hi];
+  {
+    const $2 = lo;
+    const $3 = hi;
+    MoverSweep$r[0] = $2;
+    MoverSweep$r[1] = $3;
+    return MoverSweep$r;
+  }
 }
 
 // near: the mover's swept volume comes within moverReach of the body.
@@ -3793,17 +3961,25 @@ export function sweepHit(p, h, b, dr, tol) {
     out[a] = Infinity;
     if (dr[a] === 0) {
       if (p[a] <= l || p[a] >= u) {
-        return [false, 0, 0];
+        {
+          const $7 = false;
+          const $8 = 0;
+          const $9 = 0;
+          sweepHit$r[0] = $7;
+          sweepHit$r[1] = $8;
+          sweepHit$r[2] = $9;
+          return sweepHit$r;
+        }
       }
       continue;
     }
     let ea = 1 - (u - p[a]) / dr[a];
     let eb = 1 - (l - p[a]) / dr[a];
     if (dr[a] < 0) {
-      const $7 = eb;
-      const $8 = ea;
-      ea = $7;
-      eb = $8;
+      const $10 = eb;
+      const $11 = ea;
+      ea = $10;
+      eb = $11;
     }
     out[a] = eb;
     if (ea > u0) {
@@ -3813,7 +3989,15 @@ export function sweepHit(p, h, b, dr, tol) {
     u1 = Math.min(u1, eb);
   }
   if (Math.max(u0, 0) >= Math.min(u1, 1)) {
-    return [false, 0, 0];
+    {
+      const $12 = false;
+      const $13 = 0;
+      const $14 = 0;
+      sweepHit$r[0] = $12;
+      sweepHit$r[1] = $13;
+      sweepHit$r[2] = $14;
+      return sweepHit$r;
+    }
   }
   if (u0 <= 0) {
     ax = 0;
@@ -3840,7 +4024,15 @@ export function sweepHit(p, h, b, dr, tol) {
   if (dr[ax] > 0 && to < p[ax] || dr[ax] < 0 && to > p[ax]) {
     to = p[ax];
   }
-  return [true, ax, to];
+  {
+    const $15 = true;
+    const $16 = ax;
+    const $17 = to;
+    sweepHit$r[0] = $15;
+    sweepHit$r[1] = $16;
+    sweepHit$r[2] = $17;
+    return sweepHit$r;
+  }
 }
 
 // hullAt is the hull of a body with its feet at p, h tall (unrounded).
@@ -4354,14 +4546,38 @@ export function rampAxis(b) {
   $sw1: {
     const $2 = b.ramp;
     if ($2 === 1 /* content.RampPX */) {
-      return [0, 1];
+      {
+        const $3 = 0;
+        const $4 = 1;
+        rampAxis$r[0] = $3;
+        rampAxis$r[1] = $4;
+        return rampAxis$r;
+      }
     } else if ($2 === 2 /* content.RampNX */) {
-      return [0, -1];
+      {
+        const $5 = 0;
+        const $6 = -1;
+        rampAxis$r[0] = $5;
+        rampAxis$r[1] = $6;
+        return rampAxis$r;
+      }
     } else if ($2 === 3 /* content.RampPZ */) {
-      return [2, 1];
+      {
+        const $7 = 2;
+        const $8 = 1;
+        rampAxis$r[0] = $7;
+        rampAxis$r[1] = $8;
+        return rampAxis$r;
+      }
     }
   }
-  return [2, -1];
+  {
+    const $9 = 2;
+    const $10 = -1;
+    rampAxis$r[0] = $9;
+    rampAxis$r[1] = $10;
+    return rampAxis$r;
+  }
 }
 
 // rampRun is how far v is from the low edge along the wedge's axis (not
@@ -4523,17 +4739,25 @@ export function RaySolid(o, d, b) {
   for (let a = 0; a < 3; a++) {
     if (Math.abs(d[a]) < 1e-12) {
       if (o[a] < b.min[a] || o[a] > b.max[a]) {
-        return [-1, -1, -1];
+        {
+          const $1 = -1;
+          const $2 = -1;
+          const $3 = -1;
+          RaySolid$r[0] = $1;
+          RaySolid$r[1] = $2;
+          RaySolid$r[2] = $3;
+          return RaySolid$r;
+        }
       }
       continue;
     }
     let ta = (b.min[a] - o[a]) / d[a];
     let tb = (b.max[a] - o[a]) / d[a];
     if (ta > tb) {
-      const $1 = tb;
-      const $2 = ta;
-      ta = $1;
-      tb = $2;
+      const $4 = tb;
+      const $5 = ta;
+      ta = $4;
+      tb = $5;
     }
     if (ta > t0) {
       t0 = ta;
@@ -4541,24 +4765,56 @@ export function RaySolid(o, d, b) {
     }
     t1 = Math.min(t1, tb);
     if (t0 > t1) {
-      return [-1, -1, -1];
+      {
+        const $6 = -1;
+        const $7 = -1;
+        const $8 = -1;
+        RaySolid$r[0] = $6;
+        RaySolid$r[1] = $7;
+        RaySolid$r[2] = $8;
+        return RaySolid$r;
+      }
     }
   }
   if (!IsWedge(b)) {
-    return [t0, t1, face];
+    {
+      const $9 = t0;
+      const $10 = t1;
+      const $11 = face;
+      RaySolid$r[0] = $9;
+      RaySolid$r[1] = $10;
+      RaySolid$r[2] = $11;
+      return RaySolid$r;
+    }
   }
-  const $3 = rampAxis(b);
-  let ax = $3[0];
-  let sg = $3[1];
+  const $12 = rampAxis(b);
+  let ax = $12[0];
+  let sg = $12[1];
   let h = b.max[1] - b.min[1];
   let l = b.max[ax] - b.min[ax];
   let g = (o[1] - b.min[1]) * l - rampRun(b, ax, sg, o[ax]) * h;
   let gd = d[1] * l - sg * d[ax] * h;
   if (Math.abs(gd) < 1e-12) {
     if (g > 0) {
-      return [-1, -1, -1];
+      {
+        const $13 = -1;
+        const $14 = -1;
+        const $15 = -1;
+        RaySolid$r[0] = $13;
+        RaySolid$r[1] = $14;
+        RaySolid$r[2] = $15;
+        return RaySolid$r;
+      }
     }
-    return [t0, t1, face];
+    {
+      const $16 = t0;
+      const $17 = t1;
+      const $18 = face;
+      RaySolid$r[0] = $16;
+      RaySolid$r[1] = $17;
+      RaySolid$r[2] = $18;
+      return RaySolid$r;
+    }
   }
   let ts = -g / gd;
   if (gd < 0) {
@@ -4570,9 +4826,25 @@ export function RaySolid(o, d, b) {
     t1 = Math.min(t1, ts);
   }
   if (t0 > t1) {
-    return [-1, -1, -1];
+    {
+      const $19 = -1;
+      const $20 = -1;
+      const $21 = -1;
+      RaySolid$r[0] = $19;
+      RaySolid$r[1] = $20;
+      RaySolid$r[2] = $21;
+      return RaySolid$r;
+    }
   }
-  return [t0, t1, face];
+  {
+    const $22 = t0;
+    const $23 = t1;
+    const $24 = face;
+    RaySolid$r[0] = $22;
+    RaySolid$r[1] = $23;
+    RaySolid$r[2] = $24;
+    return RaySolid$r;
+  }
 }
 
 // FaceNormal is the outward normal of face (RaySolid's) of b hit by a ray
@@ -4612,9 +4884,25 @@ export function Ray(boxes, o, d, maxT) {
     }
   }
   if (bi < 0) {
-    return [maxT, -1, [0, 0, 0]];
+    {
+      const $3 = maxT;
+      const $4 = -1;
+      const $5 = [0, 0, 0];
+      Ray$r[0] = $3;
+      Ray$r[1] = $4;
+      Ray$r[2] = $5;
+      return Ray$r;
+    }
   }
-  return [best, bi, FaceNormal(boxes[bi], bf, d)];
+  {
+    const $6 = best;
+    const $7 = bi;
+    const $8 = FaceNormal(boxes[bi], bf, d);
+    Ray$r[0] = $6;
+    Ray$r[1] = $7;
+    Ray$r[2] = $8;
+    return Ray$r;
+  }
 }
 
 // AboveSlope: that hull's bottom edge is on or above the wedge's slope (it
@@ -4667,17 +4955,35 @@ export function World_carried(w, mv) {
 // zones.go:58
 export function World_zoneRules(w, s) {
   if ((w.zones?.length ?? 0) === 0) {
-    return [1, 1];
+    {
+      const $1 = 1;
+      const $2 = 1;
+      World_zoneRules$r[0] = $1;
+      World_zoneRules$r[1] = $2;
+      return World_zoneRules$r;
+    }
   }
   let i = World_zoneOf(w, s);
   if (i < 0) {
-    return [1, 1];
+    {
+      const $3 = 1;
+      const $4 = 1;
+      World_zoneRules$r[0] = $3;
+      World_zoneRules$r[1] = $4;
+      return World_zoneRules$r;
+    }
   }
   let j = w.zones[i].jump;
   if (j <= 0) {
     j = 1;
   }
-  return [w.zones[i].g, j];
+  {
+    const $5 = w.zones[i].g;
+    const $6 = j;
+    World_zoneRules$r[0] = $5;
+    World_zoneRules$r[1] = $6;
+    return World_zoneRules$r;
+  }
 }
 
 // GravityAt is the gravity (m/s², down) a point is under: the fixed zone

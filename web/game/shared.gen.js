@@ -105,6 +105,22 @@ export const accurateFrac = 0.34;
 /** @typedef {{id: string, ammo: number, reserve: number}} Held */
 
 /** @typedef {{slots: Object<string, ?Held>, cur: string, nextShot: number, cycleEnd: number, reloadEnd: number, trigger: boolean, boostEnd: number, carry: boolean, burstLeft: number, prev: string, recoil: number, lastShot: number, shotIdx: number, useBack: string, pin: number, thrown: number}} Inventory */
+const CarNose$r = [];
+const ShotView$r = [];
+const Model_Seeded$r = [];
+const ModelPart_box$r = [];
+const PoseAim$r = [];
+const RayModel$r = [];
+const recoilAngles$r = [];
+const SeatLocal$r = [];
+const wallMat$r = [];
+const MapBounds$r = [];
+const Registry_fire$r = [];
+const Registry_fireAs$r = [];
+const Registry_trigger$r = [];
+const Registry_throwTick$r = [];
+const NadeLaunch$r = [];
+const NadeLaunchG$r = [];
 
 // CarInputOf is the driver's car input from a command's move axes f, r and
 // buttons b: the jump button is the handbrake, +boost the boost.
@@ -198,7 +214,13 @@ export function CarNose(sp, sc) {
   let cp = detmath.Cos(sc.pitch);
   let l = sp.size[2] / 2 + 0.3;
   let o = [sc.pos[0] + hx * l, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l];
-  return [o, [hx * cp, sn, hz * cp]];
+  {
+    const $2 = o;
+    const $3 = [hx * cp, sn, hz * cp];
+    CarNose$r[0] = $2;
+    CarNose$r[1] = $3;
+    return CarNose$r;
+  }
 }
 
 // CarShotWorld is how far a front shot from o along d (a unit vector) gets within
@@ -275,9 +297,21 @@ export function MoveInput(c, prevB, body) {
 // cmd_shared.go:44
 export function ShotView(c) {
   if (c.sv) {
-    return [c.sy, c.sp];
+    {
+      const $1 = c.sy;
+      const $2 = c.sp;
+      ShotView$r[0] = $1;
+      ShotView$r[1] = $2;
+      return ShotView$r;
+    }
   }
-  return [c.y, c.p];
+  {
+    const $3 = c.y;
+    const $4 = c.p;
+    ShotView$r[0] = $3;
+    ShotView$r[1] = $4;
+    return ShotView$r;
+  }
 }
 
 // CmdTime is when command seq starts on its player's command clock (tickBase:
@@ -625,7 +659,13 @@ export function Model_Seeded(m, id) {
       }
     }
   }
-  return [vars, jit];
+  {
+    const $4 = vars;
+    const $5 = jit;
+    Model_Seeded$r[0] = $4;
+    Model_Seeded$r[1] = $5;
+    return Model_Seeded$r;
+  }
 }
 
 // PartsFor returns the parts present for st (team outfit, seeded options)
@@ -752,7 +792,15 @@ export function ModelPart_box(p, crouched) {
       pivot = p.crouch.pivot;
     }
   }
-  return [c, s, pivot];
+  {
+    const $1 = c;
+    const $2 = s;
+    const $3 = pivot;
+    ModelPart_box$r[0] = $1;
+    ModelPart_box$r[1] = $2;
+    ModelPart_box$r[2] = $3;
+    return ModelPart_box$r;
+  }
 }
 
 // Seated: the pose turns with a seat's frame (PoseState.Q).
@@ -772,17 +820,57 @@ export function PoseAim(st) {
   let cp = detmath.Cos(st.pitch);
   let sp = detmath.Sin(st.pitch);
   if (!seatedIn(st.q)) {
-    return [cy, sy, cp, sp];
+    {
+      const $1 = cy;
+      const $2 = sy;
+      const $3 = cp;
+      const $4 = sp;
+      PoseAim$r[0] = $1;
+      PoseAim$r[1] = $2;
+      PoseAim$r[2] = $3;
+      PoseAim$r[3] = $4;
+      return PoseAim$r;
+    }
   }
   let d = sim.QRot([st.q[0], -st.q[1], -st.q[2], -st.q[3]], [-(sy * cp), sp, -(cy * cp)]);
   let h = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
   if (h < 1e-9) {
     if (d[1] < 0) {
-      return [1, 0, 0, -1];
+      {
+        const $5 = 1;
+        const $6 = 0;
+        const $7 = 0;
+        const $8 = -1;
+        PoseAim$r[0] = $5;
+        PoseAim$r[1] = $6;
+        PoseAim$r[2] = $7;
+        PoseAim$r[3] = $8;
+        return PoseAim$r;
+      }
     }
-    return [1, 0, 0, 1];
+    {
+      const $9 = 1;
+      const $10 = 0;
+      const $11 = 0;
+      const $12 = 1;
+      PoseAim$r[0] = $9;
+      PoseAim$r[1] = $10;
+      PoseAim$r[2] = $11;
+      PoseAim$r[3] = $12;
+      return PoseAim$r;
+    }
   }
-  return [-d[2] / h, -d[0] / h, h, d[1]];
+  {
+    const $13 = -d[2] / h;
+    const $14 = -d[0] / h;
+    const $15 = h;
+    const $16 = d[1];
+    PoseAim$r[0] = $13;
+    PoseAim$r[1] = $14;
+    PoseAim$r[2] = $15;
+    PoseAim$r[3] = $16;
+    return PoseAim$r;
+  }
 }
 
 // toPartFrame maps a world point (w=1) or direction (w=0) into the part's frame
@@ -869,7 +957,15 @@ export function RayModel(m, st, o, d) {
       }
     }
   }
-  return [best, bestT, ok];
+  {
+    const $4 = best;
+    const $5 = bestT;
+    const $6 = ok;
+    RayModel$r[0] = $4;
+    RayModel$r[1] = $5;
+    RayModel$r[2] = $6;
+    return RayModel$r;
+  }
 }
 
 // rayAABB returns the entry distance of ray o+t·d into the box, or -1.
@@ -974,7 +1070,13 @@ export function RecoilOffset(pattern, idx) {
 // pitch, right turns right (yaw decreases: forward is (-sin yaw, -cos yaw)).
 // recoil_shared.go:92
 export function recoilAngles(yaw, pitch, off, scale) {
-  return [yaw - off[1] * scale, Math.max(-1.6, Math.min(1.6, pitch + off[0] * scale))];
+  {
+    const $1 = yaw - off[1] * scale;
+    const $2 = Math.max(-1.6, Math.min(1.6, pitch + off[0] * scale));
+    recoilAngles$r[0] = $1;
+    recoilAngles$r[1] = $2;
+    return recoilAngles$r;
+  }
 }
 
 // kick: a shot of w went off at tick (crouched: the shooter is). The shot uses
@@ -1015,12 +1117,36 @@ export function SeatLocal(seat) {
   $sw1: {
     const $2 = seat;
     if ($2 === 0) {
-      return [0, 0.1, 1.15];
+      {
+        const $3 = 0;
+        const $4 = 0.1;
+        const $5 = 1.15;
+        SeatLocal$r[0] = $3;
+        SeatLocal$r[1] = $4;
+        SeatLocal$r[2] = $5;
+        return SeatLocal$r;
+      }
     } else if ($2 === 1) {
-      return [0, 0.1, 0.2];
+      {
+        const $6 = 0;
+        const $7 = 0.1;
+        const $8 = 0.2;
+        SeatLocal$r[0] = $6;
+        SeatLocal$r[1] = $7;
+        SeatLocal$r[2] = $8;
+        return SeatLocal$r;
+      }
     }
   }
-  return [0, 0.1, -0.75];
+  {
+    const $9 = 0;
+    const $10 = 0.1;
+    const $11 = -0.75;
+    SeatLocal$r[0] = $9;
+    SeatLocal$r[1] = $10;
+    SeatLocal$r[2] = $11;
+    return SeatLocal$r;
+  }
 }
 
 // SeatWorld is where a rider's feet are in seat i of boat b.
@@ -1155,32 +1281,110 @@ export function wallMat(kind) {
   $sw1: {
     const $2 = kind;
     if ($2 === "crate" || $2 === "carton") {
-      return [1, 0.05];
+      {
+        const $3 = 1;
+        const $4 = 0.05;
+        wallMat$r[0] = $3;
+        wallMat$r[1] = $4;
+        return wallMat$r;
+      }
     } else if ($2 === "desk" || $2 === "checkout") {
-      return [1, 0.03];
+      {
+        const $5 = 1;
+        const $6 = 0.03;
+        wallMat$r[0] = $5;
+        wallMat$r[1] = $6;
+        return wallMat$r;
+      }
     } else if ($2 === "container" || $2 === "car" || $2 === "rack" || $2 === "shelf" || $2 === "pctower") {
-      return [8, 0.01];
+      {
+        const $7 = 8;
+        const $8 = 0.01;
+        wallMat$r[0] = $7;
+        wallMat$r[1] = $8;
+        return wallMat$r;
+      }
     } else if ($2 === "awning") {
-      return [0.3, 0];
+      {
+        const $9 = 0.3;
+        const $10 = 0;
+        wallMat$r[0] = $9;
+        wallMat$r[1] = $10;
+        return wallMat$r;
+      }
     } else if ($2 === "glass") {
-      return [0.6, 0];
+      {
+        const $11 = 0.6;
+        const $12 = 0;
+        wallMat$r[0] = $11;
+        wallMat$r[1] = $12;
+        return wallMat$r;
+      }
     } else if ($2 === "plaster") {
-      return [1.5, 0];
+      {
+        const $13 = 1.5;
+        const $14 = 0;
+        wallMat$r[0] = $13;
+        wallMat$r[1] = $14;
+        return wallMat$r;
+      }
     } else if ($2 === "screen" || $2 === "lamp" || $2 === "neon") {
-      return [2, 0];
+      {
+        const $15 = 2;
+        const $16 = 0;
+        wallMat$r[0] = $15;
+        wallMat$r[1] = $16;
+        return wallMat$r;
+      }
     } else if ($2 === "metal" || $2 === "handrail" || $2 === "escalator") {
-      return [3, 0];
+      {
+        const $17 = 3;
+        const $18 = 0;
+        wallMat$r[0] = $17;
+        wallMat$r[1] = $18;
+        return wallMat$r;
+      }
     } else if ($2 === "hazard") {
-      return [3.5, 0];
+      {
+        const $19 = 3.5;
+        const $20 = 0;
+        wallMat$r[0] = $19;
+        wallMat$r[1] = $20;
+        return wallMat$r;
+      }
     } else if ($2 === "stucco") {
-      return [4, 0];
+      {
+        const $21 = 4;
+        const $22 = 0;
+        wallMat$r[0] = $21;
+        wallMat$r[1] = $22;
+        return wallMat$r;
+      }
     } else if ($2 === "brick") {
-      return [5, 0];
+      {
+        const $23 = 5;
+        const $24 = 0;
+        wallMat$r[0] = $23;
+        wallMat$r[1] = $24;
+        return wallMat$r;
+      }
     } else if ($2 === "concrete") {
-      return [7, 0];
+      {
+        const $25 = 7;
+        const $26 = 0;
+        wallMat$r[0] = $25;
+        wallMat$r[1] = $26;
+        return wallMat$r;
+      }
     }
   }
-  return [-1, 0];
+  {
+    const $27 = -1;
+    const $28 = 0;
+    wallMat$r[0] = $27;
+    wallMat$r[1] = $28;
+    return wallMat$r;
+  }
 }
 
 // shellBox: the box reaches the map's outer bounds lo/hi across (x or z):
@@ -1201,7 +1405,13 @@ export function MapBounds(boxes) {
       hi[a] = Math.max(hi[a], boxes[i].max[a]);
     }
   }
-  return [lo, hi];
+  {
+    const $2 = lo;
+    const $3 = hi;
+    MapBounds$r[0] = $2;
+    MapBounds$r[1] = $3;
+    return MapBounds$r;
+  }
 }
 
 // WallTrace follows a shot's ray from o along d (unit) through the map's
@@ -1393,29 +1603,65 @@ export function Registry_fireAs(r, inv, tick, crouched) {
   Registry_settle(r, inv, tick);
   let h = $get(inv.slots, inv.cur, null);
   if (h == null) {
-    return [null, "no weapon"];
+    {
+      const $1 = null;
+      const $2 = "no weapon";
+      Registry_fireAs$r[0] = $1;
+      Registry_fireAs$r[1] = $2;
+      return Registry_fireAs$r;
+    }
   }
   {
     let w = Registry_Get(r, h.id);
     if (w != null && w.action === "plant") {
-      return [null, "plant"];
+      {
+        const $3 = null;
+        const $4 = "plant";
+        Registry_fireAs$r[0] = $3;
+        Registry_fireAs$r[1] = $4;
+        return Registry_fireAs$r;
+      }
     }
   }
   if (inv.reloadEnd !== 0) {
     inv.burstLeft = 0;
-    return [null, "reloading"];
+    {
+      const $5 = null;
+      const $6 = "reloading";
+      Registry_fireAs$r[0] = $5;
+      Registry_fireAs$r[1] = $6;
+      return Registry_fireAs$r;
+    }
   }
   if (tick < inv.cycleEnd) {
-    return [null, "cycling"];
+    {
+      const $7 = null;
+      const $8 = "cycling";
+      Registry_fireAs$r[0] = $7;
+      Registry_fireAs$r[1] = $8;
+      return Registry_fireAs$r;
+    }
   }
   let w$1 = Registry_Get(r, h.id);
   if (inv.burstLeft > 0) {
     if (tick < inv.nextShot) {
-      return [null, "cooldown"];
+      {
+        const $9 = null;
+        const $10 = "cooldown";
+        Registry_fireAs$r[0] = $9;
+        Registry_fireAs$r[1] = $10;
+        return Registry_fireAs$r;
+      }
     }
     if (w$1.mag > 0 && h.ammo <= 0) {
       inv.burstLeft = 0;
-      return [null, "empty"];
+      {
+        const $11 = null;
+        const $12 = "empty";
+        Registry_fireAs$r[0] = $11;
+        Registry_fireAs$r[1] = $12;
+        return Registry_fireAs$r;
+      }
     }
     inv.burstLeft--;
     inv.nextShot = tick + Ticks(w$1.interval);
@@ -1426,17 +1672,41 @@ export function Registry_fireAs(r, inv, tick, crouched) {
       h.ammo--;
     }
     Inventory_kick(inv, w$1, tick, crouched);
-    return [w$1, ""];
+    {
+      const $13 = w$1;
+      const $14 = "";
+      Registry_fireAs$r[0] = $13;
+      Registry_fireAs$r[1] = $14;
+      return Registry_fireAs$r;
+    }
   }
   if (w$1.action !== "auto" && inv.trigger) {
-    return [null, "semi"];
+    {
+      const $15 = null;
+      const $16 = "semi";
+      Registry_fireAs$r[0] = $15;
+      Registry_fireAs$r[1] = $16;
+      return Registry_fireAs$r;
+    }
   }
   inv.trigger = true;
   if (w$1.mag > 0 && h.ammo <= 0) {
-    return [null, "empty"];
+    {
+      const $17 = null;
+      const $18 = "empty";
+      Registry_fireAs$r[0] = $17;
+      Registry_fireAs$r[1] = $18;
+      return Registry_fireAs$r;
+    }
   }
   if (tick < inv.nextShot) {
-    return [null, "cooldown"];
+    {
+      const $19 = null;
+      const $20 = "cooldown";
+      Registry_fireAs$r[0] = $19;
+      Registry_fireAs$r[1] = $20;
+      return Registry_fireAs$r;
+    }
   }
   inv.nextShot = tick + Ticks(w$1.interval);
   if (w$1.action === "burst" && w$1.burst > 1) {
@@ -1454,7 +1724,13 @@ export function Registry_fireAs(r, inv, tick, crouched) {
     h.ammo--;
   }
   Inventory_kick(inv, w$1, tick, crouched);
-  return [w$1, ""];
+  {
+    const $21 = w$1;
+    const $22 = "";
+    Registry_fireAs$r[0] = $21;
+    Registry_fireAs$r[1] = $22;
+    return Registry_fireAs$r;
+  }
 }
 
 // bestSlot is the first slot (in registry order) that holds something.
@@ -1496,7 +1772,13 @@ export function Registry_trigger(r, inv, tick, firing, alt, crouched) {
   if (!firing) {
     Inventory_release(inv);
     if (inv.burstLeft === 0) {
-      return [null, ""];
+      {
+        const $1 = null;
+        const $2 = "";
+        Registry_trigger$r[0] = $1;
+        Registry_trigger$r[1] = $2;
+        return Registry_trigger$r;
+      }
     }
   }
   return Registry_fireAs(r, inv, tick, crouched);
@@ -1522,12 +1804,18 @@ export function Registry_throwTick(r, inv, w, h, tick, firing, alt) {
   if (inv.pin !== 0) {
     if ((held & inv.pin) === inv.pin) {
       inv.pin = inv.pin | held;
-      return [null, "pinned"];
+      {
+        const $1 = null;
+        const $2 = "pinned";
+        Registry_throwTick$r[0] = $1;
+        Registry_throwTick$r[1] = $2;
+        return Registry_throwTick$r;
+      }
     }
-    const $1 = inv.pin;
-    const $2 = 0;
-    inv.thrown = $1;
-    inv.pin = $2;
+    const $3 = inv.pin;
+    const $4 = 0;
+    inv.thrown = $3;
+    inv.pin = $4;
     inv.nextShot = tick + Ticks(w.interval);
     h.ammo--;
     if (h.ammo <= 0) {
@@ -1535,19 +1823,49 @@ export function Registry_throwTick(r, inv, w, h, tick, firing, alt) {
       inv.cur = Registry_bestSlot(r, inv);
       Inventory_drawn(inv, tick);
     }
-    return [w, ""];
+    {
+      const $5 = w;
+      const $6 = "";
+      Registry_throwTick$r[0] = $5;
+      Registry_throwTick$r[1] = $6;
+      return Registry_throwTick$r;
+    }
   }
   if (held === 0) {
-    return [null, ""];
+    {
+      const $7 = null;
+      const $8 = "";
+      Registry_throwTick$r[0] = $7;
+      Registry_throwTick$r[1] = $8;
+      return Registry_throwTick$r;
+    }
   }
   if (h.ammo <= 0) {
-    return [null, "empty"];
+    {
+      const $9 = null;
+      const $10 = "empty";
+      Registry_throwTick$r[0] = $9;
+      Registry_throwTick$r[1] = $10;
+      return Registry_throwTick$r;
+    }
   }
   if (tick < inv.nextShot) {
-    return [null, "cooldown"];
+    {
+      const $11 = null;
+      const $12 = "cooldown";
+      Registry_throwTick$r[0] = $11;
+      Registry_throwTick$r[1] = $12;
+      return Registry_throwTick$r;
+    }
   }
   inv.pin = held;
-  return [null, "pin"];
+  {
+    const $13 = null;
+    const $14 = "pin";
+    Registry_throwTick$r[0] = $13;
+    Registry_throwTick$r[1] = $14;
+    return Registry_throwTick$r;
+  }
 }
 
 // ThrowStrength: 1 for the full throw, 0.5 for both buttons, 0 for the lob (CS).
@@ -1585,7 +1903,13 @@ export function NadeLaunch(eye, yaw, pitch, strength, vel) {
     d[1] * speed + vel[1] * nadeVelK,
     d[2] * speed + vel[2] * nadeVelK,
   ];
-  return [o, v];
+  {
+    const $1 = o;
+    const $2 = v;
+    NadeLaunch$r[0] = $1;
+    NadeLaunch$r[1] = $2;
+    return NadeLaunch$r;
+  }
 }
 
 // weapons_shared.go:353
@@ -1669,7 +1993,13 @@ export function NadeLaunchG(g, eye, yaw, pitch, strength, vel) {
   const $1 = NadeLaunch(sim.ToFrame(g, eye), yaw, pitch, strength, sim.ToFrame(g, vel));
   let o = $1[0];
   let v = $1[1];
-  return [sim.FromFrame(g, o), sim.FromFrame(g, v)];
+  {
+    const $2 = sim.FromFrame(g, o);
+    const $3 = sim.FromFrame(g, v);
+    NadeLaunchG$r[0] = $2;
+    NadeLaunchG$r[1] = $3;
+    return NadeLaunchG$r;
+  }
 }
 
 // AimedItem: of the floor weapons at items (their floor points), the index
