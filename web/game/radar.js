@@ -7,6 +7,7 @@
 import { rgbHex } from "../gen/color.js";
 import { PALETTE as P } from "../assets/palette.js";
 import { team as teamInfo } from "../assets/teams.js";
+import { roadHulls } from "../engine/roadmesh.js";
 
 const PX_PER_M = 8, LINGER_MS = 1200;
 
@@ -20,15 +21,43 @@ const OVERHEAD_M = 3, CEILING_FRAC = 0.25;
 // high) and its overhead boxes (`over`, also low to high), ceilings left out.
 export function radarLayout(map) {
   const boxes = (map?.boxes || []).filter((b) => b.max[1] > -0.5);
-  if (!boxes.length) return null;
+  const roads = radarRoads(roadHulls(map));
+  if (!boxes.length && !roads.length) return null;
   let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
   for (const b of boxes) { x0 = Math.min(x0, b.min[0]); z0 = Math.min(z0, b.min[2]); x1 = Math.max(x1, b.max[0]); z1 = Math.max(z1, b.max[2]); }
+  for (const r of roads) for (const [x, z] of r.pts) { x0 = Math.min(x0, x); z0 = Math.min(z0, z); x1 = Math.max(x1, x); z1 = Math.max(z1, z); }
   const area = (x1 - x0) * (z1 - z0), byTop = (a, b) => a.max[1] - b.max[1];
   const high = (b) => b.min[1] >= OVERHEAD_M;
   const ceiling = (b) => high(b) && (b.max[0] - b.min[0]) * (b.max[2] - b.min[2]) > CEILING_FRAC * area;
   const order = boxes.filter((b) => !high(b)).sort(byTop);
   const over = boxes.filter((b) => high(b) && !ceiling(b)).sort(byTop);
-  return { x0, z0, x1, z1, w: x1 - x0, d: z1 - z0, order, over };
+  return { x0, z0, x1, z1, w: x1 - x0, d: z1 - z0, order, over, roads };
+}
+
+// Pure: the roads (their hulls: engine/roadmesh.js roadHulls) as the radar draws them:
+// each hull's outline from above (the convex hull of its corners in x, z), its top (the
+// highest corner) and whether it is a curb or a wall (drawn darker), lowest first: a loop
+// or a road over another paints over what is under it.
+export function radarRoads(hulls) {
+  const out = hulls.map((h) => {
+    let top = -Infinity;
+    for (const v of h.v) top = Math.max(top, v[1]);
+    return { pts: outline(h.v.map((v) => [v[0], v[2]])), top, edge: h.part !== 0 };
+  }).filter((r) => r.pts.length >= 3);
+  return out.sort((a, b) => a.top - b.top);
+}
+
+// The convex hull of 2D points (monotone chain), counter-clockwise; duplicates merged.
+function outline(pts) {
+  const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const half = (list) => {
+    const h = [];
+    for (const q of list) { while (h.length >= 2 && cross(h[h.length - 2], h[h.length - 1], q) <= 1e-9) h.pop(); h.push(q); }
+    h.pop();
+    return h;
+  };
+  return [...half(p), ...half(p.reverse())];
 }
 
 // Pure: a box's shade by height: floor dark, low cover mid, walls light.
@@ -67,6 +96,14 @@ export function createRadar() {
       g.fillStyle = css([v, v * 1.02, v * 1.08]);
       g.fillRect(px(b.min[0]), pz(b.min[2]), (b.max[0] - b.min[0]) * PX_PER_M, (b.max[2] - b.min[2]) * PX_PER_M);
       if (b.max[1] > 0.15) { g.strokeStyle = "rgba(0,0,0,0.35)"; g.lineWidth = 1; g.strokeRect(px(b.min[0]) + 0.5, pz(b.min[2]) + 0.5, (b.max[0] - b.min[0]) * PX_PER_M - 1, (b.max[2] - b.min[2]) * PX_PER_M - 1); }
+    }
+    for (const r of layout.roads) { // the roads over the floor plan, low to high
+      const v = radarShade(r.top) * (r.edge ? 0.7 : 1);
+      g.fillStyle = css([v, v * 1.02, v * 1.08]);
+      g.beginPath();
+      r.pts.forEach(([x, z], i) => (i ? g.lineTo(px(x), pz(z)) : g.moveTo(px(x), pz(z))));
+      g.closePath();
+      g.fill();
     }
     for (const b of layout.over) { // overhead: faint, the floor plan shows through
       const v = radarShade(b.max[1] - b.min[1]);

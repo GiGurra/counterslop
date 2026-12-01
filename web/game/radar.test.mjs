@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { radarLayout, radarShade, toRadar } from "./radar.js";
+import { radarLayout, radarShade, toRadar, radarRoads } from "./radar.js";
+import { readFileSync } from "node:fs";
+import { roadHulls } from "../engine/roadmesh.js";
 
 const near = (a, b) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) < 1e-9, `${a} vs ${b}`));
 
@@ -34,4 +36,21 @@ test("layout: a ceiling over the whole map is left out; boxes overhead are kept 
   assert.deepEqual([l.x0, l.z0, l.x1, l.z1], [-20, -20, 20, 20]);
   assert.deepEqual(l.order, [floor, wall]);
   assert.deepEqual(l.over, [hanging]);
+});
+
+test("roads on the radar: each hull's outline from above, lowest first, curbs and walls marked; they grow the footprint", () => {
+  const stunt = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/lab_stunt.json", import.meta.url)));
+  const hs = roadHulls(stunt), rs = radarRoads(hs);
+  assert.ok(rs.length > hs.length * 0.9); // (a hull standing edge-on from above has no outline)
+  for (let i = 1; i < rs.length; i++) assert.ok(rs[i].top >= rs[i - 1].top);
+  assert.ok(rs.some((r) => r.edge) && rs.some((r) => !r.edge));
+  // A flat deck hull: a convex outline, counter-clockwise (x right, z down the page).
+  const r = rs.find((q) => !q.edge && Math.abs(q.top - 0.6) < 1e-9);
+  let area = 0;
+  r.pts.forEach((p, i) => { const q = r.pts[(i + 1) % r.pts.length]; area += p[0] * q[1] - q[0] * p[1]; });
+  assert.ok(area > 0.5, `area ${area}`);
+  const l = radarLayout(stunt), nob = radarLayout({ ...stunt, roads: [] });
+  assert.equal(l.roads.length, rs.length);
+  assert.ok(l.x1 >= nob.x1 && l.z0 <= nob.z0);
+  assert.deepEqual(radarLayout({ boxes: [] }), null);
 });

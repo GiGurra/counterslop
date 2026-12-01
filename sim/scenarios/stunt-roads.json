@@ -1,5 +1,5 @@
 {
- "description": "lab_stunt's roads drawn (docs/stunt-racing.md P3): the road hulls the cars drive on (internal/road, web/engine/roadmesh.js) in the map's mesh: deck, curbs and walls with their materials, lit and shadowed as the rest of the map; an overview of the six lanes, then the loop, the wall ride, the barrel roll, the jump's kicker and landing and the spiral up close",
+ "description": "lab_stunt's roads drawn (docs/stunt-racing.md P3): the road hulls the cars drive on (internal/road, web/engine/roadmesh.js) in the map's mesh: deck, curbs and walls with their materials, lit and shadowed as the rest of the map; an overview of the six lanes, then the loop, the wall ride, the barrel roll, the jump's kicker and landing and the spiral up close; the radar draws the roads (each hull's outline from above, shaded by height): the small one around alice, then the whole map while she holds the scoreboard",
  "clients": [
   "alice"
  ],
@@ -191,6 +191,69 @@
    "snapshot": "spiral",
    "clients": [
     "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      80,
+      0.6,
+      120
+     ],
+     "yaw": 0,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "snapshot": "radar",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "Tab"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "snapshot": "radar-full",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
    ]
   }
  ]

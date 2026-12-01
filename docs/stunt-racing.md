@@ -442,4 +442,11 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - lab_stunt: 8.5k hulls, 102k triangles, ~250 ms to build in the page.
 - Scenarios `stunt-roads` (WebGL: overview and every lane) and `stunt-roads-webgpu`.
 - Not yet: the ray tracer (its BVH holds boxes and wedges: roads need a hull primitive,
-  P3b), the radar's road outlines (P3c), the light grid's occlusion of lamps by roads.
+  P3b), the light grid's occlusion of lamps by roads.
+
+## P3c: roads on the radar
+
+- `radarRoads` (web/game/radar.js): every hull's outline from above (the convex hull of
+  its corners in x, z), shaded by its top like a box, curbs and walls darker, painted low
+  to high over the floor plan (a loop's top over its entry, a road over the one under
+  it); the roads grow the radar's footprint. Shots `radar`, `radar-full` in stunt-roads.
