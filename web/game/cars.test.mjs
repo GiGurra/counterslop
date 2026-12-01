@@ -299,3 +299,18 @@ test("getting out refused (a race is on: me.cl): an E press seated says so; not 
   assert.equal(leaveRefused({ car: 1, cl: true, dead: true }, use, 0), false, "dead");
   assert.equal(leaveRefused(null, use, 0), false);
 });
+
+// The hovercraft's air rudders sit behind its fans: steering right swings their
+// trailing (aft, +z) edges to the right (+x), as a real rudder's must to yaw the
+// nose right; the front wheels of a car turn the other way round their middle.
+test("hovercraft rudders: the trailing edge swings to the side steered", () => {
+  const rudders = (steer) => carParts({ spec: carSpec("hovercraft"), pos: [0, 0, 0], steer }).filter((p) => {
+    const len = (k) => Math.hypot(p.m[k], p.m[k + 1], p.m[k + 2]);
+    return Math.abs(len(0) - 0.04) < 1e-6 && Math.abs(len(4) - 0.7) < 1e-6 && Math.abs(len(8) - 0.4) < 1e-6;
+  });
+  for (const [steer, side] of [[1, 1], [-1, -1]]) {
+    const rs = rudders(steer);
+    assert.equal(rs.length, 2, "two rudders");
+    for (const p of rs) assert.ok(Math.sign(p.m[8]) === side, `steer ${steer}: the rudder's aft edge points ${side > 0 ? "right" : "left"} (z axis x = ${p.m[8].toFixed(3)})`);
+  }
+});

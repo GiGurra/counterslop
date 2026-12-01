@@ -251,7 +251,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
     B(fx, fy, fz + 0.02, 0.85, 0.12, 0.06, "gunmetal", 0, rotZ(a.fan * s)); // the blades
     B(fx, fy, fz + 0.02, 0.12, 0.85, 0.06, "gunmetal", 0, rotZ(a.fan * s));
     B(fx, fy, fz + 0.02, 0.18, 0.18, 0.1, look.accent, 0.4);
-    B(fx, fy, fz + 0.42, 0.04, 0.7, 0.4, look.body, 0, rotY(turn * 1.2)); // the rudder, steering
+    B(fx, fy, fz + 0.42, 0.04, 0.7, 0.4, look.body, 0, rotY(-turn * 1.2)); // the rudder behind the fan: its trailing edge swings to the side steered (unlike a front wheel)
     flame(body, fx, fy, fz + 0.65, 0.22 * a.boost); // boosting: a jet out of each fan
   }
   return done();
