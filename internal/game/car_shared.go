@@ -51,6 +51,20 @@ func CarSeat(sp *sim.CarSpec, c *sim.Car, s *sim.Body, dt float64) {
 	s.EyeH += float64((sim.EyeCrouch - s.EyeH) * (1 - detmath.Exp(-dt*22)))
 }
 
+// SeatEye is the eye of body s: in a stunt car's seat (car c: its orientation
+// set) its EyeH + EyeOff up the car's up from the seat, upside down in a loop
+// too; else its own (sim.EyePos). The shots, the aim's convergence and the
+// first-person view all start there (tk_9875cfbf: up the world's y, an
+// upside-down driver's eye was under the deck, outside the loop).
+func SeatEye(c *sim.Car, s *sim.Body) Vec3 {
+	if c == nil || (c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0) {
+		return Vec3(sim.EyePos(s))
+	}
+	_, up, _ := sim.CarAxes(c)
+	h := s.EyeH + s.EyeOff
+	return Vec3{s.Pos[0] + float64(up[0]*h), s.Pos[1] + float64(up[1]*h), s.Pos[2] + float64(up[2]*h)}
+}
+
 // CarLeaves: command buttons b after prevB get the driver out: E pressed,
 // unless the car is locked (a race is on: me.cl in the self-snapshot).
 func CarLeaves(b, prevB int, locked bool) bool { return !locked && (b&^prevB)&BtnUse != 0 }
@@ -93,10 +107,17 @@ func FitTopSpeed(top float64, engine int) float64 {
 }
 
 // CarNose is where car sc's (spec sp) front items come out (the nose, 0.6 of its
-// height up) and their way: its heading, pitched. The server fires along it
+// height up) and their way: its heading, pitched (a stunt car: its orientation's
+// up and forward, tk_9875cfbf). The server fires along it
 // (carcombat.go fireFront); the client draws the front weapon's aim reticle at the
 // same ray's hit (web/game/carreticle.js).
 func CarNose(sp *sim.CarSpec, sc *sim.Car) (Vec3, Vec3) {
+	if sc.Q[0] != 0 || sc.Q[1] != 0 || sc.Q[2] != 0 || sc.Q[3] != 0 { // a stunt car: turned by its orientation (up its up, along its forward: upside down in a loop too)
+		_, up, fw := sim.CarAxes(sc)
+		l, h := float64(sp.Size[2]/2)+0.3, float64(sp.Size[1]*0.6)
+		o := Vec3{sc.Pos[0] + float64(up[0]*h) + float64(fw[0]*l), sc.Pos[1] + float64(up[1]*h) + float64(fw[1]*l), sc.Pos[2] + float64(up[2]*h) + float64(fw[2]*l)}
+		return o, Vec3(fw)
+	}
 	hx, hz := sim.BoatHeading(sc.Yaw)
 	sn, cp := detmath.Sin(sc.Pitch), detmath.Cos(sc.Pitch)
 	l := float64(sp.Size[2]/2) + 0.3

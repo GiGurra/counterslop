@@ -509,7 +509,7 @@ func (s *Server) recoilScale() float64 {
 func (s *Server) serverShot(p *Player, w *Weapon, c Cmd) string {
 	rewound := s.posesAt(c.VT, p.cmdTime(c.Seq)) // other players where the shooter saw them (riders: where it drew their movers)
 	rewCars := s.carsAt(c.VT)                    // and the cars (their drivers in the seats: rewound with the players)
-	o := Vec3(sim.EyePos(p.body))
+	o := s.eyeOf(p)                              // seated in a stunt car: up its up (SeatEye)
 	var hits []string
 	var walls shotMarks // where rays went into the map and out of a wall (not in a player): bullet holes, impact sounds
 	defer func() { s.relayShot(p, w, o, walls) }()

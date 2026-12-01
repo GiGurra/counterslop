@@ -298,3 +298,50 @@ test("a lap of rc_infinite_loop with the view looking up or aside (a mouse's): t
   assert.ok(hiddenWith(false) > 500, "without the pull-in: under the loop's deck"); // what the operator saw
   assert.equal(hiddenWith(true), 0);
 });
+
+// tk_9875cfbf: the driver's aim (and the head drawn with it) pointed backwards
+// in a loop's second half: the camera's centre ray met the deck right at the
+// camera, metres behind the seat's eye.
+const offView = (yaw, pitch, frame, y, p) => { const a = basis(y, p).fwd, d = basis(yaw, pitch, frame).fwd; return Math.acos(Math.max(-1, Math.min(1, a[0] * d[0] + a[1] * d[1] + a[2] * d[2]))) * 180 / Math.PI; };
+
+test("convergeAim: a point behind the seat's eye (the camera's ray meets a deck at the camera) aims along the camera's view, in world angles", () => {
+  const st = {};
+  let f = null;
+  for (let i = 0; i < 300; i++) f = stuntFrame(st, QuatYPR(0, Math.PI, 0), 1 / 60); // upside down, settled
+  const cam = chaseEye(spec, [0, 10, 0], 0, 0, f), d = basis(0, 0, f).fwd, eye = cam.map((v, i) => v + d[i] * 7); // the eye 7 m down the view
+  const [y, p] = convergeAim(cam, 0, 0, eye, () => ({ t: 0.05 }), 100, f); // the deck 5 cm in front of the camera
+  assert.ok(offView(0, 0, f, y, p) < 1e-6, `along the view: ${offView(0, 0, f, y, p)} deg off`);
+  // Right over the eye (the deck straight up its world y, under the inverted car): the view's, not the frame's angles taken for the world's.
+  const [y2, p2] = convergeAim(cam, 0, 0, eye.map((v, i) => v - d[i] * 0.2), () => ({ t: 7 }), 100, f);
+  assert.ok(offView(0, 0, f, y2, p2) < 90, `${offView(0, 0, f, y2, p2)} deg off the view`);
+});
+
+// The whole loop: lab_stunt's loop lane, every car type (the low racecar
+// first), the command's aim from the seat as buildCmd makes it (chaseAim),
+// the view held straight on: never more than 90 deg off the camera's forward.
+test("through lab_stunt's loop the chase aim stays within 90 deg of the camera's view, every car type", async () => {
+  const fs = await import("node:fs");
+  const sim = await import("../engine/sim.gen.js");
+  const { createPhysics } = await import("../engine/physics.js");
+  const { chaseAim } = await import("./carcam.js");
+  const map = JSON.parse(fs.readFileSync(new URL("../../internal/content/maps/testdata/lab_stunt.json", import.meta.url)));
+  const cars = JSON.parse(fs.readFileSync(new URL("../assets/cars.json", import.meta.url))).cars;
+  const phys = createPhysics();
+  phys.setMap(map);
+  const w = sim.NewWorld(map), rf = roadFramesOf(map), start = map.cars.find((c) => c.type === "buggy"); // the loop lane's start
+  for (const id of ["racecar", "buggy", "tank", "hovercraft"]) {
+    const sp = cars.find((c) => c.id === id), c = sim.NewCar(sp, start.pos, start.yaw), st = {};
+    let worst = 0, at = -1, minUp = 1;
+    for (let i = 0; i < 1400; i++) {
+      sim.World_StepCar(w, sp, c, { throttle: 1, steer: 0, handbrake: false, boost: false }, 0.01);
+      const f = stuntFrame(st, c.q, 0.01, { up: roadUpAt(rf, c.pos), air: !c.onGround });
+      const seat = sim.CarSeatWorld(sp, c), eye = [seat[0], seat[1] + sim.EyeCrouch, seat[2]];
+      const [y, p] = chaseAim(sp, c.pos, QRot(c.q, [0, 1, 0]), start.yaw, FOLLOW_PITCH, f, eye, (o, d, m) => phys.raycast(o, d, m));
+      const a = offView(start.yaw, FOLLOW_PITCH, f, y, p);
+      minUp = Math.min(minUp, QRot(c.q, [0, 1, 0])[1]);
+      if (a > worst) { worst = a; at = i; }
+    }
+    assert.ok(minUp < -0.9, `${id} went round the loop (upside down: ${minUp})`);
+    assert.ok(worst < 90, `${id}: the aim ${worst.toFixed(0)} deg off the camera's view at step ${at}`);
+  }
+});

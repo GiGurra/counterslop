@@ -1,5 +1,5 @@
 {
- "description": "A seated driver turns with a stunt car (PoseState.Q: internal/game/hitbox_shared.go, gen/boxmodel.js): alice drives lab_stunt's buggy over the loop lane with the chase camera, bob (on foot) watches from beside the loop; at the loop's top the car is upside down and so is its driver: the drawn body's up is the car's (within a few degrees) and the hit pose's head is what a shot down the car's up meets first, for our own body under the chase camera (alice) and for a remote driver (bob)",
+ "description": "A seated driver turns with a stunt car (PoseState.Q: internal/game/hitbox_shared.go, gen/boxmodel.js): alice drives lab_stunt's buggy over the loop lane with the chase camera, bob (on foot) watches from beside the loop; at the loop's top the car is upside down and so is its driver: the drawn body's up is the car's (within a few degrees) and the hit pose's head is what a shot down the car's up meets first, for our own body under the chase camera (alice) and for a remote driver (bob); on down the loop's second half the aim and the face stay along the car (tk_9875cfbf: they turned backwards)",
  "clients": [
   "alice",
   "bob"
@@ -217,6 +217,98 @@
    "clients": [
     "alice",
     "bob"
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "step": 4
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "seatPoses.own.aim": [
+      "<",
+      60
+     ],
+     "seatPoses.own.face": [
+      "<",
+      60
+     ]
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "seatPoses.remotes.0.aim": [
+      "<",
+      60
+     ],
+     "seatPoses.remotes.0.face": [
+      "<",
+      60
+     ]
+    }
    ]
   }
  ]

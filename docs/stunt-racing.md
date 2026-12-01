@@ -305,6 +305,7 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 | ground under a point (death drops, nades) | `floorBelow`, `groundTop` | 2 | ray down |
 | client rays (chase cam, sparks, sound occlusion) | `physics.js` | 2 | the generated ray |
 | the driver's hit box | `toPartFrame`, `CarSeatWorld`, `PoseState.Q` | 2 | the seat turned by `Q`, and the body with it: the pose carries the car's `Q` (`Server.poseOf`, lag-comp history; the client: `cars.js seat`, the chase camera's own body) and turns into its frame, the aim (world yaw/pitch, as ever) taken in it (`PoseAim`); drawn the same way (`gen/boxmodel.js`), so the driver is hit where drawn, upside down included (scenario `stunt-seat`) |
+| the driver's eye, the chase aim | `SeatEye`, `carcam.js chaseAim`, `CarNose` | 2 | the seated eye (shots, grenades, item aim, the aim's convergence) is up the car's up, not the world's (upside down it was under the deck); the chase aim converges from the camera as drawn (pulled out of the roads) and takes the camera's own direction for a point less than 4 m ahead of the eye (never backwards: the head drawn with it); the front weapon fires from the nose turned by `Q` (tk_9875cfbf) |
 | raster, shadows, light grid | `boxmesh.js` + `hullmesh.js`, `lights.js` | 3 | above |
 | tracer | `bvh.js`, `grid.js`, `gpu/raytrace.js` | 3 | hull records |
 | radar | `web/ui` radar | 3 | deck footprints by height |

@@ -154,9 +154,27 @@ export function CarSeat(sp, c, s, dt) {
   s.eyeH += (1.05 /* sim.EyeCrouch */ - s.eyeH) * (1 - detmath.Exp(-dt * 22));
 }
 
+// SeatEye is the eye of body s: in a stunt car's seat (car c: its orientation
+// set) its EyeH + EyeOff up the car's up from the seat, upside down in a loop
+// too; else its own (sim.EyePos). The shots, the aim's convergence and the
+// first-person view all start there (tk_9875cfbf: up the world's y, an
+// upside-down driver's eye was under the deck, outside the loop).
+// car_shared.go:59
+export function SeatEye(c, s) {
+  if (c == null || c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0) {
+    return sim.EyePos(s);
+  }
+  const $1 = sim.CarAxes(c);
+  $1[0];
+  let up = $1[1];
+  $1[2];
+  let h = s.eyeH + s.eyeOff;
+  return [s.pos[0] + up[0] * h, s.pos[1] + up[1] * h, s.pos[2] + up[2] * h];
+}
+
 // CarLeaves: command buttons b after prevB get the driver out: E pressed,
 // unless the car is locked (a race is on: me.cl in the self-snapshot).
-// car_shared.go:56
+// car_shared.go:70
 export function CarLeaves(b, prevB, locked) {
   return !locked && (b & ~prevB & BtnUse) !== 0;
 }
@@ -165,7 +183,7 @@ export function CarLeaves(b, prevB, locked) {
 // its roof, moving with it (cars are solid to bodies on foot: you ride the
 // roof until you step off or it drives out from under you) and on foot from
 // there on (this same command).
-// car_shared.go:62
+// car_shared.go:76
 export function CarLeave(sp, c, s) {
   let p = sim.CarSeatWorld(sp, c);
   s.pos = [p[0], c.pos[1] + sp.size[1] + 0.05, p[2]];
@@ -178,47 +196,68 @@ export function CarLeave(sp, c, s) {
 
 // FitMaxHP is the car HP of a type with base HP hp under plating tiers of k
 // (cars.json shop.plating) each.
-// car_shared.go:78
+// car_shared.go:92
 export function FitMaxHP(hp, plating, k) {
   return Math.trunc(Math.floor(hp * (1 + k * plating) + 0.5));
 }
 
 // FitCharges is an item's charges a lap (base) with charge packs of k each.
-// car_shared.go:83
+// car_shared.go:97
 export function FitCharges(base, packs, k) {
   return Math.trunc(Math.floor(base * (1 + k * packs) + 0.5));
 }
 
 // FitTank is a full boost tank (s): base plus per a tank tier.
-// car_shared.go:88
+// car_shared.go:102
 export function FitTank(base, per, tier) {
   return base + per * tier;
 }
 
 // FitTopSpeed is a type's top speed (m/s) with engine tiers (= sim StepCar).
-// car_shared.go:91
+// car_shared.go:105
 export function FitTopSpeed(top, engine) {
   return top * (1 + 0.02 /* sim.CarEngineTop */ * engine);
 }
 
 // CarNose is where car sc's (spec sp) front items come out (the nose, 0.6 of its
-// height up) and their way: its heading, pitched. The server fires along it
+// height up) and their way: its heading, pitched (a stunt car: its orientation's
+// up and forward, tk_9875cfbf). The server fires along it
 // (carcombat.go fireFront); the client draws the front weapon's aim reticle at the
 // same ray's hit (web/game/carreticle.js).
-// car_shared.go:99
+// car_shared.go:114
 export function CarNose(sp, sc) {
-  const $1 = sim.BoatHeading(sc.yaw);
-  let hx = $1[0];
-  let hz = $1[1];
+  if (sc.q[0] !== 0 || sc.q[1] !== 0 || sc.q[2] !== 0 || sc.q[3] !== 0) {
+    const $1 = sim.CarAxes(sc);
+    $1[0];
+    let up = $1[1];
+    let fw = $1[2];
+    let l = sp.size[2] / 2 + 0.3;
+    let h = sp.size[1] * 0.6;
+    let o = [
+      sc.pos[0] + up[0] * h + fw[0] * l,
+      sc.pos[1] + up[1] * h + fw[1] * l,
+      sc.pos[2] + up[2] * h + fw[2] * l,
+    ];
+    {
+      const $2 = o;
+      const $3 = fw.slice();
+      CarNose$r[0] = $2;
+      CarNose$r[1] = $3;
+      return CarNose$r;
+    }
+  }
+  const $4 = sim.BoatHeading(sc.yaw);
+  let hx = $4[0];
+  let hz = $4[1];
   let sn = detmath.Sin(sc.pitch);
   let cp = detmath.Cos(sc.pitch);
-  let l = sp.size[2] / 2 + 0.3;
-  let o = [sc.pos[0] + hx * l, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l];
+  let l$1 = sp.size[2] / 2 + 0.3;
+  let o$1 = [sc.pos[0] + hx * l$1, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l$1];
   {
-    const $2 = o;
-    const $3 = [hx * cp, sn, hz * cp];
-    CarNose$r[0] = $2;
-    CarNose$r[1] = $3;
+    const $5 = o$1;
+    const $6 = [hx * cp, sn, hz * cp];
+    CarNose$r[0] = $5;
+    CarNose$r[1] = $6;
     return CarNose$r;
   }
 }
@@ -226,7 +265,7 @@ export function CarNose(sp, sc) {
 // CarShotWorld is how far a front shot from o along d (a unit vector) gets within
 // max through the map: its boxes (lo, hi: MapBounds(boxes)) and its roads (w's hulls).
 // The cars and the bodies on the way are the caller's (CarBoxRayT; the server's carRay).
-// car_shared.go:110
+// car_shared.go:131
 export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
   let best = WallStop(WallTrace(boxes, lo, hi, o, d, max, 0), max);
   if ((w.hulls?.length ?? 0) > 0) {
@@ -241,7 +280,7 @@ export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
 // CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
 // size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: the
 // box doesn't pitch or roll).
-// car_shared.go:121
+// car_shared.go:142
 export function CarBoxRayT(size, pos, yaw, o, d) {
   const $1 = sim.BoatHeading(yaw);
   let hx = $1[0];

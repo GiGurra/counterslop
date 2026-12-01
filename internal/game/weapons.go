@@ -116,7 +116,7 @@ func (s *Server) aimedItem(p *Player) int {
 	for i, it := range s.items {
 		at[i] = it.Pos
 	}
-	return AimedItemG(p.body.Grav, [3]float64(sim.EyePos(p.body)), p.body.Yaw, p.body.Pitch, at)
+	return AimedItemG(p.body.Grav, [3]float64(s.eyeOf(p)), p.body.Yaw, p.body.Pitch, at)
 }
 
 // takeItem: E on a floor weapon. It goes into its slot and in hand; what

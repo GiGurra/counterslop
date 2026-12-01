@@ -75,7 +75,7 @@ func (s *Server) throwNade(p *Player, w *Weapon, strength float64, c Cmd) {
 		return
 	}
 	b := p.body
-	eye := [3]float64(sim.EyePos(b))
+	eye := [3]float64(s.eyeOf(p))
 	o3, v3 := NadeLaunchG(b.Grav, eye, c.Yaw, c.Pitch, strength, [3]float64(b.Vel))
 	o, v := Vec3(o3), Vec3(v3)
 	if s.nadeSolid(o) || !s.lineClear(Vec3(eye), o) {

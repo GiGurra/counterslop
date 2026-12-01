@@ -329,10 +329,16 @@ export function seatGapProbe(acc, drawn, players, minSpeed = 5) {
 // Tests (main.js seatPoseProbe): how a seated body sits in its stunt car (st: the
 // pose as drawn, q: the car's orientation): off, the degrees between the drawn
 // body's up and the car's up; hit, the region a ray straight down the car's up
-// onto the seat meets first in the hit pose (Go RayModel: the head, as drawn). Pure.
+// onto the seat meets first in the hit pose (Go RayModel: the head, as drawn);
+// face, the degrees between the drawn face (the pose's forward) and the car's
+// forward; aim, the world aim's off the car's forward; faceAim, the face's off
+// the aim's heading in the car's floor. Pure.
 export function seatPose(st, q) {
   const up = QRot(q, [0, 1, 0]), b = poseFrames(PLAYER, st).base, bu = [b[4], b[5], b[6]];
   const c = (bu[0] * up[0] + bu[1] * up[1] + bu[2] * up[2]) / Math.hypot(...bu);
   const h = rayModel(PLAYER, st, st.p.map((v, i) => v + up[i] * 4), up.map((v) => -v));
-  return { off: Math.round(Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI * 10) / 10, hit: h?.region ?? null, carUp: up.map((v) => Math.round(v * 1e3) / 1e3) };
+  const deg = (a, b) => Math.round(Math.acos(Math.max(-1, Math.min(1, (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / Math.hypot(...a) / Math.hypot(...b)))) * 1800 / Math.PI) / 10;
+  const fw = QRot(q, [0, 0, -1]), face = [-b[8], -b[9], -b[10]]; // the car's forward, the drawn face's (the pose's -z)
+  const aim = [-Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), -Math.cos(st.yaw) * Math.cos(st.pitch)]; // the world aim
+  return { off: Math.round(Math.acos(Math.max(-1, Math.min(1, c))) * 180 / Math.PI * 10) / 10, hit: h?.region ?? null, carUp: up.map((v) => Math.round(v * 1e3) / 1e3), face: deg(face, fw), aim: deg(aim, fw), faceAim: deg(face, [aim[0] - up[0] * (aim[0] * up[0] + aim[1] * up[1] + aim[2] * up[2]), aim[1] - up[1] * (aim[0] * up[0] + aim[1] * up[1] + aim[2] * up[2]), aim[2] - up[2] * (aim[0] * up[0] + aim[1] * up[1] + aim[2] * up[2])]) };
 }

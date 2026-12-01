@@ -248,12 +248,29 @@ function rotation(x, a) {
 // `cam` sees down its centre (yaw, pitch): raycast(o, d, max) -> distance (or
 // null: nothing within max, aim at max).
 // frame: the camera's (stuntFrame), its centre ray turned with it.
+// A point less than CONVERGE_FULL ahead of the eye along the view (a steep
+// climb or a loop: the ray meets the road close by, or behind the seat) is
+// aimed at less, blended into the camera's own direction by CONVERGE_NEAR:
+// never backwards (tk_9875cfbf: the aim, the head drawn with it, the reticle
+// and the shot pointed behind the car), and no jump as the point comes closer.
+export const CONVERGE_NEAR = 1, CONVERGE_FULL = 4; // m ahead of the eye along the view
 export function convergeAim(cam, yaw, pitch, from, raycast, max = 250, frame = null) {
   const d = basis(yaw, pitch, frame).fwd;
   const hit = raycast(cam, d, max);
   const t = hit && Number.isFinite(hit.t ?? hit) ? (hit.t ?? hit) : max;
-  const p = [cam[0] + d[0] * t, cam[1] + d[1] * t, cam[2] + d[2] * t];
-  const dx = p[0] - from[0], dy = p[1] - from[1], dz = p[2] - from[2];
-  if (Math.hypot(dx, dz) < 0.5) return [yaw, pitch]; // right on top of it: keep the view's
-  return [Math.atan2(-dx, -dz), Math.atan2(dy, Math.hypot(dx, dz))];
+  const v = [cam[0] + d[0] * t - from[0], cam[1] + d[1] * t - from[1], cam[2] + d[2] * t - from[2]];
+  const n = Math.hypot(...v), x = Math.max(0, Math.min(1, ((v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) - CONVERGE_NEAR) / (CONVERGE_FULL - CONVERGE_NEAR)));
+  const k = n > 1e-9 ? x * x * (3 - 2 * x) : 0; // smoothstep: 1 = the point, 0 = the view
+  const a = k === 1 ? v : [d[0] * (1 - k) + (v[0] / n) * k, d[1] * (1 - k) + (v[1] / n) * k, d[2] * (1 - k) + (v[2] / n) * k];
+  return [Math.atan2(-a[0], -a[2]), Math.atan2(a[1], Math.hypot(a[0], a[2]))];
+}
+
+// The command's aim under the chase camera (buildCmd): from the seat's eye
+// `from` at what the camera's centre ray meets, the camera where it is drawn:
+// chaseEye pulled out of the roads and walls between it and the car
+// (unoccluded, at once; a raw eye under a loop's deck saw the deck at itself).
+// carUp: the car's up (its pivot is a metre up it).
+export function chaseAim(spec, carPos, carUp, yaw, pitch, frame, from, raycast, max = 250) {
+  const cam = unoccluded({}, carPos.map((v, i) => v + carUp[i]), chaseEye(spec, carPos, yaw, pitch, frame), raycast, 0);
+  return convergeAim(cam, yaw, pitch, from, raycast, max, frame);
 }

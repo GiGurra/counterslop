@@ -220,8 +220,12 @@ func look(g int, yaw, pitch float64) Vec3 {
 	return Vec3(sim.FromFrame(g, sim.Vec3{-math.Sin(yaw) * cp, math.Sin(pitch), -math.Cos(yaw) * cp}))
 }
 
+// eyeOf is p's eye: seated in a stunt car, up the car's up (SeatEye).
 func (s *Server) eyeOf(p *Player) Vec3 {
 	if p.body != nil {
+		if c := s.carByID(p.car); c != nil && p.car != 0 {
+			return SeatEye(&c.sim, p.body)
+		}
 		return Vec3(sim.EyePos(p.body))
 	}
 	return above(p, 1.6)

@@ -38,3 +38,13 @@ test("the reticle's size: a fixed world size on screen, kept readable", () => {
   assert.equal(reticlePx(0.1, 800, 1.2), 90);
   assert.equal(reticlePx(1e4, 800, 1.2), 14);
 });
+
+// tk_9875cfbf: a stunt car (q) fires from its nose as its orientation turns
+// it: upside down (rolled half a turn), 0.6 of its height down the world's y
+// (its up), along its forward.
+test("the reticle's ray from an upside-down stunt car: from its nose, up its own up, along its forward", async () => {
+  const { QuatYPR } = await import("../engine/sim.gen.js");
+  const q = QuatYPR(0, 0, Math.PI), a = carAim(spec, { pos: [0, 10, 0], yaw: 0, pitch: 0, q }, beam, () => 50);
+  assert.ok(Math.abs(a.o[1] - (10 - 0.72)) < 1e-9 && Math.abs(a.o[2] + 1.8) < 1e-9 && Math.abs(a.o[0]) < 1e-9, `the nose: ${a.o}`);
+  assert.ok(Math.abs(a.d[2] + 1) < 1e-9, `along its forward: ${a.d}`);
+});

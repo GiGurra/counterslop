@@ -64,7 +64,7 @@ import { createConsole } from "../ui/console.js";
 import { installTestApi } from "./testapi.js";
 import { wireBox, wireBoxIn } from "../engine/debugdraw.js";
 import { WEAPONS, FIRE_SOUND, muzzleLight as muzzleLightOf } from "../assets/weapons/index.js";
-import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach } from "./shared.gen.js";
+import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach, SeatEye } from "./shared.gen.js";
 import { createObserver, MODE_NAMES } from "./observer.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { NET_SCHEMA_HASH } from "../engine/netdelta.js";
@@ -73,7 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded, carFrame } from "./carcam.js";
+import { chaseEye, chaseAim as chaseAimOf, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded, carFrame } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carItem, carFxOf, seatGapProbe, seatPose } from "./cars.js";
@@ -1440,8 +1440,13 @@ function recoilScale() {
 const rs = () => (Math.random() - 0.5) * 2;
 const round3 = (v) => Math.round(v * 1000) / 1000;
 const round5 = (v) => Math.round(v * 1e5) / 1e5;
-// Our eye (= Go sim.EyePos): out of the floor we stand on, in a gravity of our own.
-const eyePos = () => (me.grav ? above(me.pos, me.grav, me.eyeH + me.eyeOff) : [me.pos[0], me.pos[1] + me.eyeH + me.eyeOff, me.pos[2]]);
+// Our eye (= Go sim.EyePos): out of the floor we stand on, in a gravity of our own;
+// seated in a stunt car, up the car's up (Go SeatEye, as the server's shots: tk_9875cfbf).
+const eyePos = () => {
+  const c = me.car && me.carState?.q ? me.carState : null;
+  if (c) return SeatEye(c, { pos: me.pos, eyeH: me.eyeH, eyeOff: me.eyeOff, grav: me.grav | 0 });
+  return me.grav ? above(me.pos, me.grav, me.eyeH + me.eyeOff) : [me.pos[0], me.pos[1] + me.eyeH + me.eyeOff, me.pos[2]];
+};
 // The camera's roll to our gravity's frame (engine/gravity.js), eased; snapped on a spawn.
 const roll = createRoll();
 
@@ -1610,8 +1615,8 @@ const buildCmd = () => {
   touchPad.sent(); // a touch press waiting for the next command goes down (JUMP from a toggled DUCK)
   if (editor.active) cmd.b &= ~(BTN.FIRE | BTN.ALT | BTN.USE | BTN.HOOK | BTN.SCOPE | BTN.RELOAD); // the editor has the buttons: we only fly
   if (me && me.car && me.carState && !me.dead && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: aim from the seat at what the crosshair is on (carcam.js)
-    const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch, chaseFrame);
-    [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250, chaseFrame);
+    const q = me.carState.q, up = q && (q[0] || q[1] || q[2] || q[3]) ? QRot(q, [0, 1, 0]) : [0, 1, 0]; // the camera where it is drawn (pulled out of the roads: chaseAim)
+    [cmd.yaw, cmd.pitch] = chaseAimOf(carSpec(me.carType), me.carState.pos, up, me.yaw, me.pitch, chaseFrame, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250);
     chaseAim = [cmd.yaw, cmd.pitch]; // the world aim (the server's p.Yaw/p.Pitch): our body in the seat is drawn with it
   } else if (me && me.car && fpFrame) { // first person in a stunt car: me.yaw/me.pitch are in its frame; the command's aim is the world's
     const f = basis(me.yaw, me.pitch, fpFrame).fwd;
