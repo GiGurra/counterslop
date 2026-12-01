@@ -431,6 +431,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0, -Infinity);
   const cubeB = { pos: buffer(cube.pos, VB), nrm: buffer(cube.nrm, VB), idx: buffer(cube.idx, IB), n: cube.idx.length };
 
+  let roadTris = 0; // the map mesh's road triangles (roadmesh.js)
   let mapB = null, mapCount = 0, mapBounds = null, mapCut = null, mapCutCount = 0, drawCount = 0, chunkB = null, mapChunks = null;
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
@@ -704,7 +705,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const kindOf = (b) => { if (b.kind in kindIndex) return kindIndex[b.kind]; unknown.add(b.kind); return -1; };
     // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
     const hulls = preview ? [] : roadHulls(map);
-    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), roadMesh(hulls, (h) => kindOf({ kind: h.mat })));
+    const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
+    roadTris = rm.idx.length / 3;
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
     mapCutCount = lid.length ? under.idx.length : 0;
     const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
     belts.movers = movers;
@@ -1286,7 +1289,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const q = mapB ? opts.shadowQuality : 0;
     return {
       backend: BACKEND, shadowQuality: PT && rt.prog?.mode !== "hybrid" ? 0 : q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
-      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
+      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris,
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,

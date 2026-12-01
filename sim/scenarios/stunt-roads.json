@@ -75,6 +75,24 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "lab_stunt",
+     "gfx.roadTris": [
+      ">",
+      50000
+     ],
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "camera",
    "args": [
     {

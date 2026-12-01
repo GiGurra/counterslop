@@ -121,7 +121,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   attrib(gl, 1, 3, cube.nrm);
   indexBuf(gl, cube.idx);
 
-  let mapVao = null, mapCount = 0, mapBounds = null;
+  let mapVao = null, mapCount = 0, mapBounds = null, roadTris = 0; // roadTris: the map mesh's road triangles (roadmesh.js)
   // The map's triangles again, sorted into xz columns (engine/meshchunks.js), for the
   // depth passes that need only the geometry near a point (dynamic lights' cube shadows).
   let mapChunks = null, chunkVao = null, chunkBufs = [];
@@ -551,7 +551,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     const q = mapVao ? opts.shadowQuality : 0;
     return {
       shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
-      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds,
+      mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris,
       drawn, aa: lastPlan.label, renderScale: lastPlan.scale, target: lastPlan.direct ? null : [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
@@ -626,7 +626,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     };
     // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
     const hulls = preview ? [] : roadHulls(map);
-    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), roadMesh(hulls, (h) => kindOf({ kind: h.mat })));
+    const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
+    roadTris = rm.idx.length / 3;
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
     mapCutCount = lid.length ? under.idx.length : 0;
     const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
     belts.movers = movers;
