@@ -1,5 +1,5 @@
 {
- "description": "rc_infinite_loop's stunts on the rigid-body cars (docs/stunt-racing.md P6a, P6d), driven by physics: alice spectates a race of one bot (the pilot, internal/pilot) and a shot of each stunt is taken from a camera beside it as the car reaches it (waitState on where the followed car is drawn, testapi observed; the spectators' chase camera does not turn with a car over a loop's top yet): over the loop's top, upside down in the corkscrew on the bridge, banked on the 80° wall corner, in the air off the kicker over the gap, and down on the landing's knoll",
+ "description": "rc_infinite_loop's stunts on the rigid-body cars (docs/stunt-racing.md P6a, P6d), driven by physics: alice spectates a race of one bot (the pilot, internal/pilot) and a shot of each stunt is taken from a camera beside it as the car reaches it (waitState on where the followed car is drawn, testapi observed): over the loop's top, upside down in the corkscrew on the bridge, banked on the 80° wall corner, in the air off the kicker over the gap, and down on the landing's knoll",
  "clients": [
   "alice"
  ],

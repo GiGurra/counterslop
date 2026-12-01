@@ -127,7 +127,10 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
     seat(players, now) {
       for (const c of cars.drawnAt(now)) {
         const spec = carSpec(c.k), r = c.d && !c.boarding && players.find((x) => x.id === c.d);
-        if (spec && r && !r.dead) r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || [0, 0, 0, 0] });
+        if (spec && r && !r.dead) {
+          r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || [0, 0, 0, 0] });
+          r.seatIn = { spec, p: c.p, y: c.y, q: c.q || null }; // the car as drawn (the spectators' chase camera follows it: observer.js)
+        }
       }
       return players;
     },

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { overview, playBounds, BACKDROP_BELOW } from "./observer.js";
+import { overview, playBounds, BACKDROP_BELOW, createObserver } from "./observer.js";
 
 const box = (x0, y0, z0, x1, y1, z1) => ({ min: [x0, y0, z0], max: [x1, y1, z1] });
 
@@ -39,4 +39,30 @@ test("overview: stunt roads are played on too (rc_infinite_loop: the lap is fram
   assert.equal(small.far, undefined);
   assert.equal(small.haze, undefined);
   assert.equal(playBounds({ boxes: [] }), null);
+});
+
+test("chase cam on a driver: turns with its car, upside down over a loop's top, the eye on the car's side of the road (seatIn, carcam.js stuntFrame)", () => {
+  const spec = { size: [2, 1.2, 4] };
+  const o = createObserver({ raycast: () => null });
+  o.setMode("chase");
+  const driver = (q, y = 0) => ({ id: 7, team: "vibe", p: [0, 10, 0], yaw: 1, pitch: 0, gv: 0, seatIn: { spec, p: [0, 10, 0], y, q } });
+  // Level (no stunt orientation): the plain chase camera, level, behind the car's heading.
+  let v = o.view([driver(null, 0.5)], null, 1 / 60);
+  assert.equal(v.frame, null);
+  assert.ok(Math.abs(v.yaw - 0.5) < 1e-9, `yaw ${v.yaw}: the car's heading`);
+  // The car turns 0.3 rad: the orbit turns with it.
+  v = o.view([driver(null, 0.8)], null, 1 / 60);
+  assert.ok(Math.abs(v.yaw - 0.8) < 1e-9);
+  // Upside down (half a turn about x: over a loop's top): after a while the camera's up is
+  // the car's (down), and the eye is on the car's up side, below it, not above in the deck.
+  const flip = [0, 1, 0, 0];
+  for (let i = 0; i < 120; i++) v = o.view([driver(flip)], null, 1 / 60);
+  assert.ok(v.frame && v.frame[5] < -0.9, `up ${v.frame && [v.frame[4], v.frame[5], v.frame[6]]}`);
+  assert.ok(v.eye[1] < 10 - 1, `eye ${v.eye}: under the upside-down car, on its side of the road`);
+  // A wall in the way: pulled in front of it.
+  const near = createObserver({ raycast: () => ({ t: 2 }) });
+  near.setMode("chase");
+  v = near.view([driver(null, 0)], null, 1 / 60);
+  const piv = [0, 10 + 1.2 + 1.1, 0];
+  assert.ok(Math.abs(Math.hypot(...v.eye.map((x, i) => x - piv[i])) - 1.75) < 1e-9);
 });

@@ -80,7 +80,8 @@ import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe } from
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
-import { RaySolid, FaceNormal, DeckWorld, MoverOffset } from "../engine/sim.gen.js";
+import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot } from "../engine/sim.gen.js";
+import { roadHulls } from "../engine/roadmesh.js";
 import { createRadar } from "./radar.js";
 import { createDebris } from "./debris.js";
 import { buildAction, nextAttempt, bustURL } from "./build.js";
@@ -1546,6 +1547,21 @@ function updateLink() {
   }
 }
 
+// Test probe (testapi specCam): the spectators' chase camera on a driver: its up, and
+// the frames (cumulative) its eye was inside a road hull or behind a road from the car
+// (a ray from a metre over the car, along its own up, to the eye).
+function specCamProbe(t, first, eye, frame, now) {
+  const c = t && cars.drawnAt(now).find((x) => x.d === t.id && !x.boarding);
+  if (!c || first || testCtl.camera) { testCtl.specCam = { frames: 0, bad: 0, ...testCtl.specCam, up: null, on: false }; return; }
+  const q = c.q && c.q.some((v) => v !== 0) ? c.q : null, u = q ? QRot(q, [0, 1, 0]) : [0, 1, 0];
+  const from = c.p.map((v, i) => v + u[i]), d = eye.map((v, i) => v - from[i]), len = Math.hypot(...d);
+  const blocked = len > 1e-3 && phys.rayRoads(from, d.map((v) => v / len), len) < len - 1e-3;
+  const inside = roadHulls(map).some((h) => h.p.every((pl) => pl[3] - (pl[0] * eye[0] + pl[1] * eye[1] + pl[2] * eye[2]) > 0));
+  const st = testCtl.specCam ?? { frames: 0, bad: 0 };
+  testCtl.specCam = { on: true, frames: st.frames + 1, bad: st.bad + (blocked || inside ? 1 : 0),
+    up: frame ? [frame[4], frame[5], frame[6]].map((v) => Math.round(v * 1e3) / 1e3) : [0, 1, 0], eye: eye.map((v) => Math.round(v * 100) / 100) };
+}
+
 // The chase camera's frame in a stunt car (carcam.js stuntFrame: turned with the car
 // through a loop or a roll; null: level) and its state between frames.
 let chaseFrame = null;
@@ -2048,7 +2064,8 @@ function render(now, alpha, latch, dt = 0) {
     const zoom = arsenal.scoped && arsenal.weapon()?.scope;
     drawCrosshair(shotCone({ camYaw: yaw, camPitch: pitch, yaw: aimYaw, pitch: aimPitch, spread: shotSpread(), fov: zoom ? zoom.fov : BASE_FOV, h: canvas.clientHeight || innerHeight }), dt);
   } else if (map && observing()) {
-    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar, haze: camHaze } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map));
+    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar, haze: camHaze } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map, dt));
+    if (TEST) specCamProbe(watched, watchFirst, eye, frame, now);
     drawCrosshair({ x: 0, y: 0, r: 0, reach: 0 }, dt); // first-person follow: their spread isn't ours to know; a resting crosshair
   } else {
     // attract mode: slow orbit over the map

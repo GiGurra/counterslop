@@ -10,12 +10,18 @@ import { QRot } from "../engine/sim.gen.js";
 // The chase camera's eye for a car of type spec at carPos, aimed at yaw, pitch.
 // frame (stuntFrame): a stunt car's, the view turned with it (null: level).
 export function chaseEye(spec, carPos, yaw, pitch, frame = null) {
-  const b = basis(yaw, pitch, frame), back = 3.5 + (spec?.size?.[2] ?? 4), h = (spec?.size?.[1] ?? 1.2) + 1.1;
-  const up = frame ? [frame[4], frame[5], frame[6]] : [0, 1, 0];
-  const pivot = carPos.map((v, i) => v + up[i] * h);
+  const b = basis(yaw, pitch, frame), back = 3.5 + (spec?.size?.[2] ?? 4);
+  const pivot = chasePivot(spec, carPos, frame);
   const eye = pivot.map((v, i) => v - b.fwd[i] * back);
   if (!frame) eye[1] = Math.max(eye[1], carPos[1] + 0.5);
   return eye;
+}
+
+// chasePivot: the point the chase camera turns about, over the car along the frame's up
+// (the world's without one).
+export function chasePivot(spec, carPos, frame = null) {
+  const h = (spec?.size?.[1] ?? 1.2) + 1.1, up = frame ? [frame[4], frame[5], frame[6]] : [0, 1, 0];
+  return carPos.map((v, i) => v + up[i] * h);
 }
 
 // The rate (1/s) the chase camera's up follows a stunt car's.

@@ -261,6 +261,11 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - **Camera**: the chase camera follows the car's up through loops and rolls (slerped,
   as the gravity roll does) with `cl_carcam_horizon 1` to keep the horizon level for
   those who get sick. The driver's body, gun and the viewmodel follow the car's frame.
+  Spectators' chase camera on a driver (web/game/observer.js chaseCar) is the same camera
+  (carcam.js chaseEye) on the followed car as drawn, in the frame stuntFrame makes from its
+  replicated orientation (q), smoothed on the frames' time, the orbit turning with the car
+  and pulled in front of a road or wall behind it: never inside the deck over a loop's top
+  or in a corkscrew (scenario spectate-stunt).
 
 ## 5. The map and its bots (P4)
 

@@ -8,6 +8,7 @@
 import { roadHulls } from "../engine/roadmesh.js";
 import { basis } from "../engine/math.js";
 import { frameOf, above } from "../engine/gravity.js";
+import { chaseEye, chasePivot, stuntFrame, frameHeading } from "./carcam.js";
 
 export const MODES = ["first", "chase", "free", "overview"];
 export const MODE_NAMES = { first: "first person", chase: "chase cam", free: "free roam", overview: "overview" };
@@ -25,6 +26,7 @@ export function createObserver({ raycast }) {
     chase: { yaw: 0, pitch: -0.25, set: false }, // orbit angles, world space
     freeze: null, // death cam: {killer, at: [x,y,z] eye, left: s, weapon}
     team: "", // prefer teammates when choosing whom to follow (the dead)
+    car: null, // following a driver: {id, y (its heading, in the frame), stunt (carcam.js stuntFrame's state)}
   };
 
   // Live players that can be followed.
@@ -90,9 +92,10 @@ export function createObserver({ raycast }) {
     }
   };
 
-  // The camera for this frame: {eye, yaw, pitch, follow (player | null), first (bool), killer?}.
+  // The camera for this frame: {eye, yaw, pitch, frame?, follow (player | null), first (bool), killer?}.
+  // dt: the time since the last one (s; the chase camera's turn with a stunt car eases on it).
   // Callers hide `follow`'s body in first person.
-  o.view = (players, map) => {
+  o.view = (players, map, dt = 0) => {
     if (o.freeze) {
       const k = players.find((r) => r.id === o.freeze.killer);
       const at = o.freeze.at;
@@ -115,6 +118,8 @@ export function createObserver({ raycast }) {
       return { eye: head, yaw: t.yaw, pitch: t.pitch, frame: frameOf(t.gv), follow: t, first: true }; // its view, in its frame
     }
     // chase: orbit behind the player, pulled in front of walls
+    if (t.seatIn) return chaseCar(t, dt);
+    o.car = null;
     if (!o.chase.set) { o.chase.yaw = t.yaw; o.chase.pitch = -0.25; o.chase.set = true; }
     const pivot = above(t.p, t.gv | 0, CHASE_HEIGHT - (t.c ? 0.5 : 0));
     const back = basis(o.chase.yaw, o.chase.pitch).fwd.map((v) => -v);
@@ -124,6 +129,27 @@ export function createObserver({ raycast }) {
     o.free.p = [...eye]; o.free.yaw = o.chase.yaw; o.free.pitch = o.chase.pitch;
     return { eye, yaw: o.chase.yaw, pitch: o.chase.pitch, follow: t, first: false };
   };
+
+  // The chase camera on a driver: the driver's own (carcam.js chaseEye) about its car as
+  // drawn (t.seatIn, cars.js seat), the orbit turning with the car; on a stunt road in
+  // the car's frame (stuntFrame, smoothed: the road under the screen's bottom through a
+  // loop's top or a corkscrew, never inside the deck), pulled in front of what is behind.
+  function chaseCar(t, dt) {
+    const c = t.seatIn;
+    if (o.car?.id !== t.id) o.car = { id: t.id, y: null, stunt: {} };
+    const frame = stuntFrame(o.car.stunt, c.q, dt);
+    const head = frame ? frameHeading(frame, c.q) : c.y;
+    if (!o.chase.set || o.car.y === null) { o.chase.yaw = head; o.chase.pitch = -0.25; o.chase.set = true; }
+    else o.chase.yaw += Math.atan2(Math.sin(head - o.car.y), Math.cos(head - o.car.y));
+    o.car.y = head;
+    const pivot = chasePivot(c.spec, c.p, frame), want = chaseEye(c.spec, c.p, o.chase.yaw, o.chase.pitch, frame);
+    const off = want.map((v, i) => v - pivot[i]), len = Math.hypot(...off) || 1, dir = off.map((v) => v / len);
+    const hit = raycast(pivot, dir, len);
+    const dist = hit ? Math.max(0.3, hit.t - 0.25) : len;
+    const eye = pivot.map((v, i) => v + dir[i] * dist);
+    o.free.p = [...eye]; o.free.yaw = o.chase.yaw; o.free.pitch = o.chase.pitch;
+    return { eye, yaw: o.chase.yaw, pitch: o.chase.pitch, frame, follow: t, first: false };
+  }
 
   return o;
 }

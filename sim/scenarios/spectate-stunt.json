@@ -1,0 +1,413 @@
+{
+ "description": "The spectators' chase camera on a stunt car (observer.js chaseCar, carcam.js stuntFrame from the followed car's replicated orientation): cam spectates alice round lab_stunt's loop and bob through its corkscrew; the camera turns with the car (its up the car's, smoothed: upside down over the loop's top) and its eye is never inside a road or behind one from the car (specCam.bad: frames it was, cumulative)",
+ "clients": [
+  "alice",
+  "bob",
+  "cam"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "cam",
+   "call": "join",
+   "args": [
+    "cam",
+    "spec"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      229.6,
+      0.6,
+      144.2
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.4
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      109.6,
+      0.6,
+      144.2
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.4
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "cam",
+   "call": "observe",
+   "args": [
+    {
+     "mode": "chase",
+     "follow": "alice"
+    }
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "observe.mode": "chase",
+     "observe.name": "alice",
+     "specCam.on": true,
+     "specCam.up.1": [
+      ">",
+      0.99
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 420
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      ">",
+      0.99
+     ],
+     "specCam.bad": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "run-in",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "step": 75
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.bad": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "up-the-side",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      "<",
+      -0.9
+     ],
+     "specCam.bad": 0,
+     "observed.1": [
+      ">",
+      12
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "over-the-top",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "step": 72
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      ">",
+      0.95
+     ],
+     "specCam.bad": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "out-of-the-loop",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "cam",
+   "call": "observe",
+   "args": [
+    {
+     "follow": "bob"
+    }
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "observe.name": "bob",
+     "specCam.on": true
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 420
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      ">",
+      0.95
+     ],
+     "specCam.bad": 0
+    }
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      "<",
+      0.5
+     ],
+     "specCam.bad": 0,
+     "observed.1": [
+      ">",
+      5
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "into-the-corkscrew",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.up.1": [
+      "<",
+      -0.7
+     ],
+     "specCam.bad": 0,
+     "observed.1": [
+      ">",
+      12
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "corkscrew-upside-down",
+   "clients": [
+    "cam"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "cam",
+   "call": "expectState",
+   "args": [
+    {
+     "specCam.bad": 0,
+     "specCam.frames": [
+      ">",
+      8
+     ]
+    }
+   ]
+  }
+ ]
+}
