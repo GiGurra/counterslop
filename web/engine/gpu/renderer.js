@@ -436,6 +436,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   let mapFog = null, skyMode = 0, waterVols = [], underwater = false;
   const fogColor = () => (underwater ? WATER_FOG : mapFog?.color ?? fogCol);
   let vp = null, fov = 1.3, aspect = 1, frameNo = 0, draws = 0, drawn = 0, enc = null;
+  let haze = 1; // the frame's fog scale (f.haze: an overview of a big map looks through the haze)
   const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false, ptShadows: "hard", ptShadowRays: 16, ptDenoiseRays: 4, ptShadowDebug: 0, ptShadowLights: 0, ptShadowRest: "hard", ptAccel: "sah", ptAccelDyn: "sah", ptAccelDebug: 0 };
   const sh = { tex: null, view: null, layerViews: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
@@ -704,7 +705,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     solids = below;
     const kindOf = (b) => { if (b.kind in kindIndex) return kindIndex[b.kind]; unknown.add(b.kind); return -1; };
     // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
-    const hulls = preview ? [] : roadHulls(map);
+    const hulls = roadHulls(map); // previews too: a stunt track is its roads
     const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
     roadTris = rm.idx.length / 3;
     const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
@@ -1049,7 +1050,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // The lighting uniforms every lit program shares (gl.js common).
   function common(p, eye, time) {
     p.set("uEye", eye); p.set("uSun", sun); p.set("uFog", fogColor());
-    p.set("uFogK", underwater ? 0.15 : mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds));
+    p.set("uFogK", underwater ? 0.15 : haze * (mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds)));
     p.set("uTime", time);
     p.set("uAaSharp", opts.aaSharp || 0);
     p.setAll(lg.uniformValues());
@@ -1150,7 +1151,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function frameIn(f) {
     if (f.noGL) {
       resize();
-      fov = f.fov ?? 1.3;
+      fov = f.fov ?? 1.3; haze = f.haze ?? 1;
       vp = mul(perspective(fov, aspect, 0.05, f.far || 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
       lastPlan = plan();
       pickPrograms(lastPlan.samples); // starts their compiles
@@ -1168,7 +1169,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     // (the tracer: only its hybrid shadows use the sun's map)
     prof.begin("lights");
     resize();
-    fov = f.fov ?? 1.3;
+    fov = f.fov ?? 1.3; haze = f.haze ?? 1;
     const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
     vp = mul(perspective(fov, aspect, 0.05, f.far || 400), view);
     lg.cull(f.eye, vp);

@@ -11,7 +11,7 @@ import { createWorkerThumbnailer } from "../engine/thumbs.js";
 import { afterPaint, createPreviewQueue } from "./previewqueue.js";
 import { openPreviewCache, previewKey, hashString } from "./previewcache.js";
 import { radarLayout, radarShade } from "./radar.js";
-import { playBounds } from "./observer.js";
+import { playBounds, OVERVIEW_HAZE } from "./observer.js";
 
 const W = 384, H = 216;
 
@@ -38,7 +38,7 @@ export function createMapCatalog(look, { build = "", onPreview = () => {}, onSta
     const { x0, x1, z0, z1 } = b, y1 = Math.max(0, b.y1);
     // Fit the width (16:9 frame) or the depth, whichever needs more distance.
     const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, d = Math.max((x1 - x0) * 0.62, (z1 - z0) * 0.95);
-    const far = d * 1.6 > 400 ? { far: Math.ceil(d * 1.6) } : {}; // a big map's far side: past the renderer's 400 m
+    const far = d * 1.6 > 400 ? { far: Math.ceil(d * 1.6), haze: OVERVIEW_HAZE } : {}; // a big map's far side: past the renderer's 400 m, through less haze
     return { eye: [cx, d * 0.78 + y1 * 0.4, cz + d * 0.62], yaw: 0, pitch: -0.9, fov: 0.85, ...far };
   }
 

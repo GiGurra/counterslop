@@ -51,11 +51,12 @@ export function previewRenderer(look, makeCanvas, w = 384, h = 216, backend = "w
       }
       // No await from here to the caller's encode: a WebGPU canvas keeps its image only
       // until it is presented (the end of this task).
-      times.push({ map: map.name, setup: t1 - t0, build: t2 - t1, frame: performance.now() - t2 });
+      times.push({ map: map.name, setup: t1 - t0, build: t2 - t1, frame: performance.now() - t2, roadTris: gfx.stats().roadTris || 0 }); // roadTris: its stunt roads drawn
       return canvas;
     },
     // Renderer counters (tests: previews compile one shader and build no light grid).
-    stats() { return gfx ? { ...gfx.stats(), backend: gfx.backend || "webgl", fallback, times } : null; },
+    // roadMaps: the maps whose preview drew stunt roads
+    stats() { return gfx ? { ...gfx.stats(), backend: gfx.backend || "webgl", fallback, times, roadMaps: times.filter((t) => t.roadTris > 0).map((t) => t.map) } : null; },
   };
 }
 

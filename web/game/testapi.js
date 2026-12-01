@@ -1951,7 +1951,7 @@ export function installTestApi(g) {
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts
-        thumbs: (({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors }))(), // map previews: shaders compiled, light grids built, the renderer drawing them
+        thumbs: (({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors, roadMaps } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors, roadMaps }))(), // map previews: shaders compiled, light grids built, the renderer drawing them, the maps whose stunt roads they drew
         prediction: g.predictor && { ...g.predictor.stats, lastError: round(g.predictor.stats.lastError * 1e6) / 1e6 },
         radar: g.radar && { spot: [...g.spot], shown: g.radar.seen, roads: g.radar.roads, small: document.querySelector(".radar")?.style.display === "block", big: document.querySelector(".radar-big")?.style.display === "block" },
         nades: g.nades && { live: g.nades.list.map((n) => ({ w: n.w, st: n.st, p: n.p })), blasts: g.nades.blastCount, events: g.nades.events, log: g.nades.log, white: +g.nades.whiteout(performance.now()).toFixed(2) },

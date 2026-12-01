@@ -547,3 +547,8 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - The closure's solution is pinned (`ilSolution`): solving it is some 70 builds of the
   lap (0.4 s) and maps are built on demand (the map list, the vote); TestInfiniteLoopClosure
   solves it again and fails, printing the new numbers, when the layout changes.
+- Seen from above: the deck glows faintly of itself (`loopdeck`) and the curbs' tops are
+  lit; an overview of a map past the renderer's 400 m (the spectators' overview, the
+  Maps screen's preview) looks through less of the haze (`OVERVIEW_HAZE`, frame.haze in
+  both renderers). Previews draw stunt roads too (they skipped them before: a stunt
+  track's card showed only its sea); maps-previews asserts it (thumbs.roadMaps).

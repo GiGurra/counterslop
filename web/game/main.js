@@ -1937,7 +1937,7 @@ function render(now, alpha, latch, dt = 0) {
   if (en !== energyShown) { energyShown = en; hud.set({ energy: en }); }
   const time = testCtl.pinnedTime ?? now / 1000;
   chaseSelf = null;
-  let eye, yaw, pitch, frame = null, camFar, viewmodel = null, watched = null, watchFirst = false; // frame: the view's own (a gravity of our own: engine/gravity.js); camFar: a free or overview camera's far plane (m; the renderer's 400 when unset)
+  let eye, yaw, pitch, frame = null, camFar, camHaze, viewmodel = null, watched = null, watchFirst = false; // frame: the view's own (a gravity of our own: engine/gravity.js); camFar, camHaze: a free or overview camera's far plane (m; the renderer's 400 when unset) and fog scale (1 unset)
 
   if (me && map && !observing()) {
     const pv = prevView || viewOf(me);
@@ -1989,7 +1989,7 @@ function render(now, alpha, latch, dt = 0) {
     const zoom = arsenal.scoped && arsenal.weapon()?.scope;
     drawCrosshair(shotCone({ camYaw: yaw, camPitch: pitch, yaw: aimYaw, pitch: aimPitch, spread: shotSpread(), fov: zoom ? zoom.fov : BASE_FOV, h: canvas.clientHeight || innerHeight }), dt);
   } else if (map && observing()) {
-    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map));
+    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar, haze: camHaze } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map));
     drawCrosshair({ x: 0, y: 0, r: 0, reach: 0 }, dt); // first-person follow: their spread isn't ours to know; a resting crosshair
   } else {
     // attract mode: slow orbit over the map
@@ -2062,7 +2062,7 @@ function render(now, alpha, latch, dt = 0) {
   for (const p of bursts) { const z = burstSize(p); solids.push({ m: chain(translate(...p.p), scale(z, z, z)), color: p.color, emit: p.emit }); }
   if (testCtl.camera) {
     // Free camera: the local player is drawn too, since we're not looking through their eyes.
-    ({ eye, yaw, pitch, far: camFar } = testCtl.camera);
+    ({ eye, yaw, pitch, far: camFar, haze: camHaze } = testCtl.camera);
     if (me && !spectating()) solids.push(...playerParts({ id: myId, team: myTeam, p: me.pos, yaw: me.yaw, pitch: me.pitch, rgb: hexRgb(myColor), time, crouch: me.crouched ? 1 : 0, gait: lerpGait(myGaitPrev, myGait, alpha), t: time, gv: me.grav | 0 }));
     viewmodel = null;
     frame = null;
@@ -2087,7 +2087,7 @@ function render(now, alpha, latch, dt = 0) {
   if (viewmodel && !scoped && rounds.state?.gpus?.some((g) => g.st === "carried" && g.by === handId)) overlay.push(...gpuHandParts(eye, yaw, pitch, viewmodel, time));
   if (!testCtl.camera) eye = rounds.shakeEye(eye);
   prof.end();
-  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: scope ? scope.fov : undefined, far: camFar, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
+  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: scope ? scope.fov : undefined, far: camFar, haze: camHaze, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
     moverTime: moverTime(now, alpha), noGL: TEST && testCtl.noGL });
   gfxCam = { eye, yaw, pitch, frame, fov: scope ? scope.fov : undefined };
   if (!(TEST && testCtl.noGL)) gfxDrawn();

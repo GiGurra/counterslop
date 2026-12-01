@@ -134,6 +134,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   const fogColor = () => underwater ? WATER_FOG : (mapFog?.color ?? fogCol);
   let waterVols = [], underwater = false; // the map's water volumes; the eye is in one (fog turns to water)
   let vp = null, fov = 1.3, aspect = 1;
+  let haze = 1; // the frame's fog scale (f.haze: an overview of a big map looks through the haze)
   // fog: distance fog density (per metre); offscreen previews of a whole map use less.
   // lightDebug: 1 shows the local lights alone (testapi gfxOptions).
   // lights: false renders as before map lights (no local lights, sky everywhere): for A/B benchmarks.
@@ -625,7 +626,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       return -1; // magenta: the shader's fallback
     };
     // The roads' hulls (engine/roadmesh.js) with the boxes, before a cut's lid (the cut hides only the lid).
-    const hulls = preview ? [] : roadHulls(map);
+    const hulls = roadHulls(map); // previews too: a stunt track is its roads
     const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
     roadTris = rm.idx.length / 3;
     const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
@@ -715,7 +716,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     u3(gl, p, "uSun", sun);
     u3(gl, p, "uFog", fogColor());
     // a map's own density scales with the fog option as the default does (previews use less)
-    gl.uniform1f(loc(gl, p, "uFogK"), underwater ? 0.15 : mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds));
+    gl.uniform1f(loc(gl, p, "uFogK"), underwater ? 0.15 : haze * (mapFog ? mapFog.density * opts.fog / FOG_DEFAULT : fogFor(opts.fog, mapBounds)));
     gl.uniform1f(loc(gl, p, "uTime"), time);
     gl.uniform1f(loc(gl, p, "uAaSharp"), opts.aaSharp || 0);
     lg.uniforms(p);
@@ -792,7 +793,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     pollFences();
     if (f.noGL) { // the camera (project) and the map's load state, no GPU work (lockstep harness frames)
       resize();
-      fov = f.fov ?? 1.3;
+      fov = f.fov ?? 1.3; haze = f.haze ?? 1;
       vp = mul(perspective(fov, aspect, 0.05, f.far || 400), fpsView(f.eye, f.yaw, f.pitch, f.frame));
       pickPrograms();
       lastPlan = plan(); // the AA path this frame would take (stats: aa, renderScale)
@@ -804,7 +805,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gpuFrameBegin();
     pass("lights");
     resize();
-    fov = f.fov ?? 1.3; // vertical, radians; scopes zoom by passing less
+    fov = f.fov ?? 1.3; haze = f.haze ?? 1; // vertical, radians; scopes zoom by passing less
     const proj = perspective(fov, aspect, 0.05, f.far || 400);
     const view = fpsView(f.eye, f.yaw, f.pitch, f.frame);
     vp = mul(proj, view);

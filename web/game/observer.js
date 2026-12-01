@@ -131,13 +131,17 @@ export function createObserver({ raycast }) {
 // Top-down view of the whole map: centred on its boxes, high enough to see them all.
 export const BACKDROP_BELOW = 20; // m under the lowest spawn: a box topping out lower is backdrop (a sea, a void's floor)
 
+// The fog scale of an overview past the renderer's far plane (its haze over half a kilometre).
+export const OVERVIEW_HAZE = 0.3;
+
 export function overview(map) {
   const b = playBounds(map);
   if (!b) return { eye: [0, 75, 0.01], yaw: 0, pitch: -1.5 };
   const { x0, x1, z0, z1 } = b, size = Math.max(x1 - x0, z1 - z0), h = size * 0.95;
   // far: past the renderer's 400 m when the map is that big (rc_infinite_loop's lap),
-  // so its far corners are drawn, not clipped to sky.
-  return { eye: [(x0 + x1) / 2, h, (z0 + z1) / 2 + 0.01], yaw: 0, pitch: -1.5, ...(h * 1.5 > 400 ? { far: Math.ceil(h * 1.5) } : {}) };
+  // so its far corners are drawn, not clipped to sky; and through less of the haze
+  // (OVERVIEW_HAZE: from that far up the map's fog would grey the lap out).
+  return { eye: [(x0 + x1) / 2, h, (z0 + z1) / 2 + 0.01], yaw: 0, pitch: -1.5, ...(h * 1.5 > 400 ? { far: Math.ceil(h * 1.5), haze: OVERVIEW_HAZE } : {}) };
 }
 
 // The footprint of what is played on (x0, x1, z0, z1, y1: the highest top), or null for

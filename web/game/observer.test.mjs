@@ -31,9 +31,12 @@ test("overview: stunt roads are played on too (rc_infinite_loop: the lap is fram
   // Past the renderer's 400 m far plane: the camera carries its own, far enough for the lap's corners.
   const b = playBounds(map), corner = Math.hypot(o.eye[1] - 30, (b.x1 - b.x0) / 2, (b.z1 - b.z0) / 2);
   assert.ok(o.far >= corner, `far ${o.far} < ${corner}`);
+  assert.ok(o.haze > 0 && o.haze < 1, `haze ${o.haze}`);
   // The sea (24 m under the deck) is backdrop: the bounds are the lap's and the paddock's.
   assert.ok(b.x0 > -260 && b.x1 < 420 && b.z1 < 150 && b.z0 > -480, `bounds ${JSON.stringify(b)}`);
   // A small map keeps the renderer's far plane.
-  assert.equal(overview({ boxes: [box(-20, -1, -20, 20, 0, 20)], spawns: [[0, 0, 0]] }).far, undefined);
+  const small = overview({ boxes: [box(-20, -1, -20, 20, 0, 20)], spawns: [[0, 0, 0]] });
+  assert.equal(small.far, undefined);
+  assert.equal(small.haze, undefined);
   assert.equal(playBounds({ boxes: [] }), null);
 });

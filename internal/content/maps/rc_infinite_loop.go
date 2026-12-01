@@ -316,7 +316,7 @@ func RcInfiniteLoop() c.Map {
 	return b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
 		TeamSpawns(c.Artisan, [3]float64{-17, y, 0}, [3]float64{-17, y, 5}, [3]float64{-17, y, 10}, [3]float64{-17, y, 15}).
 		BuyAroundSpawns(2).
-		Meta("Infinite Loop: a lap of stunts over the data sea: a loop, a jump over a gap, a wall ride, a barrel roll and a spiral. Keep your speed up.", 8).
+		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a barrel roll up on the bridge, a jump over a gap, a wall ride in a dip and a climbing spiral. Keep your speed up.", 8).
 		Category(c.Racing).
 		Map()
 }
