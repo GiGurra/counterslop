@@ -2651,7 +2651,6 @@
  "rules": {
   "mp_race_laps": "2"
  },
- "carModel": "rigid",
  "desc": "Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a corkscrew up on the bridge, a jump over a gap, a wall ride banked to 80° and a climbing spiral. Two laps; keep your speed up.",
  "maxPlayers": 8,
  "category": "racing"

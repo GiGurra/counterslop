@@ -176,10 +176,6 @@ type Map struct {
 	// plays with source movement whatever the server runs), and the client
 	// reads them from the map as the server does (docs/physics.md).
 	Rules map[string]string `json:"rules,omitempty"`
-	// CarModel is how the cars on its roads move: "rigid" (rigid bodies on
-	// springs and tyres: internal/sim carstunt.go) or "" (glued to the road:
-	// carglue.go, until the stunts are rebuilt; docs/stunt-racing.md).
-	CarModel string `json:"carModel,omitempty"`
 
 	// For the map selector and vote cards.
 	Desc       string `json:"desc,omitempty"`

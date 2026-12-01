@@ -34,7 +34,7 @@ func TestOutOfWorldCountsRoads(t *testing.T) {
 
 // A racer's car hung still off its wheels (two on the ground: on a rail) is a
 // wreck after carHungWreck seconds, as one on its roof is; on its wheels, or
-// moving, or not racing, or on the glued model (classic tracks unchanged), it
+// moving, or not racing, or on a map without roads (classic tracks unchanged), it
 // is not. The bots' tank came to rest on rc_infinite_loop's rail on two
 // wheels in a bump at 26 m/s and sat there the rest of the race.
 func TestCarHungIsAWreck(t *testing.T) {
@@ -70,7 +70,7 @@ func TestCarHungIsAWreck(t *testing.T) {
 		{"hung on two wheels", 6, 0, true, true},
 		{"on its wheels", 15, 0, true, false},
 		{"moving", 6, 2, true, false},
-		{"the glued model", 6, 0, false, false},
+		{"a map without roads", 6, 0, false, false},
 	} {
 		c.hung = 0
 		got := false

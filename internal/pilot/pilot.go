@@ -161,10 +161,6 @@ type Pilot struct {
 	L     *Line
 	I     int  // its place
 	Known bool // I was found before
-	// Rigid: the car runs the rigid-body stunt model (Map.CarModel "rigid"): in
-	// the air its throttle and brake pitch it (air control), so the pilot uses
-	// them to meet the road ahead nose along it, as a player would.
-	Rigid bool
 }
 
 // airAhead: how far ahead (s) the pilot looks for the slope it lands on.
@@ -218,9 +214,10 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 		vt = math.Max(vt, 6)
 	}
 	fwd := c.Vel[0]*fw[0] + c.Vel[1]*fw[1] + c.Vel[2]*fw[2]
-	if p.Rigid && c.Contact == 0 && !c.OnGround {
-		// In the air: the nose to the slope of the road it will come down on,
-		// damped by its pitch rate (nose up: a turn about its right axis > 0).
+	if c.Contact == 0 && !c.OnGround {
+		// In the air (throttle and brake pitch a stunt car: air control): the
+		// nose to the slope of the road it will come down on, damped by its
+		// pitch rate (nose up: a turn about its right axis > 0), as a player would.
 		j := p.I
 		for k := 0; k < len(l.F) && l.F[j].S < f.S+v*airAhead; k++ {
 			n := p.next(j)

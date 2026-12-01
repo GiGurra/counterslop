@@ -153,24 +153,11 @@ func TestStuntLipEndFace(t *testing.T) {
 	}
 }
 
-// The wreck timer: the rigid model counts only a stopped car on its roof, so
-// it waits longer than the glued one (which counted any roof contact).
-func TestCarFlipLimit(t *testing.T) {
-	m := maps.LabStunt()
-	if w := NewWorld(&m); !w.Rigid || w.CarFlipLimit() != CarFlipWreck {
-		t.Fatalf("lab_stunt: rigid %v, limit %v", w.Rigid, w.CarFlipLimit())
-	}
-	m.CarModel = ""
-	if w := NewWorld(&m); w.Rigid || w.CarFlipLimit() != glueFlipWreck {
-		t.Fatalf("glued: rigid %v, limit %v", w.Rigid, w.CarFlipLimit())
-	}
-}
-
 // A boost pad (RoadPiece.Boost) pushes a car with a wheel on it forwards up to
 // its speed, the hovercraft too, and no further; off it the car coasts on.
 func TestStuntBoostPad(t *testing.T) {
 	pf := prefabs.RoadProfile(12, 0, 0, content.Concrete, content.Metal, content.Metal)
-	m := content.Map{CarModel: "rigid", Boxes: []content.Box{content.B(-50, -1, -300, 50, 0, 50, content.Concrete)},
+	m := content.Map{Boxes: []content.Box{content.B(-50, -1, -300, 50, 0, 50, content.Concrete)},
 		Roads: []content.Road{{Name: "pad", Pos: [3]float64{0, 0.6, 20}, Profiles: []content.RoadProfile{pf},
 			Pieces: prefabs.RoadPieces(prefabs.RoadStraight(20), prefabs.RoadBoost(30, 40), prefabs.RoadStraight(200))}}}
 	if hs := road.Compile(m.Roads); !slices.ContainsFunc(hs, func(h road.Hull) bool { return h.Boost == 40 && h.Mat == content.BoostPad }) {

@@ -150,7 +150,7 @@ func driveRoadLap(t *testing.T, m *c.Map, sp *sim.CarSpec) {
 	w := sim.NewWorld(m)
 	g := m.Cars[0]
 	car := sim.NewCar(sp, sim.Vec3(g.Pos), g.Yaw)
-	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads), Rigid: m.CarModel == "rigid"}
+	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
 	cps := m.Checkpoints
 	passed := 0
 	const dt = 0.01
@@ -163,7 +163,7 @@ func driveRoadLap(t *testing.T, m *c.Map, sp *sim.CarSpec) {
 				t.Fatalf("tick %d: off the track at %v (gate %d next, line s %.0f)", tick, p, passed%len(cps), pl.L.F[pl.I].S)
 			}
 		}
-		if car.Flip >= w.CarFlipLimit() {
+		if car.Flip >= sim.CarFlipWreck {
 			t.Fatalf("tick %d: wrecked on its roof at %v (line s %.0f)", tick, p, pl.L.F[pl.I].S)
 		}
 		seat := [3]float64(sim.CarSeatWorld(sp, car))
@@ -417,7 +417,7 @@ func TestInfiniteLoopStraights(t *testing.T) {
 // rigid cars), clears the gap and comes down on the landing's knoll nearly along
 // it: every touch on it (a skip or two: the first on two wheels) under 7 m/s into
 // the deck (a straight slope under their arcs met the buggy 0.32 rad steeper;
-// the glued cars on a 0.3 kicker onto a short landing: 9-14 m/s on the flat).
+// the old glued cars on a 0.3 kicker onto a short landing: 9-14 m/s on the flat).
 func TestInfiniteLoopLandings(t *testing.T) {
 	b, err := os.ReadFile("../../../web/assets/cars.json")
 	if err != nil {
@@ -433,7 +433,7 @@ func TestInfiniteLoopLandings(t *testing.T) {
 	for _, sp := range f.Cars {
 		w := sim.NewWorld(&m)
 		car := sim.NewCar(sp, sim.Vec3(m.Cars[0].Pos), m.Cars[0].Yaw)
-		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads), Rigid: m.CarModel == "rigid"}
+		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
 		flights, jumps, airFrom, wasGround := 0, 0, 0, true
 		for tick := range 6000 {
 			in, _ := pl.Input(sp, car, 0)

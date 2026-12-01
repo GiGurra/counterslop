@@ -297,7 +297,7 @@ func (s *Server) aiRoad(p *Player, car *Car, c Cmd) Cmd {
 		s.aiRoadLine, s.aiRoadKey = pilot.FromRoads(s.Map.Roads), key
 	}
 	if rs.plKey != key {
-		rs.pl, rs.plKey = pilot.Pilot{L: s.aiRoadLine, Rigid: s.Map.CarModel == "rigid"}, key
+		rs.pl, rs.plKey = pilot.Pilot{L: s.aiRoadLine}, key
 	}
 	rs.pl.L = s.aiRoadLine
 	in, _ := rs.pl.Input(car.spec, &car.sim, car.spec.TopSpeed*raceSkill[s.aiDifficulty()])

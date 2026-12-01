@@ -361,14 +361,12 @@ func RcInfiniteLoop() c.Map {
 	// to the start straight's edge (x -ilWidth/2: no rails there) so a player
 	// walks onto the grid (mapcheck CarWalkProblems).
 	b.Add(c.B(-34, y-1, -6, -ilWidth/2, y, 22, c.Concrete))
-	m := b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
+	return b.TeamSpawns(c.Vibe, [3]float64{-28, y, 0}, [3]float64{-28, y, 5}, [3]float64{-28, y, 10}, [3]float64{-28, y, 15}).
 		TeamSpawns(c.Artisan, [3]float64{-17, y, 0}, [3]float64{-17, y, 5}, [3]float64{-17, y, 10}, [3]float64{-17, y, 15}).
 		BuyAroundSpawns(2).
 		Meta("Infinite Loop: a figure of eight of stunts over the data sea, a bridge over its crossing: a loop, a corkscrew up on the bridge, a jump over a gap, a wall ride banked to 80° and a climbing spiral. Two laps; keep your speed up.", 8).
 		Category(c.Racing).
 		Map()
-	m.CarModel = "rigid" // rigid-body cars (docs/stunt-racing.md)
-	return m
 }
 
 // frameAt is road rd's centre-line frame at s m from its start.

@@ -612,13 +612,3 @@ func carSeatStunt(sp *CarSpec, c *Car) Vec3 {
 	rt, up, fw := CarAxes(c)
 	return vAdd(vAdd(vAdd(c.Pos, rt, sp.Seat[0]), up, sp.Seat[1]), fw, -sp.Seat[2])
 }
-
-// CarFlipLimit is how long a car may lie on its roof or side (Car.Flip, s)
-// before the server wrecks it: the rigid model counts only while it is
-// stopped there; the glued one while it touches on its roof.
-func (w *World) CarFlipLimit() float64 {
-	if w.Rigid {
-		return CarFlipWreck
-	}
-	return glueFlipWreck
-}

@@ -212,13 +212,11 @@ func RcHotfixHighway() c.Map {
 		}
 		b.Car("buggy", 108+float64(i/2)*7, 0, z, west)
 	}
-	m := b.
+	return b.
 		TeamSpawns(c.Vibe, [3]float64{142, 0, -4.5}, [3]float64{142, 0, -1.5}, [3]float64{142, 0, 1.5}, [3]float64{142, 0, 4.5}).
 		TeamSpawns(c.Artisan, [3]float64{147, 0, -4.5}, [3]float64{147, 0, -1.5}, [3]float64{147, 0, 1.5}, [3]float64{147, 0, 4.5}).
 		BuyAroundSpawns(2).
 		Meta("Hotfix Highway: an elevated highway at dusk over the city's lights, the longest track. A banked corner, a narrow bridge, a jump, the interchange flying over the start straight, and the road works: round the closed block, or straight over the gap for the brave.", 8).
 		Category(c.Racing).
 		Map()
-	m.CarModel = "rigid" // rigid-body cars on its roads (docs/stunt-racing.md P6a)
-	return m
 }

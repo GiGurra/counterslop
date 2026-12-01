@@ -100,7 +100,6 @@ type World struct {
 	Cars    []CarDisc          // the other cars' discs (car.go), set per stepped car
 	Zones   []content.GravZone // gravity zones (zones.go)
 	Launch  []content.Launcher // launch pads (zones.go)
-	Rigid   bool               // the cars on its roads are rigid bodies (carstunt.go; Map.CarModel "rigid"), else glued (carglue.go)
 	jumpK   float64            // the jump-speed scale of the current sub-step's zone (zones.go)
 	st      float64            // the current sub-step's end on the movers' clock (zones.go: where carried zones are)
 	dyn     []solid            // the movers near the body in the current sub-step
@@ -122,7 +121,7 @@ type World struct {
 // its escalators replace) and its movers.
 func NewWorld(m *content.Map) *World {
 	hs := road.Compile(m.Roads)
-	w := &World{Boxes: m.Boxes, Movers: m.Movers, Hulls: hs, Grid: road.NewGrid(hs), T: 0, Move: MoveRules{Model: MoveClassic, AirAccel: 0, AutoBhop: false}, Peers: nil, Water: m.Water, Cars: nil, Zones: m.GravZones, Launch: m.Launchers, Rigid: m.CarModel == "rigid", jumpK: 1, st: 0, dyn: nil, cur: nil, peer: nil, ghost: nil, riding: false, onRamp: false, frames: make([]*World, 6), keepCur: false, fg: GravDown, sup: nil, supM: nil, pushers: nil, pushed: nil} // frames: the slots shared by copies of the world (the server copies it per tick)
+	w := &World{Boxes: m.Boxes, Movers: m.Movers, Hulls: hs, Grid: road.NewGrid(hs), T: 0, Move: MoveRules{Model: MoveClassic, AirAccel: 0, AutoBhop: false}, Peers: nil, Water: m.Water, Cars: nil, Zones: m.GravZones, Launch: m.Launchers, jumpK: 1, st: 0, dyn: nil, cur: nil, peer: nil, ghost: nil, riding: false, onRamp: false, frames: make([]*World, 6), keepCur: false, fg: GravDown, sup: nil, supM: nil, pushers: nil, pushed: nil} // frames: the slots shared by copies of the world (the server copies it per tick)
 	if len(m.Movers) == 0 {
 		return w
 	}
