@@ -70,6 +70,8 @@ export const TILT_LOCK = (25 * Math.PI) / 180; // under this off the world's up,
 export const TILT_FULL = (40 * Math.PI) / 180; // past this, the road's up in full (between: blended smoothly)
 export const TILT_TAU = 0.25; // s: the critically damped follow's time constant (no overshoot)
 export const TILT_AIR = 0.5; // s: in the air, the last road up eases to the world's over this
+export const TILT_EXCESS = (105 * Math.PI) / 180; // rad/s: the most the view's up turns beyond the road's own turn (1.75 deg a frame at 60 fps)
+export const AXIS_HOLD = 0.02, AXIS_EXACT = 0.15; // the up's horizontal part (sin of its tilt): the last axis held under, the exact one past (blended)
 export const TILT_FF_MAX = 8; // rad/s: a target turning faster than this is a step (damped), not the road's turn (carried)
 export const ROAD_REACH = 12; // m: the farthest a car is from its road's centre line and still on it
 
@@ -144,7 +146,7 @@ export function damp(x, v, target, tau, dt) {
 // turn goes on over its top, the roll's over its own). st: the state kept between frames
 // ({} to start). null: level (the plain chase camera).
 export function stuntFrame(st, q, dt, road) {
-  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; st.v = null; st.ref = null; st.tgt = null; st.air = 0; return null; }
+  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; st.v = null; st.ref = null; st.tgt = null; st.pref = null; st.air = 0; return null; }
   let up;
   if (road) {
     let ref;
@@ -166,8 +168,20 @@ export function stuntFrame(st, q, dt, road) {
       const prev = st.tgt || tgt, turn = Math.acos(Math.max(-1, Math.min(1, prev[0] * tgt[0] + prev[1] * tgt[1] + prev[2] * tgt[2])));
       const from = turn < TILT_FF_MAX * Math.max(dt, 1e-3) ? st.up.map((v, i) => v + tgt[i] - prev[i]) : st.up;
       [up, st.v] = damp(from, st.v || [0, 0, 0], tgt, TILT_TAU, dt);
+      // Never a jolt: the view's up turns at most as far as the road's own up this frame
+      // plus TILT_EXCESS (2 deg a frame at 60 fps): what the lock and the damping add on
+      // top of the road's turn is spread over the next frames (the view still catches up
+      // at TILT_EXCESS on top of the road's turn, so a loop's top still turns it over).
+      const pr = st.pref || ref, rr = Math.acos(Math.max(-1, Math.min(1, pr[0] * ref[0] + pr[1] * ref[1] + pr[2] * ref[2])));
+      const nu = Math.hypot(...up), u1 = up.map((v) => v / (nu || 1)), u0 = st.up;
+      const turn1 = Math.acos(Math.max(-1, Math.min(1, u0[0] * u1[0] + u0[1] * u1[1] + u0[2] * u1[2]))), cap = rr + TILT_EXCESS * dt;
+      if (turn1 > cap && turn1 > 1e-9 && Number.isFinite(turn1)) {
+        const k = cap / turn1, sn = Math.sin(turn1);
+        if (sn > 1e-9) { const a = Math.sin((1 - k) * turn1) / sn, b = Math.sin(k * turn1) / sn; up = u0.map((v, i) => v * a + u1[i] * b); st.v = st.v.map((v) => v * k); }
+      }
     }
     st.tgt = tgt;
+    st.pref = ref;
   } else {
     const u = QRot(q, [0, 1, 0]);
     const k = st.up ? 1 - Math.exp(-dt * STUNT_CAM_RATE) : 1;
@@ -177,10 +191,20 @@ export function stuntFrame(st, q, dt, road) {
   up = n > 1e-6 ? up.map((v) => v / n) : QRot(q, [0, 1, 0]);
   st.up = up;
   const c = [up[2], 0, -up[0]], s = Math.hypot(c[0], c[2]); // world up × up: horizontal
-  if (s > 0.05) st.axis = [c[0] / s, 0, c[2] / s];
-  const ang = Math.atan2(s, up[1]);
+  let ang = Math.atan2(s, up[1]);
   if (ang < 1e-3) return null;
-  if (!st.axis) { const r = QRot(q, [1, 0, 0]), h = Math.hypot(r[0], r[2]) || 1; st.axis = [r[0] / h, 0, r[2] / h]; }
+  if (!st.axis) { const r = QRot(q, [1, 0, 0]), h = Math.hypot(r[0], r[2]) || 1; st.axis = s > 0.05 ? [c[0] / s, 0, c[2] / s] : [r[0] / h, 0, r[2] / h]; }
+  // The turn's axis: the exact one (across the two ups) where it is well defined, the last
+  // one over an inversion (the turn goes on over a loop's top), blended between as the up
+  // leaves the vertical (no step when the exact one takes over again: a corkscrew's way out
+  // of upside down). (-axis, -ang) is the same turn: the sign kept near the last axis.
+  if (s > 1e-9) {
+    let e = [c[0] / s, 0, c[2] / s];
+    if (e[0] * st.axis[0] + e[2] * st.axis[2] < 0) { e = e.map((v) => -v); ang = -ang; }
+    const x = up[1] > 0 ? 1 : Math.max(0, Math.min(1, (s - AXIS_HOLD) / (AXIS_EXACT - AXIS_HOLD))), w = x * x * (3 - 2 * x); // held only upside down
+    const a = [st.axis[0] + (e[0] - st.axis[0]) * w, 0, st.axis[2] + (e[2] - st.axis[2]) * w], n = Math.hypot(a[0], a[2]);
+    if (n > 1e-6) st.axis = [a[0] / n, 0, a[2] / n];
+  }
   return rotation(st.axis, ang);
 }
 

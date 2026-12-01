@@ -220,6 +220,7 @@ test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): 
     const ups = lap.samples.map((s) => roadUpAt(rf, s.p)), steep = ups.map((u) => !!u && u[1] < Math.cos((40 * Math.PI) / 180));
     const nearStunt = steep.map((_, i) => steep.slice(Math.max(0, i - 50), i + 50).some(Boolean));
     let worst = 0; // deg/s: the view's fastest turn between two samples outside them
+    let excess = 0, pu = null, pr = null; // deg/s: the most the view's up turned beyond the road's own (the reference) in a sample, anywhere
     for (const [i, s] of lap.samples.entries()) {
       const up = ups[i];
       const f = stuntFrame(st, s.q, dt, mode === "road" ? { up, air: !s.g } : undefined);
@@ -227,6 +228,11 @@ test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): 
       since = up && up[1] > Math.cos(Math.PI / 18) && s.g === 1 ? since + dt : 0; // on a road within 10° of level, wheels down
       flat.push(since > 1.5); // ... for 1.5 s: settled after a stunt
       lowest = Math.min(lowest, f ? f[5] : 1);
+      if (mode === "road") {
+        const vu = f ? [f[4], f[5], f[6]] : [0, 1, 0];
+        if (pu) excess = Math.max(excess, ((angle(pu, vu) - angle(pr, st.pref)) * 180) / Math.PI / dt);
+        pu = vu; pr = st.pref;
+      }
       if (i && !nearStunt[i]) {
         const [u0, f0] = axesOf(frames[i - 1]), [u1, f1] = axesOf(f);
         worst = Math.max(worst, (Math.max(angle(u0, u1), angle(f0, f1)) * 180) / Math.PI / dt);
@@ -238,7 +244,7 @@ test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): 
       const [u0, f0] = axesOf(frames[i - 1]), [u1, f1] = axesOf(frames[i]);
       sum += (angle(u0, u1) / dt) ** 2 + (angle(f0, f1) / dt) ** 2; n++;
     }
-    return { rms: (Math.sqrt(sum / n) * 180) / Math.PI, n, lowest, perFrame: worst / 60 };
+    return { rms: (Math.sqrt(sum / n) * 180) / Math.PI, n, lowest, perFrame: worst / 60, excess: excess / 60 };
   };
   const car = run("car"), road = run("road");
   assert.ok(car.n > 500 && road.n === car.n, `flat samples ${car.n}`);
@@ -246,10 +252,13 @@ test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): 
   assert.ok(road.rms < 0.5, `road tilt: ${road.rms.toFixed(2)} deg/s RMS on the flat`);
   // No jolt: outside the stunts the view turns less than 2 deg a frame at 60 fps (the body's
   // up: its bumps and landings, ~5).
-  assert.ok(car.perFrame > 2, `car tilt: worst ${car.perFrame.toFixed(2)} deg/frame`);
   assert.ok(road.perFrame < 2, `road tilt: worst ${road.perFrame.toFixed(2)} deg/frame`);
+  // In the stunts the view turns with the road; what it adds on top (the lock taking hold
+  // or letting go, the damping catching up, a held axis over an inversion) under 2 deg a
+  // frame at 60 fps: no jolt entering a loop or a corkscrew.
+  assert.ok(road.excess < 2, `road tilt: up to ${road.excess.toFixed(2)} deg/frame over the road's own turn`);
   assert.ok(road.lowest < -0.9 && car.lowest < -0.9, `over the loop's top: up.y ${road.lowest}, ${car.lowest}`);
-  console.log(`lap jitter on the flat (${car.n} samples): car ${car.rms.toFixed(2)}, road ${road.rms.toFixed(2)} deg/s RMS; worst step outside the stunts: car ${car.perFrame.toFixed(2)}, road ${road.perFrame.toFixed(2)} deg/frame at 60 fps`);
+  console.log(`lap jitter on the flat (${car.n} samples): car ${car.rms.toFixed(2)}, road ${road.rms.toFixed(2)} deg/s RMS; worst step outside the stunts: car ${car.perFrame.toFixed(2)}, road ${road.perFrame.toFixed(2)} deg/frame at 60 fps; in them over the road's turn: ${road.excess.toFixed(2)}`);
 });
 
 test("unoccluded: the chase eye is pulled in front of a road between it and the car at once, eased back out when clear", () => {

@@ -778,8 +778,12 @@ the table above:
   0.27 with the road's; its single worst step outside the stunts (a second either side
   of the road's up past 40°), 4.96 deg a frame at 60 fps with the body's up (bumps,
   landings), 0.39 with the road's (the test's bound: under 2). Inside a loop's or
-  corkscrew's entry the view turns with the road (up to ~9 deg per 20 ms: the road's own
-  turn, 3+ rad/s).
+  corkscrew's entry the view turns with the road (the road's own turn, 3+ rad/s), and
+  what it adds on top is capped (`TILT_EXCESS`, 105 deg/s: 1.75 deg a frame; the test's
+  bound 2; it was 5.4): the lock taking hold, the damping catching up and the held axis
+  over an inversion spread over frames. The turn's axis over an inversion is the last one
+  blended into the exact one as the up leaves the vertical (`AXIS_HOLD`..`AXIS_EXACT`),
+  not snapped (the corkscrew's way out of upside down: a 7 deg step).
   The eye is pulled in front of whatever hides the car from it (carcam.js `unoccluded`,
   a ray from a metre up in the car; eased back out at 6 m/s: no snap): looking up swung
   it under the loop's deck (a pilot lap looking up 0.2-0.4 rad: hidden in 165-640 of
