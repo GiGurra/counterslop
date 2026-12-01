@@ -70,10 +70,15 @@ export function basis(yaw, pitch, frame = null) {
 
 export const lerp = (a, b, t) => a + (b - a) * t;
 
+// wrapPi: angle d (rad) into -π..π, in one step (a loop of += 2π never ends on an
+// infinite angle: tk_20e0417d, the game frozen); ±Infinity or NaN: NaN.
+export function wrapPi(d) {
+  const w = d - 2 * Math.PI * Math.round(d / (2 * Math.PI));
+  return w > Math.PI ? w - 2 * Math.PI : w < -Math.PI ? w + 2 * Math.PI : w;
+}
+
 export function lerpAngle(a, b, t) {
-  let d = b - a;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
+  const d = wrapPi(b - a);
   return a + d * t;
 }
 

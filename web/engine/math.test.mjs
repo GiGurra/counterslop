@@ -23,3 +23,11 @@ test("fogFor: training-size maps keep the base fog, bigger ones thin it by size"
   // The haze at the far wall is the same as a reference map's at its far wall.
   assert.ok(Math.abs(big * 142 - 0.014 * FOG_REF_SIDE) < 1e-9);
 });
+
+test("wrapPi / lerpAngle: into -π..π in one step; an infinite or NaN angle returns NaN, never spins (tk_20e0417d)", async () => {
+  const { wrapPi, lerpAngle } = await import("./math.js");
+  for (const d of [0, 1, 3.5, -3.5, 7, -20, 1e6]) { const w = wrapPi(d); assert.ok(w >= -Math.PI && w <= Math.PI && Math.abs(Math.sin(w) - Math.sin(d)) < 1e-6, `${d} -> ${w}`); }
+  assert.ok(Number.isNaN(wrapPi(Infinity)) && Number.isNaN(wrapPi(-Infinity)) && Number.isNaN(wrapPi(NaN)));
+  assert.ok(Number.isNaN(lerpAngle(0, Infinity, 0.5)));
+  assert.ok(Number.isFinite(wrapPi(1e300)));
+});

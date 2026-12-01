@@ -1443,10 +1443,15 @@ export function World_stuntRay(w, o, d, maxT) {
   let e = vAdd(o, d, maxT);
   let lo = [Math.min(o[0], e[0]), 0, Math.min(o[2], e[2])];
   let hi = [Math.max(o[0], e[0]), 0, Math.max(o[2], e[2])];
+  let slo = [Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2])];
+  let shi = [Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2])];
   const $2 = road.Grid_Near(w.grid, lo, hi);
   for (let $3 = 0, $4 = $2?.length ?? 0; $3 < $4; $3++) {
     const i = $2[$3];
     let hl = w.hulls[i];
+    if (!road.InBounds(hl, slo, shi)) {
+      continue;
+    }
     {
       const $5 = road.RayHull(hl, o, d, best);
       let th = $5[0];
@@ -1476,7 +1481,7 @@ export function World_stuntRay(w, o, d, maxT) {
 // crest). Each point
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
-// carstunt.go:512
+// carstunt.go:517
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
   const $1 = CarAxes(c);
@@ -1514,6 +1519,9 @@ export function World_stuntBody(w, sp, c) {
       for (let $5 = 0, $6 = $4?.length ?? 0; $5 < $6; $5++) {
         const i = $4[$5];
         let hh = w.hulls[i];
+        if (!road.InBounds(hh, pt, pt)) {
+          continue;
+        }
         let best = -Infinity;
         let bn = [0, 0, 0];
         for (let q = 0, $7 = hh.p?.length ?? 0; q < $7; q++) {
@@ -1569,7 +1577,7 @@ export function World_stuntBody(w, sp, c) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:583
+// carstunt.go:591
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1602,7 +1610,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:609
+// carstunt.go:617
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1644,7 +1652,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:634
+// carstunt.go:642
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];

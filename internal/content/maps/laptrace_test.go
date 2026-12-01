@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/pilot"
+	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -65,5 +66,38 @@ func TestInfiniteLoopLapTrace(t *testing.T) {
 	want, err := os.ReadFile(lapTraceFile)
 	if err != nil || string(want) != string(got) {
 		t.Fatalf("%s is stale (the map or the cars changed): UPDATE=1 go test ./internal/content/maps -run TestInfiniteLoopLapTrace", lapTraceFile)
+	}
+}
+
+// The loop stacks its hulls in a few grid cells (the grid is x, z): at its entry
+// a point's cell holds hundreds, and a stunt step tests a dozen points and rays
+// against each eight times a tick. Each is first checked against the hull's
+// bounds (road.InBounds), which leaves a handful: the step stays cheap there
+// (it was 5x the lap's mean in the browser; with prediction replays a frame
+// could cost more than it advanced: the game froze going up the loop,
+// tk_20e0417d).
+func TestLoopHullsCulledByBounds(t *testing.T) {
+	m := RcInfiniteLoop()
+	w := sim.NewWorld(&m)
+	worstNear, worstIn := 0, 0
+	b, _ := os.ReadFile(lapTraceFile)
+	var lap struct{ Samples []lapSample }
+	if err := json.Unmarshal(b, &lap); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range lap.Samples {
+		p := road.Vec3(s.P)
+		near := w.Grid.Near(p, p)
+		in := 0
+		for _, i := range near {
+			if road.InBounds(&w.Hulls[i], p, p) {
+				in++
+			}
+		}
+		worstNear, worstIn = max(worstNear, len(near)), max(worstIn, in)
+	}
+	t.Logf("a point's cell: up to %d hulls, %d within bounds", worstNear, worstIn)
+	if worstNear < 100 || worstIn > 30 {
+		t.Fatalf("a point's cell: up to %d hulls, %d within bounds (want the loop's hundreds culled to a few)", worstNear, worstIn)
 	}
 }

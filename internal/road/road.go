@@ -72,6 +72,11 @@ type Hull struct {
 // bounds touch each hullCell square (x, z), every list ascending.
 type Grid struct {
 	Cells map[int][]int `json:"cells"`
+	// The cells with hulls lie within Lo..Hi (x, z cell indices; Lo > Hi: none):
+	// Near clamps a box to them, so one without an end (a car flung to
+	// infinity) is a bounded walk, never a frozen frame (tk_20e0417d).
+	Lo [2]int `json:"lo"`
+	Hi [2]int `json:"hi"`
 }
 
 // Start is road rd's start frame.
@@ -513,11 +518,52 @@ func hullCellOf(v float64) int { return int(math.Floor(v / hullCell)) }
 
 func hullKey(ix, iz int) int { return (ix+32768)*65536 + iz + 32768 }
 
+// InBounds is whether the box lo..hi touches hull h's bounds (with a µm's
+// margin): a point inside h, or a segment meeting it, is within them, so a
+// hull it misses can be skipped exactly. A vertical loop stacks hundreds of
+// hulls in each grid cell (the grid is x, z): this keeps a step there cheap.
+func InBounds(h *Hull, lo, hi Vec3) bool {
+	const m = 1e-6
+	return lo[0] <= h.Max[0]+m && hi[0] >= h.Min[0]-m && lo[1] <= h.Max[1]+m && hi[1] >= h.Min[1]-m && lo[2] <= h.Max[2]+m && hi[2] >= h.Min[2]-m
+}
+
+// span is the cells lo..hi (m) covers, clamped to mn..mx (cells) before
+// they are made ints (an infinite or huge bound is the grid's edge); NaN or
+// lo > hi: none (1, 0).
+func (g *Grid) span(lo, hi float64, mn, mx int) (int, int) {
+	if !(lo <= hi) {
+		return 1, 0
+	}
+	a, b := math.Floor(lo/hullCell), math.Floor(hi/hullCell)
+	if a < float64(mn) {
+		a = float64(mn)
+	}
+	if b > float64(mx) {
+		b = float64(mx)
+	}
+	if a > b {
+		return 1, 0
+	}
+	return int(a), int(b)
+}
+
 // NewGrid is the broadphase over hs.
 func NewGrid(hs []Hull) *Grid {
-	g := &Grid{Cells: map[int][]int{}}
+	g := &Grid{Cells: map[int][]int{}, Lo: [2]int{1, 1}, Hi: [2]int{0, 0}}
 	for i := range hs {
 		h := &hs[i]
+		if i == 0 || hullCellOf(h.Min[0]) < g.Lo[0] {
+			g.Lo[0] = hullCellOf(h.Min[0])
+		}
+		if i == 0 || hullCellOf(h.Min[2]) < g.Lo[1] {
+			g.Lo[1] = hullCellOf(h.Min[2])
+		}
+		if i == 0 || hullCellOf(h.Max[0]) > g.Hi[0] {
+			g.Hi[0] = hullCellOf(h.Max[0])
+		}
+		if i == 0 || hullCellOf(h.Max[2]) > g.Hi[1] {
+			g.Hi[1] = hullCellOf(h.Max[2])
+		}
 		for ix := hullCellOf(h.Min[0]); ix <= hullCellOf(h.Max[0]); ix++ {
 			for iz := hullCellOf(h.Min[2]); iz <= hullCellOf(h.Max[2]); iz++ {
 				k := hullKey(ix, iz)
@@ -532,8 +578,10 @@ func NewGrid(hs []Hull) *Grid {
 // box lo..hi (x, z; every hull in a cell it touches), ascending, each once.
 func (g *Grid) Near(lo, hi Vec3) []int {
 	var out []int
-	for ix := hullCellOf(lo[0]); ix <= hullCellOf(hi[0]); ix++ {
-		for iz := hullCellOf(lo[2]); iz <= hullCellOf(hi[2]); iz++ {
+	x0, x1 := g.span(lo[0], hi[0], g.Lo[0], g.Hi[0])
+	z0, z1 := g.span(lo[2], hi[2], g.Lo[1], g.Hi[1])
+	for ix := x0; ix <= x1; ix++ {
+		for iz := z0; iz <= z1; iz++ {
 			c := g.Cells[hullKey(ix, iz)]
 			for _, i := range c {
 				// insert sorted, once
@@ -577,7 +625,16 @@ func (g *Grid) Ray(hs []Hull, o, d Vec3, maxT float64) (float64, int, int) {
 	}
 	t := 0.0
 	for range 4096 {
+		// The segment up to the nearest hit so far (finite best): a hull whose bounds it
+		// misses has no nearer hit (the loop's stacked hulls skipped cheaply).
+		fin := best < math.Inf(1)
+		e := Vec3{o[0] + float64(d[0]*best), o[1] + float64(d[1]*best), o[2] + float64(d[2]*best)}
+		slo := Vec3{math.Min(o[0], e[0]), math.Min(o[1], e[1]), math.Min(o[2], e[2])}
+		shi := Vec3{math.Max(o[0], e[0]), math.Max(o[1], e[1]), math.Max(o[2], e[2])}
 		for _, i := range g.Cells[hullKey(ix, iz)] {
+			if fin && !InBounds(&hs[i], slo, shi) {
+				continue
+			}
 			if th, f, ok := RayHull(&hs[i], o, d, best); ok && (bi < 0 || th < best || th == best && i < bi) {
 				best, bi, bf = th, i, f
 			}

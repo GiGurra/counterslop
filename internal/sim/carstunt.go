@@ -488,8 +488,13 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float
 	e := vAdd(o, d, maxT)
 	lo := Vec3{math.Min(o[0], e[0]), 0, math.Min(o[2], e[2])}
 	hi := Vec3{math.Max(o[0], e[0]), 0, math.Max(o[2], e[2])}
+	slo := road.Vec3{math.Min(o[0], e[0]), math.Min(o[1], e[1]), math.Min(o[2], e[2])}
+	shi := road.Vec3{math.Max(o[0], e[0]), math.Max(o[1], e[1]), math.Max(o[2], e[2])}
 	for _, i := range w.Grid.Near(lo, hi) {
 		hl := &w.Hulls[i]
+		if !road.InBounds(hl, slo, shi) { // the ray's segment misses its bounds: no hit (the loop's stacked hulls, tk_20e0417d)
+			continue
+		}
 		if th, f, hit := road.RayHull(hl, o, d, best); hit && (!ok || th < best) {
 			pl := hl.P[f]
 			best, bn, bk, bb, ok = th, Vec3{pl[0], pl[1], pl[2]}, hl.K, hl.Boost, true
@@ -536,6 +541,9 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 		if w.Grid != nil {
 			for _, i := range w.Grid.Near(pt, pt) {
 				hh := &w.Hulls[i]
+				if !road.InBounds(hh, road.Vec3(pt), road.Vec3(pt)) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
+					continue
+				}
 				best, bn := math.Inf(-1), Vec3{0, 0, 0}
 				for q := range hh.P {
 					pl := hh.P[q]

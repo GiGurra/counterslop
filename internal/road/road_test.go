@@ -431,3 +431,24 @@ func TestWallCurve(t *testing.T) {
 		}
 	}
 }
+
+// Near over a box with no end (a car flung to infinity, NaN) or a huge one returns at once:
+// its cells are clamped to the grid's (the client's loop over -Inf cells never ended:
+// tk_20e0417d, the game frozen in a loop); NaN touches nothing.
+func TestGridNearUnbounded(t *testing.T) {
+	g := NewGrid(Compile(testRoads()))
+	all := g.Near(Vec3{-1e300, 0, -1e300}, Vec3{1e300, 0, 1e300})
+	if len(all) == 0 {
+		t.Fatal("a huge box touches nothing")
+	}
+	inf := g.Near(Vec3{math.Inf(-1), 0, math.Inf(-1)}, Vec3{math.Inf(1), 0, math.Inf(1)})
+	if len(inf) != len(all) {
+		t.Fatalf("an infinite box: %d hulls, the huge one %d", len(inf), len(all))
+	}
+	if n := g.Near(Vec3{math.NaN(), 0, 0}, Vec3{math.NaN(), 0, 0}); len(n) != 0 {
+		t.Fatalf("NaN touches %d", len(n))
+	}
+	if n := g.Near(Vec3{1e300, 0, 1e300}, Vec3{1e300, 0, 1e300}); len(n) != 0 {
+		t.Fatalf("far away touches %d", len(n))
+	}
+}

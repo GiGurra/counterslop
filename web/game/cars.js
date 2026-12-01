@@ -13,7 +13,7 @@
 import carsData from "../assets/cars.json" with { type: "json" };
 import { shieldParts } from "./pickups.js";
 import { padGlow, glowParts, padLight, padHitLight, sparkParts } from "./padfx.js";
-import { chain, translate, scale } from "../engine/math.js";
+import { chain, translate, scale, wrapPi } from "../engine/math.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
@@ -232,7 +232,7 @@ function addSample(s, c, tick) {
 // m/s: no car gets near, boost and pads included) are a teleport (put home,
 // car_set, a respawn): the later pose, no sliding across the map.
 export const CAR_TELEPORT_SPEED = 1;
-const lerpA = (a = 0, b = 0, k) => { let d = b - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+const lerpA = (a = 0, b = 0, k) => a + wrapPi(b - a) * k;
 const lerpN = (a = 0, b = 0, k) => a + (b - a) * k;
 
 // A car's samples s ([{tick, c}] oldest first, c a snapshot car) at server

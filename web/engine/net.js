@@ -2,6 +2,7 @@
 import { gaitFromWire, gaitBetween, poseTime } from "../gen/gait.js";
 import { createDeltaDecoder, NET_SCHEMA_HASH } from "./netdelta.js";
 import { mulberry32 } from "../gen/rng.js";
+import { wrapPi } from "./math.js";
 import { prof } from "./prof.js";
 // The delay on a clean link with a snapshot every tick (100 Hz): two snapshot
 // intervals and a tick (cl_interp_ratio 2), no jitter. The adaptive delay
@@ -581,9 +582,7 @@ function teleported(a, b, ticks) {
 }
 
 function lerpAngle(a, b, t) {
-  let d = b - a;
-  while (d > Math.PI) d -= 2 * Math.PI;
-  while (d < -Math.PI) d += 2 * Math.PI;
+  const d = wrapPi(b - a);
   return a + d * t;
 }
 
