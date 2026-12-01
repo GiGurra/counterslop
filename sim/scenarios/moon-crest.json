@@ -1,0 +1,236 @@
+{
+ "description": "The facepalm crest (web/assets/materials/crest.js, tk_b501a953) and the Monument to the Postmortem in cq_moonshot's check-in: a banner close up, at distance, at 64 px (the whole cloth in a 64x64 view: only blobs remain), a moon banner from the approach, the statue from four sides",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel cq_moonshot"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "cq_moonshot"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -279.5,
+      3.86,
+      -27.6
+     ],
+     "yaw": 0,
+     "pitch": 0.0
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crest-close"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -276,
+      3.2,
+      -4
+     ],
+     "yaw": 0.12,
+     "pitch": 0.02
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crest-far"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      104,
+      35.2,
+      -2
+     ],
+     "yaw": 1.8207963267948966,
+     "pitch": 0.02
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crest-moon-approach"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -274,
+      4.2,
+      -22
+     ],
+     "yaw": 0,
+     "pitch": 0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "statue-front"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -284,
+      4.2,
+      -33.5
+     ],
+     "yaw": -1.5707963267948966,
+     "pitch": 0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "statue-left"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -264,
+      4.2,
+      -33.5
+     ],
+     "yaw": 1.5707963267948966,
+     "pitch": 0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "statue-right"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -274,
+      4.2,
+      -44
+     ],
+     "yaw": 3.141592653589793,
+     "pitch": 0.05
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "statue-back"
+  },
+  {
+   "viewport": [
+    64,
+    64
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -279.5,
+      3.86,
+      -29.0
+     ],
+     "yaw": 0,
+     "pitch": 0.0
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crest-64px"
+  }
+ ]
+}

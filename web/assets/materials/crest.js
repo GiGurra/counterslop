@@ -1,6 +1,9 @@
 // Earth's assault banner (prefabs.CrestBanner, cq_moonshot): the facepalm
-// crest, our own: a shield in hoodie purple with a neon rim, on it a head
-// bowed into a palm, four fingers up the brow, the sleeve of the arm below.
+// crest, our own: a shield in hoodie purple with a neon rim, on it a weary
+// engineer in a hoodie, the hood up, the head tilted into a big open hand that
+// covers the face, its fingers fanned out over the brow, the forearm straight
+// up from below (tk_b501a953: no mark under the nose, no hair, no diagonal arm:
+// the hand is the shape that reads, at banner distance and small too).
 // Cloth with a faint weave; thin faces (the cloth's edges) are plain.
 export default {
   name: "crest",
@@ -19,30 +22,45 @@ export default {
     // the rim's inner edge: 2 cm in (its bottom 0.14: the point's inner tip)
     float rim = inShield * (1.0 - aaStep(0.0, hw - 0.02 - abs(q.x)) * aaBand(q.y, 0.14, 0.88));
     vec3 col = PAL_VIBE_HOODIE*1.3;
-    // The figure: shoulders (a hoodie), the head bowed, its hair, a frown
-    // under the palm across the eyes, the fingers over the brow, the arm up
-    // from below (its sleeve).
-    vec3 skin = PAL_CREST_SKIN, line = PAL_VIBE_DARK;
+    // The figure: slumped shoulders (a hoodie), the hood up round a head
+    // tilted into the hand, the forearm straight up from the bottom to the
+    // palm over the face, four fingers fanned over the brow, the thumb out.
+    vec3 skin = PAL_CREST_SKIN, line = PAL_VIBE_DARK, hoodie = PAL_VIBE_DARK*1.6;
     {
-      col = mix(col, PAL_VIBE_DARK*1.6, (1.0 - aaStep(0.0, crestEll(q, vec2(0.0, 0.24), vec2(0.23, 0.13)))) * aaStep(0.12, q.y)); // shoulders
-      float hair = crestEll(q, vec2(0.0, 0.62), vec2(0.15, 0.1));
-      float head = crestEll(q, vec2(0.0, 0.5), vec2(0.13, 0.155));
-      col = mix(col, line, 1.0 - aaStep(0.08, min(hair, head)));
-      col = mix(col, PAL_VIBE_DARK*2.2, 1.0 - aaStep(0.0, hair));
-      col = mix(col, skin, (1.0 - aaStep(0.0, head)) * (1.0 - aaStep(0.6, q.y)));
-      float frown = crestEll(q, vec2(0.0, 0.405), vec2(0.055, 0.03));
-      col = mix(col, line, aaLine(frown, 0.3) * aaStep(0.405, q.y));
-      float arm = crestSeg(q, vec2(0.24, 0.16), vec2(0.07, 0.52));
-      col = mix(col, line, 1.0 - aaStep(0.058, arm)); col = mix(col, PAL_VIBE_DARK*1.6, 1.0 - aaStep(0.042, arm)); // the sleeve
-      float palm = crestEll(q, vec2(0.0, 0.565), vec2(0.13, 0.05));
+      col = mix(col, hoodie, (1.0 - aaStep(0.0, crestEll(q, vec2(0.0, 0.2), vec2(0.25, 0.14)))) * aaStep(0.12, q.y)); // shoulders
+      // the head, tilted 14 degrees towards the hand's thumb side
+      vec2 hq = q - vec2(0.0, 0.5);
+      hq = vec2(0.970*hq.x + 0.242*hq.y, -0.242*hq.x + 0.970*hq.y);
+      float hood = length(hq/vec2(0.175, 0.205)) - 1.0;
+      float head = length((hq - vec2(0.0, -0.02))/vec2(0.115, 0.14)) - 1.0;
+      col = mix(col, line, 1.0 - aaStep(0.06, hood));
+      col = mix(col, hoodie, 1.0 - aaStep(0.0, hood));
+      col = mix(col, line, 1.0 - aaStep(0.07, head));
+      col = mix(col, skin, 1.0 - aaStep(0.0, head));
+      // the forearm, straight up from the bottom centre: the sleeve, its cuff, the wrist
+      float fore = crestSeg(q, vec2(0.0, 0.08), vec2(0.0, 0.37));
+      col = mix(col, line, 1.0 - aaStep(0.056, fore)); col = mix(col, hoodie, 1.0 - aaStep(0.044, fore));
+      float cuff = crestSeg(q, vec2(-0.03, 0.355), vec2(0.03, 0.355));
+      col = mix(col, line, 1.0 - aaStep(0.03, cuff)); col = mix(col, PAL_VIBE_NEON*0.8, 1.0 - aaStep(0.018, cuff));
+      // the hand: a big palm over the face, fingers fanned up and out over the brow
+      // (past the hood's edge: the hand's outline is what reads), the thumb out to the side
+      float palm = crestEll(q, vec2(0.0, 0.47), vec2(0.095, 0.095)) * 0.095;
+      float wrist = crestSeg(q, vec2(0.0, 0.36), vec2(0.0, 0.42)) - 0.03;
       float fingers = 1e3;
       for (int i = 0; i < 4; i++) {
-        float x = -0.09 + 0.05*float(i);
-        fingers = min(fingers, crestSeg(q, vec2(x, 0.58), vec2(x - 0.015, 0.665 - 0.012*abs(float(i) - 1.5))));
+        float f = float(i) - 1.5; // -1.5 .. 1.5, left to right
+        vec2 base = vec2(0.045*f, 0.54);
+        vec2 dir = normalize(vec2(0.42*f, 1.0));
+        fingers = min(fingers, crestSeg(q, base, base + dir*(0.15 - 0.025*abs(f))) - 0.024);
       }
-      float thumb = crestSeg(q, vec2(0.1, 0.55), vec2(0.13, 0.48));
-      float hand = min(min(palm*0.07, fingers - 0.019), thumb - 0.017);
-      col = mix(col, line, 1.0 - aaStep(0.011, hand)); col = mix(col, skin, 1.0 - aaStep(0.0, hand));
+      float thumb = crestSeg(q, vec2(0.075, 0.45), vec2(0.165, 0.53)) - 0.026;
+      float hand = min(min(palm, wrist), min(fingers, thumb));
+      col = mix(col, line, 1.0 - aaStep(0.012, hand)); col = mix(col, skin, 1.0 - aaStep(0.0, hand));
+      // the creases between the fingers over the face: short dark lines, so the palm reads as a hand up close
+      for (int i = 0; i < 3; i++) {
+        float x = -0.045 + 0.045*float(i);
+        col = mix(col, line, aaLine(crestSeg(q, vec2(x, 0.505), vec2(x*1.3, 0.56)), 0.006) * 0.8);
+      }
     }
     col = mix(PAL_VIBE_DARK, col, inShield); // the figure only on the shield
     col = mix(col, PAL_VIBE_NEON, rim);
