@@ -94,6 +94,23 @@ func mapDistance(m *content.Map, o, d Vec3) float64 {
 // match's CPU: a box clear of the segment's bounds (by a margin, so rounding
 // can't skip a real hit) is not traced, and the first hit ends the search.
 func mapClear(m *content.Map, o, d Vec3, limit float64) bool {
+	return boxesClear(m, o, d, limit)
+}
+
+// clearLine is mapClear with the roads too (sim World.RayRoads): bots' sight,
+// grenades' lines. Callers hold s.mu.
+func (s *Server) clearLine(o, d Vec3, limit float64) bool {
+	if !boxesClear(&s.Map, o, d, limit) {
+		return false
+	}
+	if len(s.Map.Roads) == 0 || !(limit > 0) {
+		return true
+	}
+	t, _, _ := s.simWorld().RayRoads(sim.Vec3(o), sim.Vec3(d), limit)
+	return t >= limit
+}
+
+func boxesClear(m *content.Map, o, d Vec3, limit float64) bool {
 	if !(limit > 0) {
 		return true // mapDistance is never negative
 	}

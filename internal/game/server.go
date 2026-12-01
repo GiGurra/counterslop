@@ -218,6 +218,7 @@ type Server struct {
 		w      *sim.World
 		boxes  []content.Box
 		movers []content.Mover
+		roads  []content.Road
 	} // simWorld: the movement world of the current map
 	// rng: the server's own randomness (bot wander, Big Diff carrier, team
 	// tie-break). Seeded at random; tests seed it (Seed) so a match replays.

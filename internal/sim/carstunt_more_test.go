@@ -107,6 +107,14 @@ func TestStuntCorners(t *testing.T) {
 	if tt, _, _, ok := flat.stuntRay(Vec3{0, 1, 0}, Vec3{0, -1, 0}, 5); !ok || math.Abs(tt-1) > 1e-9 {
 		t.Fatalf("stuntRay without roads: %v %v", tt, ok)
 	}
+	if tt, i, f := flat.RayRoads(Vec3{0, 1, 0}, Vec3{0, -1, 0}, 5); tt != 5 || i != -1 || f != -1 {
+		t.Fatal("RayRoads without roads")
+	}
+	if tt, i, _ := w.RayRoads(Vec3{maps.StuntRollX, 5, 100}, Vec3{0, -1, 0}, 50); i < 0 || math.Abs(tt-(5-maps.StuntDeck)) > 1e-6 {
+		t.Fatalf("RayRoads onto a deck: %v %d", tt, i)
+	}
+	b := NewBody(Vec3{0, 0, 0})
+	flat.hullsStep(b, true, 0.1) // (no roads: nothing)
 	if carAtan2(-1, 0) != -math.Pi/2 || carAtan2(0, 0) != 0 {
 		t.Fatal("carAtan2")
 	}

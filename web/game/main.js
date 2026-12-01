@@ -64,7 +64,7 @@ import { createConsole } from "../ui/console.js";
 import { installTestApi } from "./testapi.js";
 import { wireBox, wireBoxIn } from "../engine/debugdraw.js";
 import { WEAPONS, FIRE_SOUND, muzzleLight as muzzleLightOf } from "../assets/weapons/index.js";
-import { AimedItemG, ShotView, WallTrace, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach } from "./shared.gen.js";
+import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach } from "./shared.gen.js";
 import { createObserver, MODE_NAMES } from "./observer.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { NET_SCHEMA_HASH } from "../engine/netdelta.js";
@@ -1353,7 +1353,10 @@ function shoot(w, now, wire) {
     if (hit && hit.t > w.range) hit = null;
     const ray = { seq: cmdSeq, o: eye, d: b.fwd, hit: null };
     // The walls it goes through (wallbangs, Go WallTrace as the server traces it) and where it stops.
-    const passes = map ? WallTrace(map.boxes, mapLo, mapHi, eye, b.fwd, w.range, wallPower(w)) : [], stop = WallStop(passes, w.range);
+    let passes = map ? WallTrace(map.boxes, mapLo, mapHi, eye, b.fwd, w.range, wallPower(w)) : [];
+    const roadT = map?.roads ? phys.rayRoads(eye, b.fwd, WallStop(passes, w.range)) : w.range; // (Server.ray: a road stops it)
+    if (roadT < WallStop(passes, w.range)) passes = WallRoad(passes, roadT);
+    const stop = WallStop(passes, w.range);
     if (i === 0) {
       shotRay = ray;
       testCtl.lastShotRay = ray;

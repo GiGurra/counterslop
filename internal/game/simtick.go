@@ -574,6 +574,9 @@ func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound 
 	}
 	lo, hi := MapBounds(s.Map.Boxes)
 	passes := WallTrace(s.Map.Boxes, lo, hi, o, d, w.Range, s.wallPower(w))
+	if rt, _, _ := s.simWorld().RayRoads(sim.Vec3(o), sim.Vec3(d), w.Range); rt < WallStop(passes, w.Range) {
+		passes = WallRoad(passes, rt)
+	}
 	wall := WallStop(passes, w.Range)
 	// A car's body stops the bullet (its driver's head and shoulders stick
 	// out of it: hit on the model as anyone's): the car takes a share of it.
@@ -877,8 +880,8 @@ func (s *Server) coast(w *sim.World, p *Player, seq, n int) {
 // rebuilding them every tick was a fifth of a megabyte AI match's CPU.
 func (s *Server) simWorld() *sim.World {
 	c := &s.worldCache
-	if c.w == nil || !sameSlice(c.boxes, s.Map.Boxes) || !sameSlice(c.movers, s.Map.Movers) {
-		c.w, c.boxes, c.movers = sim.NewWorld(&s.Map), s.Map.Boxes, s.Map.Movers
+	if c.w == nil || !sameSlice(c.boxes, s.Map.Boxes) || !sameSlice(c.movers, s.Map.Movers) || !sameSlice(c.roads, s.Map.Roads) {
+		c.w, c.boxes, c.movers, c.roads = sim.NewWorld(&s.Map), s.Map.Boxes, s.Map.Movers, s.Map.Roads
 	}
 	w := *c.w // the per-step fields (T, Peers, ...) are the step's own
 	w.Move = s.moveRules()

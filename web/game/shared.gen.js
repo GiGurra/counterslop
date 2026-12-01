@@ -1178,6 +1178,25 @@ export function WallKeepAt(walls, t) {
   return k;
 }
 
+// WallRoad cuts a WallTrace at t, where a road stops the ray (sim
+// World.RayRoads: roads are never shot through): the walls before it, then
+// one that stops it there.
+// wallbang_shared.go:169
+export function WallRoad(walls, t) {
+  let out = null;
+  for (let $1 = 0, $2 = walls?.length ?? 0; $1 < $2; $1++) {
+    const w = walls[$1];
+    if (w.in >= t) {
+      break;
+    }
+    (out ??= []).push($clone_WallPass(w));
+    if (w.keep === 0) {
+      return out;
+    }
+  }
+  return [...(out ?? []), { in: t, out: t, keep: 0 }];
+}
+
 // NewRegistry indexes a weapon list (the client builds its registry from
 // weapons.json with it; LoadWeapons does the same).
 // weapons_shared.go:69
@@ -1851,6 +1870,10 @@ function $clone_ModelPart(v) {
 
 function $clone_Spread(v) {
   return { base: v.base, move: v.move, moveMin: v.moveMin, air: v.air, crouch: v.crouch, unscoped: v.unscoped, belt: v.belt };
+}
+
+function $clone_WallPass(v) {
+  return { in: v.in, out: v.out, keep: v.keep };
 }
 
 function $clone_Xform(v) {

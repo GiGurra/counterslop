@@ -162,3 +162,20 @@ func WallKeepAt(walls []WallPass, t float64) float64 {
 	}
 	return k
 }
+
+// WallRoad cuts a WallTrace at t, where a road stops the ray (sim
+// World.RayRoads: roads are never shot through): the walls before it, then
+// one that stops it there.
+func WallRoad(walls []WallPass, t float64) []WallPass {
+	var out []WallPass
+	for _, w := range walls {
+		if w.In >= t {
+			break
+		}
+		out = append(out, w)
+		if w.Keep == 0 {
+			return out
+		}
+	}
+	return append(out, WallPass{In: t, Out: t, Keep: 0})
+}

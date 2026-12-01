@@ -409,3 +409,21 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - Learned for the bots (P4): steer with the road's frame (heading error + lateral offset,
   plus the road's own turn as feed-forward), not at a point ahead: on a curved surface a
   chord to a point ahead points sideways.
+
+## P2b: roads are solid to everything else
+
+- On foot (internal/sim hulls.go, after each sub-step's box moves): the body's box is
+  pushed out of the hulls it overlaps along the axis it is least into (the hull's planes
+  and x, y, z). A walkable face (n_y ≥ 0.7) lifts it straight onto it (ground, as a
+  wedge's slope); a rise up to a step is taken from the ground; anything steeper pushes
+  it off along the normal (a loop's climb stops you where it passes 45°). Walking down a
+  road it is kept on it (the ramp snap). A road's side is 0.6 m (+ curb): jump onto it.
+  A world without roads never looks (classic maps: same bits; simdiff).
+- Lines: `World.RayRoads` (a 2D DDA over the hull grid, `road.Grid.Ray`, so a long ray
+  tests only the cells it crosses). Shots stop at a road (`WallRoad` cuts the wallbang
+  trace there: never shot through; the client's predicted shot the same), car items'
+  beams too, bots' sight and grenades' lines (`Server.clearLine`); the client's
+  `raycast` (impacts, sparks) hits them with the face's normal.
+- Case `foot-stunt-road` (go, js, e2e): into a road's side, jump on, along it, up a ramp.
+- Not yet: grenades bouncing off roads (they fly through the hulls; P4, with the items
+  kept off the stunt runs).

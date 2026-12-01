@@ -345,6 +345,9 @@ func inCarBox(c *Car, q Vec3, m float64) bool {
 func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64, *Car, *Player) {
 	lo, hi := MapBounds(s.Map.Boxes)
 	best := WallStop(WallTrace(s.Map.Boxes, lo, hi, o, d, max, 0), max)
+	if len(s.Map.Roads) > 0 {
+		best, _, _ = s.simWorld().RayRoads(sim.Vec3(o), sim.Vec3(d), best)
+	}
 	var hc *Car
 	var hp *Player
 	for _, c := range s.cars {

@@ -2365,6 +2365,134 @@ export function World_hookFollow(w, s, t) {
   return true;
 }
 
+// roadOverlap is how far the box lo..hi is into hull h along the axis it is
+// least into (> 0: overlapping), the outward direction to push it along,
+// and, separately, how far it would have to rise straight up to stand on the
+// hull's most upward walkable face (top: < 0 none).
+// hulls.go:24
+export function roadOverlap(h, lo, hi) {
+  let best = Infinity;
+  let bn = [0, 0, 0];
+  for (let a = 0; a < 3; a++) {
+    let d1 = hi[a] - h.min[a];
+    let d2 = h.max[a] - lo[a];
+    if (d1 <= 0 || d2 <= 0) {
+      return [0, bn, -1];
+    }
+    if (d1 < best) {
+      best = d1;
+      bn = [0, 0, 0];
+      bn[a] = -1;
+    }
+    if (d2 < best) {
+      best = d2;
+      bn = [0, 0, 0];
+      bn[a] = 1;
+    }
+  }
+  let c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
+  let e = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
+  let top = -1;
+  let ny = 0;
+  for (let q = 0, $1 = h.p?.length ?? 0; q < $1; q++) {
+    let pl = h.p[q].slice();
+    let r = Math.abs(pl[0]) * e[0] + Math.abs(pl[1]) * e[1] + Math.abs(pl[2]) * e[2];
+    let d = pl[3] - (pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] - r);
+    if (d <= 0) {
+      return [0, bn, -1];
+    }
+    if (d < best) {
+      best = d;
+      bn = [pl[0], pl[1], pl[2]];
+    }
+    if (pl[1] >= MinGroundNY && pl[1] > ny) {
+      top = d / pl[1];
+      ny = pl[1];
+    }
+  }
+  return [best, bn, top];
+}
+
+// hullsOut pushes body s out of the road hulls (one pass, then a second for
+// what the first pushed it into); stepping: it was on the ground as the
+// sub-step began (a step up is taken). It is whether it stood on one.
+// hulls.go:63
+export function World_hullsOut(w, s, stepping) {
+  let stood = false;
+  for (let $1 = 0; $1 < 2; $1++) {
+    let lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
+    let hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
+    let hit = false;
+    const $2 = road.Grid_Near(w.grid, lo, hi);
+    for (let $3 = 0, $4 = $2?.length ?? 0; $3 < $4; $3++) {
+      const i = $2[$3];
+      let h = w.hulls[i];
+      lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
+      hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
+      const $5 = roadOverlap(h, lo, hi);
+      let depth = $5[0];
+      let n = $5[1];
+      let top = $5[2];
+      if (depth <= 0) {
+        continue;
+      }
+      hit = true;
+      if (top >= 0 && (n[1] >= MinGroundNY || stepping && top <= stepUp)) {
+        s.pos[1] += top;
+        if (s.vel[1] < 0) {
+          s.vel[1] = 0;
+        }
+        s.onGround = true;
+        stood = true;
+        continue;
+      }
+      s.pos = [s.pos[0] + n[0] * depth, s.pos[1] + n[1] * depth, s.pos[2] + n[2] * depth];
+      {
+        let vn = s.vel[0] * n[0] + s.vel[1] * n[1] + s.vel[2] * n[2];
+        if (vn < 0) {
+          s.vel = [s.vel[0] - vn * n[0], s.vel[1] - vn * n[1], s.vel[2] - vn * n[2]];
+        }
+      }
+    }
+    if (!hit) {
+      break;
+    }
+  }
+  return stood;
+}
+
+// hullsStep is the sub-step's end against the roads: out of them, and
+// walking off a road's surface downhill it stays on it (within snap below).
+// hulls.go:101
+export function World_hullsStep(w, s, wasGround, snap) {
+  if (w.grid == null || (w.hulls?.length ?? 0) === 0) {
+    return;
+  }
+  World_hullsOut(w, s, wasGround);
+  if (!wasGround || s.onGround || s.vel[1] > 0) {
+    return;
+  }
+  let p = s.pos.slice();
+  s.pos[1] -= snap;
+  if (!World_hullsOut(w, s, false)) {
+    s.pos = p.slice();
+    return;
+  }
+  s.onGround = true;
+}
+
+// RayRoads is where the ray o + t·d first meets a road within maxT: t
+// (maxT: none), the hull's index and the face it enters (-1, -1: none).
+// Bullets, sight lines and grenades' lines stop there (roads are solid,
+// never shot through).
+// hulls.go:122
+export function World_RayRoads(w, o, d, maxT) {
+  if (w.grid == null || (w.hulls?.length ?? 0) === 0) {
+    return [maxT, -1, -1];
+  }
+  return road.Grid_Ray(w.grid, w.hulls, o, d, maxT);
+}
+
 // treads is an escalator's step count.
 // movers.go:49
 export function treads(m) {
@@ -3437,6 +3565,9 @@ export function World_sub(w, s, in_, dt, ev) {
   }
   if (wasGround && !s.onGround && s.vel[1] <= 0) {
     World_snapRamp(w, s, detmath.Hypot(s.vel[0], s.vel[2]) * dt * 1.1 + 0.01, p0);
+  }
+  if ((w.hulls?.length ?? 0) > 0) {
+    World_hullsStep(w, s, wasGround, detmath.Hypot(s.vel[0], s.vel[2]) * dt * 1.1 + 0.01);
   }
   if ((w.water?.length ?? 0) > 0 && lvl === 0 && fall > 0 && World_WaterLevel(w, s) > 0) {
     ev.splash = Math.max(ev.splash, fall);

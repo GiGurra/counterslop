@@ -1,0 +1,18 @@
+{
+ "name": "On foot on the roads (lab_stunt, docs/stunt-racing.md): alice starts on the floor beside the wall lane's run-up (its deck 0.6 m up: more than a step), walks into its side (the curb, 6.8 m out) and stops; jumps up onto it; walks along it and up its 7 m ramp, standing on the road the whole way; predicted in sync every tick",
+ "levels": ["go", "js", "e2e"],
+ "map": "lab_stunt",
+ "players": {
+  "alice": { "team": "vibe", "pos": [60, 0, 60], "yaw": 1.5708, "cur": "melee" }
+ },
+ "script": [
+  { "n": 150, "alice": { "f": 1 } },
+  { "expect": { "alice": { "pos": [{ "min": 57.1, "max": 57.3 }, 0, 60] } } },
+  { "n": 1, "alice": { "f": 1, "b": ["jump"] } },
+  { "n": 80, "alice": { "f": 1 } },
+  { "expect": { "alice": { "pos": [{ "max": 55 }, 0.6, 60] } } },
+  { "n": 2, "alice": { "yaw": 0 } },
+  { "n": 1000, "alice": { "f": 1 } },
+  { "expect": { "alice": { "pos": [null, { "min": 7.5, "max": 7.7 }, { "max": -9, "min": -15 }] } } }
+ ]
+}

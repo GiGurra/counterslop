@@ -62,3 +62,36 @@ func TestStuntCars(t *testing.T) {
 		t.Fatalf("flipped in a race: driver dead %v, car hp %d", dead, hp)
 	}
 }
+
+// Roads are solid to lines: sight and grenades' lines (clearLine), and a
+// wallbang trace stops at one (WallRoad).
+func TestRoadsStopLines(t *testing.T) {
+	s := authServer(t)
+	if err := s.ResetWorldOn("lab_stunt"); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Across the roll lane's run-up (its deck 0.6 m thick, z 100), low: blocked;
+	// over it: clear.
+	x := 110.0
+	if s.lineClear(Vec3{x - 10, 0.3, 100}, Vec3{x + 10, 0.3, 100}) {
+		t.Fatal("a line through a road is clear")
+	}
+	if !s.lineClear(Vec3{x - 10, 2, 100}, Vec3{x + 10, 2, 100}) {
+		t.Fatal("a line over a road is blocked")
+	}
+	// Down onto it from above.
+	w := s.simWorld()
+	if rt, i, f := w.RayRoads(sim.Vec3{x, 10, 100}, sim.Vec3{0, -1, 0}, 50); i < 0 || f < 0 || math.Abs(rt-(10-0.6)) > 1e-6 || w.Hulls[i].P[f][1] < 0.99 {
+		t.Fatalf("down onto the deck: t %v hull %d face %d", rt, i, f)
+	}
+	// WallRoad: walls before the road stay, then it stops there.
+	ws := []WallPass{{In: 1, Out: 1.2, Keep: 0.8}, {In: 5, Out: 5.3, Keep: 0.7}, {In: 9, Out: 9, Keep: 0}}
+	if got := WallRoad(ws, 4); len(got) != 2 || got[0] != ws[0] || got[1] != (WallPass{In: 4, Out: 4, Keep: 0}) || WallStop(got, 100) != 4 {
+		t.Fatalf("WallRoad: %+v", got)
+	}
+	if got := WallRoad(ws[2:], 20); len(got) != 1 || WallStop(got, 100) != 9 {
+		t.Fatalf("WallRoad past the stop: %+v", got)
+	}
+}

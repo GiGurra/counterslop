@@ -3,7 +3,7 @@
 // one source for the server and the predictor. This file only adapts it to
 // the client's API and adds the client-only raycast.
 import { DriveStep, CarLeave, RideStep, RideLeave } from "../game/shared.gen.js";
-import { NewBody, NewWorld, World_Step, World_StepBoat, World_StepCar, World_StepDeck, World_WaterLevel, MoverBoxes, RaySolid, FaceNormal, R, H, Eye as EYE, HCrouch as H_CROUCH, EyeCrouch as EYE_CROUCH, Run as RUN } from "./sim.gen.js";
+import { NewBody, NewWorld, World_Step, World_StepBoat, World_StepCar, World_StepDeck, World_WaterLevel, World_RayRoads, MoverBoxes, RaySolid, FaceNormal, R, H, Eye as EYE, HCrouch as H_CROUCH, EyeCrouch as EYE_CROUCH, Run as RUN } from "./sim.gen.js";
 
 export { R, H, EYE, H_CROUCH, EYE_CROUCH, RUN };
 
@@ -67,14 +67,19 @@ export function createPhysics() {
     // Ray vs the visible solids (boxes and wedges: RaySolid, internal/sim; with
     // the movers at time t if given). Returns {t, n, mover} for the nearest hit
     // within maxT (mover: a moving box); a solid the ray starts in is ignored.
+    // The roads (World.RayRoads) too: {t, n} on the face it enters.
     raycast(o, d, maxT = 200, t = undefined) {
       let best = null;
       for (const b of boxes(t)) {
         const [t0, , face] = RaySolid(o, d, b);
         if (face >= 0 && t0 <= maxT && t0 < (best?.t ?? Infinity)) best = { t: t0, b, face, mover: !!b.mover };
       }
+      const [rt, hi, hf] = World_RayRoads(world, o, d, Math.min(maxT, best?.t ?? maxT));
+      if (hi >= 0 && rt < (best?.t ?? Infinity)) { const pl = world.hulls[hi].p[hf]; return { t: rt, n: [pl[0], pl[1], pl[2]], mover: false }; }
       return best && { t: best.t, n: FaceNormal(best.b, best.face, d), mover: best.mover };
     },
+    // Where a ray first meets a road within maxT (maxT: none): bullets stop there.
+    rayRoads: (o, d, maxT) => World_RayRoads(world, o, d, maxT)[0],
   };
 }
 

@@ -404,6 +404,9 @@ func (w *World) sub(s *Body, in Input, dt float64, ev *Events) {
 		// Walking down a ramp: stay on it (as steep as ground gets, plus a margin).
 		w.snapRamp(s, float64(detmath.Hypot(s.Vel[0], s.Vel[2])*dt*1.1)+0.01, p0)
 	}
+	if len(w.Hulls) > 0 {
+		w.hullsStep(s, wasGround, float64(detmath.Hypot(s.Vel[0], s.Vel[2])*dt*1.1)+0.01) // the roads (hulls.go)
+	}
 	if len(w.Water) > 0 && lvl == 0 && fall > 0 && w.WaterLevel(s) > 0 {
 		ev.Splash = math.Max(ev.Splash, fall)
 	}
