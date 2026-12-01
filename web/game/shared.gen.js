@@ -108,7 +108,7 @@ export const accurateFrac = 0.34;
 
 // CarInputOf is the driver's car input from a command's move axes f, r and
 // buttons b: the jump button is the handbrake, +boost the boost.
-// car_shared.go:26
+// car_shared.go:27
 export function CarInputOf(f, r, b) {
   return { throttle: f, steer: r, handbrake: (b & BtnJump) !== 0, boost: (b & BtnBoost) !== 0 };
 }
@@ -116,7 +116,7 @@ export function CarInputOf(f, r, b) {
 // DriveStep is one command (move axes f, r, buttons b) of the driver of car c
 // (type sp) over dt: the car steps (cars: the other cars' discs), then the
 // driver sits in its seat, crouched, moving with it.
-// car_shared.go:33
+// car_shared.go:34
 export function DriveStep(w, sp, c, s, f, r, b, cars, dt) {
   w.cars = cars;
   sim.World_StepCar(w, sp, c, CarInputOf(f, r, b), dt);
@@ -128,7 +128,7 @@ export function DriveStep(w, sp, c, s, f, r, b, cars, dt) {
 // body itself is at rest in the seat (Vel zero): the gun's spread counts the
 // shooter's own movement, not the car's (ShotSpread), so a driver shoots as
 // one standing crouched (getting out takes the car's velocity: CarLeave).
-// car_shared.go:44
+// car_shared.go:45
 export function CarSeat(sp, c, s, dt) {
   s.pos = sim.CarSeatWorld(sp, c);
   s.vel = [0, 0, 0];
@@ -140,7 +140,7 @@ export function CarSeat(sp, c, s, dt) {
 
 // CarLeaves: command buttons b after prevB get the driver out: E pressed,
 // unless the car is locked (a race is on: me.cl in the self-snapshot).
-// car_shared.go:55
+// car_shared.go:56
 export function CarLeaves(b, prevB, locked) {
   return !locked && (b & ~prevB & BtnUse) !== 0;
 }
@@ -149,7 +149,7 @@ export function CarLeaves(b, prevB, locked) {
 // its roof, moving with it (cars are solid to bodies on foot: you ride the
 // roof until you step off or it drives out from under you) and on foot from
 // there on (this same command).
-// car_shared.go:61
+// car_shared.go:62
 export function CarLeave(sp, c, s) {
   let p = sim.CarSeatWorld(sp, c);
   s.pos = [p[0], c.pos[1] + sp.size[1] + 0.05, p[2]];
@@ -162,27 +162,98 @@ export function CarLeave(sp, c, s) {
 
 // FitMaxHP is the car HP of a type with base HP hp under plating tiers of k
 // (cars.json shop.plating) each.
-// car_shared.go:77
+// car_shared.go:78
 export function FitMaxHP(hp, plating, k) {
   return Math.trunc(Math.floor(hp * (1 + k * plating) + 0.5));
 }
 
 // FitCharges is an item's charges a lap (base) with charge packs of k each.
-// car_shared.go:82
+// car_shared.go:83
 export function FitCharges(base, packs, k) {
   return Math.trunc(Math.floor(base * (1 + k * packs) + 0.5));
 }
 
 // FitTank is a full boost tank (s): base plus per a tank tier.
-// car_shared.go:87
+// car_shared.go:88
 export function FitTank(base, per, tier) {
   return base + per * tier;
 }
 
 // FitTopSpeed is a type's top speed (m/s) with engine tiers (= sim StepCar).
-// car_shared.go:90
+// car_shared.go:91
 export function FitTopSpeed(top, engine) {
   return top * (1 + 0.02 /* sim.CarEngineTop */ * engine);
+}
+
+// CarNose is where car sc's (spec sp) front items come out (the nose, 0.6 of its
+// height up) and their way: its heading, pitched. The server fires along it
+// (carcombat.go fireFront); the client draws the front weapon's aim reticle at the
+// same ray's hit (web/game/carreticle.js).
+// car_shared.go:99
+export function CarNose(sp, sc) {
+  const $1 = sim.BoatHeading(sc.yaw);
+  let hx = $1[0];
+  let hz = $1[1];
+  let sn = detmath.Sin(sc.pitch);
+  let cp = detmath.Cos(sc.pitch);
+  let l = sp.size[2] / 2 + 0.3;
+  let o = [sc.pos[0] + hx * l, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l];
+  return [o, [hx * cp, sn, hz * cp]];
+}
+
+// CarShotWorld is how far a front shot from o along d (a unit vector) gets within
+// max through the map: its boxes (lo, hi: MapBounds(boxes)) and its roads (w's hulls).
+// The cars and the bodies on the way are the caller's (CarBoxRayT; the server's carRay).
+// car_shared.go:110
+export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
+  let best = WallStop(WallTrace(boxes, lo, hi, o, d, max, 0), max);
+  if ((w.hulls?.length ?? 0) > 0) {
+    const $1 = sim.World_RayRoads(w, o, d, best);
+    best = $1[0];
+    $1[1];
+    $1[2];
+  }
+  return best;
+}
+
+// CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
+// size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: the
+// box doesn't pitch or roll).
+// car_shared.go:121
+export function CarBoxRayT(size, pos, yaw, o, d) {
+  const $1 = sim.BoatHeading(yaw);
+  let hx = $1[0];
+  let hz = $1[1];
+  let half = [size[0] / 2, size[1] / 2, size[2] / 2];
+  let rel = [o[0] - pos[0], o[1] - (pos[1] + half[1]), o[2] - pos[2]];
+  let lo = [rel[0] * -hz + rel[2] * hx, rel[1], rel[0] * hx + rel[2] * hz];
+  let ld = [d[0] * -hz + d[2] * hx, d[1], d[0] * hx + d[2] * hz];
+  let t0 = 0;
+  let t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(ld[a]) < 1e-12) {
+      if (lo[a] < -half[a] || lo[a] > half[a]) {
+        return Infinity;
+      }
+      continue;
+    }
+    let ta = (-half[a] - lo[a]) / ld[a];
+    let tb = (half[a] - lo[a]) / ld[a];
+    if (ta > tb) {
+      const $2 = tb;
+      const $3 = ta;
+      ta = $2;
+      tb = $3;
+    }
+    const $4 = Math.max(t0, ta);
+    const $5 = Math.min(t1, tb);
+    t0 = $4;
+    t1 = $5;
+    if (t0 > t1) {
+      return Infinity;
+    }
+  }
+  return t0;
 }
 
 // MoveInput is the physics input for one command. A jump fires only on the

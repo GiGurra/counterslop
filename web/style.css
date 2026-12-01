@@ -1061,3 +1061,14 @@ body.touch .mv-card .mn b { display: none; } /* no F-keys: a tap votes */
 body.touch .help { display: none; }
 /* OUT while a race is on (cars.js carHud locked): refused, greyed; a tap says why (main.js LEAVE_REFUSED). */
 .touch-layer .tbtn.t-locked { opacity: 0.4; border-style: dashed; }
+
+/* The car's front weapon's aim reticle (main.js updateCarReticle, carreticle.js): a ring with
+   four ticks where the shot would hit; red on a car, dimmed with nothing in range. */
+.car-reticle { position: fixed; left: 0; top: 0; display: none; pointer-events: none; z-index: 4; box-sizing: border-box;
+  border: 2px solid #ffd84fcc; border-radius: 50%; box-shadow: 0 0 0 1px #0008, inset 0 0 0 1px #0008; }
+.car-reticle::before, .car-reticle::after { content: ""; position: absolute; left: 50%; top: 50%; background: #ffd84fcc; }
+.car-reticle::before { width: 2px; height: 140%; transform: translate(-50%, -50%); clip-path: polygon(0 0, 100% 0, 100% 22%, 0 22%, 0 78%, 100% 78%, 100% 100%, 0 100%); }
+.car-reticle::after { height: 2px; width: 140%; transform: translate(-50%, -50%); clip-path: polygon(0 0, 22% 0, 22% 100%, 78% 100%, 78% 0, 100% 0, 100% 100%, 0 100%); }
+.car-reticle.lock { border-color: #ff5a5a; }
+.car-reticle.lock::before, .car-reticle.lock::after { background: #ff5a5a; }
+.car-reticle.far { opacity: 0.4; border-style: dashed; }

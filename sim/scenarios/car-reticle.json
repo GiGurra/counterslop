@@ -1,0 +1,202 @@
+{
+ "description": "The car's front weapon's aim reticle (tk_258160c3): alice boards lab_stunt's wall-lane racecar (Hotfix Missiles, range 120); the reticle sits where the server's own shot ray (car_shared.go CarNose + CarShotWorld) meets the map ahead: the client's independent raycast along it agrees within 5 cm, the ring is drawn on that point's screen projection (within 2 px), shown in the chase camera and in first person; out of the car none",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      49.6,
+      0.6,
+      146
+     ],
+     "yaw": 0,
+     "pitch": -0.1
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "carAim": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 2,
+     "carAim.hit": "world",
+     "carAim.item": "hotfix_missiles",
+     "carAim.rayOff": [
+      "<",
+      0.05
+     ],
+     "carAim.elOff": [
+      "<",
+      2
+     ],
+     "carAim.px": [
+      ">",
+      13
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "chase",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_carcam 0"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 2,
+     "carAim.hit": "world",
+     "carAim.item": "hotfix_missiles",
+     "carAim.rayOff": [
+      "<",
+      0.05
+     ],
+     "carAim.elOff": [
+      "<",
+      2
+     ],
+     "carAim.px": [
+      ">",
+      13
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "first-person",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "cl_carcam 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 0,
+     "carAim": null
+    }
+   ]
+  }
+ ]
+}

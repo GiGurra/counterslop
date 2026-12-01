@@ -234,15 +234,8 @@ func (s *Server) carWeapons(p *Player, car *Car, c Cmd) {
 	}
 }
 
-// carNose is where car c's front items come out, and its heading (pitched).
-func carNose(c *Car) (Vec3, Vec3) {
-	sc := &c.sim
-	hx, hz := sim.BoatHeading(sc.Yaw)
-	cp := math.Cos(sc.Pitch)
-	d := Vec3{hx * cp, math.Sin(sc.Pitch), hz * cp}
-	l := c.spec.Size[2]/2 + 0.3
-	return Vec3{sc.Pos[0] + hx*l, sc.Pos[1] + c.spec.Size[1]*0.6, sc.Pos[2] + hz*l}, d
-}
+// carNose is where car c's front items come out, and its heading (pitched): CarNose.
+func carNose(c *Car) (Vec3, Vec3) { return CarNose(c.spec, &c.sim) }
 
 // fireFront fires front item it of p's car.
 func (s *Server) fireFront(p *Player, car *Car, it *CarItem) {
@@ -305,30 +298,9 @@ func carRayT(c *Car, o, d Vec3) float64 {
 	return carRayTAt(c, carPose{Vec3(c.sim.Pos), c.sim.Yaw}, o, d)
 }
 
-// carRayTAt is carRayT with car c at pose at.
+// carRayTAt is carRayT with car c at pose at (CarBoxRayT: the client's aim reticle the same).
 func carRayTAt(c *Car, at carPose, o, d Vec3) float64 {
-	ctr, half, right, fwd := carBoxAt(c, at)
-	rel := Vec3{o[0] - ctr[0], o[1] - ctr[1], o[2] - ctr[2]}
-	lo := [3]float64{rel[0]*right[0] + rel[2]*right[2], rel[1], rel[0]*fwd[0] + rel[2]*fwd[2]}
-	ld := [3]float64{d[0]*right[0] + d[2]*right[2], d[1], d[0]*fwd[0] + d[2]*fwd[2]}
-	t0, t1 := 0.0, math.Inf(1)
-	for a := range 3 {
-		if math.Abs(ld[a]) < 1e-12 {
-			if lo[a] < -half[a] || lo[a] > half[a] {
-				return math.Inf(1)
-			}
-			continue
-		}
-		ta, tb := (-half[a]-lo[a])/ld[a], (half[a]-lo[a])/ld[a]
-		if ta > tb {
-			ta, tb = tb, ta
-		}
-		t0, t1 = math.Max(t0, ta), math.Min(t1, tb)
-		if t0 > t1 {
-			return math.Inf(1)
-		}
-	}
-	return t0
+	return CarBoxRayT(c.spec.Size, sim.Vec3(at.Pos), at.Yaw, o, d)
 }
 
 // inCarBox: point q is in car c's box grown by m.
@@ -344,10 +316,7 @@ func inCarBox(c *Car, q Vec3, m float64) bool {
 // what it hit (a car or a player; neither: a wall or nothing).
 func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64, *Car, *Player) {
 	lo, hi := MapBounds(s.Map.Boxes)
-	best := WallStop(WallTrace(s.Map.Boxes, lo, hi, o, d, max, 0), max)
-	if len(s.Map.Roads) > 0 {
-		best, _, _ = s.simWorld().RayRoads(sim.Vec3(o), sim.Vec3(d), best)
-	}
+	best := CarShotWorld(s.simWorld(), s.Map.Boxes, lo, hi, o, d, max)
 	var hc *Car
 	var hp *Player
 	for _, c := range s.cars {

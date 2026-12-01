@@ -76,7 +76,8 @@ import { createCarGear } from "./cargear.js";
 import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded, carFrame } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
-import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
+import { createCars, carHud, leaveRefused, carSpec, carItem, carFxOf, seatGapProbe, seatPose } from "./cars.js";
+import { carAim, reticlePx } from "./carreticle.js";
 import { padScreen } from "./padfx.js";
 import { catchUp, CATCHUP_BUDGET_MS } from "./catchup.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
@@ -2270,8 +2271,39 @@ function render(now, alpha, latch, dt = 0) {
   updateHurtFx(hs);
   prof.begin("tags");
   updateTags(shown, eye, yaw, pitch, frame);
+  updateCarReticle(now);
   prof.end();
   prof.end();
+}
+
+// The car's front weapon's aim reticle (carreticle.js; tk_258160c3): where a front shot
+// from our car (as drawn) would hit, by the server's own ray; a ring sized to the distance,
+// red on a car, dimmed when nothing is in range. Driving only, chase and first person.
+const carReticle = document.createElement("div");
+carReticle.className = "car-reticle";
+document.getElementById("hud")?.before(carReticle);
+let carReticleKey = "";
+function updateCarReticle(now) {
+  const c = ownCar?.car, g = me?.carGear;
+  const it = c && g?.fi && !observing() && !replay && hud.get().screen === "playing" ? carItem(g.fi) : null;
+  const a = it && carAim(carSpec(me.carType), c, it, phys.carShot, cars.drawnAt(now), me.car, (k) => carSpec(k)?.size);
+  const s = a && gfx.project(a.at);
+  if (TEST) { // the probe: the aim, and the client's own raycast along the same ray (the map: an independent check)
+    const r = a && phys.raycast(a.o, a.d, it.range);
+    testCtl.carAim = a ? { at: a.at.map((v) => Math.round(v * 100) / 100), t: Math.round(a.t * 100) / 100, hit: a.hit, item: it.id, screen: s ? [Math.round(s[0]), Math.round(s[1])] : null,
+      rayOff: a.hit === "world" ? Math.round(Math.abs((r ? r.t : it.range) - a.t) * 1000) / 1000 : null } : null;
+  }
+  if (!s) { if (carReticleKey) { carReticleKey = ""; carReticle.style.display = "none"; } return; }
+  const px = Math.round(reticlePx(s[2], innerHeight, BASE_FOV));
+  const key = `${Math.round(s[0])},${Math.round(s[1])},${px},${a.hit}`;
+  if (key !== carReticleKey) {
+    carReticleKey = key;
+    carReticle.style.display = "block";
+    carReticle.style.width = carReticle.style.height = `${px}px`;
+    carReticle.style.transform = `translate(${Math.round(s[0])}px, ${Math.round(s[1])}px) translate(-50%, -50%)`;
+    carReticle.className = `car-reticle${a.hit === "car" ? " lock" : a.hit ? "" : " far"}`;
+  }
+  if (TEST && testCtl.carAim) { const b = carReticle.getBoundingClientRect(); testCtl.carAim.elOff = Math.round(Math.hypot(b.left + b.width / 2 - s[0], b.top + b.height / 2 - s[1])); testCtl.carAim.px = px; }
 }
 
 // Corpses: the dead topple over stiffly and lie there for the round, or shrink

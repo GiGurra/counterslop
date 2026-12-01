@@ -13,6 +13,7 @@ package game
 import (
 	"math"
 
+	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/detmath"
 	"github.com/gigurra/counterslop/internal/sim"
 )
@@ -89,4 +90,56 @@ func FitTank(base, per float64, tier int) float64 { return base + float64(per*fl
 // FitTopSpeed is a type's top speed (m/s) with engine tiers (= sim StepCar).
 func FitTopSpeed(top float64, engine int) float64 {
 	return float64(top * float64(1+float64(sim.CarEngineTop*float64(engine))))
+}
+
+// CarNose is where car sc's (spec sp) front items come out (the nose, 0.6 of its
+// height up) and their way: its heading, pitched. The server fires along it
+// (carcombat.go fireFront); the client draws the front weapon's aim reticle at the
+// same ray's hit (web/game/carreticle.js).
+func CarNose(sp *sim.CarSpec, sc *sim.Car) (Vec3, Vec3) {
+	hx, hz := sim.BoatHeading(sc.Yaw)
+	sn, cp := detmath.Sin(sc.Pitch), detmath.Cos(sc.Pitch)
+	l := float64(sp.Size[2]/2) + 0.3
+	o := Vec3{sc.Pos[0] + float64(hx*l), sc.Pos[1] + float64(sp.Size[1]*0.6), sc.Pos[2] + float64(hz*l)}
+	return o, Vec3{float64(hx * cp), sn, float64(hz * cp)}
+}
+
+// CarShotWorld is how far a front shot from o along d (a unit vector) gets within
+// max through the map: its boxes (lo, hi: MapBounds(boxes)) and its roads (w's hulls).
+// The cars and the bodies on the way are the caller's (CarBoxRayT; the server's carRay).
+func CarShotWorld(w *sim.World, boxes []content.Box, lo, hi [3]float64, o, d Vec3, max float64) float64 {
+	best := WallStop(WallTrace(boxes, lo, hi, o, d, max, 0), max)
+	if len(w.Hulls) > 0 {
+		best, _, _ = w.RayRoads(sim.Vec3(o), sim.Vec3(d), best)
+	}
+	return best
+}
+
+// CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
+// size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: the
+// box doesn't pitch or roll).
+func CarBoxRayT(size [3]float64, pos sim.Vec3, yaw float64, o, d Vec3) float64 {
+	hx, hz := sim.BoatHeading(yaw)
+	half := [3]float64{size[0] / 2, size[1] / 2, size[2] / 2}
+	rel := Vec3{o[0] - pos[0], o[1] - (pos[1] + half[1]), o[2] - pos[2]}
+	lo := [3]float64{float64(rel[0]*-hz) + float64(rel[2]*hx), rel[1], float64(rel[0]*hx) + float64(rel[2]*hz)}
+	ld := [3]float64{float64(d[0]*-hz) + float64(d[2]*hx), d[1], float64(d[0]*hx) + float64(d[2]*hz)}
+	t0, t1 := 0.0, math.Inf(1)
+	for a := range 3 {
+		if math.Abs(ld[a]) < 1e-12 {
+			if lo[a] < -half[a] || lo[a] > half[a] {
+				return math.Inf(1)
+			}
+			continue
+		}
+		ta, tb := (-half[a]-lo[a])/ld[a], (half[a]-lo[a])/ld[a]
+		if ta > tb {
+			ta, tb = tb, ta
+		}
+		t0, t1 = math.Max(t0, ta), math.Min(t1, tb)
+		if t0 > t1 {
+			return math.Inf(1)
+		}
+	}
+	return t0
 }

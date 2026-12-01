@@ -2,7 +2,7 @@
 // The rules are internal/sim (Go), translated by cmd/gojs into sim.gen.js:
 // one source for the server and the predictor. This file only adapts it to
 // the client's API and adds the client-only raycast.
-import { DriveStep, CarLeave, RideStep, RideLeave } from "../game/shared.gen.js";
+import { DriveStep, CarLeave, RideStep, RideLeave, CarShotWorld, MapBounds } from "../game/shared.gen.js";
 import { NewBody, NewWorld, World_Step, World_StepBoat, World_StepCar, World_StepDeck, World_WaterLevel, World_RayRoads, MoverBoxes, RaySolid, FaceNormal, R, H, Eye as EYE, HCrouch as H_CROUCH, EyeCrouch as EYE_CROUCH, Run as RUN } from "./sim.gen.js";
 
 export { R, H, EYE, H_CROUCH, EYE_CROUCH, RUN };
@@ -14,6 +14,7 @@ export function createPhysics() {
   // The movement rules in force (sim MoveRules: {model, airAccel, autoBhop}),
   // kept across map changes; the game sets them from the effective server rules.
   let move = world.move;
+  let bounds = null; // MapBounds of the map's boxes (carShot), on first use
   // What is visible: the static boxes less the treads the movers replace, plus
   // the movers at time t (when given). Bullets on the server hit the static
   // treads; the client's cosmetics (holes, casings) use what is drawn.
@@ -21,7 +22,7 @@ export function createPhysics() {
   const moverBoxes = (t) => (MoverBoxes(world.movers, t) ?? []).map((b) => ({ ...b, mover: true }));
 
   return {
-    setMap(map) { world = NewWorld(map); world.move = move; },
+    setMap(map) { world = NewWorld(map); world.move = move; bounds = null; },
     // rules: {model: MoveClassic|MoveSource, airAccel, autoBhop, hook?} (game/rules.js moveRules;
     // hook: sim HookRules {range, energy, recharge, drain, cost, pull}, the Gravity Override's).
     setMovement(rules) {
@@ -78,6 +79,9 @@ export function createPhysics() {
       if (hi >= 0 && rt < (best?.t ?? Infinity)) { const pl = world.hulls[hi].p[hf]; return { t: rt, n: [pl[0], pl[1], pl[2]], mover: false }; }
       return best && { t: best.t, n: FaceNormal(best.b, best.face, d), mover: best.mover };
     },
+    // How far a car's front shot from o along d gets within max through the map (its boxes
+    // and roads): the server's own (car_shared.go CarShotWorld; carreticle.js aims with it).
+    carShot(o, d, max) { bounds ??= MapBounds(world.boxes); return CarShotWorld(world, world.boxes, bounds[0], bounds[1], o, d, max); },
     // Where a ray first meets a road within maxT (maxT: none): bullets stop there.
     rayRoads: (o, d, maxT) => World_RayRoads(world, o, d, maxT)[0],
   };

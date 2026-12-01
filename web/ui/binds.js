@@ -27,7 +27,7 @@ export const ACTIONS = [
   { cmd: "+hook", label: "Gravity Override hook (hold)", def: "KeyF" },
   { cmd: "+seat", label: "Boat: switch seat (driver / passenger), sit down", def: "KeyX" },
   { cmd: "carcam", label: "Car: chase / first-person camera", def: "KeyV" },
-  { cmd: "+carfront", label: "Car: fire the front weapon (along the car's heading; while driving)", def: "car:KeyQ", car: true },
+  { cmd: "+carfront", label: "Car: fire the front weapon (along the car's heading; while driving)", def: "car:Mouse2", alt: "car:KeyQ", car: true },
   { cmd: "+carrear", label: "Car: drop the rear item (mines, spikes, oil; while driving)", def: "car:KeyC", car: true },
   { cmd: "+boost", label: "Car: boost (while driving)", def: "car:ShiftLeft", car: true },
   { cmd: "carreset", label: "Car: reset when stuck (back on its wheels, onto the road; in a race a wreck: back on the last gate)", def: "car:Backspace", car: true },
@@ -52,7 +52,8 @@ export const ACTIONS = [
   { cmd: "toggleconsole", label: "Console", def: "Backquote" },
 ];
 
-export const DEFAULT_BINDS = Object.fromEntries(ACTIONS.map((a) => [a.def, a.cmd]));
+// An action's alt: a second default key (the car's front weapon: RMB, and Q as before).
+export const DEFAULT_BINDS = Object.fromEntries(ACTIONS.flatMap((a) => [[a.def, a.cmd], ...(a.alt ? [[a.alt, a.cmd]] : [])]));
 const ACTION_CMDS = new Set(ACTIONS.map((a) => a.cmd));
 export const CAR_CMDS = new Set(ACTIONS.filter((a) => a.car).map((a) => a.cmd));
 
@@ -60,6 +61,11 @@ export const CAR_CMDS = new Set(ACTIONS.filter((a) => a.car).map((a) => a.cmd));
 export function keyFor(binds, cmd) {
   for (const [code, c] of Object.entries(binds)) if (c === cmd) return code;
   return "";
+}
+
+// Every key bound to a command (the first is keyFor's).
+export function keysFor(binds, cmd) {
+  return Object.entries(binds).filter(([, c]) => c === cmd).map(([code]) => code);
 }
 
 // Bind code to cmd. An action keeps a single key (its old key is freed); a code
@@ -96,17 +102,24 @@ export function applyDiff(diff) {
     if (cmd == null) delete out[code];
     else if (typeof cmd === "string") out[code] = cmd;
   }
+  // A player who bound an action with a second default key (alt) to a key of their own
+  // keeps just that: a default added later (RMB for the car's front weapon) doesn't join it.
+  for (const a of ACTIONS) {
+    if (!a.alt || !Object.entries(diff || {}).some(([code, cmd]) => cmd === a.cmd && code !== a.def && code !== a.alt)) continue;
+    for (const code of [a.def, a.alt]) if (!(code in (diff || {})) && out[code] === a.cmd) delete out[code];
+  }
   return out;
 }
 
 const NAMES = {
   MWheelUp: "Wheel up", MWheelDown: "Wheel down", Backquote: "§ / `", Space: "Space",
   ControlLeft: "Ctrl", ControlRight: "Right Ctrl", ShiftLeft: "Shift", ShiftRight: "Right Shift",
-  AltLeft: "Alt", AltRight: "Right Alt", Escape: "Esc",
+  AltLeft: "Alt", AltRight: "Right Alt", Escape: "Esc", Mouse0: "LMB", Mouse1: "MMB", Mouse2: "RMB",
 };
 export function keyName(code) {
   if (!code) return "unbound";
   if (code.startsWith(CAR)) code = code.slice(CAR.length);
+  if (NAMES[code]) return NAMES[code];
   const m = /^Mouse(\d+)$/.exec(code);
   if (m) return `Mouse ${m[1]}`; // the number the browser reports
   return NAMES[code] || code.replace(/^Key/, "").replace(/^Digit/, "").replace(/(Left|Right)$/, " $1");

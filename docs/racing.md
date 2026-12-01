@@ -19,7 +19,7 @@ Parody names on top allowed (Intern Buggy, Senior Racecar, Legacy Tank, Series-A
 Car HP separate from and shown next to driver HP (two bars). Car body hits/explosions/rams -> car HP; hits on the exposed driver (head/torso leaning out) -> driver HP (armor applies). Car 0 -> explodes, driver dies. Driver 0 -> car wrecks. Low car HP: smoke, then fire. Repair via a pit-lane drive-through (costs time); laps do not repair.
 
 ## Controls (rebindable)
-W/S throttle, brake/reverse; A/D steer; mouse aims the CS gun 360 independent of the car (lean out the window), LMB fire, R reload, wheel/1-5 switch. Space handbrake/drift. Shift boost. Q front car weapon (fires along the car's heading). C rear drop. E hop. V first-person / chase cam. Backspace `carreset`: stuck, back on the wheels (beside a road: onto it; in a race a wreck, back on the last gate; once per 5 s; docs/stunt-racing.md). A small heading arrow by the crosshair.
+W/S throttle, brake/reverse; A/D steer; mouse aims the CS gun 360 independent of the car (lean out the window), LMB fire, R reload, wheel/1-5 switch. Space handbrake/drift. Shift boost. RMB (or Q) front car weapon (fires along the car's heading; a reticle marks where it hits). C rear drop. E hop. V first-person / chase cam. Backspace `carreset`: stuck, back on the wheels (beside a road: onto it; in a race a wreck, back on the last gate; once per 5 s; docs/stunt-racing.md). A small heading arrow by the crosshair.
 
 ## Equipment (shop; charges; all refilled each lap; tiers add charges/damage)
 FRONT (Q): Linter Beam (laser, hitscan; the buggy's default), Hotfix Missiles (rockets, splash), Force-Push Ram plate.
@@ -296,11 +296,17 @@ lap each through the real keys, the results; `mp_race_laps`) and `race-wreck`
 ## Phase 3: combat while driving (internal/game carcombat.go, carshop.go)
 
 **Keys** (a layer of the binds only while driving: `car:<code>` in the same
-binds store, web/ui/binds.js): Q `+carfront` fires the front item while
-held, C `+carrear` drops the rear one per press, Shift `+boost` (full throttle,
+binds store, web/ui/binds.js): RMB `+carfront` fires the front item while
+held (Q too: an action's `alt`, a second default key; on foot RMB still zooms; a
+player who had bound it to a key of their own keeps just that, applyDiff), C `+carrear` drops the rear one per press, Shift `+boost` (full throttle,
 1.25x the top speed, 1.8x the push, the tank drains a second a second). All
 three are command bits (BtnCarFront, BtnCarRear, BtnBoost); the freeze strips
-them. Boost, slip, engine and tyres are internal/sim Car state, so the
+them. **The aim reticle** (tk_258160c3, web/game/carreticle.js): a ring where
+the front shot would hit, by the server's own ray (car_shared.go `CarNose`: from
+the nose along the pitched heading; `CarShotWorld`: the map's boxes and roads;
+`CarBoxRayT`: the cars), within the item's range: yellow on the map, red on a car,
+dashed and dim with nothing in range; sized to the distance; chase and first
+person; none on foot or with the ram plate (scenario car-reticle). Boost, slip, engine and tyres are internal/sim Car state, so the
 prediction runs them too.
 
 **Items** (cars.json `equipment`; each type's `front` / `rear` are its

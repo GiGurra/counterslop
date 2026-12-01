@@ -14,7 +14,7 @@ import { copyText } from "./clipboard.js";
 import { XHAIR_DEFAULTS, xhairVars, xhairCode, parseXhairCode } from "./xhair.js";
 import { AA_LABELS, aaChoices } from "../engine/aa.js";
 import { OPTION_TABS, SECTION_TAB, tabLabel, loadTab, saveTab, stepTab, tabKeyDir, searchTerms, rowMatches } from "./optiontabs.js";
-import { ACTIONS, keyFor, keyName, bindKey, clearAction } from "./binds.js";
+import { ACTIONS, keyFor, keysFor, keyName, bindKey, clearAction } from "./binds.js";
 import { TEAMS, TEAM_IDS, SPECTATOR, DEFAULT_TEAM_LIMIT, teamOpen, teamOver, teamCapped, team as teamInfo } from "../assets/teams.js";
 import { BuyMenu } from "./buymenu.js";
 import { ServerSettings } from "./serversettings.js";
@@ -597,7 +597,7 @@ export function mountHud(el, actions) {
             <span>${a.label}</span>
             <button type="button" class="rebind ${wait === a.cmd ? "waiting" : ""} ${code ? "" : "unbound"}"
               onClick=${(e) => { e.stopPropagation(); setTimeout(() => setWait(a.cmd), 0); }}>
-              ${wait === a.cmd ? "press a key, button or wheel… (Esc cancels)" : keyName(code)}</button>
+              ${wait === a.cmd ? "press a key, button or wheel… (Esc cancels)" : code ? keysFor(v.binds, a.cmd).map(keyName).join(" / ") : keyName(code)}</button>
             <button type="button" class="clear" title="clear" disabled=${!code} onClick=${() => settings.set({ binds: clearAction(v.binds, a.cmd) })}>×</button>
           </div>`;
         })}
