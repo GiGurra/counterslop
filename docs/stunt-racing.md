@@ -528,3 +528,13 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   that point; the descent after the landing is measured from where the landing ends.
 - Ten gates: after each stunt and each corner run that ends a leg; the wall's gate sits
   on the dip's flat (its spawn must hold a standing car: TestRaceRespawnSpots).
+- Its own look: the deck `loopdeck` (graphite panels, cyan edge lines, amber chevrons down
+  the middle pointing the way on, a light running forwards through them: upside down in
+  the loop the deck still says which way is on), the curbs `loopcurb` (teal and graphite
+  blocks, glowing tops), the rails `looprail` (gunmetal, an amber strip with arrows
+  running forwards); a sky of its own, `loop` (content.SkyLoop: the blue hour, teal to
+  deep blue, the first stars, a vast figure of eight high in the north with a light
+  running round it: a lemniscate drawn from its implicit function), and a thin teal haze
+  (Map.Fog 0.0016) so the lap reads across the sea. Road materials tell a deck's top
+  from its sides by the face's size across (`s.sz.y`: the road's width vs its
+  thickness), not by `s.top`: in the loop the deck faces down.

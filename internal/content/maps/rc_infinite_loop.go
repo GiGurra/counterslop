@@ -41,10 +41,10 @@ const (
 // from the landing round to the start again (it ends where the first starts:
 // its last pieces are solved for that, ilClose).
 func InfiniteLoopRoads() (c.Road, c.Road) {
-	pf := prefabs.RoadProfile(ilWidth, 0, 0, c.Tarmac, c.Curb, c.Metal)
+	pf := prefabs.RoadProfile(ilWidth, 0, 0, c.LoopDeck, c.LoopCurb, c.LoopRail)
 	// The corners and the spiral have rails (profile 1: 1.2 m walls both sides: over a
 	// wheel probe's reach, so a car is stopped, not driven up onto them).
-	rails := prefabs.RoadProfile(ilWidth, 1.2, 1.2, c.Tarmac, c.Curb, c.Metal)
+	rails := prefabs.RoadProfile(ilWidth, 1.2, 1.2, c.LoopDeck, c.LoopCurb, c.LoopRail)
 	railed := func(ps []c.RoadPiece) []c.RoadPiece {
 		out := append([]c.RoadPiece(nil), ps...)
 		for i := range out {
@@ -228,7 +228,8 @@ func ilClose(f func([]float64) []float64, x []float64) []float64 {
 func RcInfiniteLoop() c.Map {
 	up, down := InfiniteLoopRoads()
 	y := InfiniteLoopY
-	b := mapgen.New("rc_infinite_loop").Mode(c.ModeRace).Road(up, down)
+	b := mapgen.New("rc_infinite_loop").Mode(c.ModeRace).Sky(c.SkyLoop).Road(up, down)
+	b.Fog(0.0016, [3]float64{0.12, 0.22, 0.28}) // the blue hour's teal haze, thin: the lap reads across the sea
 	// The grid: two columns of four behind the line (z 0 the start, the line at z -12), facing north.
 	types := []string{"buggy", "racecar", "tank", "hovercraft"}
 	for i := range 8 {

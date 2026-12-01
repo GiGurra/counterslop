@@ -2,7 +2,7 @@
 export const SUN_DIR = [0.42, 0.86, 0.3]; // ~59° elevation: noon-ish, shadows read well
 
 // The skies a map may ask for (content.Map.Sky): the renderer passes the index as uSkyMode.
-export const SKIES = ["", "space", "earth", "moon", "dusk"];
+export const SKIES = ["", "space", "earth", "moon", "dusk", "loop"];
 
 // skyAt(map, eye): the sky to draw from eye: the first of the map's sky zones
 // holding it (content.Map.SkyZones: the Earth's sky, the Moon's), else the map's.
@@ -107,7 +107,28 @@ vec3 duskSky(vec3 d){
   }
   return col;
 }
+// The blue hour (uSkyMode 5, rc_infinite_loop): teal at the horizon to deep blue
+// overhead, the first stars, and high in the north a vast faint figure of eight (a
+// lemniscate, (x²+y²)² = a²(x²-y²) in azimuth and elevation, its distance from the
+// implicit function over its gradient) with a light running round it.
+vec3 loopSky(vec3 d){
+  vec3 col = mix(vec3(0.2, 0.42, 0.47), mix(vec3(0.08, 0.15, 0.32), vec3(0.02, 0.03, 0.1), smoothstep(0.25, 0.85, d.y)), smoothstep(-0.02, 0.3, d.y));
+  col = mix(col, vec3(0.1, 0.19, 0.24), smoothstep(0.0, -0.25, d.y)); // the haze over the sea
+  vec3 q = d*160.0;
+  float h = hash3(floor(q));
+  col += vec3(0.85, 0.92, 1.0) * step(0.993, h) * smoothstep(0.3, 0.05, length(fract(q) - 0.5)) * smoothstep(0.2, 0.6, d.y) * 0.7;
+  vec2 p = vec2(atan(d.x, -d.z), asin(clamp(d.y, -1.0, 1.0)) - 0.62);
+  float a = 0.8, r2 = dot(p, p);
+  float f = r2*r2 - a*a*(p.x*p.x - p.y*p.y);
+  vec2 g = vec2(4.0*p.x*r2 - 2.0*a*a*p.x, 4.0*p.y*r2 + 2.0*a*a*p.y);
+  float dist = abs(f) / max(length(g), 1e-3);
+  float band = exp(-dist*dist / 0.0004) * step(abs(p.x), 1.2);
+  float run = pow(0.5 + 0.5*sin(atan(p.y, abs(p.x))*2.0 + sign(p.x)*(p.x*3.0) - uTime*0.7), 10.0);
+  col += band * (vec3(0.25, 0.6, 0.65)*0.45 + vec3(1.0, 0.7, 0.3)*run*0.6);
+  return col;
+}
 vec3 sky(vec3 d){
+  if (uSkyMode == 5) return loopSky(d);
   if (uSkyMode == 4) return duskSky(d);
   if (uSkyMode == 1) return spaceSky(d, 1.0, 1.0);
   if (uSkyMode == 2) return earthSky(d);

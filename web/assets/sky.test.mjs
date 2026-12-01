@@ -27,4 +27,6 @@ test("every sky a zone names is one the shader draws", () => {
   assert.match(SKY, /uSkyMode == 3/);
   assert.equal(SKIES[4], "dusk"); // rc_hotfix_highway (content.SkyDusk)
   assert.match(SKY, /uSkyMode == 4\) return duskSky/);
+  assert.equal(SKIES[5], "loop"); // rc_infinite_loop (content.SkyLoop)
+  assert.match(SKY, /uSkyMode == 5\) return loopSky/);
 });

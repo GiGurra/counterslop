@@ -397,10 +397,11 @@ const (
 	SkyEarth = "earth" // a blue day sky with the Moon in it, fading to space with height
 	SkyMoon  = "moon"  // space with the Earth in it (and no Moon: you are on it)
 	SkyDusk  = "dusk"  // the sun just down: orange low in the west, indigo overhead, first stars (rc_hotfix_highway)
+	SkyLoop  = "loop"  // the blue hour: teal to deep blue, first stars, a vast figure of eight in the north (rc_infinite_loop)
 )
 
 // Skies: every sky the client can draw ("" the day sky; web/assets/sky.js SKIES).
-var Skies = []string{"", SkySpace, SkyEarth, SkyMoon, SkyDusk}
+var Skies = []string{"", SkySpace, SkyEarth, SkyMoon, SkyDusk, SkyLoop}
 
 // PointHeight: how far above or below a point's floor a body still stands in it.
 const PointHeight = 3.0
@@ -601,13 +602,17 @@ const (
 	// cq_moonshot's monument and Earth's banners (prefabs.FacepalmMonument, CrestBanner)
 	Bronze = "bronze" // cast bronze: polished highlights, verdigris on the tops and in the creases
 	Crest  = "crest"  // Earth's assault banner: the facepalm crest on a hoodie-purple shield
+	// rc_infinite_loop's stunt roads (their road profiles: deck, curbs, rails)
+	LoopDeck = "loopdeck" // graphite panels, cyan edge lines, amber chevrons pointing the way on
+	LoopCurb = "loopcurb" // teal and graphite blocks with a teal glow along the top
+	LoopRail = "looprail" // gunmetal panels, an amber light strip with arrows running forwards
 )
 
 // Materials lists every material name above (the client must define each).
 var Materials = []string{Sand, Brick, Crate, Hazard, Concrete, Carpet, Plaster, Metal, Desk, Container, Stucco, Rack, Awning, Lamp,
 	StoreTile, Shelf, Carton, Checkout, Screen, PCTower, Escalator, Glass, Handrail, Neon, LanCarpet, Car, Gantt, Deprecated, Water,
 	PCB, RAM, Fan, Cable, Diff, LGTM, Regolith, Tarmac, Curb, DataSea, RaceGate, Chevron, ChevronR, SignLed, SignInk, Flap, Poster,
-	Conflict, ConflictSign, Highway, NightCity, ExitSign, Lambda, JumpPad, AccelPad, AccelPadR, Bronze, Crest}
+	Conflict, ConflictSign, Highway, NightCity, ExitSign, Lambda, JumpPad, AccelPad, AccelPadR, Bronze, Crest, LoopDeck, LoopCurb, LoopRail}
 
 // Fog is a map's distance fog: density per metre (the renderer's default is
 // 0.014) and colour (linear RGB 0..1).
