@@ -775,7 +775,11 @@ the table above:
   chase camera (observer.js `tilt`). Measured on a lap of rc_infinite_loop by the pilot
   (internal/content/maps `TestInfiniteLoopLapTrace` records it; carcam.test.mjs replays
   it): the view's turn rate on settled flat road, 20.2 deg/s RMS with the body's up,
-  0.27 with the road's.
+  0.27 with the road's; its single worst step outside the stunts (a second either side
+  of the road's up past 40°), 4.96 deg a frame at 60 fps with the body's up (bumps,
+  landings), 0.39 with the road's (the test's bound: under 2). Inside a loop's or
+  corkscrew's entry the view turns with the road (up to ~9 deg per 20 ms: the road's own
+  turn, 3+ rad/s).
 - Race length: the map pins `mp_race_laps 2` (a map Rule, docs/physics.md "Rules"): a lap
   is ~90 s, so two laps run about as long as four of a short track's; its Meta says so.
 - The jump's landing (rc_infinite_loop, TestInfiniteLoopLandings): a 0.2 kicker over a
