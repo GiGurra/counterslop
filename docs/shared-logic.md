@@ -319,6 +319,17 @@ JS versus a 1,300-line tool. The deciding facts:
 2. Bit-exactness, which hand-kept twins never had, turns `TestCasesAgree` and the parity tests
    from "close enough" into equality. The prediction can then become an exact replay:
    reconciliation can compare and skip work, and any non-zero correction is a real bug, not noise.
+   It does now (web/game/predict.js, tk_e6e1b1f1): each predicted command keeps a record of
+   what a snapshot for it should say (`predicted`: everything `adopt` sets: body, hook, ride,
+   car); a snapshot that agrees with the acked command's record exactly (`Object.is`, -0 not 0),
+   or that acks the same command as the last one with the same state, replays nothing; the
+   command clock must be the same unless the map has no movers (a command's time only places
+   them). A weapon correction still forces the replay (`replay: true`: the commands' speeds
+   changed), and so does a boat (a replay there uses the newest boats). Before, every snapshot
+   (100 a second) replayed every pending command: on a phone in rc_infinite_loop's loop ~10x
+   the sim's own ticks, and the client fell behind for good. `predict.replays` / `skips` in the
+   test state; scenarios stunt-loop-replays (CI, throttled too) and stunt-loop-phone (realtime,
+   the live loop with its catch-up budget and 120 ms lag: `driveProbe`).
 3. The determinism work (detmath, FMA barriers, the arm64 check) is needed for *any* sharing,
    including WASM. Part of it, the FMA check, protects the arm64 release binaries even if we keep
    the twins.

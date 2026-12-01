@@ -79,6 +79,8 @@ export function createPhysics() {
       if (hi >= 0 && rt < (best?.t ?? Infinity)) { const pl = world.hulls[hi].p[hf]; return { t: rt, n: [pl[0], pl[1], pl[2]], mover: false }; }
       return best && { t: best.t, n: FaceNormal(best.b, best.face, d), mover: best.mover };
     },
+    // Whether the map has moving solids: a command's time (CmdTime) matters only to them (internal/sim: w.T).
+    hasMovers: () => (world.movers?.length ?? 0) > 0,
     // How far a car's front shot from o along d gets within max through the map (its boxes
     // and roads): the server's own (car_shared.go CarShotWorld; carreticle.js aims with it).
     carShot(o, d, max) { bounds ??= MapBounds(world.boxes); return CarShotWorld(world, world.boxes, bounds[0], bounds[1], o, d, max); },

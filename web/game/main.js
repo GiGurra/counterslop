@@ -644,7 +644,7 @@ function onServerMsg(m) {
         if (!m.pose) { cars.ingest(m.cars, now, m.tick); predictor.setCars(cars.discs(m.me.car || 0)); } // the other cars, to bump into (localsim moveCmd)
         predictor.reconcile(me, m.me, simDt, { watch: !observing() && !(m.me.ride && m.me.seat) }); // a passenger (seated or on the deck) is on the drawn boat (render): nothing to watch
         // A weapon correction can change the replayed commands' speed (the drink): replay the body again.
-        if (m.me.w && reconcileWeapons(m.me.ack, m.me.w)) predictor.reconcile(me, m.me, simDt, { watch: !observing() && !(m.me.ride && m.me.seat) });
+        if (m.me.w && reconcileWeapons(m.me.ack, m.me.w)) predictor.reconcile(me, m.me, simDt, { watch: !observing() && !(m.me.ride && m.me.seat), replay: true }); // the commands' speeds changed: replay them
         prof.end();
         me.dead = !!m.me.dead;
         if (m.me.hp !== hud.get().hp) hud.set({ hp: m.me.hp });
@@ -1748,6 +1748,7 @@ function simTick(now) {
     gaitStep(myGait, gm[0], gm[1], gm[2], { onGround: me.onGround, crouch: me.crouched, id: myId }); // drawn only in free cam
     if (TEST) testCtl.myGaitAmp = Math.max(testCtl.myGaitAmp || 0, myGait.amp || 0); // the most it swung (testapi myGaitAmp; reset there)
     cmd.pos = [...me.pos]; // predicted result, compared with the server's when acked (cl_netdebug)
+    predictor.predicted(cmd, me); // its record: a snapshot that agrees needs no replay (predict.js)
     recordWeapons(cmd.seq);
     prevButtons = b;
     ownCarFx = me.car && me.carState ? carFxOf(me.carState, cmd.f, b) : 0;
@@ -1893,8 +1894,10 @@ function frameSteps(now, fixedDt, draw) {
   simAcc += dt * (testCtl.clockScale ?? 1); // harness: a client clock running fast/slow
   // catchup.js: the ticks owed, within a per-frame budget (a slow tick can't spiral into a
   // frozen game); test pages keep every tick (deterministic) unless testCtl.catchupBudget.
-  ({ acc: simAcc } = catchUp(simAcc, simDt, (acc) => simTick(now - acc * 1000), () => performance.now(),
-    TEST ? testCtl.catchupBudget ?? Infinity : CATCHUP_BUDGET_MS, MAX_TICKS));
+  const cu = catchUp(simAcc, simDt, (acc) => simTick(now - acc * 1000), () => performance.now(),
+    TEST ? testCtl.catchupBudget ?? Infinity : CATCHUP_BUDGET_MS, MAX_TICKS);
+  simAcc = cu.acc;
+  if (TEST) { testCtl.simTicks = (testCtl.simTicks || 0) + cu.ticks; testCtl.droppedTicks = (testCtl.droppedTicks || 0) + cu.dropped; }
   const alpha = Math.min(1, Math.max(0, simAcc / simDt));
   // The reconciliation offset eases out (and is watched: predict.js re-syncs a
   // stuck one) while we play a body; dead, spectating or observing, it's dropped.

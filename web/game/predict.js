@@ -118,6 +118,40 @@ export function adoptCar(me, s) {
   if (me.car && !me.carState) me.car = 0; // (never: the server sends the car with its id)
 }
 
+// What a self-snapshot sets on us (reconcile's adopt), copied: a predicted command's
+// record (predictor.predicted) to compare the server's state for it with.
+const ADOPTED = ["pos", "vel", "onGround", "crouched", "grav", "boots", "energy", "noclip", "hook", "h", "ride", "seat", "boat", "deck", "car", "cl", "carState", "carType"];
+const copy = (v) => (Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
+export function adoptedView(me) { return Object.fromEntries(ADOPTED.map((k) => [k, copy(me[k])])); }
+// Every value of the server's view s is the predicted one's p, exactly (Object.is: -0 is
+// not 0; a key only p has, like a predicted car's own extra fields, doesn't count).
+export function sameAdopted(s, p) {
+  if (Object.is(s, p)) return true;
+  if (!s || !p || typeof s !== "object" || typeof p !== "object" || Array.isArray(s) !== Array.isArray(p)) return false;
+  if (Array.isArray(s) && s.length !== p.length) return false;
+  for (const k of Object.keys(s)) if (!sameAdopted(s[k], p[k])) return false;
+  return true;
+}
+
+// The first path where the server's view s and the predicted p differ (sameAdopted), or "".
+export function adoptedDiff(s, p, at = "") {
+  if (Object.is(s, p)) return "";
+  if (!s || !p || typeof s !== "object" || typeof p !== "object") return at || "(root)";
+  for (const k of Object.keys(s)) { const d = adoptedDiff(s[k], p[k], at ? `${at}.${k}` : k); if (d) return d; }
+  return "";
+}
+
+// Set what a self-snapshot s says about us on t (the body, its ride, its car).
+function adopt(t, s) {
+  t.pos = [...s.p]; t.vel = [...s.v]; t.onGround = s.g; t.crouched = s.c; t.grav = s.gv || 0;
+  t.boots = !!s.bt; t.energy = s.en || 0; // the Gravity Override (internal/sim hook.go)
+  t.noclip = !!s.nc; // flying through walls: an admin editing the map (internal/sim noclip.go)
+  t.hook = s.hk ? { on: true, at: [...s.hk.at], n: [...s.hk.n], lo: [...s.hk.lo], hi: [...s.hk.hi], flip: !!s.hk.f, rope: s.hk.r, mover: s.hk.mv || 0, u: s.hk.u || 0, local: s.hk.lc ? [...s.hk.lc] : [0, 0, 0] } : { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+  t.h = s.c ? H_CROUCH : H;
+  adoptRide(t, s);
+  adoptCar(t, s);
+}
+
 export function createPredictor(phys) {
   let pending = []; // commands sent, not yet acknowledged
   let ackB = 0; // buttons of the last acknowledged command (for jump edges in the replay)
@@ -125,9 +159,10 @@ export function createPredictor(phys) {
   let peers = null; // the solid players of the newest snapshot (peersFrom)
   let boats = null; // the boats of the newest snapshot (boats.js list)
   let cars = null; // the other cars' discs in the newest snapshot (cars.js discs)
+  let base = null; // {seq, adopted, tb}: the server's state for the newest acked command, as the last reconcile took it
   let tb = 0; // tick base of our command clock (me.tb): command seq runs at CmdTime(tb, seq)
   const err = [0, 0, 0]; // visual correction offset, decays to zero
-  const stats = { corrections: 0, lastError: 0, pending: 0, ackDelta: 0, resyncs: 0, lastResync: null };
+  const stats = { corrections: 0, lastError: 0, pending: 0, ackDelta: 0, resyncs: 0, lastResync: null, replays: 0, skips: 0 }; // replays: commands re-run; skips: reconciles that needed none
   let stuckSince = null; // when the smoothing offset last went above STUCK_M
   let snapAt = SNAP_M, decayRate = DECAY; // as of the last reconcile (snapSize: driving, by the car's speed)
   let snappedThrough = 0; // commands up to this seq were drawn before the last re-sync: their drawn place is stale
@@ -167,10 +202,13 @@ export function createPredictor(phys) {
       if (pending.length > MAX_PENDING) pending.shift();
       stats.pending = pending.length;
     },
+    // After command cmd's own prediction: what a snapshot for it should say about us
+    // (reconcile skips the replay when the server's agrees, exactly).
+    predicted(cmd, me) { cmd.adopted = adoptedView(me); cmd.tb = tb; },
     // Forget predictions (respawn, teleport). Server states acking less than
     // minAckSeq predate the reset and are ignored. The others' places too: a
     // round restart respawns everyone, and the next snapshot has them.
-    reset(minAckSeq = 0) { pending = []; ackB = 0; minAck = minAckSeq; clear(); peers = null; }, // peers: the old snapshot's places predate the respawn
+    reset(minAckSeq = 0) { pending = []; ackB = 0; base = null; minAck = minAckSeq; clear(); peers = null; }, // peers: the old snapshot's places predate the respawn
     // The server restarted our command clock (spawn message, me.tb).
     setTickBase(v) { if (v !== undefined) tb = v; },
     // A server move (admin setpos) as of command s.ack: reconcile to it, and
@@ -179,7 +217,7 @@ export function createPredictor(phys) {
     // Apply a server state to body `me` and replay unacknowledged commands.
     // watch: the safety net is on (alive and playing a body; off for the dead,
     // spectators and observers). teleport: a server move, snapped without counting.
-    reconcile(me, s, simDt, { now = performance.now(), watch = !me.dead, teleport = false } = {}) {
+    reconcile(me, s, simDt, { now = performance.now(), watch = !me.dead, teleport = false, replay = false } = {}) { // replay: always (the pending commands changed: a weapon correction)
       // The tick base first: it is the server's current one even in a state sent
       // before our teleport (it changes only on a spawn or a catch-up, between commands).
       if (s.tb !== undefined) tb = s.tb; // the replay below runs on the server's clock for us
@@ -199,23 +237,38 @@ export function createPredictor(phys) {
       pending = pending.filter((c) => c.seq > s.ack);
       stats.pending = pending.length;
       const before = [...me.pos];
-      // Cosmetic state the server doesn't track: keep ours.
-      const keep = { eyeH: me.eyeH, eyeOff: me.eyeOff, stride: me.stride, yaw: me.yaw, pitch: me.pitch, jumps: me.jumps };
-      me.pos = [...s.p]; me.vel = [...s.v]; me.onGround = s.g; me.crouched = s.c; me.grav = s.gv || 0;
-      me.boots = !!s.bt; me.energy = s.en || 0; // the Gravity Override (internal/sim hook.go)
-      me.noclip = !!s.nc; // flying through walls: an admin editing the map (internal/sim noclip.go)
-      me.hook = s.hk ? { on: true, at: [...s.hk.at], n: [...s.hk.n], lo: [...s.hk.lo], hi: [...s.hk.hi], flip: !!s.hk.f, rope: s.hk.r, mover: s.hk.mv || 0, u: s.hk.u || 0, local: s.hk.lc ? [...s.hk.lc] : [0, 0, 0] } : { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
-      me.h = s.c ? H_CROUCH : H;
-      adoptRide(me, s);
-      adoptCar(me, s);
-      let prevB = ackB;
-      for (const c of pending) {
-        me.yaw = c.yaw;
-        const inp = { ...moveInput(c, prevB, me), speed: c.speed }; // before getting out, as the server
-        moveCmd(phys, me, c, inp, prevB, simDt, CmdTime(tb, c.seq), c.peers !== undefined ? c.peers : peers, boats, c.cars !== undefined ? c.cars : cars); // cars: as drawn at its vt (main.js cmd.cars); speed: as predicted (localsim); the peers it was predicted with (drawn at its vt); in a boat (ride_shared.go)
-        prevB = c.b;
+      // The server's state for the acked command is what we predicted for it, exactly (its
+      // record, predicted()), on the same command clock (or no movers: the clock moves only them), not in a boat (a replay there uses
+      // the newest boats, not the ones it was predicted with): replaying the pending commands
+      // from it would give what we have, bit for bit. Skip it (tk_e6e1b1f1: a phone in a stunt
+      // car's loop replayed every pending command on every snapshot).
+      // The record to compare: the newly acked command's prediction, or, when the ack hasn't
+      // moved (a snapshot acking what the last one did), the state the last reconcile settled on
+      // for it (what we have came from it: predicted or replayed).
+      const newest = acked.length ? acked[acked.length - 1] : null, fresh = {};
+      const last = newest ? (newest.adopted ? newest : null) : base && base.seq === s.ack ? base : null;
+      adopt(fresh, s);
+      base = { seq: s.ack, adopted: adoptedView(fresh), tb };
+      const sameClock = last?.tb === tb || !phys.hasMovers?.(); // a command's time moves only the movers (a rebased clock without them: the same steps)
+      if (!replay && pr.skipReplays !== false && last?.adopted && sameClock && !fresh.ride && !last.adopted.ride && sameAdopted(adoptedView(fresh), last.adopted)) {
+        me.carGear = fresh.carGear; // the HUD's charges (the server's only)
+        stats.skips++;
+      } else {
+        if (pr.diagnose) { const d = !last ? (newest ? "no record" : "no base") : !sameClock ? "tb" : adoptedDiff(adoptedView(fresh), last.adopted) || (replay ? "forced" : "ride"); stats.diffs = stats.diffs || {}; stats.diffs[d] = (stats.diffs[d] || 0) + 1; } // what kept a replay (tests: driveProbe)
+        // Cosmetic state the server doesn't track: keep ours.
+        const keep = { eyeH: me.eyeH, eyeOff: me.eyeOff, stride: me.stride, yaw: me.yaw, pitch: me.pitch, jumps: me.jumps };
+        adopt(me, s);
+        let prevB = ackB;
+        for (const c of pending) {
+          me.yaw = c.yaw;
+          const inp = { ...moveInput(c, prevB, me), speed: c.speed }; // before getting out, as the server
+          moveCmd(phys, me, c, inp, prevB, simDt, CmdTime(tb, c.seq), c.peers !== undefined ? c.peers : peers, boats, c.cars !== undefined ? c.cars : cars); // cars: as drawn at its vt (main.js cmd.cars); speed: as predicted (localsim); the peers it was predicted with (drawn at its vt); in a boat (ride_shared.go)
+          prevB = c.b;
+          c.adopted = adoptedView(me); c.tb = tb; // its record, as replayed
+          stats.replays++;
+        }
+        Object.assign(me, keep);
       }
-      Object.assign(me, keep);
       if (me.eyeH === undefined) me.eyeH = me.crouched ? EYE_CROUCH : EYE;
       const e = [before[0] - me.pos[0], before[1] - me.pos[1], before[2] - me.pos[2]];
       const len = Math.hypot(...e);

@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { createPredictor, peersFrom, peersAt } from "./predict.js";
 import { createRemotes } from "../engine/net.js";
 import { H, H_CROUCH } from "../engine/physics.js";
+import { moveCmd } from "./localsim.js";
+import { moveInput } from "../engine/cmd.js";
 
 test("peersFrom: the other living players on a team, in ID order, crouched ones 1.2 m tall; lo = a lower ID", () => {
   const players = [
@@ -215,4 +217,81 @@ test("driving: a correction is eased out up to what the car covers in 0.15 s, go
   pr.push(c2); me.pos = [0, 0, 0.6]; c2.pos = [0, 0, 0.6];
   pr.reconcile(me, { ack: 2, p: [0, 0, 0], v: [0, 0, 0], g: true, c: true, car: 1, cb: cb([0, 0, 0], [0, 0, 0]) }, 0.01, { now: 300 });
   assert.equal(fired.length, 1);
+});
+
+// A deterministic fake world: each command moves the body by its f along x (+ a little
+// that depends on where it is, so a different start gives a different path); steps counted.
+function counting() {
+  let steps = 0;
+  const phys = { step(me, inp, dt) { steps++; me.pos = [me.pos[0] + inp.f * dt + me.pos[0] * 1e-3, me.pos[1], me.pos[2]]; me.vel = [inp.f, 0, 0]; me.onGround = true; return { jumped: false, landed: 0, steps: 0, splash: 0 }; } };
+  return { phys, steps: () => steps };
+}
+// What every self-snapshot sets besides the body (adopt): a body in play has them all.
+const ADOPTED0 = { grav: 0, boots: false, energy: 0, noclip: false, hook: { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] }, ride: 0, seat: 0, boat: null, deck: null, car: 0, cl: false, carState: null, carType: "" };
+const mv = (phys, me, c) => moveCmd(phys, me, c, { ...moveInput(c, 0, me), speed: c.speed }, 0, 0.01);
+const snap = (ack, me) => ({ ack, p: [...me.pos], v: [...me.vel], g: true, c: false });
+
+test("reconcile: the server agreeing exactly with what we predicted for the acked command replays nothing; the result is the replay's, bit for bit (tk_e6e1b1f1)", async () => {
+  const { createPredictor: mk } = await import("./predict.js");
+  const run = (skip) => {
+    const w = counting(), pr = mk(w.phys), me = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 };
+    const srv = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 }; // the server: the same world, the same commands
+    const sw = counting();
+    const cmds = [];
+    for (let seq = 1; seq <= 12; seq++) {
+      const c = { seq, f: 1 + (seq % 3), r: 0, yaw: 0, b: 0, speed: 1 };
+      pr.push(c); mv(w.phys, me, c); c.pos = [...me.pos];
+      if (skip) pr.predicted(c, me);
+      cmds.push(c);
+      if (seq % 4 === 0) { // a snapshot acking 2 commands behind
+        for (const k of cmds.splice(0, cmds.length - 2)) mv(sw.phys, srv, k);
+        pr.reconcile(me, snap(seq - 2, { pos: srv.pos, vel: srv.vel }), 0.01);
+      }
+    }
+    return { pos: me.pos, steps: w.steps(), stats: pr.stats };
+  };
+  const a = run(false), b = run(true);
+  assert.deepEqual(b.pos, a.pos, "the same place, bit for bit");
+  assert.ok(Object.is(b.pos[0], a.pos[0]));
+  assert.equal(b.stats.replays, 0, "nothing replayed");
+  assert.equal(b.stats.skips, 3);
+  assert.equal(a.stats.replays, 6, "without the records: every pending command, every snapshot");
+  assert.ok(b.steps < a.steps);
+});
+
+test("reconcile: a server state off by the least bit replays (the correction applies); a changed tick base replays", async () => {
+  const w = counting(), pr = createPredictor(w.phys), me = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 };
+  for (let seq = 1; seq <= 3; seq++) { const c = { seq, f: 1, r: 0, yaw: 0, b: 0, speed: 1 }; pr.push(c); mv(w.phys, me, c); c.pos = [...me.pos]; pr.predicted(c, me); }
+  const off = { pos: [0.01 + 1e-17 + Number.EPSILON, 0, 0], vel: [1, 0, 0] };
+  pr.reconcile(me, snap(1, off), 0.01);
+  assert.equal(pr.stats.skips, 0);
+  assert.equal(pr.stats.replays, 2);
+  // -0 is not 0 (atan2 tells them apart): a replay.
+  const pr2 = createPredictor(counting().phys), me2 = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 };
+  const c = { seq: 1, f: 0, r: 0, yaw: 0, b: 0, speed: 1 }; pr2.push(c); pr2.push({ seq: 2, f: 0, r: 0, yaw: 0, b: 0, speed: 1 }); pr2.predicted(c, me2);
+  pr2.reconcile(me2, { ack: 1, p: [-0, 0, 0], v: [0, 0, 0], g: true, c: false }, 0.01);
+  assert.equal(pr2.stats.skips, 0);
+  // The command clock rebased: on a map with movers a replay on the new one (a command's
+  // time places them); without movers the steps are the same: none.
+  for (const movers of [true, false]) {
+    const w3 = counting(); w3.phys.hasMovers = () => movers;
+    const pr3 = createPredictor(w3.phys), me3 = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 };
+    const c3 = { seq: 1, f: 0, r: 0, yaw: 0, b: 0, speed: 1 }; pr3.push(c3); pr3.push({ seq: 2, f: 0, r: 0, yaw: 0, b: 0, speed: 1 }); pr3.predicted(c3, me3);
+    pr3.reconcile(me3, { ack: 1, p: [0, 0, 0], v: [0, 0, 0], g: true, c: false, tb: 7 }, 0.01);
+    assert.equal(pr3.stats.skips, movers ? 0 : 1, `movers ${movers}`);
+  }
+});
+
+test("reconcile: a snapshot acking what the last one did, with the same state, replays nothing (the client sent nothing new: a slow frame); a different one replays", () => {
+  const w = counting(), pr = createPredictor(w.phys), me = { pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: true, crouched: false, h: H, ...ADOPTED0 };
+  for (let seq = 1; seq <= 4; seq++) { const c = { seq, f: 1, r: 0, yaw: 0, b: 0, speed: 1 }; pr.push(c); mv(w.phys, me, c); c.pos = [...me.pos]; pr.predicted(c, me); }
+  const s1 = { ...snap(2, { pos: [0.02, 0, 0], vel: [1, 0, 0] }) }; // not what we predicted: a replay
+  pr.reconcile(me, s1, 0.01);
+  const at = [...me.pos], r0 = pr.stats.replays;
+  assert.equal(r0, 2);
+  pr.reconcile(me, { ...s1 }, 0.01); // the same ack, the same state: we already have its replay
+  assert.equal(pr.stats.replays, r0);
+  assert.deepEqual(me.pos, at);
+  pr.reconcile(me, { ...s1, p: [0.03, 0, 0] }, 0.01); // the same ack, another state: replayed from it
+  assert.equal(pr.stats.replays, r0 + 2);
 });

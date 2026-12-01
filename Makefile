@@ -10,7 +10,7 @@ SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merg
 # lockstep runs on game time only, so a slow machine must not change a result. CI takes the
 # short ones (~85 s of scenario time); the long ones (each 45-160 s at 6x: whole matches,
 # rounds, map loads) run throttled nightly (ci.yml scope full: make sim-throttled-nightly).
-SMOKE_THROTTLED = kill-feed options-controls resync-faults shoot-the-bot weapon-keys-migrated weapons
+SMOKE_THROTTLED = kill-feed options-controls resync-faults shoot-the-bot weapon-keys-migrated weapons stunt-loop-replays
 SMOKE_THROTTLED_NIGHTLY = buy-menu deathcam escalator gpu-drop maps-vote match name-tags rounds
 
 # Unit tests, sim/cases at the go + js levels, golden vectors, parity (seconds).

@@ -1,0 +1,160 @@
+{
+ "description": "tk_e6e1b1f1: our stunt car flat out round lab_stunt's loop (the same road prefab as rc_infinite_loop's, its dense stacked hulls), the predictor watched: every snapshot agrees exactly with what we predicted for its acked command, so no command is replayed (predict.js: a phone replayed every pending command on every snapshot, ~10x the sim's own work in the loop, and fell behind for good), no correction and no re-sync, over the top and out. CI runs it CPU-throttled too (sim-throttled)",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      229.6,
+      0.6,
+      144.2
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.4
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "markPredict"
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 525
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.pos.1": [
+      ">",
+      12
+     ],
+     "predict.replays": 0,
+     "predict.corrections": 0,
+     "predict.resyncs": 0,
+     "predict.lastError": [
+      "<",
+      0.05
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "over-the-top",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 180
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "predict.replays": 0,
+     "predict.corrections": 0,
+     "predict.resyncs": 0,
+     "predict.skips": [
+      ">",
+      300
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "out-of-it",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

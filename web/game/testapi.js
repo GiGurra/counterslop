@@ -932,6 +932,44 @@ export function installTestApi(g) {
       if (j.max > maxM) throw new Error(`rideJitter: the other passenger moved up to ${j.max} m in a frame relative to the cabin (rms ${j.rms}): want under ${maxM}: ` + JSON.stringify(g.testCtl.ride.bigJumps));
       return j;
     },
+    // Driving (or anything) live on the real loop for ms with keys held (input codes), the
+    // catch-up at the game's own budget (catchup.js; test pages keep every tick otherwise):
+    // every 500 ms {fps, ticks, dropped, replays, skips, corrections, resyncs, pending, worstMs,
+    // pos}. skip false: the predictor replays on every snapshot (the old way, to compare).
+    async driveProbe(ms = 10000, { keys = ["KeyW"], budget = 8, skip = true, paced = true, untilOut = false } = {}) { // untilOut: stop once we're out of our car (wrecked, put home)
+      g.net.send({ t: "paced", c: paced }); // the server's real command budget, as in prod
+      g.predictor.skipReplays = skip; g.predictor.diagnose = true; g.predictor.stats.diffs = {};
+      g.testCtl.catchupBudget = budget;
+      for (const k of keys) ev(k, true);
+      const st = g.predictor.stats, out = [];
+      let last = { f: g.loop.stats().rafs, p: g.loop.stats().presents ?? 0, t: performance.now(), ticks: g.testCtl.simTicks || 0, dropped: g.testCtl.droppedTicks || 0, replays: st.replays, skips: st.skips, corr: st.corrections, res: st.resyncs }; // wall: realtime runs only
+      let worst = 0, prev = performance.now(); // wall: realtime runs only
+      g.testCtl.live = true;
+      const frameWatch = () => { const t = performance.now(); worst = Math.max(worst, t - prev); prev = t; if (g.testCtl.live) requestAnimationFrame(frameWatch); }; // wall: realtime runs only
+      requestAnimationFrame(frameWatch);
+      try {
+        for (let el = 0; el < ms; el += 500) {
+          await gameSleep(500);
+          if (untilOut && !g.me.car) break;
+          const t = performance.now(), f = g.loop.stats().rafs, dt = (t - last.t) / 1000; // wall: realtime runs only
+          out.push({ fps: Math.round(((g.loop.stats().presents ?? 0) - (last.p ?? 0)) / dt), rafs: Math.round((f - last.f) / dt), ticks: (g.testCtl.simTicks || 0) - last.ticks, dropped: (g.testCtl.droppedTicks || 0) - last.dropped,
+            replays: st.replays - last.replays, skips: st.skips - last.skips, corrections: st.corrections - last.corr, resyncs: st.resyncs - last.res, pending: st.pending, worstMs: Math.round(worst), pos: g.me.pos.map((v) => Math.round(v)), car: g.me.car || 0 });
+          last = { f, t, p: g.loop.stats().presents ?? 0, ticks: g.testCtl.simTicks || 0, dropped: g.testCtl.droppedTicks || 0, replays: st.replays, skips: st.skips, corr: st.corrections, res: st.resyncs };
+          worst = 0;
+        }
+      } finally {
+        g.testCtl.live = false;
+        for (const k of keys) ev(k, false);
+        g.testCtl.catchupBudget = undefined;
+        g.predictor.skipReplays = true;
+      }
+      const sum = (k) => out.reduce((a, x) => a + (x[k] || 0), 0);
+      g.testCtl.driveSummary = { ticks: sum("ticks"), dropped: sum("dropped"), replays: sum("replays"), skips: sum("skips"), corrections: sum("corrections"), resyncs: sum("resyncs"), worstMs: Math.max(0, ...out.map((x) => x.worstMs || 0)), diffs: g.predictor.stats.diffs };
+      g.testCtl.driveProbe = out;
+      return out;
+    },
+    // The predictor's counters from now on (state predict: since this mark).
+    markPredict() { const st = g.predictor.stats; predictMark = { replays: st.replays, skips: st.skips, corrections: st.corrections, resyncs: st.resyncs }; return predictMark; },
     async live(ms = 1000) {
       g.testCtl.live = true;
       try { await gameSleep(ms); } finally { g.testCtl.live = false; }
@@ -2076,6 +2114,9 @@ export function installTestApi(g) {
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
         fpCam: g.testCtl.fpCam ?? null, // first person in a stunt car (cl_carcam 0, main.js): {off: the view's forward off the car's (deg), upOff, up, eyeIn: the eye from the car's middle (m)}
+        predict: (({ replays, skips, corrections, resyncs, lastError, pending }, m) => ({ replays: replays - m.replays, skips: skips - m.skips, corrections: corrections - m.corrections, resyncs: resyncs - m.resyncs, lastError: Math.round((lastError || 0) * 1000) / 1000, pending }))(g.predictor.stats, predictMark), // the predictor's counters (predict.js: commands replayed, reconciles that needed none)
+        driveProbe: g.testCtl.driveProbe ?? null, // driveProbe's samples (tk_e6e1b1f1)
+        driveSummary: g.testCtl.driveSummary ?? null, // ... and their totals
         carAim: g.testCtl.carAim ?? null, // the car front weapon's aim reticle (main.js updateCarReticle): {at, t, hit, item, screen, rayOff, elOff, px}
         chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}
@@ -2170,6 +2211,7 @@ export function installTestApi(g) {
     };
   }
   // A real input event for a key or mouse-button code (KeyR, Mouse0, ...).
+  let predictMark = { replays: 0, skips: 0, corrections: 0, resyncs: 0 }; // markPredict
   const caseHeld = new Set();
   let faultAt = -Infinity; // caseTick: when a fake link fault was last on
   let flashBase = 0; // gfx dynLightsAdded when the case began (caseState muzzleLights)
