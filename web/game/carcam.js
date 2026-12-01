@@ -18,6 +18,23 @@ export function chaseEye(spec, carPos, yaw, pitch, frame = null) {
   return eye;
 }
 
+// unoccluded: the chase camera's eye pulled in front of whatever is between the car and
+// where it wants to be (want), so the car and the road ahead stay in view (a look up swung
+// it under a loop's deck). from: a point in the car (its centre, a metre up along its own
+// up). raycast(o, d, maxT) -> {t} | null (physics.js: the map's solids and its roads).
+// Pulled in at once (a frame behind a deck would hide the car), eased back out at
+// OCCLUDE_OUT m/s when it clears (no snap back); st keeps the reach between frames.
+export const OCCLUDE_OUT = 6; // m/s
+export function unoccluded(st, from, want, raycast, dt) {
+  const off = want.map((v, i) => v - from[i]), len = Math.hypot(...off);
+  if (!(len > 1e-6)) { st.reach = null; return want; }
+  const dir = off.map((v) => v / len), hit = raycast(from, dir, len);
+  const free = hit ? Math.max(0.3, hit.t - 0.3) : len;
+  st.reach = st.reach == null || !Number.isFinite(st.reach) ? free : Math.min(free, st.reach + OCCLUDE_OUT * Math.max(0, dt || 0));
+  const r = Math.min(st.reach, len);
+  return from.map((v, i) => v + dir[i] * r);
+}
+
 // chasePivot: the point the chase camera turns about, over the car along the frame's up
 // (the world's without one).
 export function chasePivot(spec, carPos, frame = null) {

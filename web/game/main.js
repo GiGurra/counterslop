@@ -73,7 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, roadFramesOf, roadUpAt } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
@@ -1585,6 +1585,9 @@ const PAD_FOV_KICK = 0.1; // the view widens by this much (of BASE_FOV) at a pad
 let chaseAim = null; // [yaw, pitch]: the world aim of our last command under the chase camera (buildCmd)
 let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
 const stuntCam = {};
+const chaseOcc = {};
+let camCar = null; // {id, pos}: the car the camera framed last frame (a jump: a respawn or reset, CAM_JUMP)
+const CAM_JUMP = 8; // m in a frame: no car drives that (100 m/s at 12 fps) // the chase eye's reach in front of what hides the car (carcam.js unoccluded)
 // cl_carcam_tilt road: the stunt chase camera's reference, the road under the car at pos
 // (carcam.js roadUpAt) and whether it is in the air; car: undefined (the body's up).
 const tiltRoad = (pos, air) => (settings.get().cl_carcam_tilt === "car" ? undefined : { up: roadUpAt(roadFramesOf(map), pos), air });
@@ -2065,8 +2068,14 @@ function render(now, alpha, latch, dt = 0) {
         car: { ...c, pos: pc.pos.map((v, i) => lerp(v, c.pos[i], alpha) + predictor.error[i]), yaw: y, pitch: lerp(pc.pitch, c.pitch, alpha), roll: lerp(pc.roll, c.roll, alpha), steer: lerp(pc.steer, c.steer, alpha) } };
       // A stunt car under the chase camera: the view's frame turned with it (carcam.js stuntFrame),
       // and its heading taken in that frame (the world heading flips over a loop's top).
+      // A new car or the car put somewhere else (a respawn at the last gate, carreset, put home:
+      // more than CAM_JUMP in a frame): the camera starts over there, lined up with the car.
+      const jumped = !camCar || camCar.id !== me.car || Math.hypot(...c.pos.map((v, i) => v - camCar.pos[i])) > CAM_JUMP;
+      if (jumped) { stuntFrame(stuntCam, null, 0); chaseOcc.reach = null; carView = null; carFollow = null; }
+      camCar = { id: me.car, pos: [...c.pos] };
       chaseFrame = settings.get().cl_carcam && !testCtl.camera ? stuntFrame(stuntCam, c.q, dt, tiltRoad(c.pos, !c.onGround)) : null;
       const hy = chaseFrame ? frameHeading(chaseFrame, c.q) : y;
+      if (jumped && !testCtl.camera) { me.yaw = hy; me.pitch = FOLLOW_PITCH; }
       // Our view turns with the car (the gun still aims anywhere: the mouse turns it on top).
       if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(hy - carView.y), Math.cos(hy - carView.y));
       carView = { id: me.car, y: hy };
@@ -2074,7 +2083,7 @@ function render(now, alpha, latch, dt = 0) {
       if (carFollow?.id !== me.car) carFollow = { id: me.car };
       if (followOn() && !testCtl.camera) [me.yaw, me.pitch] = followView(carFollow, me.yaw, me.pitch, hy, dt, looked);
       if (TEST) testCtl.carcamOff = Math.round(Math.atan2(Math.sin(me.yaw - hy), Math.cos(me.yaw - hy)) * 180 / Math.PI * 10) / 10;
-    } else { carView = null; carFollow = null; chaseFrame = stuntFrame(stuntCam, null, 0); if (TEST) testCtl.carcamOff = null; }
+    } else { carView = null; carFollow = null; camCar = null; chaseFrame = stuntFrame(stuntCam, null, 0); if (TEST) testCtl.carcamOff = null; }
     frame = roll.update(dt, me.grav);
     eye = [pos[0], pos[1] + lerp(pv.eyeH, me.eyeH, alpha) + lerp(pv.eyeOff, me.eyeOff, alpha), pos[2]];
     if (frame) { const u = turn(frame, [0, eye[1] - pos[1], 0]); eye = [pos[0] + u[0], pos[1] + u[1], pos[2] + u[2]]; } // the eye swings round with the roll
@@ -2087,6 +2096,10 @@ function render(now, alpha, latch, dt = 0) {
     if (viewmodel) viewmodel.frame = frame;
     if (ownCar && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: behind and over the car, looking where we aim
       eye = chaseEye(carSpec(me.carType), ownCar.car.pos, yaw, pitch, chaseFrame);
+      { // never behind a road or a wall from the car (carcam.js unoccluded: a look up swung it under a loop's deck)
+        const cq = ownCar.car.q, cu = cq && (cq[0] || cq[1] || cq[2] || cq[3]) ? QRot(cq, [0, 1, 0]) : [0, 1, 0];
+        eye = unoccluded(chaseOcc, ownCar.car.pos.map((v, i) => v + cu[i]), eye, (o, d, maxT) => phys.raycast(o, d, maxT), dt);
+      }
       if (chaseFrame) frame = chaseFrame;
       if (TEST) testCtl.chaseUp = chaseFrame ? [chaseFrame[4], chaseFrame[5], chaseFrame[6]].map((v) => Math.round(v * 1e3) / 1e3) : null;
       if (TEST) { const cc = testCtl.chaseCam ?? { frames: 0, bad: 0 }; testCtl.chaseCam = { frames: cc.frames + 1, bad: cc.bad + (eyeHidden(ownCar.car.pos, ownCar.car.q, eye) ? 1 : 0) }; } // the eye in or behind a road from the car (cumulative)

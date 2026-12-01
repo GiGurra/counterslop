@@ -1,0 +1,115 @@
+{
+ "description": "The chase camera on a car put in front of it (tk_4b641950): alice looks 0.8 rad off lab_stunt's car 1's heading and up, boards it, and on the first frame the view is lined up with the car's heading at the default down-look (carcam reset on any car jump: boarding, a respawn at the last gate, a reset, put home), not easing round from where she looked",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel lab_stunt"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      229.6,
+      0.6,
+      144.2
+     ],
+     "yaw": -0.77,
+     "pitch": 0.3
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 1
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1,
+     "carcamOff": [
+      "~",
+      [
+       0,
+       3
+      ]
+     ],
+     "me.pitch": [
+      "~",
+      [
+       -0.12,
+       0.02
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "boarded",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

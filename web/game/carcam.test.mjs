@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_HOLD, FOLLOW_PITCH, tiltTarget, roadFramesOf, roadUpAt } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_HOLD, FOLLOW_PITCH, tiltTarget, roadFramesOf, roadUpAt, unoccluded } from "./carcam.js";
 import { QuatYPR, QRot } from "../engine/sim.gen.js";
 import { basis } from "../engine/math.js";
 
@@ -250,4 +250,42 @@ test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): 
   assert.ok(road.perFrame < 2, `road tilt: worst ${road.perFrame.toFixed(2)} deg/frame`);
   assert.ok(road.lowest < -0.9 && car.lowest < -0.9, `over the loop's top: up.y ${road.lowest}, ${car.lowest}`);
   console.log(`lap jitter on the flat (${car.n} samples): car ${car.rms.toFixed(2)}, road ${road.rms.toFixed(2)} deg/s RMS; worst step outside the stunts: car ${car.perFrame.toFixed(2)}, road ${road.perFrame.toFixed(2)} deg/frame at 60 fps`);
+});
+
+test("unoccluded: the chase eye is pulled in front of a road between it and the car at once, eased back out when clear", () => {
+  const wall = (o, d, maxT) => { const t = (5 - o[2]) / d[2]; return d[2] > 0 && t >= 0 && t <= maxT ? { t } : null; }; // a plane at z = 5
+  const st = {};
+  const e1 = unoccluded(st, [0, 0, 0], [0, 0, 10], wall, 1 / 60);
+  assert.ok(Math.abs(e1[2] - 4.7) < 1e-9, `${e1}`);
+  const e2 = unoccluded(st, [0, 0, 0], [0, 0, 10], () => null, 1 / 60); // cleared: eases out
+  assert.ok(e2[2] > 4.7 && e2[2] < 4.9, `${e2}`);
+  for (let i = 0; i < 120; i++) unoccluded(st, [0, 0, 0], [0, 0, 10], () => null, 1 / 60);
+  assert.deepEqual(unoccluded(st, [0, 0, 0], [0, 0, 10], () => null, 1 / 60), [0, 0, 10]);
+});
+
+test("a lap of rc_infinite_loop with the view looking up or aside (a mouse's): the chase eye is never under a deck or behind a road from the car", async () => {
+  const { readFileSync } = await import("node:fs");
+  const S = await import("../engine/sim.gen.js");
+  const map = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop.json", import.meta.url)));
+  const lap = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop_lap.json", import.meta.url)));
+  const sp = JSON.parse(readFileSync(new URL("../assets/cars.json", import.meta.url))).cars[0];
+  const w = S.NewWorld(map), rf = roadFramesOf(map);
+  const ray = (o, d, maxT) => { const [t] = S.World_RayRoads(w, o, d, maxT); return t < maxT ? { t } : null; };
+  const hiddenWith = (pull) => {
+    let hidden = 0;
+    for (const pitch of [0.2, 0.4]) for (const dy of [0, 0.6, -0.6]) {
+      const st = {}, occ = {};
+      for (const s of lap.samples) {
+        const f = stuntFrame(st, s.q, lap.dt, { up: roadUpAt(rf, s.p), air: !s.g });
+        const yaw = (f ? frameHeading(f, s.q) : 0) + dy, u = S.QRot(s.q, [0, 1, 0]), from = s.p.map((v, k) => v + u[k]);
+        let eye = chaseEye(sp, s.p, yaw, pitch, f);
+        if (pull) eye = unoccluded(occ, from, eye, ray, lap.dt);
+        const d = eye.map((v, k) => v - from[k]), len = Math.hypot(...d);
+        if (len > 1e-3 && ray(from, d.map((v) => v / len), len - 1e-3)) hidden++;
+      }
+    }
+    return hidden;
+  };
+  assert.ok(hiddenWith(false) > 500, "without the pull-in: under the loop's deck"); // what the operator saw
+  assert.equal(hiddenWith(true), 0);
 });

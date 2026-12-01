@@ -63,6 +63,6 @@ test("chase cam on a driver: turns with its car, upside down over a loop's top, 
   const near = createObserver({ raycast: () => ({ t: 2 }) });
   near.setMode("chase");
   v = near.view([driver(null, 0)], null, 1 / 60);
-  const piv = [0, 10 + 1.2 + 1.1, 0];
-  assert.ok(Math.abs(Math.hypot(...v.eye.map((x, i) => x - piv[i])) - 1.75) < 1e-9);
+  const from = [0, 10 + 1, 0]; // in the car: a metre up from its centre (carcam.js unoccluded)
+  assert.ok(Math.abs(Math.hypot(...v.eye.map((x, i) => x - from[i])) - 1.7) < 1e-9);
 });

@@ -780,6 +780,13 @@ the table above:
   landings), 0.39 with the road's (the test's bound: under 2). Inside a loop's or
   corkscrew's entry the view turns with the road (up to ~9 deg per 20 ms: the road's own
   turn, 3+ rad/s).
+  The eye is pulled in front of whatever hides the car from it (carcam.js `unoccluded`,
+  a ray from a metre up in the car; eased back out at 6 m/s: no snap): looking up swung
+  it under the loop's deck (a pilot lap looking up 0.2-0.4 rad: hidden in 165-640 of
+  2000 samples before, 0 after; carcam.test.mjs). Spectators' chase camera alike. On a
+  new car or one put elsewhere (boarding, a respawn at the last gate, a reset, put home:
+  more than 8 m in a frame) the camera starts over, lined up with the car's heading at
+  the default down-look (scenario stunt-cam-reset).
 - Race length: the map pins `mp_race_laps 2` (a map Rule, docs/physics.md "Rules"): a lap
   is ~90 s, so two laps run about as long as four of a short track's; its Meta says so.
 - The jump's landing (rc_infinite_loop, TestInfiniteLoopLandings): a 0.2 kicker over a

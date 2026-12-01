@@ -8,13 +8,15 @@
 import { roadHulls } from "../engine/roadmesh.js";
 import { basis } from "../engine/math.js";
 import { frameOf, above } from "../engine/gravity.js";
-import { chaseEye, chasePivot, stuntFrame, frameHeading } from "./carcam.js";
+import { chaseEye, stuntFrame, frameHeading, unoccluded } from "./carcam.js";
+import { QRot } from "../engine/sim.gen.js";
 
 export const MODES = ["first", "chase", "free", "overview"];
 export const MODE_NAMES = { first: "first person", chase: "chase cam", free: "free roam", overview: "overview" };
 const EYE = 1.62, EYE_CROUCH = 1.05;
 const CHASE_DIST = 3.2, CHASE_HEIGHT = 1.7;
 const FLY_SPEED = 9, FLY_FAST = 3;
+export const CAR_JUMP = 8; // m in a frame: a followed car put elsewhere (no car drives that)
 export const FREEZE_TIME = 2; // seconds on the killer before following someone
 
 // raycast(o, d, maxT) -> {t} | null against the map (keeps the chase cam out of walls);
@@ -138,17 +140,19 @@ export function createObserver({ raycast, tilt = () => undefined }) {
   // loop's top or a corkscrew, never inside the deck), pulled in front of what is behind.
   function chaseCar(t, dt) {
     const c = t.seatIn;
-    if (o.car?.id !== t.id) o.car = { id: t.id, y: null, stunt: {} };
+    // Another car, or this one put elsewhere (a respawn, a reset: CAR_JUMP in a frame): start
+    // over there, lined up with it.
+    if (o.car?.id !== t.id || (o.car.p && Math.hypot(...c.p.map((v, i) => v - o.car.p[i])) > CAR_JUMP)) o.car = { id: t.id, y: null, stunt: {} };
+    o.car.p = [...c.p];
     const frame = stuntFrame(o.car.stunt, c.q, dt, c.q ? tilt(c.p, !!c.air) : undefined);
     const head = frame ? frameHeading(frame, c.q) : c.y;
     if (!o.chase.set || o.car.y === null) { o.chase.yaw = head; o.chase.pitch = -0.25; o.chase.set = true; }
     else o.chase.yaw += Math.atan2(Math.sin(head - o.car.y), Math.cos(head - o.car.y));
     o.car.y = head;
-    const pivot = chasePivot(c.spec, c.p, frame), want = chaseEye(c.spec, c.p, o.chase.yaw, o.chase.pitch, frame);
-    const off = want.map((v, i) => v - pivot[i]), len = Math.hypot(...off) || 1, dir = off.map((v) => v / len);
-    const hit = raycast(pivot, dir, len);
-    const dist = hit ? Math.max(0.3, hit.t - 0.25) : len;
-    const eye = pivot.map((v, i) => v + dir[i] * dist);
+    const want = chaseEye(c.spec, c.p, o.chase.yaw, o.chase.pitch, frame);
+    // In front of whatever hides the car from it (carcam.js unoccluded: from inside the car).
+    const cu = c.q && (c.q[0] || c.q[1] || c.q[2] || c.q[3]) ? QRot(c.q, [0, 1, 0]) : [0, 1, 0];
+    const eye = unoccluded(o.car, c.p.map((v, i) => v + cu[i]), want, raycast, dt);
     o.free.p = [...eye]; o.free.yaw = o.chase.yaw; o.free.pitch = o.chase.pitch;
     return { eye, yaw: o.chase.yaw, pitch: o.chase.pitch, frame, follow: t, first: false };
   }
