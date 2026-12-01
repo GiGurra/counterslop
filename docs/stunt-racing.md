@@ -552,3 +552,12 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   Maps screen's preview) looks through less of the haze (`OVERVIEW_HAZE`, frame.haze in
   both renderers). Previews draw stunt roads too (they skipped them before: a stunt
   track's card showed only its sea); maps-previews asserts it (thumbs.roadMaps).
+- The chase camera in a stunt car (web/game/carcam.js `stuntFrame`): the view's frame
+  (engine/math.js fpsView's, as a gravity zone's) is the world's up turned onto the
+  car's, followed smoothly (`STUNT_CAM_RATE`), about the horizontal axis across the two
+  ups, and over an inversion about the last one (the loop's turn goes on over its top,
+  the barrel roll's over its own), so the road stays under the screen's bottom; the car's
+  heading for the view's follow is taken in that frame (`frameHeading`: the world heading
+  flips over a loop's top), and the command's aim converges along the frame's centre ray
+  (convergeAim). Level (and every other car): the plain chase camera. Scenario
+  stunt-chasecam (the run-in, up the side, over the top, down, out), carcam.test.mjs.

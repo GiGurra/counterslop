@@ -73,7 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, carSpec, carFxOf, seatGapProbe } from "./cars.js";
@@ -1516,6 +1516,11 @@ function updateLink() {
   }
 }
 
+// The chase camera's frame in a stunt car (carcam.js stuntFrame: turned with the car
+// through a loop or a roll; null: level) and its state between frames.
+let chaseFrame = null;
+const stuntCam = {};
+
 // Sample input into one command (engine/cmd.js has the shape; game/controls.js builds it).
 // frozen (round freeze time) also rides on the command for the prediction: it holds the drink's countdown (Go HoldBoost).
 const buildCmd = () => {
@@ -1523,8 +1528,8 @@ const buildCmd = () => {
   touchPad.sent(); // a touch press waiting for the next command goes down (JUMP from a toggled DUCK)
   if (editor.active) cmd.b &= ~(BTN.FIRE | BTN.ALT | BTN.USE | BTN.HOOK | BTN.SCOPE | BTN.RELOAD); // the editor has the buttons: we only fly
   if (me && me.car && me.carState && !me.dead && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: aim from the seat at what the crosshair is on (carcam.js)
-    const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch);
-    [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m));
+    const cam = chaseEye(carSpec(me.carType), me.carState.pos, me.yaw, me.pitch, chaseFrame);
+    [cmd.yaw, cmd.pitch] = convergeAim(cam, me.yaw, me.pitch, eyePos(), (o, d, m) => phys.raycast(o, d, m), 250, chaseFrame);
   }
   return cmd;
 };
@@ -1964,10 +1969,14 @@ function render(now, alpha, latch, dt = 0) {
       const y = lerpAngle(pc.yaw, c.yaw, alpha);
       ownCar = { id: me.car, fwd: -Math.sin(c.yaw) * c.vel[0] - Math.cos(c.yaw) * c.vel[2], fx: ownCarFx,
         car: { ...c, pos: pc.pos.map((v, i) => lerp(v, c.pos[i], alpha) + predictor.error[i]), yaw: y, pitch: lerp(pc.pitch, c.pitch, alpha), roll: lerp(pc.roll, c.roll, alpha), steer: lerp(pc.steer, c.steer, alpha) } };
+      // A stunt car under the chase camera: the view's frame turned with it (carcam.js stuntFrame),
+      // and its heading taken in that frame (the world heading flips over a loop's top).
+      chaseFrame = settings.get().cl_carcam && !testCtl.camera ? stuntFrame(stuntCam, c.q, dt) : null;
+      const hy = chaseFrame ? frameHeading(chaseFrame, c.q) : y;
       // Our view turns with the car (the gun still aims anywhere: the mouse turns it on top).
-      if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(y - carView.y), Math.cos(y - carView.y));
-      carView = { id: me.car, y };
-    } else carView = null;
+      if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(hy - carView.y), Math.cos(hy - carView.y));
+      carView = { id: me.car, y: hy };
+    } else { carView = null; chaseFrame = stuntFrame(stuntCam, null, 0); }
     frame = roll.update(dt, me.grav);
     eye = [pos[0], pos[1] + lerp(pv.eyeH, me.eyeH, alpha) + lerp(pv.eyeOff, me.eyeOff, alpha), pos[2]];
     if (frame) { const u = turn(frame, [0, eye[1] - pos[1], 0]); eye = [pos[0] + u[0], pos[1] + u[1], pos[2] + u[2]]; } // the eye swings round with the roll
@@ -1979,7 +1988,9 @@ function render(now, alpha, latch, dt = 0) {
     viewmodel = viewmodelAt(alpha);
     if (viewmodel) viewmodel.frame = frame;
     if (ownCar && settings.get().cl_carcam && !testCtl.camera) { // the chase camera: behind and over the car, looking where we aim
-      eye = chaseEye(carSpec(me.carType), ownCar.car.pos, yaw, pitch);
+      eye = chaseEye(carSpec(me.carType), ownCar.car.pos, yaw, pitch, chaseFrame);
+      if (chaseFrame) frame = chaseFrame;
+      if (TEST) testCtl.chaseUp = chaseFrame ? [chaseFrame[4], chaseFrame[5], chaseFrame[6]].map((v) => Math.round(v * 1e3) / 1e3) : null;
       viewmodel = null;
       chaseSelf = { pos, crouch: 1 };
     }

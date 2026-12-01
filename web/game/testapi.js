@@ -1949,6 +1949,7 @@ export function installTestApi(g) {
 
         music: g.music ? { ...g.music.state(), raceSaid: g.musicDir?.state().raceSaid ?? [] } : null, // { on, want, loop, playing, last, stingers, segues, tracks } (assets/music) + the director's race stingers (game/music.js)
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
+        chaseUp: g.testCtl.chaseUp ?? null, // the chase camera's up in a stunt car (carcam.js stuntFrame; null: level, the world's)
         previewLabels: document.querySelectorAll(".map-preview.pending span").length, // cards saying "rendering…" (only the one being drawn)
         previews: g.previewStats?.() ?? null, // map previews (game/maps.js): queue log, pending, rendered / cached counts, cache stats, starts
         thumbs: (({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors, roadMaps } = g.thumbStats?.() || {}) => ({ mapPrograms, lightGridBuilds, times, where, backend, fallback, gpuErrors, roadMaps }))(), // map previews: shaders compiled, light grids built, the renderer drawing them, the maps whose stunt roads they drew
