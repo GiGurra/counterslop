@@ -84,12 +84,12 @@ func TestSampleAgrees(t *testing.T) {
 	want := map[string][]float64{
 		"run": sample.Run(), "mulberry": sample.Mulberry(12345, 50), "sized": sample.Sized(),
 		"collections": sample.Collections(), "describe": sample.Describe(kit),
-		"zeros": sample.Zeros(kit), "zerosBare": sample.Zeros(bare),
+		"zeros": sample.Zeros(kit), "zerosBare": sample.Zeros(bare), "multi": sample.Multi(),
 	}
 	src := `import * as s from "./sample.mjs";
 process.stdout.write(JSON.stringify({ run: s.Run(), mulberry: s.Mulberry(12345, 50), sized: s.Sized(),
   collections: s.Collections(), describe: s.Describe(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))),
-  zeros: s.Zeros(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))), zerosBare: s.Zeros(s.Kit_fromJSON({ cur: "p" })) }));`
+  zeros: s.Zeros(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))), zerosBare: s.Zeros(s.Kit_fromJSON({ cur: "p" })), multi: s.Multi() }));`
 	var got map[string][]float64
 	if err := json.Unmarshal(runNode(t, dir, src, nil), &got); err != nil {
 		t.Fatal(err)

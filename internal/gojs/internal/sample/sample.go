@@ -296,3 +296,38 @@ func Zeros(k Kit) []float64 {
 	return []float64{b(m == nil), float64(len(m) + m["x"] + n), float64(hs[0].Ammo + hs[1].Ammo), b(bare.Slots == nil),
 		b(k.Slots == nil), float64(len(k.Slots))}
 }
+
+// fib2 is (fib(n), fib(n-1)): a multi-result function calling itself before it
+// returns (its one result array, gojs retScratch, is reused by every call).
+func fib2(n int) (int, int) {
+	if n <= 1 {
+		return 1, 1
+	}
+	a, b := fib2(n - 1)
+	return a + b, a
+}
+
+// nest's second result calls nest again inside its own return statement,
+// after the first is known: every value is taken before any is written to
+// the result array (written as it went, the inner call overwrote the first).
+func nest(n int) (int, int) {
+	if n == 0 {
+		return 0, 0
+	}
+	return n, n + secondOf(n-1)
+}
+
+func secondOf(n int) int {
+	_, a := nest(n)
+	return a
+}
+
+// Multi: results of multi-result functions, kept across later calls.
+func Multi() []float64 {
+	a, b := fib2(10)
+	c, d := fib2(5) // a, b keep their values
+	e, f := nest(6)
+	g, h := split(2.75)
+	i, j := split(-1.5)
+	return []float64{float64(a), float64(b), float64(c), float64(d), float64(e), float64(f), float64(g), h, float64(i), j}
+}

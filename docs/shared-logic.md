@@ -404,3 +404,19 @@ netcode moves to bit-exact replays or deterministic lockstep.
 | FMA per arch | `GOARCH=arm64 go build -gcflags=-S ./internal/sim 2>&1 \| grep -c FMADDD` (main: 7, branch: 0) |
 | Go vs V8 math | `go run ./internal/detmath/mathcmp \| node internal/detmath/mathcmp/cmp.mjs` |
 | arm64 drift emulation | a throwaway copy of internal/sim with `math.FMA` at the 7 sites, run over `randomRuns` (method above; not committed) |
+
+## Garbage in the generated code (tk_e6e1b1f1)
+
+Go values become JS arrays and objects, so a value op in Go is an allocation in JS: on a
+phone the car step's garbage (523 KB a StepCar) made a collection every second or so.
+- A function with several results returns them in one array of its own (`name$r`),
+  reused by every call; the generated callers take the values out at once. **Hand-written
+  JS that keeps such a result past the next call copies it** (`[...MapBounds(b)]`);
+  destructuring at once (`const [t, , face] = RaySolid(...)`) is fine.
+- A Go copy is a JS copy: `pl := h.P[i]` is a `.slice()`; read in place with
+  `pl := &h.P[i]` where nothing writes it.
+- Hot vector helpers can be written in scalars (QRot), the same operations in the same order.
+- road.Grid.NearN fills the grid's own buffer (no slice per query); a loop over it must not
+  query the grid again.
+Measure with V8's sampling heap profiler over the lap samples (allocation per function).
+
