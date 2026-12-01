@@ -1,15 +1,15 @@
 // The car's front weapon's aim reticle (tk_258160c3): where a front shot would hit,
 // by the same ray as the server's (internal/game car_shared.go, generated: CarNose
 // where it leaves the car and which way, CarShotWorld through the map's boxes and
-// roads, CarBoxRayT the other cars' boxes). The bodies on the way are left out (the
+// roads, CarBoxRay the other cars' boxes, turned as drawn). The bodies on the way are left out (the
 // server's shot hits them too); the ram plate (no shot) shows none.
-import { CarNose, CarShotWorld, CarBoxRayT } from "./shared.gen.js";
+import { CarNose, CarShotWorld, CarBoxRay } from "./shared.gen.js";
 
 const NO_Q = [0, 0, 0, 0];
 
 // carAim: the shot of front item `item` ({kind, range}) of car `car` (sim state, spec
 // `spec`) through world `shot(o, d, max)` (physics.js carShot) and the other cars
-// `others` ([{id, p, y, k}], `sizeOf(k)` their sizes; `self` our car's id, skipped).
+// `others` ([{id, p, y, pt, rl, q, k}], `sizeOf(k)` their sizes; `self` our car's id, skipped).
 // Returns null (no shot), or {o, d, t, at, hit: "car" | "world" | null (nothing in range)}.
 export function carAim(spec, car, item, shot, others = [], self = 0, sizeOf = () => null) {
   if (!spec || !car || !item || !(item.range > 0) || item.kind === "ram") return null;
@@ -18,7 +18,7 @@ export function carAim(spec, car, item, shot, others = [], self = 0, sizeOf = ()
   for (const c of others) {
     const size = c.id !== self && sizeOf(c.k);
     if (!size) continue;
-    const ct = CarBoxRayT(size, c.p, c.y, o, d);
+    const ct = CarBoxRay(size, c.p, c.y || 0, c.pt || 0, c.rl || 0, c.q || NO_Q, o, d); // its box turned as drawn (q, or yaw/pitch/roll)
     if (ct < t) { t = ct; hit = "car"; }
   }
   return { o, d, t, hit, at: [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t] };

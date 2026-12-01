@@ -281,34 +281,45 @@ func (s *Server) addGear(g *carGear) {
 	s.gear = append(s.gear, g)
 }
 
-// carHalf is car c's oriented box: centre, half sizes (right, up, ahead), axes.
-func carBox(c *Car) (ctr Vec3, half Vec3, right, fwd Vec3) {
-	return carBoxAt(c, carPose{Vec3(c.sim.Pos), c.sim.Yaw})
+// carPoseOf is car c's pose now (carBoxAt).
+func carPoseOf(c *Car) carPose {
+	return carPose{Pos: Vec3(c.sim.Pos), Yaw: c.sim.Yaw, Pitch: c.sim.Pitch, Roll: c.sim.Roll, Q: c.sim.Q}
 }
 
-// carBoxAt is carBox with car c at pose at (a rewound one: History.CarsAt).
-func carBoxAt(c *Car, at carPose) (ctr Vec3, half Vec3, right, fwd Vec3) {
-	hx, hz := sim.BoatHeading(at.Yaw)
-	return Vec3{at.Pos[0], at.Pos[1] + c.spec.Size[1]/2, at.Pos[2]}, Vec3{c.spec.Size[0] / 2, c.spec.Size[1] / 2, c.spec.Size[2] / 2}, Vec3{-hz, 0, hx}, Vec3{hx, 0, hz}
+// carBox is car c's oriented box: centre, half sizes (right, up, ahead), axes.
+func carBox(c *Car) (ctr Vec3, half Vec3, right, up, fwd Vec3) {
+	return carBoxAt(c, carPoseOf(c))
 }
 
-// carRayT is where the ray o + t*d (d a unit vector) enters car c's box, or
-// +Inf (yaw only: the box doesn't pitch or roll).
+// carBoxAt is carBox with car c at pose at (a rewound one: History.CarsAt):
+// turned as the car is (CarQOf: upside down in a loop too).
+func carBoxAt(c *Car, at carPose) (ctr Vec3, half Vec3, right, up, fwd Vec3) {
+	half = Vec3{c.spec.Size[0] / 2, c.spec.Size[1] / 2, c.spec.Size[2] / 2}
+	if at.Q == [4]float64{} && at.Pitch == 0 && at.Roll == 0 { // level, no q: by its yaw (the same bits as ever)
+		hx, hz := sim.BoatHeading(at.Yaw)
+		return Vec3{at.Pos[0], at.Pos[1] + half[1], at.Pos[2]}, half, Vec3{-hz, 0, hx}, Vec3{0, 1, 0}, Vec3{hx, 0, hz}
+	}
+	q := CarQOf(at.Q, at.Yaw, at.Pitch, at.Roll)
+	right, up, fwd = Vec3(sim.QRot(q, sim.Vec3{1, 0, 0})), Vec3(sim.QRot(q, sim.Vec3{0, 1, 0})), Vec3(sim.QRot(q, sim.Vec3{0, 0, -1}))
+	return Vec3{at.Pos[0] + up[0]*half[1], at.Pos[1] + up[1]*half[1], at.Pos[2] + up[2]*half[1]}, half, right, up, fwd
+}
+
+// carRayT is where the ray o + t*d (d a unit vector) enters car c's box, or +Inf.
 func carRayT(c *Car, o, d Vec3) float64 {
-	return carRayTAt(c, carPose{Vec3(c.sim.Pos), c.sim.Yaw}, o, d)
+	return carRayTAt(c, carPoseOf(c), o, d)
 }
 
-// carRayTAt is carRayT with car c at pose at (CarBoxRayT: the client's aim reticle the same).
+// carRayTAt is carRayT with car c at pose at (CarBoxRay: the client's aim reticle the same).
 func carRayTAt(c *Car, at carPose, o, d Vec3) float64 {
-	return CarBoxRayT(c.spec.Size, sim.Vec3(at.Pos), at.Yaw, o, d)
+	return CarBoxRay(c.spec.Size, sim.Vec3(at.Pos), at.Yaw, at.Pitch, at.Roll, at.Q, o, d)
 }
 
 // inCarBox: point q is in car c's box grown by m.
 func inCarBox(c *Car, q Vec3, m float64) bool {
-	ctr, half, right, fwd := carBox(c)
+	ctr, half, right, up, fwd := carBox(c)
 	rel := Vec3{q[0] - ctr[0], q[1] - ctr[1], q[2] - ctr[2]}
-	x, z := rel[0]*right[0]+rel[2]*right[2], rel[0]*fwd[0]+rel[2]*fwd[2]
-	return math.Abs(x) <= half[0]+m && math.Abs(rel[1]) <= half[1]+m && math.Abs(z) <= half[2]+m
+	dot := func(a, b Vec3) float64 { return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] }
+	return math.Abs(dot(rel, right)) <= half[0]+m && math.Abs(dot(rel, up)) <= half[1]+m && math.Abs(dot(rel, fwd)) <= half[2]+m
 }
 
 // carRay traces a car item's ray from o along d up to max: the map, the cars
@@ -351,7 +362,7 @@ func (s *Server) bulletCar(p *Player, o, d Vec3, wall float64, rewound map[int]c
 		}
 		at, ok := rewound[c.ID]
 		if !ok {
-			at = carPose{Vec3(c.sim.Pos), c.sim.Yaw}
+			at = carPoseOf(c)
 		}
 		if t := carRayTAt(c, at, o, d); t < best {
 			best, hc = t, c
@@ -435,7 +446,7 @@ func (s *Server) carBlast(at Vec3, it *CarItem, by *Player) {
 	r := it.Radius
 	s.sendAll(carEvent{T: "car", Ev: "boom", Item: it.ID, At: at, By: idOf(by), R: r})
 	for _, c := range s.cars {
-		ctr, _, _, _ := carBox(c)
+		ctr, _, _, _, _ := carBox(c)
 		d := math.Max(0, math.Hypot(math.Hypot(ctr[0]-at[0], ctr[1]-at[1]), ctr[2]-at[2])-c.spec.Size[0]/2)
 		if d > r {
 			continue

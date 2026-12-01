@@ -277,10 +277,77 @@ export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
   return best;
 }
 
-// CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
-// size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: the
-// box doesn't pitch or roll).
+// CarQOf is a car's orientation from its state as sent: q (a stunt car's), or,
+// without one (zero), built from its yaw, pitch and roll (a classic car's): every
+// car's frame from one quaternion (tk_3102fae6).
 // car_shared.go:142
+export function CarQOf(q, yaw, pitch, roll) {
+  if (q[0] !== 0 || q[1] !== 0 || q[2] !== 0 || q[3] !== 0) {
+    return q.slice();
+  }
+  return sim.QuatYPR(yaw, pitch, roll);
+}
+
+// CarQ is car c's orientation (CarQOf).
+// car_shared.go:150
+export function CarQ(c) {
+  return CarQOf(c.q, c.yaw, c.pitch, c.roll);
+}
+
+// CarBoxRay is where the ray o + t*d (d a unit vector) enters the box of a car of
+// size (width, height, length) at pos (its floor's middle) turned as CarQOf(q, yaw,
+// pitch, roll) says, or +Inf: the box is the car's as drawn, upside down in a loop
+// too. A level car without q (pitch and roll 0) is traced by its yaw (the same
+// bits as ever: CarBoxRayT).
+// car_shared.go:157
+export function CarBoxRay(size, pos, yaw, pitch, roll, q, o, d) {
+  if (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0 && pitch === 0 && roll === 0) {
+    return CarBoxRayT(size, pos, yaw, o, d);
+  }
+  let r = CarQOf(q, yaw, pitch, roll);
+  let ri = [r[0], -r[1], -r[2], -r[3]];
+  let half = [size[0] / 2, size[1] / 2, size[2] / 2];
+  let lr = sim.QRot(ri, [o[0] - pos[0], o[1] - pos[1], o[2] - pos[2]]);
+  let lo = [lr[0], lr[1] - half[1], lr[2]];
+  let ld = sim.QRot(ri, d);
+  return boxSlab(half, lo, ld);
+}
+
+// boxSlab is where the ray lo + t*ld enters the box -half..half (+Inf: never).
+// car_shared.go:171
+export function boxSlab(half, lo, ld) {
+  let t0 = 0;
+  let t1 = Infinity;
+  for (let a = 0; a < 3; a++) {
+    if (Math.abs(ld[a]) < 1e-12) {
+      if (lo[a] < -half[a] || lo[a] > half[a]) {
+        return Infinity;
+      }
+      continue;
+    }
+    let ta = (-half[a] - lo[a]) / ld[a];
+    let tb = (half[a] - lo[a]) / ld[a];
+    if (ta > tb) {
+      const $1 = tb;
+      const $2 = ta;
+      ta = $1;
+      tb = $2;
+    }
+    const $3 = Math.max(t0, ta);
+    const $4 = Math.min(t1, tb);
+    t0 = $3;
+    t1 = $4;
+    if (t0 > t1) {
+      return Infinity;
+    }
+  }
+  return t0;
+}
+
+// CarBoxRayT is where the ray o + t*d (d a unit vector) enters the box of a car of
+// size (width, height, length) standing at pos heading yaw, or +Inf (yaw only: a
+// level car's box; CarBoxRay turns it with the car).
+// car_shared.go:195
 export function CarBoxRayT(size, pos, yaw, o, d) {
   const $1 = sim.BoatHeading(yaw);
   let hx = $1[0];

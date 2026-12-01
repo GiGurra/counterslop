@@ -99,3 +99,60 @@ func TestSeatedEyeTurnsWithStuntCar(t *testing.T) {
 		}
 	}
 }
+
+// tk_3102fae6: a car's hit box turns with it: through lab_stunt's loop (every
+// car type), a shot straight down the car's up from 5 m over it hits its box
+// at its roof (5 m less its height), and one sideways through the box's middle
+// (along the car's right) hits it; inCarBox holds the box's centre and not
+// a point a metre past its roof. Yaw only (the old box), the shots missed the
+// upside-down car or hit air where it wasn't.
+func TestCarBoxTurnsWithStuntCar(t *testing.T) {
+	m := maps.Find("lab_stunt")()
+	w := sim.NewWorld(&m)
+	lane := m.Cars[0]
+	for _, sp := range CarTypes {
+		car := &Car{ID: 1, spec: sp, sim: *sim.NewCar(sp, sim.Vec3(lane.Pos), lane.Yaw)}
+		bad, minUp := 0, 1.0
+		for range 1400 {
+			w.StepCar(sp, &car.sim, sim.CarInput{Throttle: 1}, 0.01)
+			rt, up, _ := sim.CarAxes(&car.sim)
+			minUp = math.Min(minUp, up[1])
+			h := sp.Size[1]
+			mid := Vec3{car.sim.Pos[0] + up[0]*h/2, car.sim.Pos[1] + up[1]*h/2, car.sim.Pos[2] + up[2]*h/2}
+			top := Vec3{mid[0] + up[0]*(5+h/2), mid[1] + up[1]*(5+h/2), mid[2] + up[2]*(5+h/2)}
+			down := Vec3{-up[0], -up[1], -up[2]}
+			side := Vec3{mid[0] - rt[0]*5, mid[1] - rt[1]*5, mid[2] - rt[2]*5}
+			past := Vec3{mid[0] + up[0]*(h/2+1), mid[1] + up[1]*(h/2+1), mid[2] + up[2]*(h/2+1)}
+			if t1 := carRayT(car, top, down); math.Abs(t1-5) > 1e-6 {
+				bad++
+			} else if t2 := carRayT(car, side, Vec3(rt)); math.Abs(t2-(5-sp.Size[0]/2)) > 1e-6 {
+				bad++
+			} else if !inCarBox(car, mid, 0) || inCarBox(car, past, 0) {
+				bad++
+			}
+		}
+		if minUp > -0.9 {
+			t.Fatalf("%s didn't go round the loop (up down to %.2f)", sp.ID, minUp)
+		}
+		if bad > 0 {
+			t.Errorf("%s: %d of 1400 steps the box isn't where the car is", sp.ID, bad)
+		}
+	}
+}
+
+// tk_3102fae6: the rewound cars (lag compensation) carry their orientation as
+// the client draws it: pitch and roll lerped like the yaw, a stunt car's q the
+// later snapshot's (cars.js carAt), so a rewound shot meets the box where it
+// was drawn.
+func TestCarsAtCarriesOrientation(t *testing.T) {
+	var h History
+	q1, q2 := sim.QuatYPR(0, 0.2, 0), sim.QuatYPR(0, 0, 3)
+	h.Record(10, nil)
+	h.frames[0].cars = map[int]carPose{1: {Pos: Vec3{0, 0, 0}, Yaw: 0, Pitch: 0.1, Roll: 0.2, Q: q1}}
+	h.Record(11, nil)
+	h.frames[1].cars = map[int]carPose{1: {Pos: Vec3{0.1, 0, 0}, Yaw: 0, Pitch: 0.3, Roll: 0.4, Q: q2}}
+	p := h.CarsAt(10.5)[1]
+	if math.Abs(p.Pitch-0.2) > 1e-9 || math.Abs(p.Roll-0.3) > 1e-9 || p.Q != q2 {
+		t.Fatalf("rewound pose %+v", p)
+	}
+}
