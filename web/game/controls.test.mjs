@@ -236,5 +236,28 @@ test("touch codes hold their command, bound or not", () => {
   assert.equal(c.down("+back"), true, "no binds at all");
   assert.equal(c.down("+forward"), false);
   held.add(TOUCH + "+boost");
-  assert.equal(c.down("+boost"), false, "car actions stay the car layer's (touch drives no car yet)");
+  assert.equal(c.down("+boost"), false, "on foot the car's actions are off, touch or not");
+});
+
+test("touch driving: the car's buttons from the drive layer, the analog steer when no key steers", () => {
+  const r = rig();
+  const held = new Set([TOUCH + "+boost", TOUCH + "+carfront", TOUCH + "+forward"]);
+  let ax = { r: -0.5 }, driving = true;
+  const c = createControls({ binds: () => DEFAULT_BINDS, isDown: (code) => held.has(code), arsenal: r.arsenal, driving: () => driving, axes: () => ax });
+  const cmd = c.buildCmd({ play: true, me: still, seq: 1, dt: 0.01 });
+  assert.equal(cmd.f, 1);
+  assert.equal(cmd.r, -0.5, "the slider's or the tilt's steer");
+  assert.equal(cmd.b & (BTN.BOOST | BTN.CARFRONT), BTN.BOOST | BTN.CARFRONT);
+  held.add("KeyD");
+  assert.equal(c.buildCmd({ play: true, me: still, seq: 2, dt: 0.01 }).r, 1, "a key steering wins");
+  held.delete("KeyD");
+  ax = { r: 7 };
+  assert.equal(c.buildCmd({ play: true, me: still, seq: 3, dt: 0.01 }).r, 1, "clamped");
+  ax = { r: NaN };
+  assert.equal(c.buildCmd({ play: true, me: still, seq: 4, dt: 0.01 }).r, 0);
+  ax = { r: 0.25 };
+  assert.equal(c.buildCmd({ play: true, me: still, seq: 5, dt: 0.01, frozen: true }).r, 0, "frozen: no steer");
+  assert.equal(c.buildCmd({ play: false, me: still, seq: 6, dt: 0.01 }).r, 0, "not playing: no steer");
+  driving = false;
+  assert.equal(c.buildCmd({ play: true, me: still, seq: 7, dt: 0.01 }).r, 0, "on foot the axes don't count");
 });

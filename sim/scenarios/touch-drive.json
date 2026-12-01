@@ -1,0 +1,986 @@
+{
+ "description": "Driving with the touch controls (docs/touch.md \"Driving\") on a phone (844x390 landscape, touch emulation): on rc_infinite_loop in warmup alice walks up to the buggy and taps USE: the layer swaps to the drive layout (pedals left, steering right: touch_steer arrows, the default; the handbrake by the pedals, FIRE / FRONT / REAR / R up the right, \u2630 TAB CAM OUT along the top); a finger on GAS and one on \u25c0 drive her off turning left, sliding them onto BRAKE and \u25b6 swaps the commands without lifting; OUT gets her out and the on-foot layer is back. Then a race on each map with each steer mode, picked in Options \u2192 Controls (uiField .touch-steer): a scripted thumb (testapi thumbDrive: the real layer's pointer events, the tilt as devicemotion gravity) follows the racing line through the first corner (rc_ci_pipeline: gate 2 within 450 frames on arrows, slider and tilt alike; rc_infinite_loop: the run-in to the loop), a shot of the layout mid-corner each",
+ "clients": [
+  "alice"
+ ],
+ "touch": true,
+ "steps": [
+  {
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "round.ph": "warmup",
+     "touch.drive": null,
+     "touch.layer": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -3,
+      30,
+      0.6
+     ],
+     "yaw": 0,
+     "pitch": -0.1
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "touchOn": ".t-use"
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 1,
+     "touch.drive": "arrows",
+     "touch.pedals": true,
+     "touch.buttons": "+showscores carcam +use +jump +attack +carfront +carrear reload"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "touch": [
+    {
+     "id": 1,
+     "at": [
+      70,
+      200
+     ]
+    },
+    {
+     "id": 2,
+     "at": [
+      560,
+      330
+     ]
+    }
+   ]
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": "+forward +moveleft",
+     "me.yaw": [
+      ">",
+      0.5
+     ],
+     "me.pos.2": [
+      "<",
+      -4
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "board-arrows",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "touch": [
+    {
+     "id": 1,
+     "at": [
+      70,
+      340
+     ]
+    },
+    {
+     "id": 2,
+     "at": [
+      760,
+      330
+     ]
+    }
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": "+moveright +back"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "touchUp": [
+    2
+   ]
+  },
+  {
+   "step": 60
+  },
+  {
+   "client": "alice",
+   "touchUp": [
+    1
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "touchOn": ".t-out"
+  },
+  {
+   "step": 20
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 0,
+     "touch.drive": null,
+     "touch.held": ""
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_round_restart_delay 30; mp_respawn 0; bot_quota 0"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "arrows"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "arrows"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "arrows",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_infinite_loop-arrows",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "arrows",
+     "touch.thumb.gates.length": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "slider"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "slider"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "slider",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_infinite_loop-slider",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "slider",
+     "touch.thumb.gates.length": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "tilt"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "tilt"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "tilt",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_infinite_loop-tilt",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "tilt",
+     "touch.thumb.gates.length": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_ci_pipeline"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_round_restart_delay 30; mp_respawn 0; bot_quota 0; mp_race_laps 1"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "arrows"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "arrows"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "arrows",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_ci_pipeline-arrows",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "arrows",
+     "touch.thumb.gates.length": [
+      ">",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "slider"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "slider"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "slider",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_ci_pipeline-slider",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "slider",
+     "touch.thumb.gates.length": [
+      ">",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-steer",
+    "tilt"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_steer": "tilt"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "restart"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "step": 300
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.drive": "tilt",
+     "touch.pedals": true,
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "thumbDrive"
+  },
+  {
+   "step": 250
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.held": [
+      "has",
+      "+forward"
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "rc_ci_pipeline-tilt",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "alice",
+   "call": "thumbStop"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.thumb.mode": "tilt",
+     "touch.thumb.gates.length": [
+      ">",
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "touch_steer arrows"
+   ]
+  }
+ ]
+}

@@ -17,6 +17,20 @@
 //                      stands up is still crouched there, so the jump waits
 //                      for the next one: sent() after each command built.
 //
+// Driving (drive() names the steer mode: arrows, slider or tilt; null on foot):
+//
+//   left half, free:   the pedals: a finger is gas over pedalSplit of the
+//                      height (boost too over boostSplit), brake/reverse under
+//                      it, and slides between them without lifting
+//   right half, free:  steering. arrows: left of steerSplit of the width
+//                      steers left, right of it right (+moveleft/+moveright,
+//                      the keys' A/D: the car smooths them as it does a key);
+//                      slider: the finger's sideways drag from where it
+//                      landed is an analog steer (axes().r), a dead zone in
+//                      the middle, back to 0 on release; tilt: the phone's
+//                      roll steers (tilt(), createTilt), the right half looks
+//   a button:          as on foot (the handbrake, the car's weapons, FIRE)
+//
 // No timers and no clocks: what a gesture does depends on positions and the
 // commands sent (sent()) only, so a lockstep scenario plays the same.
 
@@ -59,12 +73,43 @@ export function lookCounts(dx, dy, touchSens, degPerCount) {
 // command (or a held one pressed and released); look(dx, dy): px of look drag.
 // width(): the layer's width (the stick is its left half). radius: the stick's.
 // sent(): the caller built a command (a press waiting for the next one goes down).
-export function createTouchPad({ hold, tap, look, width = () => 800, radius = () => 60 }) {
+// The drive layout, as fractions of the layer (the UI draws the pedals and the
+// arrows where the pad reads them): pedals left of half the width, gas above
+// pedalSplit of the height (boost above boostSplit), steering right of half,
+// the arrows split at steerSplit; slider: its full lock at slideRange of the
+// height away from where the finger landed, dead zone slideDead of that.
+export const DRIVE = { boostSplit: 0.36, pedalSplit: 0.62, steerSplit: 0.78, slideRange: 0.22, slideDead: 0.08 };
+
+// The pedals' commands for a finger at height y in a layer h high.
+export function pedalCmds(y, h) {
+  if (y >= h * DRIVE.pedalSplit) return ["+back"];
+  return y < h * DRIVE.boostSplit ? ["+forward", "+boost"] : ["+forward"];
+}
+
+// The slider's steer for a finger dx px right of where it landed in a layer h
+// high: -1..1, 0 in the dead zone, linear past it, in steps of 1/64.
+export function slideSteer(dx, h) {
+  const v = dx / (h * DRIVE.slideRange), a = Math.abs(v);
+  if (!(a > DRIVE.slideDead)) return 0;
+  const k = Math.min(1, (a - DRIVE.slideDead) / (1 - DRIVE.slideDead));
+  return Math.sign(v) * Math.round(k * 64) / 64;
+}
+
+export function createTouchPad({ hold, tap, look, width = () => 800, height = () => 400, radius = () => 60, drive = () => null }) {
   const fingers = new Map(); // id -> {kind: "stick"|"look"|"button", ...}
   const held = new Map(); // cmd -> how many sources hold it
   const toggled = new Set();
   const waiting = []; // {id, cmd, lifted}: presses for the next command (RELEASES)
   let stick = null; // {id, ox, oy, x, y, cmds}: the stick being pushed (drawn by the UI)
+  let tiltR = 0; // the tilt's steer (tilt mode)
+  // A finger's commands follow it (a pedal, an arrow): what it holds now swaps for cmds.
+  function follow(f, cmds) {
+    for (const c of f.cmds) if (!cmds.includes(c)) up(c);
+    for (const c of cmds) if (!f.cmds.includes(c)) down(c);
+    f.cmds = cmds;
+  }
+  const arrowCmds = (x) => [x < width() * DRIVE.steerSplit ? "+moveleft" : "+moveright"];
+  const fingerOf = (kind) => [...fingers.values()].find((f) => f.kind === kind);
   const up = (cmd) => { const n = (held.get(cmd) || 0) - 1; if (n > 0) held.set(cmd, n); else { held.delete(cmd); hold(cmd, false); } };
   const down = (cmd) => { const n = held.get(cmd) || 0; held.set(cmd, n + 1); if (!n) hold(cmd, true); };
   function setStick(cmds) {
@@ -95,6 +140,15 @@ export function createTouchPad({ hold, tap, look, width = () => 800, radius = ()
         fingers.set(id, { kind: "button", cmd, x, y, aim });
         return;
       }
+      const mode = drive();
+      if (mode) {
+        if (x < width() / 2) {
+          if (!fingerOf("pedal")) { const f = { kind: "pedal", x, y, cmds: [] }; fingers.set(id, f); follow(f, pedalCmds(y, height())); return; }
+        } else if (mode === "arrows" && !fingerOf("arrow")) { const f = { kind: "arrow", x, y, cmds: [] }; fingers.set(id, f); follow(f, arrowCmds(x)); return; }
+        else if (mode === "slider" && !fingerOf("slide")) { fingers.set(id, { kind: "slide", ox: x, x, y, r: 0 }); return; }
+        fingers.set(id, { kind: "look", x, y, dead: mode !== "tilt" }); // tilt: the right half aims
+        return;
+      }
       if (x < width() / 2 && !stick) {
         stick = { id, ox: x, oy: y, x, y, cmds: [] };
         fingers.set(id, { kind: "stick" });
@@ -113,6 +167,9 @@ export function createTouchPad({ hold, tap, look, width = () => 800, radius = ()
         setStick(stickCmds(stickDirs(x - stick.ox, y - stick.oy, r)));
         return;
       }
+      if (f.kind === "pedal") { follow(f, pedalCmds(y, height())); f.x = x; f.y = y; return; }
+      if (f.kind === "arrow") { follow(f, arrowCmds(x)); f.x = x; f.y = y; return; }
+      if (f.kind === "slide") { f.x = x; f.y = y; f.r = slideSteer(x - f.ox, height()); return; }
       if ((f.kind === "look" && !f.dead) || (f.kind === "button" && f.aim)) {
         const dx = x - f.x, dy = y - f.y;
         if (dx || dy) look(dx, dy);
@@ -124,6 +181,7 @@ export function createTouchPad({ hold, tap, look, width = () => 800, radius = ()
       if (!f) return;
       fingers.delete(id);
       if (f.kind === "stick") { setStick([]); stick = null; }
+      else if (f.cmds) follow(f, []); // a pedal, an arrow
       else if (f.waiting) { const w = waiting.find((w) => w.id === id && !w.lifted); if (w) w.lifted = true; } // a tap quicker than a command
       else if (f.kind === "button") up(f.cmd);
     },
@@ -142,6 +200,22 @@ export function createTouchPad({ hold, tap, look, width = () => 800, radius = ()
       for (const id of [...fingers.keys()]) pad.up(id);
       waiting.length = 0;
       for (const c of [...toggled]) { toggled.delete(c); up(c); }
+      tiltR = 0;
+    },
+    // The tilt's steer (-1..1, tilt mode; main.js from createTilt).
+    tilt(r) { tiltR = r; },
+    // The analog axes driving: {r} the slider's or the tilt's steer, or null (arrows, on foot).
+    axes() {
+      const mode = drive();
+      if (mode === "tilt") return { r: tiltR };
+      if (mode === "slider") { const f = fingerOf("slide"); return { r: f ? f.r : 0 }; }
+      return null;
+    },
+    // What the drive layer draws: the pedal and the arrow held, the slider's finger.
+    driveView() {
+      const p = fingerOf("pedal"), a = fingerOf("arrow"), sl = fingerOf("slide");
+      return { pedal: p ? (p.cmds.includes("+back") ? "brake" : p.cmds.includes("+boost") ? "boost" : "gas") : null,
+        arrow: a ? (a.cmds[0] === "+moveleft" ? "left" : "right") : null, slide: sl ? { ox: sl.ox, x: sl.x, y: sl.y, r: sl.r } : null, tilt: tiltR };
     },
     stick: () => stick && { ox: stick.ox, oy: stick.oy, x: stick.x, y: stick.y, r: radius() },
     toggled: (cmd) => toggled.has(cmd),
@@ -164,4 +238,49 @@ export function gyroTurn(rate, dt, angle, sens = 1) {
     case 180: return [g, b];
     default: return [-g, -b]; // portrait: device y up is yaw, x right is pitch
   }
+}
+
+// Tilt steering (touch_steer tilt): the phone turned like a wheel in the
+// screen's plane. g: DeviceMotion accelerationIncludingGravity (m/s², device
+// axes: x right, y up the portrait screen, z out of it; at rest it points up,
+// away from the ground), angle: screen.orientation.angle. Returns the roll in
+// degrees: 0 with the screen's up pointing up, positive turned clockwise (the
+// right side down); null held near flat (no wheel to read).
+export function screenRoll(g, angle) {
+  const x = g?.x || 0, y = g?.y || 0;
+  let ux, uy; // the up vector in screen axes (x right, y up)
+  switch (((angle % 360) + 360) % 360) {
+    case 90: ux = -y; uy = x; break; // device x points up, device y left
+    case 270: ux = y; uy = -x; break;
+    case 180: ux = -x; uy = -y; break;
+    default: ux = x; uy = y;
+  }
+  if (Math.hypot(ux, uy) < 3) return null; // near flat: under ~18° from lying down
+  return (Math.atan2(-ux, uy) * 180) / Math.PI;
+}
+
+// The tilt steering's state: calibrated on the first reading (boarding:
+// reset()), full lock `range` degrees either side of that, a small dead zone.
+// The screen turning (another orientation angle) calibrates anew and holds
+// the steer at 0 for `settle` readings instead of a swerve.
+export function createTilt({ range = 25, dead = 2, settle = 10 } = {}) {
+  let zero = null, angle = null, hush = 0;
+  return {
+    reset() { zero = null; angle = null; hush = 0; },
+    // One reading: the steer -1..1 (steps of 1/64).
+    sample(g, ang) {
+      const roll = screenRoll(g, ang);
+      if (roll === null) return 0;
+      if (angle !== null && ang !== angle) { zero = null; hush = settle; }
+      angle = ang;
+      if (zero === null) zero = roll;
+      if (hush > 0) { hush--; zero = roll; return 0; }
+      let d = roll - zero;
+      d = ((d + 540) % 360) - 180;
+      const a = Math.abs(d);
+      if (a <= dead) return 0;
+      return Math.sign(d) * Math.round(Math.min(1, (a - dead) / (range - dead)) * 64) / 64;
+    },
+    calibrated: () => zero !== null,
+  };
 }

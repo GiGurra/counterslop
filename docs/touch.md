@@ -2,7 +2,7 @@
 
 `cl_touch auto|on|off` (Options → Controls → Touch). `auto` turns them on where a
 finger is the main pointer (`(pointer: coarse)`: phones, tablets; a touchscreen
-laptop keeps its mouse). Regular maps first; driving a car has no touch layer yet.
+laptop keeps its mouse). In a car the layer swaps to the drive layout (below).
 
 ## How touch becomes commands
 
@@ -51,6 +51,55 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   buy badge is the buy button. It shows only in play with no menu, console or
   chat up (`touchShown`); hiding it lets go of everything (`pad.reset`).
 
+## Driving
+
+Seated in a car (any map, any type, boats' and hovercraft's too: `me.car`),
+the touch layer swaps to the drive layout (`DriveControls` in ui/touch.js,
+`drive()` in the pad; main.js `updateTouchDrive` follows getting in and out).
+It drives the commands the keys do: no new command bits, no gameplay code in
+JS (`CarInputOf`: the move axes are throttle and steer, jump the handbrake).
+
+- **Left half: the pedals.** Where a finger is, not what it landed on: over
+  `DRIVE.pedalSplit` of the height gas (`+forward`), the top band (over
+  `boostSplit`) gas and `+boost`, under it brake/reverse (`+back`). The
+  finger slides between them without lifting (`pedalCmds`). HANDBRAKE (`+jump`)
+  sits beside them.
+- **Right half: steering, `touch_steer`** (Options → Controls → Touch):
+  - `arrows` (the default): left of `DRIVE.steerSplit` of the width steers left
+    (`+moveleft`), right of it right, slid across without lifting: A/D, and the
+    car smooths them as it does the keys.
+  - `slider`: the finger's sideways drag from where it landed is an analog
+    steer (`slideSteer`: full lock at `slideRange` of the height, a dead zone,
+    steps of 1/64, straight again on release). It rides in the command's `r`
+    (a float already; the server clamps it to -1..1); `controls.buildCmd`
+    takes it from `pad.axes()` when no key steers.
+  - `tilt`: the phone turned like a wheel in the screen's plane
+    (`screenRoll`: DeviceMotion gravity in the screen's axes by
+    `screen.orientation.angle`, so either landscape works), full lock at 25°,
+    a 2° dead zone, calibrated on the first reading after getting in
+    (`createTilt`). Should the screen still rotate mid-drive, it calibrates
+    anew and steers straight for a few readings instead of swerving. Gyro
+    aiming is off while tilting; the right half aims (drag) instead.
+    While seated main.js locks the screen's current landscape
+    (`screen.orientation.lock`: Android Chrome in fullscreen; refused
+    elsewhere, ignored) and lets go on getting out. iOS Safari has no lock: full
+    lock (25°) is well under its auto-rotate tilt, or lock rotation in
+    Control Centre (the option's help says so).
+- Up the right side, clear of the road: FIRE (the gun; hold and drag aims),
+  FRONT (`+carfront`), REAR (`+carrear`), R; along the top ☰, TAB, CAM
+  (`carcam`), OUT (`+use`: gets out where the race allows). Air control on a
+  stunt map is the same commands: pitch on the pedals, roll the handbrake with
+  a steer, as on the keys.
+- The HUD makes room (`body.touch-drive`): the radar under the top buttons,
+  the standings and HP right of the pedals, the car's badge between the
+  handbrake and the steering, without its keys.
+
+The modes on rc_ci_pipeline from the grid, the same scripted thumb (testapi
+`thumbDrive`: steering for a point ahead on the racing line as the race bots
+do, through the layer's pointer events or devicemotion), frames to the fourth
+gate: arrows 1037 (17.3 s), slider and tilt 999 (16.65 s, the same analog
+input both): analog takes the corners without the arrows' on-off sawing.
+
 ## Gyro aiming
 
 `touch_gyro 1` (+ `touch_gyro_sensitivity`, view degrees per phone degree):
@@ -83,4 +132,10 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   holds, no hint)
   (`deviceMotion` in testapi). The testapi state's `touch` has what the layer
   holds and shows (`captured`: the touch capture, `aimHint`: the hint's text), `touch.overflow` the panels that don't fit the screen.
+- `touch-drive`: the drive layout on rc_infinite_loop and rc_ci_pipeline:
+  boarding by USE, the pedals and arrows sliding, OUT; each steer mode picked
+  in Options and driven through the first corner by the scripted thumb
+  (`thumbDrive` / `thumbStop`, `deviceGravity` for a still tilt).
+  Unit: touch.test.mjs (pedals, arrows, slider, tilt, `screenRoll` at 0, 90,
+  180 and 270, the recalibration), controls.test.mjs (the analog steer).
 - Case `touch-console` covers the cvars.

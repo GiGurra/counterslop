@@ -44,6 +44,7 @@ export const CVARS = {
   cl_touch: { def: "auto", enum: ["auto", "on", "off"], help: "touch controls (phones, tablets): a stick to move, drag to look, buttons to fire, jump, crouch...; auto = on where the main pointer is a finger (pointer: coarse), on, off" },
   touch_sensitivity: { def: 0.3, min: 0.02, max: 2, help: "touch look: degrees of turn per px dragged (zoom sensitivity and Invert Y apply as for the mouse)" },
   touch_gyro: { def: 0, bool: true, help: "touch controls: aim by turning the phone (its gyroscope; iOS asks for motion access when you turn it on)" },
+  touch_steer: { def: "arrows", enum: ["arrows", "slider", "tilt"], help: "touch controls in a car: how the right thumb steers: arrows (left/right buttons, as A/D), slider (drag sideways from where the thumb lands: analog, back to straight on release), tilt (turn the phone like a wheel: full lock at 25°, calibrated as you get in; Android locks the screen's rotation while you drive in fullscreen, iOS Safari can't: keep it under its auto-rotate tilt or lock rotation in Control Centre)" },
   touch_gyro_sensitivity: { def: 1, min: 0.1, max: 5, help: "gyro aiming: degrees of view turn per degree the phone turns" },
   fps_limiter: { def: "even", enum: ["even", "latency"], help: "vsync-mode limiter: even = caps at refresh/n only (smooth), latency = any cap by skipping frames (may micro-stutter)" },
   fps_limit: { def: "off", enum: ["off", "custom", "auto"], help: "off = every refresh, custom = fps_max, auto = refresh − 3 (latency limiter only; the even limiter treats it as off)" },

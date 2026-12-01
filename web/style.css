@@ -955,6 +955,42 @@ canvas.garage-view:active { cursor: grabbing; }
 .t-stick::before, .t-knob { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
 .t-stick::before { width: calc(var(--u) * 32); height: calc(var(--u) * 32); left: calc(var(--u) * -16); top: calc(var(--u) * -16); border: 2px solid #f4f1e866; background: #0004; }
 .t-knob { width: calc(var(--u) * 13); height: calc(var(--u) * 13); left: calc(var(--u) * -6.5); top: calc(var(--u) * -6.5); background: #f4f1e855; border: 2px solid #f4f1e8aa; }
+/* Driving (ui/touch.js DriveControls): pedals left, steering right, drawn where the pad reads them
+   (engine/touch.js DRIVE: --boost, --pedal of the height, --steer of the width). */
+.t-drive { position: absolute; inset: 0; pointer-events: none; }
+.t-drive .tbtn { pointer-events: auto; }
+.t-pedal, .t-arrow, .t-slider, .t-wheel { position: absolute; box-sizing: border-box; display: grid; place-items: center; border: 2px solid #f4f1e855; background: #0006;
+  color: var(--hud); text-shadow: var(--shadow); font-size: calc(var(--u) * 3.6); letter-spacing: 0.06em; border-radius: calc(var(--u) * 3); }
+.t-pedal.on, .t-arrow.on, .t-slider.on, .t-wheel.on { border-color: var(--slop); color: var(--slop); background: #1a2a12b0; }
+.t-pedal { left: calc(var(--u) * 3 + var(--sl)); width: calc(var(--u) * 30); }
+.t-boost { top: calc(var(--boost) - var(--u) * 14); height: calc(var(--u) * 13); font-size: calc(var(--u) * 3); border-color: #6bc8ff88; }
+.t-gas { top: calc(var(--boost) + var(--u) * 0); bottom: calc(100% - var(--pedal) + var(--u) * 1); }
+.t-brake { top: calc(var(--pedal) + var(--u) * 1); bottom: calc(var(--u) * 3 + var(--sb)); border-color: #ff6b6b88; }
+.t-arrow { bottom: calc(var(--u) * 3 + var(--sb)); height: calc(var(--u) * 34); font-size: calc(var(--u) * 8); }
+.t-left { left: 56%; right: calc(100% - var(--steer) + var(--u) * 1); }
+.t-right { left: calc(var(--steer) + var(--u) * 1); right: calc(var(--u) * 3 + var(--sr)); }
+.t-slider { left: 56%; right: calc(var(--u) * 3 + var(--sr)); bottom: calc(var(--u) * 3 + var(--sb)); height: calc(var(--u) * 24); font-size: calc(var(--u) * 3); color: #f4f1e8aa; }
+.t-slide-mid { position: absolute; left: 50%; top: 15%; bottom: 15%; border-left: 2px dashed #f4f1e844; }
+.t-slide-knob { position: absolute; top: 50%; width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin: calc(var(--u) * -6) 0 0 calc(var(--u) * -6); border-radius: 50%; background: #f4f1e855; border: 2px solid #f4f1e8aa; }
+.t-wheel { right: calc(var(--u) * 3 + var(--sr)); bottom: calc(var(--u) * 3 + var(--sb)); width: calc(var(--u) * 26); height: calc(var(--u) * 26); border-radius: 50%; }
+.t-wheel b { font-size: calc(var(--u) * 14); font-weight: normal; line-height: 1; }
+.t-wheel span { position: absolute; bottom: calc(var(--u) * 1); font-size: calc(var(--u) * 2.6); }
+.t-sys-row { flex-direction: row; }
+.t-hand { width: calc(var(--u) * 17); height: calc(var(--u) * 17); left: calc(var(--u) * 36 + var(--sl)); bottom: calc(var(--u) * 5 + var(--sb)); font-size: calc(var(--u) * 2.6) !important; text-align: center; border-color: #ffb86b99 !important; }
+.t-dfire { width: calc(var(--u) * 19); height: calc(var(--u) * 19); bottom: calc(var(--u) * 42 + var(--sb)); right: calc(var(--u) * 4 + var(--sr)); }
+.t-front { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 26 + var(--sr)); bottom: calc(var(--u) * 41 + var(--sb)); font-size: calc(var(--u) * 2.8) !important; }
+.t-rear { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 44 + var(--sr)); bottom: calc(var(--u) * 40 + var(--sb)); font-size: calc(var(--u) * 2.8) !important; }
+.t-dreload { width: calc(var(--u) * 10); height: calc(var(--u) * 10); right: calc(var(--u) * 60 + var(--sr)); bottom: calc(var(--u) * 41 + var(--sb)); }
+/* the HUD around them: the radar under the top buttons, the standings and HP clear of the pedals,
+   the car's badge between the handbrake and the steering, no keys in it */
+body.touch.touch-drive .radar { left: auto; right: calc(min(1vh, 1vw) * 3 + env(safe-area-inset-right, 0px)); top: calc(min(1vh, 1vw) * 15 + env(safe-area-inset-top, 0px)); width: min(110px, 23vh); height: min(110px, 23vh); }
+body.touch.touch-drive #hud .race-standings { right: auto; left: calc(min(1vh, 1vw) * 36 + env(safe-area-inset-left, 0px)); top: 10px; min-width: 120px; font-size: 11px; }
+body.touch.touch-drive #hud .bottom-left { left: calc(min(1vh, 1vw) * 36 + env(safe-area-inset-left, 0px)); bottom: calc(min(1vh, 1vw) * 25 + env(safe-area-inset-bottom, 0px)); font-size: 18px; }
+body.touch.touch-drive #hud .car-badge { left: 43%; bottom: calc(min(1vh, 1vw) * 3 + env(safe-area-inset-bottom, 0px)); padding: 4px 10px; }
+body.touch.touch-drive #hud .car-badge .bb-keys, body.touch.touch-drive #hud .car-badge .ci b { display: none; }
+body.touch.touch-drive #hud .car-badge .speedo b { font-size: 24px; }
+body.touch.touch-drive #hud .car-badge .car-items { font-size: 11px; gap: 6px; }
+body.touch.touch-drive #hud .bottom-right { left: 40%; bottom: calc(min(1vh, 1vw) * 22 + env(safe-area-inset-bottom, 0px)); font-size: 20px; }
 /* the HUD gives the touch controls room: its slot list is the strip's buttons, the ammo sits above the strip */
 body.touch #hud .slots { display: none; }
 body.touch #hud .feed { top: 52px; right: calc(min(1vh, 1vw) * 16 + env(safe-area-inset-right, 0px)); }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH } from "./touch.js";
+import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt } from "./touch.js";
 
 test("stick: dead zone, 8 directions like WASD, a light push walks", () => {
   assert.deepEqual(stickDirs(0, 0, 60), { f: 0, r: 0, walk: false, mag: 0 });
@@ -155,4 +155,126 @@ test("gyro: the phone's turn is the view's, for each screen orientation", async 
   assert.deepEqual(gyroTurn(r, 0.5, 180), [-5, 15], "upside down");
   assert.deepEqual(gyroTurn(r, 0.5, 90, 2), [-30, -10], "sensitivity scales it");
   assert.deepEqual(gyroTurn(null, 0.5, 90).map(Math.abs), [0, 0], "no rate: no turn");
+});
+
+// A pad driving in mode m on an 800x400 layer, logging what it holds.
+function drivePad(m = "arrows") {
+  const held = new Set(), looks = [];
+  let mode = m;
+  const pad = createTouchPad({ hold: (c, on) => (on ? held.add(c) : held.delete(c)), tap: () => {}, look: (dx, dy) => looks.push([dx, dy]), width: () => 800, height: () => 400, drive: () => mode });
+  return { pad, held, looks, set: (x) => { mode = x; } };
+}
+const sorted = (s) => [...s].sort().join(" ");
+
+test("drive pedals: gas over the split, boost at the top, brake under; one finger slides between them", () => {
+  assert.deepEqual(pedalCmds(400 * DRIVE.pedalSplit + 1, 400), ["+back"]);
+  assert.deepEqual(pedalCmds(400 * DRIVE.pedalSplit - 1, 400), ["+forward"]);
+  assert.deepEqual(pedalCmds(10, 400), ["+forward", "+boost"]);
+  const { pad, held } = drivePad();
+  pad.down(1, 80, 200);
+  assert.equal(sorted(held), "+forward");
+  pad.move(1, 80, 380);
+  assert.equal(sorted(held), "+back", "slid onto the brake");
+  pad.move(1, 80, 40);
+  assert.equal(sorted(held), "+boost +forward", "up onto the boost");
+  pad.down(2, 100, 300);
+  assert.equal(sorted(held), "+boost +forward", "a second finger on the left is no second pedal");
+  pad.up(1);
+  assert.equal(sorted(held), "");
+  pad.down(3, 80, 300);
+  assert.equal(sorted(held), "+back", "the next finger is the pedal");
+  pad.reset();
+  assert.equal(sorted(held), "");
+});
+
+test("drive arrows: left or right of the split on the right half, slid across without lifting; buttons as on foot", () => {
+  const { pad, held } = drivePad("arrows");
+  pad.down(1, 500, 300);
+  assert.equal(sorted(held), "+moveleft");
+  pad.move(1, 700, 300);
+  assert.equal(sorted(held), "+moveright");
+  assert.deepEqual(pad.driveView().arrow, "right");
+  assert.equal(pad.axes(), null, "arrows: digital, the keys' commands");
+  pad.down(2, 80, 200);
+  pad.down(3, 600, 50, { cmd: "+jump" });
+  assert.equal(sorted(held), "+forward +jump +moveright", "steer, gas and the handbrake at once");
+  assert.equal(pad.driveView().pedal, "gas");
+  pad.up(1); pad.up(3);
+  assert.equal(sorted(held), "+forward");
+  assert.equal(pad.driveView().arrow, null);
+});
+
+test("drive slider: analog from where the finger landed, a dead zone, straight on release", () => {
+  assert.equal(slideSteer(0, 400), 0);
+  assert.equal(slideSteer(400 * DRIVE.slideRange * DRIVE.slideDead * 0.9, 400), 0, "in the dead zone");
+  assert.equal(slideSteer(400 * DRIVE.slideRange, 400), 1);
+  assert.equal(slideSteer(-1000, 400), -1);
+  const half = slideSteer(400 * DRIVE.slideRange * (DRIVE.slideDead + (1 - DRIVE.slideDead) / 2), 400);
+  assert.equal(half, 0.5);
+  assert.equal(Math.round(slideSteer(37, 400) * 64), slideSteer(37, 400) * 64, "steps of 1/64");
+  const { pad, held, looks } = drivePad("slider");
+  pad.down(1, 600, 300);
+  assert.deepEqual(pad.axes(), { r: 0 });
+  pad.move(1, 600 - 400 * DRIVE.slideRange, 250);
+  assert.deepEqual(pad.axes(), { r: -1 });
+  assert.equal(sorted(held), "", "no keys held: the steer is the axis");
+  pad.down(2, 700, 100);
+  pad.move(2, 750, 100);
+  assert.deepEqual(looks, [], "a second right finger is no look (only tilt aims there)");
+  pad.up(1);
+  assert.deepEqual(pad.axes(), { r: 0 }, "recentred on release");
+});
+
+test("drive tilt: the tilt's steer is the axis, the right half aims", () => {
+  const { pad, looks, set } = drivePad("tilt");
+  pad.tilt(0.25);
+  assert.deepEqual(pad.axes(), { r: 0.25 });
+  pad.down(1, 600, 200);
+  pad.move(1, 610, 195);
+  assert.deepEqual(looks, [[10, -5]]);
+  pad.reset();
+  assert.deepEqual(pad.axes(), { r: 0 });
+  set(null);
+  assert.equal(pad.axes(), null, "on foot: no axes");
+});
+
+test("screen roll: the up vector in the screen's axes, for 0, 90, 180 and 270", () => {
+  const g = 9.81, s = Math.sin(Math.PI / 9) * g, c = Math.cos(Math.PI / 9) * g; // 20° clockwise
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b}`);
+  // Upright in each orientation: 0°.
+  near(screenRoll({ x: 0, y: g, z: 0 }, 0), 0);
+  near(screenRoll({ x: g, y: 0, z: 0 }, 90), 0);
+  near(screenRoll({ x: 0, y: -g, z: 0 }, 180), 0);
+  near(screenRoll({ x: -g, y: 0, z: 0 }, 270), 0);
+  // Turned 20° clockwise (right side down): world up leans to the screen's left.
+  near(screenRoll({ x: -s, y: c, z: 0 }, 0), 20);
+  near(screenRoll({ x: c, y: s, z: 0 }, 90), 20); // screen left = device +y
+  near(screenRoll({ x: s, y: -c, z: 0 }, 180), 20);
+  near(screenRoll({ x: -c, y: -s, z: 0 }, 270), 20);
+  near(screenRoll({ x: c, y: -s, z: 0 }, 90), -20);
+  near(screenRoll({ x: c, y: 0, z: 5 }, -270), 0, "-270 is 90");
+  assert.equal(screenRoll({ x: 0.5, y: 0.5, z: g }, 90), null, "lying flat: no wheel");
+  assert.equal(screenRoll(null, 90), null);
+});
+
+test("tilt: calibrated on the first reading, full lock at 25°, a dead zone; the screen turning recalibrates and holds straight", () => {
+  const g = 9.81, at = (deg, ang = 90) => { const a = (deg * Math.PI) / 180; return ang === 90 ? { x: Math.cos(a) * g, y: Math.sin(a) * g, z: 3 } : { x: -Math.cos(a) * g, y: -Math.sin(a) * g, z: 3 }; };
+  const t = createTilt({ settle: 3 });
+  assert.equal(t.calibrated(), false);
+  assert.equal(t.sample(at(10), 90), 0, "the hold at boarding is straight");
+  assert.equal(t.calibrated(), true);
+  assert.equal(t.sample(at(11), 90), 0, "dead zone");
+  assert.equal(t.sample(at(10 + 25), 90), 1);
+  assert.equal(t.sample(at(10 + 40), 90), 1, "past full lock");
+  assert.equal(t.sample(at(10 - 13.5), 90), -0.5);
+  assert.equal(t.sample({ x: 0, y: 0, z: g }, 90), 0, "flat: straight");
+  // The screen flips to the other landscape mid-drive: three straight readings, then calibrated there.
+  assert.equal(t.sample(at(-30, 270), 270), 0);
+  assert.equal(t.sample(at(-5, 270), 270), 0);
+  assert.equal(t.sample(at(0, 270), 270), 0);
+  assert.equal(t.sample(at(0, 270), 270), 0, "calibrated on the last settle reading");
+  assert.equal(t.sample(at(25, 270), 270), 1);
+  t.reset();
+  assert.equal(t.calibrated(), false);
+  assert.equal(t.sample(at(25, 270), 270), 0, "boarding again: calibrates anew");
 });

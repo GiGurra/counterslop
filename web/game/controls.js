@@ -35,7 +35,8 @@ export function createLatch() {
 }
 
 // driving(): we drive a car: the car's bind layer (binds.js CAR) is on.
-export function createControls({ binds, isDown, arsenal, playing = () => true, zoomMode = () => "toggle", driving = () => false }) {
+// axes(): an analog steer driving ({r}: the touch slider or tilt, engine/touch.js), or null.
+export function createControls({ binds, isDown, arsenal, playing = () => true, zoomMode = () => "toggle", driving = () => false, axes = () => null }) {
   const latches = Object.fromEntries(LATCHED.map((c) => [c, createLatch()]));
 
   // Whether any key bound to cmd is held. Driving, a key the car's layer binds
@@ -45,7 +46,7 @@ export function createControls({ binds, isDown, arsenal, playing = () => true, z
     if (CAR_CMDS.has(cmd)) {
       if (!car) return false;
       for (const [code, c] of Object.entries(b)) if (c === cmd && code.startsWith(CAR) && isDown(code.slice(CAR.length))) return true;
-      return false;
+      return isDown(TOUCH + cmd); // the touch drive layer's buttons
     }
     for (const [code, c] of Object.entries(b)) if (c === cmd && !code.startsWith(CAR) && !(car && b[CAR + code]) && isDown(code)) return true;
     return isDown(TOUCH + cmd); // the touch controls hold the command itself, whatever its key (engine/touch.js)
@@ -85,7 +86,10 @@ export function createControls({ binds, isDown, arsenal, playing = () => true, z
       const b = (jump ? BTN.JUMP : 0) | (crouch ? BTN.CROUCH : 0) | (d("+speed") ? BTN.WALK : 0) | (fire ? BTN.FIRE : 0)
         | (arsenal.scoped ? BTN.SCOPE : 0) | (wc.reload ? BTN.RELOAD : 0) | (use ? BTN.USE : 0) | (alt ? BTN.ALT : 0) | (hook ? BTN.HOOK : 0) | (seat ? BTN.SEAT : 0)
         | (front ? BTN.CARFRONT : 0) | (rear ? BTN.CARREAR : 0) | (boost ? BTN.BOOST : 0);
-      const f = frozen ? 0 : d("+forward") - d("+back"), r = frozen ? 0 : d("+moveright") - d("+moveleft");
+      const f = frozen ? 0 : d("+forward") - d("+back");
+      let r = frozen ? 0 : d("+moveright") - d("+moveleft");
+      const ax = !r && play && !frozen && car ? axes() : null; // the keys first; else the touch steer, analog
+      if (ax && Number.isFinite(ax.r)) r = Math.max(-1, Math.min(1, ax.r));
       return { seq, ms: Math.round(dt * 1000), f, r, yaw: me.yaw, pitch: me.pitch, b, w: wc.w || undefined };
     },
     reset() { for (const l of Object.values(latches)) l.reset(); },

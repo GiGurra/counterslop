@@ -39,7 +39,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { TOUCH, createTouchPad, lookCounts, gyroTurn } from "../engine/touch.js";
+import { TOUCH, createTouchPad, createTilt, lookCounts, gyroTurn } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
@@ -213,23 +213,52 @@ const touchPad = createTouchPad({
   tap: (cmd) => input.touchTap(cmd),
   look: (dx, dy) => { const v = settings.get(); input.addLook(...lookCounts(dx, dy, v.touch_sensitivity, v.sensitivity * M_YAW)); },
   width: () => innerWidth,
+  height: () => innerHeight,
   radius: () => Math.max(40, Math.min(innerWidth, innerHeight) * 0.16),
+  drive: () => touchDrive,
 });
+// Driving with the touch controls (docs/touch.md "Driving"): the steer mode
+// (touch_steer) while we drive, else null; the tilt steering's calibration.
+let touchDrive = null;
+const tilt = createTilt();
+const screenAngle = () => screen.orientation?.angle ?? globalThis.orientation ?? 0;
+function lockOrientation(type) { try { screen.orientation?.lock?.(type)?.catch?.(() => {}); } catch { /* not here (iOS Safari has no lock, a desktop) */ } }
+// Every frame: in a car or out of it, the drive layer and the screen's lock follow.
+function updateTouchDrive() {
+  const mode = input.touch && me && me.car && !me.dead ? settings.get().touch_steer : null;
+  if (mode === touchDrive) return;
+  const was = touchDrive;
+  touchDrive = mode;
+  touchPad.reset(); // the layout swaps: nothing held carries over
+  tilt.reset(); // calibrates on the next reading (boarding)
+  hud.set({ drive: mode });
+  document.body.classList.toggle("touch-drive", !!mode); // the HUD makes room for the pedals and the steering (style.css)
+  // Seated: the screen keeps the landscape it has (tilting to steer must not turn it; Android
+  // locks in fullscreen, the request is refused otherwise); out: the game's landscape again.
+  if (mode && !was) lockOrientation(screen.orientation?.type?.startsWith("landscape") ? screen.orientation.type : "landscape");
+  else if (!mode && was) { if (document.fullscreenElement) lockOrientation("landscape"); else try { screen.orientation?.unlock?.(); } catch { /* no lock here */ } }
+}
 // Gyro aiming (touch_gyro): the phone's turn while the touch controls have the screen.
 // DeviceMotionEvent.interval is ms (older Safari: s); the screen's angle says which axis is yaw.
 addEventListener("devicemotion", (e) => {
   const v = settings.get();
+  if (input.touch && touchDrive === "tilt") { // tilt steering: the phone's roll in the screen's plane, no gyro aiming
+    const r = playing() && e.accelerationIncludingGravity ? tilt.sample(e.accelerationIncludingGravity, screenAngle()) : 0;
+    touchPad.tilt(r);
+    if (r !== hud.get().tiltSteer) hud.set({ tiltSteer: r }); // the wheel drawn turns
+    return;
+  }
   if (!input.touch || !playing() || !v.touch_gyro || !e.rotationRate) return; // in play, no menu up
   const iv = e.interval || 16, dt = iv > 0.5 ? iv / 1000 : iv;
-  const [dx, dy] = gyroTurn(e.rotationRate, Math.min(dt, 0.1), screen.orientation?.angle ?? globalThis.orientation ?? 0, v.touch_gyro_sensitivity);
+  const [dx, dy] = gyroTurn(e.rotationRate, Math.min(dt, 0.1), screenAngle(), v.touch_gyro_sensitivity);
   const k = 1 / (v.sensitivity * M_YAW); // degrees -> mouse counts
   input.addLook(dx * k, dy * k);
 });
 // iOS asks for motion access, from a tap only (the Options checkbox, PLAY).
 function askGyro() {
   const D = globalThis.DeviceMotionEvent;
-  if (!settings.get().touch_gyro || typeof D?.requestPermission !== "function") return;
-  D.requestPermission().then((r) => { if (r !== "granted") hud.feed("Gyro aiming: motion access was refused (Settings → Safari → Motion & Orientation Access)"); }).catch(() => {});
+  if (!(settings.get().touch_gyro || settings.get().touch_steer === "tilt") || typeof D?.requestPermission !== "function") return;
+  D.requestPermission().then((r) => { if (r !== "granted") hud.feed("Gyro aiming / tilt steering: motion access was refused (Settings → Safari → Motion & Orientation Access)"); }).catch(() => {});
 }
 const coarse = typeof matchMedia === "function" ? matchMedia("(pointer: coarse)") : null;
 const touchWanted = () => { const v = settings.get().cl_touch; return v === "on" || (v === "auto" && !!coarse?.matches); };
@@ -961,6 +990,7 @@ const controls = createControls({
   binds: () => settings.get().binds, isDown: (code) => input.down(code), arsenal,
   playing: () => playing(), zoomMode: () => settings.get().zoom_mode,
   driving: () => !!(me && me.car && !me.dead), // the car's bind layer (Q front, C rear, Shift boost)
+  axes: () => touchPad.axes(), // the touch slider's or tilt's analog steer
 });
 const down = controls.down;
 const playing = () => hud.get().screen === "playing" && !hud.get().teamMenu && !hud.get().buyMenu && !hud.get().garageOpen && !hud.get().chatOpen;
@@ -1755,8 +1785,10 @@ function frameSteps(now, fixedDt, draw) {
   if (replay) tickReplay(dt);
   else updateLink();
   if (touchRecaptures(hud.get(), { touch: input.touch, captured: input.locked, wantPlay })) input.lock(); // touch: no "tap to play" (cursor.js)
+  updateTouchDrive();
   prof.end();
   prof.begin("input");
+  if (TEST && testCtl.thumb) testCtl.thumb(); // testapi thumbDrive: a scripted thumb on the touch layer
   const latch = performance.now(); // input is sampled from here on
 
   if (me && map && !observing()) {
@@ -2502,7 +2534,7 @@ window.cs = { get me() { return me; }, remotes, net };
 
 if (TEST) {
   installTestApi({
-    frame, testCtl, input, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
+    frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get map() { return map; }, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,

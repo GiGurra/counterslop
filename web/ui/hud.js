@@ -726,6 +726,11 @@ export function mountHud(el, actions) {
           <${Num} k="touch_sensitivity" v=${v.touch_sensitivity} /></div>
         <label class="row check" data-k="touch_gyro gyroscope motion"><input type="checkbox" class="touch-gyro" checked=${!!v.touch_gyro}
           onChange=${(e) => { set("touch_gyro", e.target.checked); if (e.target.checked) actions.askGyro?.(); }} /> Gyro aiming: turn the phone to aim (fine aim on top of the drag)</label>
+        <div class="row" data-k="touch_steer steering car drive tilt slider arrows"><span>Steering (in a car)</span>
+          <select class="touch-steer" value=${v.touch_steer} onChange=${(e) => { set("touch_steer", e.target.value); if (e.target.value === "tilt") actions.askGyro?.(); }}>
+            <option value="arrows">Arrows (left / right buttons)</option><option value="slider">Slider (drag sideways: analog)</option><option value="tilt">Tilt (turn the phone like a wheel)</option>
+          </select></div>
+        ${v.touch_steer === "tilt" && html`<div class="hint touch-tilt-hint">Tilt: full lock at 25°, straight is how you hold the phone as you get in. Android holds the screen's rotation while you drive (fullscreen); iOS Safari can't: lock rotation in Control Centre, or keep the tilt small.</div>`}
         <div class="row" data-k="touch_gyro_sensitivity gyroscope"><span>Gyro speed</span>
           <input type="range" class="touch-gyro-sens" min="0.2" max="3" step="0.05" value=${v.touch_gyro_sensitivity} disabled=${!v.touch_gyro} onInput=${(e) => set("touch_gyro_sensitivity", e.target.value)} />
           <${Num} k="touch_gyro_sensitivity" v=${v.touch_gyro_sensitivity} /></div>

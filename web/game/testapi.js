@@ -15,6 +15,7 @@ import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 import { statusText } from "../engine/loop.js";
 import { probeWebGL, probeWebGPU } from "../engine/hashprobe.js";
+import { DRIVE } from "../engine/touch.js";
 
 // The harness's own waits run on real timers: in a lockstep run the page's
 // clocks and timers are virtual (cmd/sim/vclock.js) and only move when the
@@ -1795,6 +1796,87 @@ export function installTestApi(g) {
     // (settings.js rendererGate) is disabled (.na, each control disabled, the why as its title),
     // and every other row is not .na. Throws on the first row that disagrees; returns the backend
     // and the gated cvars. Checks every tab's rows (they are all in the DOM).
+    // The phone held still at a tilt (tilt steering, touch_steer tilt): n devicemotion events
+    // whose accelerationIncludingGravity is (x, y, z) m/s² in the device's axes.
+    deviceGravity(x, y, z, n = 1) {
+      for (let i = 0; i < n; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x, y, z }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));
+      return { angle: screen.orientation?.angle ?? 0 };
+    },
+    // A scripted thumb driving through the touch layer (touch_steer: arrows, slider, tilt;
+    // docs/touch.md "Driving"): every frame it steers for a point ahead on the map's racing
+    // line as the race bots do (ai_race.go), by the real layer's pointer events (the pedals'
+    // finger slides gas <-> brake; arrows: a finger on the side to turn, lifted near straight;
+    // slider: a finger dragged from where it landed) or the phone's roll (tilt: devicemotion
+    // gravity). thumbStop() lifts it and says how it went.
+    thumbDrive({ k = 2.6, ahead = 4, aheadPerMs = 0.45, slow = 0.7 } = {}) {
+      const line = g.map?.raceLine;
+      if (!line?.length) throw new Error("thumbDrive: the map has no racing line");
+      const layer = () => document.querySelector(".touch-layer.driving");
+      const W = innerWidth, H = innerHeight, mode = g.hud.get().drive;
+      if (!mode || !layer()) throw new Error("thumbDrive: not driving with the touch controls");
+      const fire = (type, id, x, y) => {
+        const el = type === "pointerdown" ? document.elementFromPoint(x, y) : layer();
+        el?.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: id, pointerType: "touch", isPrimary: id === 91, clientX: x, clientY: y }));
+      };
+      const st = { mode, gate0: g.hud.get().race?.gate ?? 0, frames: 0, steerFrames: 0, sumAbsErr: 0, maxSpeed: 0, gates: [], i: 0, pedal: null, slideX: null, steer: 0 };
+      const gas = [W * 0.08, H * 0.5], brake = [W * 0.08, H * 0.85];
+      const dist2 = (a, b) => (a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2, dist3 = (a, b) => dist2(a, b) + (a[1] - b[1]) ** 2;
+      st.i = line.reduce((bi, p, i) => (dist3(p, g.me.carState.pos) < dist3(line[bi], g.me.carState.pos) ? i : bi), 0);
+      g.testCtl.thumb = () => {
+        const me = g.me, c = me?.carState;
+        if (!c || !layer()) return;
+        st.frames++;
+        // Where on the line: the nearest point a little way on from the last.
+        for (let j = 1; j < 30; j++) { const n = (st.i + j) % line.length; if (dist3(line[n], c.pos) < dist3(line[st.i], c.pos)) st.i = n; }
+        const speed = Math.hypot(c.vel[0], c.vel[2]);
+        st.maxSpeed = Math.max(st.maxSpeed, speed);
+        let t = st.i, d = 0;
+        const want = ahead + aheadPerMs * speed;
+        while (d < want) { const n = (t + 1) % line.length; d += Math.sqrt(dist3(line[t], line[n])); t = n; if (t === st.i) break; }
+        const p = line[t], yawWant = Math.atan2(-(p[0] - c.pos[0]), -(p[2] - c.pos[2]));
+        let err = yawWant - c.yaw;
+        err = Math.atan2(Math.sin(err), Math.cos(err)); // > 0: the line is to the left
+        st.sumAbsErr += Math.abs(err);
+        const s = Math.max(-1, Math.min(1, -err * k));
+        st.steer = s;
+        // The pedal finger: down once on the gas, slid to the brake facing well off the line.
+        const pedal = Math.abs(err) > slow && speed > 6 ? brake : gas;
+        if (!st.pedal) fire("pointerdown", 91, ...pedal);
+        else if (st.pedal !== pedal) fire("pointermove", 91, ...pedal);
+        st.pedal = pedal;
+        if (Math.abs(s) > 0.2) st.steerFrames++;
+        if (mode === "arrows") {
+          const side = Math.abs(s) < 0.2 ? null : s < 0 ? "left" : "right";
+          if (side !== st.side) {
+            if (st.side) fire("pointerup", 92, 0, 0);
+            if (side) fire("pointerdown", 92, side === "left" ? W * 0.66 : W * 0.9, H * 0.85);
+            st.side = side;
+          }
+        } else if (mode === "slider") {
+          const x0 = W * 0.78, R = H * DRIVE.slideRange, a = Math.abs(s);
+          const x = x0 + (a < 0.02 ? 0 : Math.sign(s) * (DRIVE.slideDead + a * (1 - DRIVE.slideDead)) * R);
+          if (st.slideX === null) fire("pointerdown", 92, x0, H * 0.85);
+          if (x !== st.slideX) fire("pointermove", 92, x, H * 0.85);
+          st.slideX = x;
+        } else { // tilt: the phone's roll, 2° dead zone, full lock at 25°, from the hold at boarding (upright)
+          const roll = ((Math.abs(s) < 0.02 ? 0 : Math.sign(s) * (2 + Math.abs(s) * 23)) * Math.PI) / 180, gr = 9.81;
+          dispatchEvent(new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x: Math.cos(roll) * gr, y: Math.sin(roll) * gr, z: 3 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 }));
+        }
+        const r = g.hud.get().race, gate = r?.gate ?? 0;
+        if (gate - st.gate0 > st.gates.length) st.gates.push(st.frames);
+      };
+      if (mode === "tilt") dispatchEvent(new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x: 9.81, y: 0, z: 3 }, rotationRate: { alpha: 0, beta: 0, gamma: 0 }, interval: 16 })); // held level: the calibration (as at boarding)
+      g.testCtl.thumbState = st;
+      return { mode, i: st.i };
+    },
+    thumbStop() {
+      const st = g.testCtl.thumbState;
+      g.testCtl.thumb = null;
+      const layer = document.querySelector(".touch-layer");
+      for (const id of [91, 92]) layer?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: id, pointerType: "touch" }));
+      if (!st) return null;
+      return (g.testCtl.thumbResult = { mode: st.mode, frames: st.frames, gates: st.gates, meanErr: Math.round((st.sumAbsErr / Math.max(1, st.frames)) * 1000) / 1000, steerFrames: st.steerFrames, maxSpeed: Math.round(st.maxSpeed * 10) / 10 });
+    },
     uiRendererGates() {
       const backend = g.gfx.info().backend || "webgl", v = cvars.get(), gated = [];
       const rows = [...document.querySelectorAll(".options .row[data-k]")];
@@ -1994,7 +2076,8 @@ export function installTestApi(g) {
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
         touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"),
-          buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
+          buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), drive: g.hud.get().drive ?? null, steer: g.touchPad.axes()?.r ?? null, thumb: g.testCtl.thumbResult ?? null, // the drive layer's steer mode, its analog steer
+          pedals: !!document.querySelector(".t-gas"), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
           teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)
           rotateHint: (() => { const e = document.querySelector(".rotate-hint"); return !!e && getComputedStyle(e).display !== "none"; })(),
           // menus and panels that don't fit the screen (phone size): their first class each

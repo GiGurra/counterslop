@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import htm from "htm";
 import { menuWantsCursor } from "./cursor.js";
 import { SPECTATOR } from "../assets/teams.js";
+import { DRIVE } from "../engine/touch.js";
 
 const html = htm.bind(h);
 
@@ -28,6 +29,41 @@ export function buttonOf(target) {
 // Short names for the weapon strip (the HUD's slot list, a tap each).
 const short = (name) => (name.length > 12 ? name.slice(0, 11) + "…" : name);
 
+// The drive layer (in a car; s.drive the steer mode, touch_steer): the pedals on
+// the left (boost, gas, brake: one finger slides between them), the steering
+// on the right (arrows, the slider or the tilt's wheel), the handbrake by the
+// pedals, the car's weapons and the gun up the right side, the camera and
+// getting out with the menu at the top: the road ahead stays clear. The
+// pedals and the steering are drawn where the pad reads them (DRIVE).
+function DriveControls({ s, pad, menu }) {
+  const v = pad.driveView(), mode = s.drive;
+  const vars = { "--boost": DRIVE.boostSplit * 100 + "%", "--pedal": DRIVE.pedalSplit * 100 + "%", "--steer": DRIVE.steerSplit * 100 + "%" };
+  const lit = (on) => (on ? " on" : "");
+  let steer;
+  if (mode === "arrows") steer = html`<div class=${`t-arrow t-left${lit(v.arrow === "left")}`}><span>◀</span></div><div class=${`t-arrow t-right${lit(v.arrow === "right")}`}><span>▶</span></div>`;
+  else if (mode === "slider") {
+    const sl = v.slide;
+    steer = html`<div class=${`t-slider${lit(sl && sl.r)}`}><i class="t-slide-mid"></i><b class="t-slide-knob" style=${{ left: `${50 + (sl ? sl.r : 0) * 45}%` }}></b><span>◀ drag ▶</span></div>`;
+  } else steer = html`<div class=${`t-wheel${lit(v.tilt)}`}><b style=${{ transform: `rotate(${v.tilt * 90}deg)` }}>⊕</b><span>tilt</span></div>`;
+  return html`<div class="t-drive" style=${vars}>
+    <div class=${`t-pedal t-boost${lit(v.pedal === "boost")}`}><span>BOOST</span></div>
+    <div class=${`t-pedal t-gas${lit(v.pedal === "gas" || v.pedal === "boost")}`}><span>GAS</span></div>
+    <div class=${`t-pedal t-brake${lit(v.pedal === "brake")}`}><span>BRAKE</span></div>
+    ${steer}
+    <div class="t-sys t-sys-row">
+      <div class="tbtn t-menu" onPointerDown=${(e) => { e.stopPropagation(); e.preventDefault(); menu(); }}><span>☰</span></div>
+      <${Btn} pad=${pad} cmd="+showscores" cls="t-score" label="TAB" />
+      <${Btn} pad=${pad} cmd="carcam" mode="tap" cls="t-cam" label="CAM" />
+      <${Btn} pad=${pad} cmd="+use" cls="t-out" label="OUT" />
+    </div>
+    <${Btn} pad=${pad} cmd="+jump" cls="t-hand" label="HAND­BRAKE" />
+    <${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire t-dfire" label="FIRE" />
+    <${Btn} pad=${pad} cmd="+carfront" cls="t-front" label="FRONT" />
+    <${Btn} pad=${pad} cmd="+carrear" cls="t-rear" label="REAR" />
+    <${Btn} pad=${pad} cmd="reload" mode="tap" cls="t-dreload" label="R" />
+  </div>`;
+}
+
 export function TouchControls({ s, pad, menu }) {
   const stickEl = useRef(null), knobEl = useRef(null);
   const [, redraw] = useState(0); // a toggle flipped (crouch): its button lights up
@@ -42,14 +78,16 @@ export function TouchControls({ s, pad, menu }) {
   useEffect(() => () => pad.reset(), []); // hidden (a menu opened): nothing stays held
   const ev = (f) => (e) => { e.preventDefault(); f(e); draw(); };
   const down = ev((e) => {
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser doesn't know (a synthetic one) */ }
     const b = buttonOf(e.target);
     pad.down(e.pointerId, e.clientX, e.clientY, b);
     if (b) redraw((n) => n + 1);
   });
-  const move = ev((e) => pad.move(e.pointerId, e.clientX, e.clientY));
+  const move = ev((e) => { pad.move(e.pointerId, e.clientX, e.clientY); if (s.drive) redraw((n) => n + 1); }); // driving: the pedal, arrow or slider lit follows the finger
   const up = ev((e) => { pad.up(e.pointerId); redraw((n) => n + 1); });
   const spec = s.myTeam === SPECTATOR || !!s.observe;
+  if (s.drive && !spec) return html`<div class="touch-layer driving" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}
+      onTouchStart=${(e) => e.preventDefault()} onContextMenu=${(e) => e.preventDefault()}><${DriveControls} s=${s} pad=${pad} menu=${menu} /></div>`;
   const crouched = pad.toggled("+duck");
   const slots = (s.slots || []).filter((x) => x.name);
   return html`<div class="touch-layer" onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${up}
