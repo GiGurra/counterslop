@@ -64,7 +64,6 @@ func TestStuntCars(t *testing.T) {
 	w := s.simWorld()
 	for k := 0; k < 400 && !p.Dead; k++ {
 		w.StepCar(c.spec, &c.sim, sim.CarInput{}, 0.01) // (a driven car steps by its driver's commands)
-		if k%50 == 0 { _, up, _ := sim.CarAxes(&c.sim); t.Logf("k %d driver %d flip %.2f up %.2f v %.2f y %.2f g %v", k, c.Driver, c.sim.Flip, up[1], c.sim.Vel[1], c.sim.Pos[1], c.sim.OnGround) }
 		s.tickCars(0.01)
 	}
 	dead, hp := p.Dead, c.sim.HP
