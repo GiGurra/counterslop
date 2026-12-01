@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -100,6 +101,7 @@ type Car struct {
 	cs     carState     `net:"-"` // combat: equipment, charges, wreck, rams (carcombat.go)
 	parked bool         `net:"-"` // in the pit stop with its racer (pitstop.go): out of the world, not sent
 	hung   float64      `net:"-"` // seconds it has sat still off its wheels (carHung)
+	trying bool         `net:"-"` // its driver's last command drove it (throttle or steering): out of a race only such a car is stuck (carHung)
 }
 
 // CarComp packs the four suspension values (0..1) a byte each, wheel i in byte i.
@@ -291,7 +293,7 @@ func (s *Server) tickCars(dt float64) {
 			s.carFlipped(c)
 		}
 		if s.carHung(c, len(w.Hulls) > 0, dt) {
-			s.wreckCar(c, nil, "wreck")
+			s.carUnstick(c)
 		}
 		c.sync()
 	}
@@ -315,25 +317,93 @@ func (s *Server) carFlipped(c *Car) {
 		s.wreckCar(c, nil, "wreck")
 		return
 	}
+	s.carRight(c)
+}
+
+// carRight puts car c back on its wheels where it lies (a metre up, upright on
+// its heading, still). Callers hold s.mu.
+// Off a road's deck beside it (rolled off its edge, wedged there: tk_a6d6de6b) it is
+// put back on the road instead: on the nearest point of its centre line, facing along it.
+func (s *Server) carRight(c *Car) {
 	sc := &c.sim
 	sc.Q = [4]float64{} // upright again, from its heading
 	sc.Pitch, sc.Roll, sc.Flip, sc.Vel, sc.W, sc.Pad, sc.PadV = 0, 0, 0, sim.Vec3{}, sim.Vec3{}, 0, 0
-	sc.Pos[1] += 1
+	if fr, ok := s.roadBeside(sc.Pos); ok {
+		sc.Pos = sim.Vec3{fr.P[0] + fr.U[0], fr.P[1] + fr.U[1], fr.P[2] + fr.U[2]}
+		sc.Yaw = math.Atan2(-fr.F[0], -fr.F[2])
+	} else {
+		sc.Pos[1] += 1
+	}
 	sc.OnGround = false
+}
+
+// roadBeside: the nearest centre-line frame of the map's roads to p when p is beside
+// that road's deck (within roadBesideReach of its side, or under it) but not on it.
+// Callers hold s.mu.
+const roadBesideReach = 6.0 // m past the deck's side
+func (s *Server) roadBeside(p sim.Vec3) (road.Frame, bool) {
+	if s.roadFrames == nil || s.roadFramesOf != s.Map.Name {
+		s.roadFrames, s.roadFramesOf = nil, s.Map.Name
+		for i := range s.Map.Roads {
+			w := 0.0 // the deck and its curbs
+			if pf := s.Map.Roads[i].Profiles; len(pf) > 0 {
+				w = pf[0].Width + 2*pf[0].CurbW
+			}
+			for _, fr := range road.Frames(&s.Map.Roads[i]) {
+				s.roadFrames = append(s.roadFrames, roadFrame{fr, w / 2})
+			}
+		}
+	}
+	best, bd := -1, math.Inf(1)
+	for i, f := range s.roadFrames {
+		if d := math.Hypot(math.Hypot(p[0]-f.P[0], p[1]-f.P[1]), p[2]-f.P[2]); d < bd {
+			best, bd = i, d
+		}
+	}
+	if best < 0 {
+		return road.Frame{}, false
+	}
+	f := s.roadFrames[best]
+	d := [3]float64{p[0] - f.P[0], p[1] - f.P[1], p[2] - f.P[2]}
+	lat := math.Abs(d[0]*f.R[0] + d[1]*f.R[1] + d[2]*f.R[2])
+	ver := d[0]*f.U[0] + d[1]*f.U[1] + d[2]*f.U[2]
+	if lat > f.half+roadBesideReach || ver > 4 || ver < -6 { // away from it: none
+		return road.Frame{}, false
+	}
+	return f.Frame, lat > f.half || ver < -0.3 // past its side, or under the deck
+}
+
+// roadFrame is a road's centre-line frame and its deck's half width (Server.roadBeside).
+type roadFrame struct {
+	road.Frame
+	half float64
+}
+
+// carUnstick: car c sat hung (carHung): a racer's is a wreck (the driver back on the
+// last gate, race.go); out of a race it is put back on its wheels where it lies, as one
+// on its roof is (a car rolled off an edge could stay wedged there: tk_a6d6de6b).
+// Callers hold s.mu.
+func (s *Server) carUnstick(c *Car) {
+	if s.raceMode() {
+		s.wreckCar(c, nil, "wreck")
+		return
+	}
+	s.carRight(c)
 }
 
 // carHungWreck: seconds a racer's car may sit still off its wheels (hung on
 // a rail, wedged on a curb) before it is a wreck, as one on its roof is.
 const carHungWreck = 3.0
 
-// carHung: car c, a racer's on a map with roads (rigid bodies), has sat still (under 0.5
-// m/s) with a wheel off the ground for carHungWreck seconds: it is a wreck
-// (its driver back on the last gate, race.go). The rigid cars can come to rest
+// carHung: car c, driven on a map with roads (rigid bodies), has sat still (under 0.5
+// m/s) with a wheel off the ground for carHungWreck seconds (carUnstick: a racer's is a
+// wreck, its driver back on the last gate, race.go; out of a race, only while its driver
+// tries to drive it (a car parked on a curb stays), it is righted). The rigid cars can come to rest
 // on a rail on two wheels (a bump into it at speed), where neither the bots'
 // back-off nor a player can free them; nothing else wrecks them (not on their
 // roof). Callers hold s.mu.
 func (s *Server) carHung(c *Car, roads bool, dt float64) bool {
-	if !roads || !s.raceMode() || c.Driver == 0 || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || sim.CarSpeed(&c.sim) > 0.5 {
+	if !roads || c.Driver == 0 || (!s.raceMode() && !c.trying) || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || sim.CarSpeed(&c.sim) > 0.5 {
 		c.hung = 0
 		return false
 	}
@@ -463,6 +533,7 @@ func (s *Server) carCmd(w *sim.World, p *Player, c Cmd) bool {
 		return false
 	}
 	DriveStep(w, car.spec, &car.sim, p.body, c.F, c.R, c.B, s.carDiscsAt(car, c.VT), 1.0/SimHz)
+	car.trying = c.F != 0 || c.R != 0
 	s.carWeapons(p, car, c)
 	car.Fx = carFx(&car.sim, c.F, c.B)
 	car.sync()

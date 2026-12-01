@@ -301,14 +301,16 @@ type Server struct {
 		site  string
 	}
 
-	nades     []*Nade     // grenades in flight and standing smokes
-	boats     []*Boat     // the map's boats (boats.go)
-	cars      []*Car      // the map's cars (cars.go)
-	gear      []*carGear  // the cars' live shots and drops (carcombat.go)
-	deltaPrev *deltaWorld // the delta codec's last tick's world: the next one shares its unchanged parts (shareNV)
-	fullsNow  bool        // test only: this snapshot is a full for every connection (SendSetupSnapshot)
-	gearSeq   int
-	nextNade  int
+	nades        []*Nade     // grenades in flight and standing smokes
+	boats        []*Boat     // the map's boats (boats.go)
+	cars         []*Car      // the map's cars (cars.go)
+	roadFrames   []roadFrame // the map's roads' centre lines (cars.go roadBeside), of roadFramesOf
+	roadFramesOf string
+	gear         []*carGear  // the cars' live shots and drops (carcombat.go)
+	deltaPrev    *deltaWorld // the delta codec's last tick's world: the next one shares its unchanged parts (shareNV)
+	fullsNow     bool        // test only: this snapshot is a full for every connection (SendSetupSnapshot)
+	gearSeq      int
+	nextNade     int
 
 	cvars      map[string]string
 	tick       int64

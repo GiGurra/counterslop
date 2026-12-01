@@ -1,9 +1,11 @@
 package game
 
 import (
+	"math"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content/maps"
+	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -83,5 +85,63 @@ func TestCarHungIsAWreck(t *testing.T) {
 		if got != tc.want {
 			t.Errorf("%s: wreck %v, want %v", tc.name, got, tc.want)
 		}
+	}
+}
+
+// Out of a race a driven car hung still off its wheels (rolled off an edge, wedged on it)
+// is put back on its wheels where it lies after carHungWreck seconds (carUnstick), as one
+// on its roof is; before, only a racer's was dealt with and it sat there (tk_a6d6de6b).
+func TestCarHungOutOfARaceIsRighted(t *testing.T) {
+	s := authServer(t)
+	s.Map = maps.LabStunt()
+	s.resetCars()
+	s.Seed(1)
+	p := s.join("10.0.0.1")
+	p.Name, p.ready, p.Team = "alice", true, "vibe"
+	s.queueCmds(p, []Cmd{{Seq: 1}})
+	for range 4 {
+		s.Step(1)
+	}
+	if s.raceMode() {
+		t.Fatal("lab_stunt races")
+	}
+	c := s.cars[0]
+	if err := s.seatInCar(p, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	const dt = 1.0 / SimHz
+	for _, trying := range []bool{false, true} {
+		c.hung, c.trying = 0, trying
+		got := false
+		for k := 0; k < int(carHungWreck*SimHz)+2 && !got; k++ {
+			c.sim.Contact, c.sim.Vel = 6, sim.Vec3{}
+			got = s.carHung(c, true, dt)
+		}
+		if got != trying {
+			t.Fatalf("hung out of a race, its driver trying to drive %v: dealt with %v", trying, got)
+		}
+	}
+	c.sim.Q = [4]float64{0.5, 0.5, 0.5, 0.5}
+	y := c.sim.Pos[1]
+	s.carUnstick(c)
+	if c.sim.Q != [4]float64{} || c.sim.Pos[1] != y+1 || c.sim.HP <= 0 || p.car != c.ID {
+		t.Fatalf("not righted where it lay: q %v, y %.2f (was %.2f), hp %v, driver in %d", c.sim.Q, c.sim.Pos[1], y, c.sim.HP, p.car)
+	}
+	// Hung beside a road's deck (off its edge, wedged on its side): back on the road, on
+	// its centre line, facing along it.
+	if len(s.Map.Roads) == 0 {
+		t.Fatal("lab_stunt has no roads")
+	}
+	frs := road.Frames(&s.Map.Roads[0])
+	fr := frs[len(frs)/3]
+	half := s.Map.Roads[0].Profiles[0].Width/2 + s.Map.Roads[0].Profiles[0].CurbW
+	c.sim.Pos = sim.Vec3{fr.P[0] + fr.R[0]*(half+1) - fr.U[0], fr.P[1] + fr.R[1]*(half+1) - fr.U[1], fr.P[2] + fr.R[2]*(half+1) - fr.U[2]}
+	s.carUnstick(c)
+	got, want := c.sim.Pos, sim.Vec3{fr.P[0] + fr.U[0], fr.P[1] + fr.U[1], fr.P[2] + fr.U[2]}
+	if math.Hypot(math.Hypot(got[0]-want[0], got[1]-want[1]), got[2]-want[2]) > 1.5 {
+		t.Fatalf("hung beside the road: righted at %.2f, not on it (%.2f)", got, want)
+	}
+	if d := math.Abs(math.Remainder(c.sim.Yaw-math.Atan2(-fr.F[0], -fr.F[2]), 2*math.Pi)); d > 0.2 && math.Abs(d-math.Pi) > 0.2 {
+		t.Fatalf("righted beside the road facing %.2f, the road %.2f", c.sim.Yaw, math.Atan2(-fr.F[0], -fr.F[2]))
 	}
 }

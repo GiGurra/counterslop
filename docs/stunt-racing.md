@@ -457,7 +457,9 @@ the rigid body, every map without the classic car (untouched).
   wheel probes under the floor and the bump stops launched it 5 m up.)
 - `Flip` counts only while the car is stopped on its roof or side; at `CarFlipWreck`
   (1.5 s) the server wrecks it. A car still for 3 s with a wheel off the ground (hung on
-  a rail) is a wreck too in a race (`carHung`, P6d); the world's bounds count the roads'
+  a rail) is a wreck too in a race (`carHung`, P6d); out of a race, while its driver tries
+  to drive it, it is righted (`carUnstick`: beside a road's deck, back on its centre line;
+  tk_a6d6de6b); the world's bounds count the roads'
   hulls (`outOfWorld`, P6d).
 - Boost pads (P6b, timed since tk_959e7aa7): a wheel on a pad's deck starts the pad's
   boost (`Car.Pad`, `PadV`): for `CarPadTime` (2.5 s) after the pad the car is pushed along
@@ -590,6 +592,16 @@ the table above:
   still with a wheel off the ground (a tank bumped onto a rail at 26 m/s sat there on two
   wheels; neither the bots' back-off nor a player frees that) puts its driver back on
   the last gate, as a car on its roof does (TestCarHungIsAWreck).
+- **Out of a race a stuck car is righted** (tk_a6d6de6b: "drive off the track, it hangs
+  on the edge, stuck"): the same 3 s, but only while its driver presses throttle or
+  steering (a car parked against a curb stays put), it is put back on its wheels where it
+  lies, or, beside a road's deck (within 6 m of its curb or under it), on the road's
+  nearest centre-line point facing along it (`carUnstick`, `roadBeside`;
+  TestCarHungOutOfARaceIsRighted). Before, only a racer's was dealt with. The rigid model
+  itself tips a car whose centre of mass is past an edge: every type driven slowly off
+  rc_infinite_loop's rail-less start straight falls (TestCarsFallOffEdges); a sweep over
+  rc_infinite_loop's and lab_stunt's roads found cars resting hung only on the railed
+  corners' curbs and rails, which this now frees.
 - **The loop under load** (TestInfiniteLoopLoopLoad, `Car.Hold` in g, on the pilot from
   the grid): over the top every type is held on by 1.4-3.2 g, near v²/r − g at the top's
   7.2 m radius (the centre of mass rides inside it: the tall tank more), and the peak is
