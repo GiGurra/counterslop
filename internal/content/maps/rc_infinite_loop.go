@@ -279,6 +279,21 @@ func RcInfiniteLoop() c.Map {
 	gate("wall", ilAfter(&down, prefabs.KindWall, 1)+6, &down)        // after the wall ride, in the dip (its spawn on the flat, before the climb)
 	gate("spiral", ilAfter(&down, prefabs.KindSpiral, 1)+15, &down)   // after the spiral
 	gate("north-east", ilAfter(&down, prefabs.KindTurn, 4)+12, &down) // out of the west lobe's last left
+	// Power-ups as on the other tracks, but none on a stunt, its run-in or its
+	// exit (TestInfiniteLoopPickups): on the climb, the south-east leg, after
+	// the jump's descent, in the underpass, on the wall ride's leg before and
+	// after the dip, and on the north-east straight.
+	pick := func(kind string, rd *c.Road, s float64) {
+		p := frameAt(rd, s).P
+		b.Pickup(kind, p[0], p[1], p[2])
+	}
+	pick(c.PickupCaffeine, &up, ilAfter(&up, prefabs.KindTurn, 1)+25)   // the climb to the bridge
+	pick(c.PickupReorg, &up, ilAfter(&up, prefabs.KindTurn, 2)+35)      // the south-east leg
+	pick(c.PickupFreeze, &down, ilAfter(&down, prefabs.KindRamp, 1)+10) // down off the jump
+	pick(c.PickupFlag, &down, ilAfter(&down, prefabs.KindTurn, 1)+40)   // the underpass
+	pick(c.PickupBonus, &down, ilAfter(&down, prefabs.KindTurn, 2)+20)  // the wall ride's leg
+	pick(c.PickupBonus, &down, ilAfter(&down, prefabs.KindRamp, 3)+15)  // up out of the dip
+	pick(c.PickupHotfix, &down, ilAfter(&down, prefabs.KindTurn, 4)+15) // the north-east straight
 	// The bots' racing line (Map.RaceLine: positions, the HUD's next gate): the
 	// roads' centre line every 10 m (on a stunt road the bots steer with the
 	// roads themselves: internal/pilot).

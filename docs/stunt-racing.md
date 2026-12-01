@@ -538,3 +538,12 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   (Map.Fog 0.0016) so the lap reads across the sea. Road materials tell a deck's top
   from its sides by the face's size across (`s.sz.y`: the road's width vs its
   thickness), not by `s.top`: in the loop the deck faces down.
+- Power-ups as on the other tracks (seven: the climb, the south-east leg, after the
+  jump's descent, the underpass, the wall ride's leg before and after the dip, the
+  north-east straight), none on a stunt, its run-in or within 40 m after it
+  (TestInfiniteLoopPickups, on the pilot's line). No pit lane: the road has no room
+  for one beside it (a zone across it would repair every car every lap); the Hotfix
+  Patch is the lap's repair.
+- The closure's solution is pinned (`ilSolution`): solving it is some 70 builds of the
+  lap (0.4 s) and maps are built on demand (the map list, the vote); TestInfiniteLoopClosure
+  solves it again and fails, printing the new numbers, when the layout changes.

@@ -2,6 +2,7 @@ package maps
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"strconv"
@@ -308,6 +309,55 @@ func TestRaceGridBehindTheLine(t *testing.T) {
 			}
 		}
 	}
+}
+
+// rc_infinite_loop's power-ups keep off the stunts (the lead's rule): none on a
+// stunt piece, on its run-in (the pilot's line marks StuntRunIn m before each)
+// or within 40 m after it (the exit), and each on the road (within 1 m of the
+// centre line's height, 6 m of it across).
+func TestInfiniteLoopPickups(t *testing.T) {
+	m := RcInfiniteLoop()
+	l := pilot.FromRoads(m.Roads)
+	if len(m.Pickups) < 6 {
+		t.Fatalf("%d pickups", len(m.Pickups))
+	}
+	for _, pk := range m.Pickups {
+		for _, e := range stuntClear(l, pk.Pos) {
+			t.Errorf("%s at %v: %s", pk.Kind, pk.Pos, e)
+		}
+	}
+	// The check catches one on a run-in (20 m before the loop) and one on an exit (just past the roll).
+	loop, roll := -1, -1
+	for i := 1; i < len(l.F); i++ {
+		if l.Stunt[i] && !l.Stunt[i-1] && loop < 0 {
+			loop = i
+		}
+		if l.Stunt[i-1] && !l.Stunt[i] && loop >= 0 && i > loop+200 && roll < 0 {
+			roll = i
+		}
+	}
+	if len(stuntClear(l, l.F[loop-20].P)) == 0 || len(stuntClear(l, l.F[roll+5].P)) == 0 {
+		t.Fatal("the check passes a run-in or an exit")
+	}
+}
+
+// stuntClear: what is wrong with a power-up at p on line l (none: nothing).
+func stuntClear(l *pilot.Line, p [3]float64) []string {
+	var bad []string
+	i := l.Place(sim.Vec3(p), 0, false)
+	f := l.F[i]
+	if d := math.Hypot(p[0]-f.P[0], p[2]-f.P[2]); d > 6 || math.Abs(p[1]-f.P[1]) > 1 {
+		bad = append(bad, fmt.Sprintf("off the road (%.1f m from the line)", d))
+	}
+	if l.Stunt[i] || l.Floor[i] > 0 {
+		bad = append(bad, fmt.Sprintf("on a stunt or its run-in (s %.0f)", f.S))
+	}
+	for j := 1; j < len(l.F); j++ {
+		if l.Stunt[j-1] && !l.Stunt[j] && f.S >= l.F[j].S && f.S-l.F[j].S < 40 {
+			bad = append(bad, fmt.Sprintf("%.0f m after a stunt's end", f.S-l.F[j].S))
+		}
+	}
+	return bad
 }
 
 // rc_infinite_loop's pinned closure (ilSolution) is the layout's: solved again,
