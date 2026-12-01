@@ -59,9 +59,21 @@ light gets a slot, the tracer shadows them all), then
 
 - **Static** (built once per map, `buildStatic`): the map's boxes and wedges (minus the boxes
   movers stand in for), the water surfaces (the same thin slab the raster draws), and the
-  boxes above the map's cut flagged as its lid (skipped while the eye is above the cut). A
-  binned-SAH BVH (`bvh.js`, 12 bins, leaves of up to 4), records of 4 vec4: bounds, material,
-  ramp, the wedge's slope plane, the mover origin, flags.
+  boxes above the map's cut flagged as its lid (skipped while the eye is above the cut), then
+  the roads' faces as triangles (`staticTris`: `roadmesh.js` `roadMesh`, the mesh the raster
+  draws; never lid; docs/stunt-racing.md P3b). A binned-SAH BVH (`bvh.js`, 12 bins, leaves of
+  up to 4) over their bounds (a triangle's: its corners'), records of `STAT_VEC4` = 8 vec4:
+  - a box or wedge (`packStatBox`): `packBox`'s 4 (bounds, material, ramp, the wedge's slope
+    plane, the mover origin, flags), then zeros;
+  - a triangle (`packTri`): (v0, material), (v1, -1: row 1 .w < 0 tells it from a box, whose
+    ramp is >= 0), (v2, n2.z), (origin 0, flags), (uv0, uv1), (uv2, the face's size), (n0,
+    n2.x), (n1, n2.y): the corners, the face uv (in the road's frame) and the smoothed normals.
+
+  The dynamic records stay `DYN_VEC4` = 5 (boxes and solids only). The triangles' WGSL (their
+  test in `statT`, `shadeTri`, the cone's triangle branches) is only in the pipelines of a
+  map that has them (`rtWgsl`'s `tris`, `+tris` in the program's key): with it in every
+  pipeline, lab_lights' and de_rackmount's lamps (a copy of the shadow code per call site)
+  pushed SwiftShader's compiler over its size and the device was lost.
 - **Dynamic** (every frame, `buildDynamic`): the movers' moving parts (map materials, their
   pattern origin, as `drawnMoverParts`), and the opaque solids (players' parts as posed for the
   raster, cars, props): oriented boxes, stored as their world → unit cube matrix. A BVH over
@@ -72,6 +84,14 @@ light gets a slot, the tracer shadows them all), then
   low end has no face, as `boxmesh.js` builds it. `bvh.test.mjs` pins the JS twins against
   internal/sim's raycast (`physics.js`) on whole maps and every ramp direction. A ray that
   starts inside a box doesn't hit it (a shadow ray from a face touching another box).
+  A triangle: Möller-Trumbore, both sides, its barycentric bounds with `TRI_SLACK` (1e-5) of
+  slack so the faces sharing an edge leave no crack in f32 (`rayTri`, pinned against the
+  road hulls of internal/sim's `World.RayRoads` on lab_stunt in `raytrace.test.mjs`).
+- **A triangle's shading** (`shadeTri`): its barycentrics at the hit by the plane's dual
+  basis, the smoothed normal and face uv interpolated (the normal turned to the ray's side,
+  as the geometric one), the ray differentials on its plane, the uv's derivatives from the
+  barycentrics' gradients along them, then `rtShadeMap` as a box's face. The box path is as
+  before.
 
 ### Shading: one copy
 
@@ -203,6 +223,14 @@ plain pipelines are unchanged); a real GPU is the target. The lights have a size
     share (the disc's segment, `1 − (acos h − h√(1−h²))/π`) plus the directions' share less
     theirs of that edge: a straight edge is exact and grain-free, both halves meeting at 0.5;
     corners and unions get the directions' correction.
+  - **road triangles** (stunt-racing.md P3b) go through the same steps: their bounds for the
+    walks and `coneHull`, the unsigned distance to the triangle (`sdTriangle`, Quilez's
+    udTriangle) for `sd`, enter = leave at the hit t, their three corners as the "box" corners
+    (c's low two bits: a, b, c, b; the 12 edges then hold its 3), the line test at t = tmin,
+    tmax a point. The umbra gate's outline depth uses the edges' directions: the least of the
+    distances to an edge's line and to its parallel through the opposite corner, a lower bound
+    of the true depth (so a triangle is umbra only where it surely is). A deck is many
+    triangles: where more than 48 reach the cone the light's shadow there is hard.
 
   The first lit half took the segment past the union's nearest point (the SDF alone): too dark
   by up to 0.2 at a convex corner of the outline or a thin part of a blocker, while the
@@ -446,7 +474,8 @@ come from the trace (`engine/gpu/rtoverlay.js`, gen/glsl shadow.js `RT_OVERLAY`)
   `shadowScene`, built when the first one shows; the lid above the cut skipped as the tracer
   does). One value per solid (a ghost's part), handed to its draw (`uRtOvVis`, `uRtOv` 2).
   Limits: players, cars and movers don't shadow them (the dynamic structure is the GPU's);
-  muzzle lights neither.
+  muzzle lights neither; nor do roads (`shadowScene` takes `staticBoxes`, not the road
+  triangles: a ghost under a deck is lit as if the deck weren't there).
 
 The options menu has no row for it: it costs nothing measurable (below). `gfxOptions({
 ptOverlayShadows: false })` (test API) turns it off for A/B shots and timing.

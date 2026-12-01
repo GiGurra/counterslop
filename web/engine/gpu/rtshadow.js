@@ -18,7 +18,7 @@
 //            depth + normal, sized per pixel by the penumbra the blockers' distance implies
 //
 // Every variant sees the same light sizes (below), so they compare.
-import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW } from "../bvh.js";
+import { STAT_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW } from "../bvh.js";
 
 export const PT_SHADOWS = ["hard", "rays", "contact", "cone", "hybrid", "denoise"];
 export const LIGHT_SUN = 0, LIGHT_LAMP = 1, LIGHT_MUZZLE = 2;
@@ -137,6 +137,18 @@ export function sdRightTri(u, v, L, H) {
   const d = Math.min(seg(0, 0, L, 0), seg(L, 0, L, H), seg(0, 0, L, H));
   const inside = v > 0 && u < L && v * L < u * H;
   return inside ? -d : d;
+}
+// The distance to a triangle a, b, c (a road's face: no inside, so never negative; Quilez's
+// udTriangle): to its plane where p projects inside it, else to the nearest of its sides.
+export function sdTriangle(p, a, b, c) {
+  const sub = (x, y) => [x[0] - y[0], x[1] - y[1], x[2] - y[2]], dt = (x, y) => x[0] * y[0] + x[1] * y[1] + x[2] * y[2];
+  const cr = (x, y) => [x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]];
+  const ba = sub(b, a), pa = sub(p, a), cb = sub(c, b), pb = sub(p, b), ac = sub(a, c), pc = sub(p, c), nor = cr(ba, ac);
+  if (Math.sign(dt(cr(ba, nor), pa)) + Math.sign(dt(cr(cb, nor), pb)) + Math.sign(dt(cr(ac, nor), pc)) < 2) {
+    const seg = (e, q) => { const t = Math.min(1, Math.max(0, dt(e, q) / dt(e, e))); return Math.hypot(e[0] * t - q[0], e[1] * t - q[1], e[2] * t - q[2]); };
+    return Math.min(seg(ba, pa), seg(cb, pb), seg(ac, pc));
+  }
+  return Math.abs(dt(nor, pa)) / Math.sqrt(dt(nor, nor));
 }
 // The share of a disc light seen past a straight edge whose signed distance from the
 // disc's centre is h radii (h > 0: the centre is lit): 1 - the circular segment beyond it.
@@ -562,7 +574,8 @@ function coneWalk(suffix, N, kind) {
 }
 // debug (r_pt_shadow_debug): each branch that set a light's term ORs its bit into coneDbg,
 // the entry tints the pixel by them (raytrace.js outWgsl; CONE_DBG above).
-const coneWgsl = (debug) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); return `const CONE_FAR = ${f(CONE_FAR)};
+// tris: the static records hold triangles (raytrace.js rtWgsl's tris): their branches, else none.
+const coneWgsl = (debug, tris = false) => { const D = (bit) => (debug ? `coneDbg |= ${bit}u; ` : ""); const T = (on, off = "") => (tris ? on : off); return `const CONE_FAR = ${f(CONE_FAR)};
 var<private> coneStack: array<u32, ${CONE_STACK}>;
 var<private> coneList: array<u32, ${CONE_LIST}>; // record | kind << 31 (1: dynamic)
 var<private> coneN: u32;
@@ -594,15 +607,33 @@ fn sdAabb(p: vec3f, lo: vec3f, hi: vec3f) -> f32 {
   let q = abs(p - (lo + hi) * 0.5) - (hi - lo) * 0.5;
   return length(max(q, vec3f(0.0))) + min(max(max(q.x, q.y), q.z), 0.0);
 }
-// A candidate's record: a map box or wedge (static, or a mover's part), or a solid.
-struct Cand { a: vec4f, b: vec4f, c: vec4f, solid: bool }
+// A candidate's record: a map box or wedge (static, or a mover's part), a solid${T(", or a static\n// triangle (a road's face: a, b, c its corners)")}.
+struct Cand { a: vec4f, b: vec4f, c: vec4f, solid: bool${T(", tri: bool")} }
 fn coneCand(c: u32) -> Cand {
   let j = c & 0x7fffffffu;
-  if ((c >> 31u) == 0u) { let base = j * ${BOX_VEC4}u; return Cand(sPrims[base], sPrims[base + 1u], sPrims[base + 2u], false); }
+  if ((c >> 31u) == 0u) { let base = j * ${STAT_VEC4}u; ${T("let b = sPrims[base + 1u]; return Cand(sPrims[base], b, sPrims[base + 2u], false, b.w < 0.0);", "return Cand(sPrims[base], sPrims[base + 1u], sPrims[base + 2u], false);")} }
   let base = j * ${DYN_VEC4}u;
-  return Cand(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], dPrims[base + 4u].y != 0.0);
+  return Cand(dPrims[base], dPrims[base + 1u], dPrims[base + 2u], dPrims[base + 4u].y != 0.0${T(", false")});
 }
-// sdWedge, sdRightTri (rtshadow.js): exact, the triangle across the rise extruded
+${T(`// a box's or a triangle's bounds (not a solid's)
+fn candLo(q: Cand) -> vec3f { return select(q.a.xyz, min(min(q.a.xyz, q.b.xyz), q.c.xyz), q.tri); }
+fn candHi(q: Cand) -> vec3f { return select(q.b.xyz, max(max(q.a.xyz, q.b.xyz), q.c.xyz), q.tri); }
+// udTriangle (rtshadow.js sdTriangle): the unsigned distance to a triangle
+fn coneDot2(v: vec3f) -> f32 { return dot(v, v); }
+fn coneSdTri(p: vec3f, a: vec3f, b: vec3f, c: vec3f) -> f32 {
+  let ba = b - a; let pa = p - a; let cb = c - b; let pb = p - b; let ac = a - c; let pc = p - c;
+  let nor = cross(ba, ac);
+  if (sign(dot(cross(ba, nor), pa)) + sign(dot(cross(cb, nor), pb)) + sign(dot(cross(ac, nor), pc)) < 2.0) {
+    return sqrt(min(min(coneDot2(ba * clamp(dot(ba, pa) / coneDot2(ba), 0.0, 1.0) - pa),
+                        coneDot2(cb * clamp(dot(cb, pb) / coneDot2(cb), 0.0, 1.0) - pb)),
+                    coneDot2(ac * clamp(dot(ac, pc) / coneDot2(ac), 0.0, 1.0) - pc)));
+  }
+  return sqrt(dot(nor, pa) * dot(nor, pa) / coneDot2(nor));
+}
+`, `// a box's bounds (not a solid's)
+fn candLo(q: Cand) -> vec3f { return q.a.xyz; }
+fn candHi(q: Cand) -> vec3f { return q.b.xyz; }
+`)}// sdWedge, sdRightTri (rtshadow.js): exact, the triangle across the rise extruded
 fn coneSdWedge(p: vec3f, lo: vec3f, hi: vec3f, ramp: i32) -> f32 {
   let xr = ramp <= 2;
   let pu = select(p.z, p.x, xr); let pw = select(p.x, p.z, xr);
@@ -621,7 +652,8 @@ fn coneSdWedge(p: vec3f, lo: vec3f, hi: vec3f, ramp: i32) -> f32 {
 }
 // its signed distance (a wedge: exact; a solid: its cube, each axis in metres)
 fn coneSd(q: Cand, p: vec3f) -> f32 {
-  if (!q.solid) {
+${T(`  if (q.tri) { return coneSdTri(p, q.a.xyz, q.b.xyz, q.c.xyz); }
+`)}  if (!q.solid) {
     if (q.b.w <= 0.0) { return sdAabb(p, q.a.xyz, q.b.xyz); }
     return coneSdWedge(p, q.a.xyz, q.b.xyz, i32(q.b.w + 0.5));
   }
@@ -632,7 +664,7 @@ fn coneSd(q: Cand, p: vec3f) -> f32 {
 }
 // the t range where the ray is within R of it (its box grown by R; a solid's cube per axis)
 fn coneNear(q: Cand, o: vec3f, d: vec3f, tmax: f32, R: f32) -> vec2f {
-  if (!q.solid) { return coneSlab(q.a.xyz - R, q.b.xyz + R, o, 1.0 / safeDir(d), tmax); }
+  if (!q.solid) { return coneSlab(candLo(q) - R, candHi(q) + R, o, 1.0 / safeDir(d), tmax); }
   let sc = 1.0 / sqrt(vec3f(dot(q.a.xyz, q.a.xyz), dot(q.b.xyz, q.b.xyz), dot(q.c.xyz, q.c.xyz)));
   let lo = vec3f(dot(q.a.xyz, o) + q.a.w, dot(q.b.xyz, o) + q.b.w, dot(q.c.xyz, o) + q.c.w);
   let ld = vec3f(dot(q.a.xyz, d), dot(q.b.xyz, d), dot(q.c.xyz, d));
@@ -641,7 +673,11 @@ fn coneNear(q: Cand, o: vec3f, d: vec3f, tmax: f32, R: f32) -> vec2f {
 }
 // where the ray o + t d enters and leaves it ((INF, 0): it misses, or starts inside)
 fn coneHitOf(q: Cand, o: vec3f, d: vec3f, tmax: f32) -> vec2f {
-  if (!q.solid) {
+${T(`  if (q.tri) { // no thickness: enters and leaves at once
+    let t = triHit(q.a.xyz, q.b.xyz, q.c.xyz, o, d, ${f(CONE_TMIN)}, tmax).x;
+    return select(vec2f(t, t), vec2f(INF, 0.0), t >= INF);
+  }
+`)}  if (!q.solid) {
     let inv = 1.0 / safeDir(d);
     let tn = boxHit(q.a, q.b, q.c, o, d, inv, ${f(CONE_TMIN)}, tmax).t;
     if (tn >= INF) { return vec2f(INF, 0.0); }
@@ -662,7 +698,7 @@ fn coneHitOf(q: Cand, o: vec3f, d: vec3f, tmax: f32) -> vec2f {
 // The walks' leaves: a primitive that casts shadows, the ray not starting inside it, near the cone.
 fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32, k: f32) {
   if (kind == 0u) {
-    if (rt.cut != 0u && (u32(sPrims[j * ${BOX_VEC4}u + 3u].w) & ${FLAG_LID}u) != 0u) { return; }
+    if (rt.cut != 0u && (u32(sPrims[j * ${STAT_VEC4}u + 3u].w) & ${FLAG_LID}u) != 0u) { return; }
   } else {
     let fl = dPrims[j * ${DYN_VEC4}u + 4u];
     if ((u32(fl.x) & ${FLAG_NO_SHADOW}u) != 0u) { return; }
@@ -675,8 +711,8 @@ fn coneAdd(kind: u32, j: u32, o: vec3f, d: vec3f, tmax: f32, R: f32, k: f32) {
   }
   let c = j | (kind << 31u);
   let q = coneCand(c);
-  // a box or wedge (its box) out of the cone's reach (coneHull; a solid: its node's test only)
-  if (!q.solid && !(coneHull(q.a.xyz, q.b.xyz, o, d, k, tmax) && (tmax <= CONE_FAR || coneSlab(q.a.xyz - R, q.b.xyz + R, o, 1.0 / safeDir(d), tmax).x <= tmax))) { return; }
+  // a box, wedge or triangle (its box) out of the cone's reach (coneHull; a solid: its node's test only)
+  if (!q.solid && !(coneHull(candLo(q), candHi(q), o, d, k, tmax) && (tmax <= CONE_FAR || coneSlab(candLo(q) - R, candHi(q) + R, o, 1.0 / safeDir(d), tmax).x <= tmax))) { return; }
   if (coneSd(q, o) < 0.0) { return; }
   if (coneN >= ${CONE_LIST}u) { coneOver = true; coneHard = coneHard || coneHitOf(q, o, d, tmax).x < INF; return; }
   coneList[coneN] = c; coneN++;
@@ -715,9 +751,11 @@ fn coneFrame(q: Cand) -> ConeFrame {
 }
 // its corner c (bit 1: max x, 2: max y, 4: max z): a wedge's low top corners dropped onto the
 // bottom ones (its box's 12 edges are then the prism's 9 and three of no length); a solid's
-// from its frame
+// from its frame; a triangle's by c's low two bits a, b, c, b (the 12 edges then hold its 3:
+// 0-1, 0-2, 2-3, the rest of no length or repeats)
 fn coneCorner(q: Cand, c: u32, fr: ConeFrame) -> vec3f {
-  let bits = vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u);
+${T(`  if (q.tri) { let i = c & 3u; return select(select(q.a.xyz, q.b.xyz, (i & 1u) != 0u), q.c.xyz, i == 2u); }
+`)}  let bits = vec3<bool>((c & 1u) != 0u, (c & 2u) != 0u, (c & 4u) != 0u);
   if (q.solid) { return fr.ctr + fr.ax * select(vec3f(-0.5), vec3f(0.5), bits); }
   var p = select(q.a.xyz, q.b.xyz, bits);
   let ramp = u32(max(q.b.w, 0.0) + 0.5);
@@ -727,14 +765,18 @@ fn coneCorner(q: Cand, c: u32, fr: ConeFrame) -> vec3f {
 }
 // silhouetteDepth (rtshadow.js): the ray's distance to its outline seen along d (inside: > 0):
 // the outline's sides are ⊥ cross(d, e) for its edge directions e (the frame's axes; a
-// wedge's slope too), at the corners' extremes
+// wedge's slope too; a triangle's edges: the least of the distances to an edge's line and to
+// the parallel through the opposite corner, never more than the true depth), at the corners'
+// extremes
 fn coneDepth(q: Cand, o: vec3f, d: vec3f) -> f32 {
   let fr = coneFrame(q);
   let slope = cross(q.c.xyz, select(vec3f(1.0, 0.0, 0.0), vec3f(0.0, 0.0, 1.0), q.b.w < 2.5));
   var depth = INF;
   for (var i = 0; i < 4; i++) {
     if (i == 3 && (q.solid || q.b.w <= 0.0)) { break; }
-    let n0 = cross(d, select(slope, fr.ax[min(i, 2)], i < 3));
+    var e = select(slope, fr.ax[min(i, 2)], i < 3);
+${T(`    if (q.tri) { e = select(select(q.a.xyz - q.c.xyz, q.c.xyz - q.b.xyz, i == 1), q.b.xyz - q.a.xyz, i == 0); }
+`)}    let n0 = cross(d, e);
     let l = length(n0);
     if (l < 1.0e-9) { continue; }
     let n = n0 / l;
@@ -768,7 +810,11 @@ fn coneUmbra(o: vec3f, d: vec3f, tmax: f32, k: f32) -> bool {
 // over the corners of the polygon the fan's plane cuts from it (its box's 12 edges; a wedge:
 // its low top corners dropped; a solid: its oriented corners) and its ends at t = CONE_TMIN, tmax.
 fn coneLine(q: Cand, p: vec3f, m: vec3f) -> vec2f {
-  var lo = q.a.xyz; var hi = q.b.xyz; var pp = p; var mm = m;
+${T(`  if (q.tri) { // the point where the line crosses it
+    let s = triHit(q.a.xyz, q.b.xyz, q.c.xyz, p, m, -INF, INF).x;
+    return select(vec2f(s, s), vec2f(INF, -INF), s >= INF);
+  }
+`)}  var lo = q.a.xyz; var hi = q.b.xyz; var pp = p; var mm = m;
   if (q.solid) {
     pp = vec3f(dot(q.a.xyz, p) + q.a.w, dot(q.b.xyz, p) + q.b.w, dot(q.c.xyz, p) + q.c.w);
     mm = vec3f(dot(q.a.xyz, m), dot(q.b.xyz, m), dot(q.c.xyz, m));
@@ -908,8 +954,8 @@ fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 {
 
 // The variant's shadow function (and what it needs), after the tracer's RT_WGSL (rtShadow,
 // traversal, safeDir, INF are defined there).
-export function shadowWgsl(mode, budget = false) {
-  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG)
+export function shadowWgsl(mode, budget = false, tris = false) {
+  const body = mode === "rays" ? RAYS : mode === "contact" ? CONTACT : mode === "cone" || mode === CONE_DEBUG ? coneWgsl(mode === CONE_DEBUG, tris)
     : mode === DENOISE ? DENOISE_TRACE
     : `fn rtShadowV(o: vec3f, d: vec3f, tmax: f32, kind: i32) -> f32 { return rtShadow(o, d, tmax); }`;
   let wrap = budget ? BUDGET : NO_BUDGET;

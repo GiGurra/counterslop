@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { buildStatic, PT_ACCELS, walkOf } from "./gpu/raytrace.js";
 import { gridTrace } from "./grid.js";
-import { trace, BOX_VEC4 } from "./bvh.js";
+import { trace, unpackStatic } from "./bvh.js";
 import { MATERIALS } from "../assets/materials/index.js";
 
 const args = process.argv.slice(2), md = args.includes("-md");
@@ -17,10 +17,7 @@ const kindIndex = Object.fromEntries(MATERIALS.map((m, i) => [m.name, i]));
 const W = 160, H = 90, FOV = 1.2, ROUNDS = 5;
 
 const mapOf = (name) => JSON.parse(readFileSync(new URL(`../../internal/content/maps/testdata/${name}.json`, import.meta.url)));
-const unpack = (prims, n) => Array.from({ length: n }, (_, k) => {
-  const o = k * BOX_VEC4 * 4;
-  return { min: [prims[o], prims[o + 1], prims[o + 2]], max: [prims[o + 4], prims[o + 5], prims[o + 6]], ramp: prims[o + 7] };
-});
+const unpack = unpackStatic;
 const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 

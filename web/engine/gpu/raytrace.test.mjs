@@ -4,10 +4,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { buildStatic, buildDynamic, overlayRect, rtUniforms, rtSource, rtWgsl, RT_UNIFORM_BYTES, RT_WGSL, PT_ACCELS, ACCEL_DEBUG_MAX, heatMax, HEAT_RAMP, heatColor, heatShadowMode, walkOf, accelFor, PT_ACCELS_DYN } from "./raytrace.js";
-import { BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace } from "../bvh.js";
+import { buildStatic, staticBoxes, staticTris, buildDynamic, overlayRect, rtUniforms, rtSource, rtWgsl, RT_UNIFORM_BYTES, RT_WGSL, PT_ACCELS, ACCEL_DEBUG_MAX, heatMax, HEAT_RAMP, heatColor, heatShadowMode, walkOf, accelFor, PT_ACCELS_DYN } from "./raytrace.js";
+import { STAT_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, DYN_SOLID, DYN_BOX, affineInverse, solidBounds, trace, unpackStatic, rayTri } from "../bvh.js";
 import { replacedByMover } from "../movers.js";
 import { gridTrace } from "../grid.js";
+import { createPhysics } from "../physics.js";
+import { roadHulls } from "../roadmesh.js";
+import { mulberry32 } from "../../gen/rng.js";
 import { createRing } from "../../game/marks.js";
 import { mul, perspective, fpsView, translate, scale, rotY } from "../math.js";
 import { MATERIALS } from "../../assets/materials/index.js";
@@ -17,10 +20,8 @@ import { SKY } from "../../assets/sky.js";
 const mapOf = (name) => JSON.parse(readFileSync(new URL(`../../../internal/content/maps/testdata/${name}.json`, import.meta.url)));
 const kindIndex = Object.fromEntries(MATERIALS.map((m, i) => [m.name, i]));
 const look = { palette: PALETTE, materials: MATERIALS, sky: SKY };
-const unpackBoxes = (prims, n) => Array.from({ length: n }, (_, k) => {
-  const o = k * BOX_VEC4 * 4;
-  return { min: [...prims.slice(o, o + 3)], max: [...prims.slice(o + 4, o + 7)], kind: prims[o + 3], ramp: prims[o + 7], flags: prims[o + 15] };
-});
+const unpackBoxes = unpackStatic;
+const norm3 = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
 
 test("static scene: every drawn box once (movers' stand-ins out), water surfaces in, the lid flagged", () => {
   const rack = mapOf("de_rackmount");
@@ -47,6 +48,56 @@ test("static scene: every drawn box once (movers' stand-ins out), water surfaces
   const empty = buildStatic({ boxes: [] }, kindIndex);
   assert.equal(empty.count, 0);
   assert.equal(empty.nodes.length, 8);
+  assert.equal(st.tris, 0, "no roads, no triangles");
+});
+
+test("static scene with roads (lab_stunt): the road faces as triangles after the boxes, never lid; traced, the roads the sim's raycast finds", () => {
+  const stunt = mapOf("lab_stunt");
+  const st = buildStatic(stunt, kindIndex);
+  const { idx } = staticTris(stunt, kindIndex);
+  assert.equal(st.tris, idx.length / 3);
+  assert.ok(st.tris > 10000, `${st.tris} triangles`);
+  assert.equal(st.count, staticBoxes(stunt, kindIndex).length + st.tris);
+  assert.equal(st.prims.length, st.count * STAT_VEC4 * 4);
+  const recs = unpackStatic(st.prims, st.count), tris = recs.filter((r) => r.tri);
+  assert.equal(tris.length, st.tris);
+  const mats = new Set(roadHulls(stunt).map((h) => kindIndex[h.mat]));
+  for (const t of tris) { assert.equal(t.flags, 0); assert.ok(mats.has(t.kind), `kind ${t.kind}`); }
+  // straight down onto the road decks, and slanted rays through the loop and the wall ride:
+  // the traced triangles agree with internal/sim's hulls (World.RayRoads through physics.js)
+  const phys = createPhysics();
+  phys.setMap({ ...stunt, movers: [] });
+  const hulls = roadHulls(stunt), rng = mulberry32(3);
+  let roads = 0;
+  for (let i = 0; i < 200; i++) {
+    // at a face's centre (not a corner or an edge, where which face is hit is a tie), from
+    // above it or from off its outside
+    const h = hulls[Math.floor(rng() * hulls.length)], fi = Math.floor(rng() * h.f.length), f = h.f[fi], pl = h.p[fi];
+    const v = [0, 1, 2].map((a) => f.reduce((s, k) => s + h.v[k][a], 0) / f.length);
+    // (straight down, a little off the centre: a ray exactly in a node's face plane with a zero
+    // direction component misses the node, here and on the GPU, a tie of no width)
+    const o = i % 2 ? [v[0] + 0.013, v[1] + 6, v[2] + 0.007] :[0, 1, 2].map((a) => v[a] + pl[a] * 4 + (rng() - 0.5) * 3);
+    const d = i % 2 ? [0, -1, 0] : norm3([v[0] - o[0], v[1] - o[1], v[2] - o[2]]);
+    const want = phys.raycast(o, d, 300), got = trace({ nodes: st.nodes }, recs, o, d, 1e-4, 300);
+    if (!want) { assert.equal(got, null, `ray ${i}`); continue; }
+    assert.ok(got && Math.abs(got.t - want.t) < 2e-3, `ray ${i}: ${got?.t} vs ${want.t}`);
+    if (recs[got.i].tri) {
+      roads++;
+      for (let a = 0; a < 3; a++) assert.ok(Math.abs(got.n[a] - want.n[a]) < 2e-3, `ray ${i}: n ${got.n} vs ${want.n}`);
+    }
+  }
+  assert.ok(roads > 100, `${roads} rays on a road`);
+  // and the tracer's statT tests them (row 1 .w < 0), its hit shading interpolates them: in the
+  // pipelines for a map with roads (tris) only; without, the WGSL is the boxes' alone (its size:
+  // SwiftShader's compiler crashes past one, lab_lights' lamps are near it)
+  for (const mode of ["hard", "cone", "denoise"]) for (const walk of [undefined, { stat: "grid", dyn: "grid" }]) {
+    const w = rtWgsl(mode, false, 0, walk, true);
+    assert.match(w, /if \(b\.w < 0\.0\) \{ return triHit\(/, mode);
+    assert.match(w, /let h = shadeTri\(base, p, hs\.x \/ len, D, dDx, dDy, spread\);/, mode);
+    assert.equal(/fn triHit\(/.test(rtWgsl(mode, false, 0, walk)), false, `${mode}: no triangles without roads`);
+    assert.equal(/shadeTri|q\.tri/.test(rtWgsl(mode, false, 0, walk)), false, mode);
+  }
+  assert.match(rtSource(look, new Set([0]), true, "hard", false, 0, undefined, true).wgsl, /fn shadeTri\(/);
 });
 
 test("dynamic scene: movers' parts and opaque solids in the BVH, see-through ones left to the raster, the viewmodel after", () => {

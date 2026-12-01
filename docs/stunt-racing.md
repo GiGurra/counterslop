@@ -442,6 +442,34 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 - lab_stunt: 8.5k hulls, 102k triangles, ~250 ms to build in the page.
 - Scenarios `stunt-roads` (WebGL: overview and every lane) and `stunt-roads-webgpu`.
 - Not yet: the ray tracer (its BVH holds boxes and wedges: roads need a hull primitive,
+  P3b), the radar's road outlines (P3c), the light grid's occlusion of lamps by roads.
+
+## P3b: roads in the ray tracer (r_renderer pathtrace)
+
+- Triangles, not the hull records §4 planned: the tracer takes the very faces the raster
+  draws (`roadMesh`, so the same uv and smoothed normals), as a second record kind in the
+  static structure (`raytrace.js` `staticTris` + `buildStatic`; bvh.js `packTri`: 8 vec4 a
+  record, boxes padded to the same stride, a triangle marked by row 1 .w < 0;
+  docs/raytrace.md "Geometry"). Every build (SAH, median, LBVH, both grids) takes them by
+  their bounds; the box path is unchanged.
+- WGSL: `triHit` (Möller-Trumbore, both sides, a 1e-5 barycentric slack against cracks) in
+  `statT`, so primary rays, hard shadow rays and every variant on them (rays, contact,
+  denoise, the heatmap) see roads; `shadeTri` interpolates the normal and uv and gets the uv's
+  ray differentials from the barycentrics' gradients; the cone (soft) shadow takes triangles
+  in its list (bounds, `sdTriangle`, corners for the polar spans; docs/raytrace.md "cone").
+  All of it only in the pipelines of a map with roads (`+tris`): the others compile the
+  boxes-only WGSL as before (SwiftShader lost the device on lamp-heavy maps otherwise).
+- JS twins: `rayTri`, `primHit`, `unpackStatic` (bvh.js; grid.js's walk too) and
+  `sdTriangle` (rtshadow.js); tests: rayTri's sides, edges and slack, the records' layout, a
+  BVH over boxes and triangles vs testing every record, lab_stunt's traced roads vs
+  internal/sim's `World.RayRoads` (t and face normal), the triangle distance vs a dense
+  sampling.
+- lab_stunt: 102,420 road triangles + 1 box; the SAH build in the page ~0.5 s once
+  (`roadMesh` ~0.25 s of it, kept per map for an `r_pt_accel` rebuild), 15 MB of records and
+  nodes; primary rays in node's twin ~8 node + 0.7 primitive tests (accel.bench.mjs).
+- Scenario `stunt-roads-pathtrace`: stunt-roads-webgpu's views traced, hard and cone shadows.
+- Not traced: the see-through solids' CPU shadow rays (`rtoverlay.js` `shadowScene`) skip roads.
+
   P3b), the light grid's occlusion of lamps by roads.
 
 ## P3c: roads on the radar

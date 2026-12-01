@@ -6,7 +6,7 @@ import {
   PT_SHADOWS, SUN_TAN, LAMP_RADIUS, LIGHT_SUN, LIGHT_LAMP, LIGHT_MUZZLE, CONE_FAR, CONTACT_MAX_PX,
   lightTan, discSample, pixelRotation, penumbraWidth, penumbraPixels, sdBox, sdWedge, coneVisibility,
   minRatio, coneShadow, shadowBudget, MAX_SHADOW_LIGHTS, BUDGET_BAND, SHADOW_CULL, silhouetteDepth, solidDepth, coneRays, across, octEncode, octDecode, shadowWgsl, shadowDefines, CONTACT_WGSL,
-  CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT, coneHull, CONE_TMIN,
+  CONE_DEBUG, CONE_DBG, CONE_DBG_KINDS, CONE_DBG_TINT, coneHull, CONE_TMIN, sdTriangle,
 } from "./rtshadow.js";
 import { rayBox, rayWedge, slopePlane } from "../bvh.js";
 import { rtSource, rtWgsl } from "./raytrace.js";
@@ -91,6 +91,25 @@ test("penumbra width: the light's diameter through the blocker, growing with the
   }
   close(penumbraPixels(0.1, 10, 0.002), 5, 1e-9, "10 cm at 10 m, 2 mrad pixels: 5 px");
   assert.equal(penumbraPixels(10, 1, 0.002), 2 * CONTACT_MAX_PX, "capped: the blur's radius is half");
+});
+
+test("triangle distance (a road's face in the cone): the nearest of a dense sampling of it; the cone's WGSL handles triangles", () => {
+  const a = [0, 0, 0], b = [3, 0.5, 0], c = [1, 2, 1.5];
+  close(sdTriangle([1.3, 0.95, 0.6], a, b, c), 0, 1e-9, "on it");
+  const rng = ((s) => () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648))(9);
+  for (let i = 0; i < 60; i++) {
+    const p = [rng() * 6 - 1.5, rng() * 5 - 1.5, rng() * 5 - 1.5];
+    let best = Infinity;
+    for (let u = 0; u <= 1; u += 1 / 120) for (let v = 0; u + v <= 1 + 1e-12; v += 1 / 120) {
+      const q = [0, 1, 2].map((k) => a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]));
+      best = Math.min(best, Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]));
+    }
+    const d = sdTriangle(p, a, b, c);
+    assert.ok(d <= best + 1e-9 && d >= best - 0.03, `${p}: ${d} vs ${best}`);
+  }
+  const w = shadowWgsl("cone", false, true);
+  for (const s of ["if (q.tri) { return coneSdTri(", "if (q.tri) { // no thickness", "candLo(q), candHi(q)", "if (q.tri) { let i = c & 3u;", "if (q.tri) { e = "]) assert.ok(w.includes(s), s);
+  assert.ok(!/q\.tri|coneSdTri|triHit/.test(shadowWgsl("cone")), "none without roads");
 });
 
 test("box SDF: exact distance outside and inside; a wedge's too", () => {

@@ -238,6 +238,44 @@ export function packBox(out, o, b, kind, flags = 0) {
   out[o + 12] = b.org?.[0] ?? 0; out[o + 13] = b.org?.[1] ?? 0; out[o + 14] = b.org?.[2] ?? 0; out[o + 15] = flags;
 }
 
+// A static record (the map's structure, raytrace.js buildStatic): STAT_VEC4 vec4, a box or
+// wedge (packStatBox: packBox's 4, then zeros) or a triangle (packTri: a road's face,
+// engine/roadmesh.js roadMesh):
+//   0: v0.xyz, material index      1: v1.xyz, TRI_MARK (a box's row 1 .w is its ramp, >= 0)
+//   2: v2.xyz, n2.z                3: org.xyz (0), flags (FLAG_*, as a box's)
+//   4: uv0.xy, uv1.xy              5: uv2.xy, size.xy (the face's, roadMesh's face)
+//   6: n0.xyz, n2.x                7: n1.xyz, n2.y   (the corners' smoothed normals)
+export const STAT_VEC4 = 8, TRI_MARK = -1;
+export function packStatBox(out, o, b, kind, flags = 0) {
+  packBox(out, o, b, kind, flags);
+  out.fill(0, o + BOX_VEC4 * 4, o + STAT_VEC4 * 4);
+}
+// t: {v: [p0, p1, p2], n: [n0, n1, n2], uv: [uv0, uv1, uv2], size: [su, sv]}
+export function packTri(out, o, t, kind, flags = 0) {
+  const [a, b, c] = t.v, [na, nb, nc] = t.n, [ua, ub, uc] = t.uv;
+  out[o] = a[0]; out[o + 1] = a[1]; out[o + 2] = a[2]; out[o + 3] = kind;
+  out[o + 4] = b[0]; out[o + 5] = b[1]; out[o + 6] = b[2]; out[o + 7] = TRI_MARK;
+  out[o + 8] = c[0]; out[o + 9] = c[1]; out[o + 10] = c[2]; out[o + 11] = nc[2];
+  out[o + 12] = 0; out[o + 13] = 0; out[o + 14] = 0; out[o + 15] = flags;
+  out[o + 16] = ua[0]; out[o + 17] = ua[1]; out[o + 18] = ub[0]; out[o + 19] = ub[1];
+  out[o + 20] = uc[0]; out[o + 21] = uc[1]; out[o + 22] = t.size[0]; out[o + 23] = t.size[1];
+  out[o + 24] = na[0]; out[o + 25] = na[1]; out[o + 26] = na[2]; out[o + 27] = nc[0];
+  out[o + 28] = nb[0]; out[o + 29] = nb[1]; out[o + 30] = nb[2]; out[o + 31] = nc[1];
+}
+// The static records as trace / gridTrace take them: a box {min, max, kind, ramp, flags} or a
+// triangle {tri: [v0, v1, v2], min, max (its bounds), kind, flags}.
+export function unpackStatic(prims, n) {
+  return Array.from({ length: n }, (_, k) => {
+    const o = k * STAT_VEC4 * 4, kind = prims[o + 3], flags = prims[o + 15];
+    if (prims[o + 7] < 0) {
+      const tri = [0, 4, 8].map((r) => [prims[o + r], prims[o + r + 1], prims[o + r + 2]]);
+      const min = [0, 1, 2].map((a) => Math.min(tri[0][a], tri[1][a], tri[2][a])), max = [0, 1, 2].map((a) => Math.max(tri[0][a], tri[1][a], tri[2][a]));
+      return { tri, min, max, kind, flags };
+    }
+    return { min: [prims[o], prims[o + 1], prims[o + 2]], max: [prims[o + 4], prims[o + 5], prims[o + 6]], kind, ramp: prims[o + 7], flags };
+  });
+}
+
 // A wedge's sloped face as a plane: unit outward normal n (internal/sim SlopeNormal) and
 // c, inside where dot(n, p) <= c. The plane holds the box's low edge (the end the slope
 // starts from, at min y): a wedge rising towards +x (ramp 1) starts at min x.
@@ -331,10 +369,34 @@ export function rayWedge(o, d, b, plane, tmin = 0, tmax = Infinity) {
   return { t: tn, n };
 }
 
+// A triangle (Möller-Trumbore, both sides): {t, u, v (the barycentrics of v1, v2), n (its
+// unit normal, towards the ray's side)} for t in (tmin, tmax), or null. The barycentric bounds
+// have TRI_SLACK of slack so neighbouring faces leave no crack between them on the GPU's f32.
+export const TRI_SLACK = 1e-5;
+export function rayTri(o, d, v0, v1, v2, tmin = 0, tmax = Infinity) {
+  const e1 = sub(v1, v0), e2 = sub(v2, v0), pv = cross(d, e2), det = dot(e1, pv);
+  if (Math.abs(det) < 1e-12) return null;
+  const id = 1 / det, tv = sub(o, v0), u = dot(tv, pv) * id;
+  if (u < -TRI_SLACK || u > 1 + TRI_SLACK) return null;
+  const qv = cross(tv, e1), v = dot(d, qv) * id;
+  if (v < -TRI_SLACK || u + v > 1 + TRI_SLACK) return null;
+  const t = dot(e2, qv) * id;
+  if (!(t > tmin && t < tmax)) return null;
+  let n = cross(e1, e2);
+  const l = Math.hypot(n[0], n[1], n[2]), s = dot(n, d) > 0 ? -1 / l : 1 / l;
+  n = [n[0] * s, n[1] * s, n[2] * s];
+  return { t, u, v, n };
+}
+// a static record's hit (trace's and grid.js gridTrace's leaves)
+export function primHit(o, d, b, tmin, tmax) {
+  if (b.tri) { const h = rayTri(o, d, b.tri[0], b.tri[1], b.tri[2], tmin, tmax); return h && { t: h.t, n: h.n }; }
+  return b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, tmax) : boxHit(o, d, b, tmin, tmax);
+}
+
 export const axisNormal = (axis, sign) => { const n = [0, 0, 0]; n[axis] = sign; return n; };
 
-// Nearest hit of o + t*d in (tmin, tmax) over a BVH of boxes (b: the reordered box list,
-// as packed): {t, n, i} or null. The WGSL's twin: the nearer child first, the farther one
+// Nearest hit of o + t*d in (tmin, tmax) over a BVH of boxes and triangles (b: the
+// reordered record list, as packed: unpackStatic): {t, n, i} or null. The WGSL's twin: the nearer child first, the farther one
 // on the stack with its entry t (popped only while it is nearer than the best hit). steps
 // (optional, {nodes, prims}): adds the node box tests and primitive tests made, as the
 // heatmap (r_pt_accel_debug) counts them.
@@ -354,7 +416,7 @@ export function trace(bvh, boxes, o, d, tmin = 1e-4, tmax = Infinity, steps = nu
       for (let k = N[q + 3]; k < N[q + 3] + cnt; k++) {
         if (steps) steps.prims++;
         const b = boxes[k];
-        const h = b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, bt) : boxHit(o, d, b, tmin, bt);
+        const h = primHit(o, d, b, tmin, bt);
         if (h && h.t > tmin && h.t < bt) { best = { ...h, i: k }; bt = h.t; }
       }
     } else {
@@ -407,3 +469,5 @@ export function hitDifferential(D, t, n, dD) {
 export const pixelSpread = (fovY, height) => (2 * Math.tan(fovY / 2)) / height;
 export const coneWidth = (t, spread, cosAngle) => (t * spread) / Math.max(Math.abs(cosAngle), 0.05);
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];

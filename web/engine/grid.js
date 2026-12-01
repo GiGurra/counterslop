@@ -14,7 +14,7 @@
 // gridTrace is the twin of the WGSL walk (engine/gpu/raytrace.js gridTraversal): the same
 // cells in the same order, the same tests, the same counts (steps.nodes: cells visited,
 // steps.prims: primitives tested; the grid's own box counts as a node, as a BVH's root).
-import { rayWedge, slopePlane, rayBox, axisNormal } from "./bvh.js";
+import { rayWedge, slopePlane, rayBox, axisNormal, primHit } from "./bvh.js";
 
 export const GRID_BUILDS = ["grid", "grid2"];
 export const GRID_HDR = 3;
@@ -142,7 +142,7 @@ export function gridTrace(grid, boxes, o, d, tmin = 1e-4, tmax = Infinity, steps
       const k = N[N[10] * 4 + first + j];
       if (steps) steps.prims++;
       const b = boxes[k];
-      const h = b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, bt) : boxHitIn(o, d, b, tmin, bt);
+      const h = b.tri ? primHit(o, d, b, tmin, bt) : b.ramp > 0 ? rayWedge(o, d, b, slopePlane(b), tmin, bt) : boxHitIn(o, d, b, tmin, bt);
       if (h && h.t > tmin && h.t < bt) { best = { ...h, i: k }; bt = h.t; }
     }
     const tx = tExitOf(s);

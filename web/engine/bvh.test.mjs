@@ -4,7 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bvhBuild, BVH_BUILDS, bvhStats, mortonCode, accelText, trace, rayBox, rayWedge, slopePlane, packBox, BOX_VEC4, hitDifferential, pixelSpread, coneWidth, LEAF } from "./bvh.js";
+import { bvhBuild, BVH_BUILDS, bvhStats, mortonCode, accelText, trace, rayBox, rayWedge, slopePlane, packBox, BOX_VEC4, hitDifferential, pixelSpread, coneWidth, LEAF, rayTri, packTri, packStatBox, unpackStatic, primHit, STAT_VEC4, TRI_MARK, TRI_SLACK } from "./bvh.js";
 import { createPhysics } from "./physics.js";
 import { mulberry32 as createRng } from "../gen/rng.js";
 import { createHash } from "node:crypto";
@@ -174,6 +174,79 @@ test("packBox: bounds, material, ramp and slope plane, org and flags", () => {
   assert.deepEqual([...out.slice(12)], [1, 2, 3, 1]);
   packBox(out, 0, { min: [0, 0, 0], max: [1, 1, 1] }, 3);
   assert.deepEqual([...out.slice(7, 16)], [0, 0, 0, 0, 0, 0, 0, 0, 0]);
+});
+
+test("rayTri: hits from either side with the normal towards the ray, barycentrics; misses beside, edge-on and outside (tmin, tmax)", () => {
+  const A = [0, 0, 0], B = [2, 0, 0], C = [0, 0, 2]; // in y = 0, cross(B - A, C - A) points down
+  const down = rayTri([0.5, 3, 0.5], [0, -1, 0], A, B, C);
+  assert.ok(down && Math.abs(down.t - 3) < 1e-9);
+  assert.deepEqual(down.n.map((x) => x + 0), [0, 1, 0], "seen from above: up");
+  assert.ok(Math.abs(down.u - 0.25) < 1e-9 && Math.abs(down.v - 0.25) < 1e-9);
+  const up = rayTri([0.5, -1, 0.5], [0, 1, 0], A, B, C);
+  assert.ok(up && Math.abs(up.t - 1) < 1e-9 && up.n[1] === -1, "seen from below: down");
+  assert.equal(rayTri([1.5, 3, 1.5], [0, -1, 0], A, B, C), null, "beside the hypotenuse");
+  assert.equal(rayTri([-0.1, 3, 0.5], [0, -1, 0], A, B, C), null, "beside an edge");
+  assert.equal(rayTri([-1, 0, 0.5], [1, 0, 0], A, B, C), null, "in its plane");
+  assert.equal(rayTri([0.5, 3, 0.5], [0, -1, 0], A, B, C, 0, 3), null, "at tmax");
+  assert.equal(rayTri([0.5, 3, 0.5], [0, -1, 0], A, B, C, 3, 10), null, "at tmin");
+  assert.equal(rayTri([0.5, 3, 0.5], [0, 1, 0], A, B, C), null, "behind");
+  // on an edge and a corner: hit (the slack: two faces sharing the edge leave no crack)
+  for (const o of [[1, 3, 1], [0, 3, 0.7], [2, 3, 0], [1 + TRI_SLACK / 2, 3, 1]]) assert.ok(rayTri(o, [0, -1, 0], A, B, C), `edge ${o}`);
+  // a quad as two triangles: rays across their shared diagonal hit one of them
+  const D = [2, 0, 2];
+  for (let i = 0; i <= 50; i++) {
+    const x = 0.04 * i, o = [x, 1, x + 1e-7 * (i % 3 - 1)];
+    assert.ok(rayTri(o, [0, -1, 0], A, B, D) || rayTri(o, [0, -1, 0], A, D, C), `diagonal at ${x}`);
+  }
+});
+
+test("static records: a box packs as packBox then zeros, a triangle as its corners, uv, size and normals; unpackStatic tells them apart", () => {
+  const out = new Float32Array(2 * STAT_VEC4 * 4).fill(9);
+  packStatBox(out, 0, { min: [0, 0, 0], max: [1, 2, 3], ramp: 2 }, 5, 1);
+  const box = new Float32Array(BOX_VEC4 * 4);
+  packBox(box, 0, { min: [0, 0, 0], max: [1, 2, 3], ramp: 2 }, 5, 1);
+  assert.deepEqual([...out.slice(0, 16)], [...box]);
+  assert.deepEqual([...out.slice(16, 32)], Array(16).fill(0));
+  const t = { v: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], n: [[0, 0, 1], [0, 0.6, 0.8], [0.6, 0, 0.8]], uv: [[0, 0], [1, 0], [0, 1]], size: [4, 2] };
+  packTri(out, STAT_VEC4 * 4, t, 7);
+  const r = out.slice(STAT_VEC4 * 4);
+  assert.deepEqual([...r.slice(0, 16)], [0, 0, 0, 7, 1, 0, 0, TRI_MARK, 0, 1, 0, Math.fround(0.8), 0, 0, 0, 0]);
+  assert.deepEqual([...r.slice(16, 24)], [0, 0, 1, 0, 0, 1, 4, 2]);
+  assert.deepEqual([...r.slice(24, 32)].map((x) => +x.toFixed(6)), [0, 0, 1, 0.6, 0, 0.6, 0.8, 0]);
+  const [b, tri] = unpackStatic(out, 2);
+  assert.deepEqual(b, { min: [0, 0, 0], max: [1, 2, 3], kind: 5, ramp: 2, flags: 1 });
+  assert.deepEqual(tri, { tri: t.v, min: [0, 0, 0], max: [1, 1, 0], kind: 7, flags: 0 });
+});
+
+test("a BVH over boxes and triangles (every build) traces what a test of every record finds", () => {
+  const rng = createRng(11), prims = [];
+  for (let i = 0; i < 60; i++) {
+    const c = [rng() * 40 - 20, rng() * 10, rng() * 40 - 20], s = [0.5 + rng() * 3, 0.5 + rng() * 3, 0.5 + rng() * 3];
+    prims.push({ min: c, max: c.map((v, a) => v + s[a]), ramp: i % 7 === 0 ? 1 + (i % 4) : 0 });
+  }
+  for (let i = 0; i < 300; i++) { // a curved strip of road, and loose ones
+    const c = [rng() * 40 - 20, rng() * 12, rng() * 40 - 20], e = () => [rng() * 4 - 2, rng() * 4 - 2, rng() * 4 - 2].map((v, a) => c[a] + v);
+    const tri = [c, e(), e()];
+    prims.push({ tri, min: [0, 1, 2].map((a) => Math.min(...tri.map((p) => p[a]))), max: [0, 1, 2].map((a) => Math.max(...tri.map((p) => p[a]))) });
+  }
+  const bounds = boundsOf(prims);
+  let hits = 0, triHits = 0;
+  for (const method of BVH_BUILDS) {
+    const bvh = bvhBuild(bounds, prims.length, method), sorted = [...bvh.order].map((i) => prims[i]);
+    const r = createRng(5);
+    for (let i = 0; i < 300; i++) {
+      const o = [r() * 50 - 25, r() * 16 - 2, r() * 50 - 25], d = norm([r() - 0.5, r() - 0.5, r() - 0.5]);
+      let want = null;
+      for (const p of prims) { const h = primHit(o, d, p, 1e-4, want ? want.t : Infinity); if (h && (!want || h.t < want.t)) want = h; }
+      const got = trace(bvh, sorted, o, d, 1e-4, Infinity);
+      if (!want) { assert.equal(got, null, `${method} ray ${i}`); continue; }
+      hits++;
+      if (sorted[got.i].tri) triHits++;
+      assert.ok(got && Math.abs(got.t - want.t) < 1e-9, `${method} ray ${i}: ${got?.t} vs ${want.t}`);
+      assert.deepEqual(got.n, want.n, `${method} ray ${i}`);
+    }
+  }
+  assert.ok(hits > 150 && triHits > 60, `${hits} hits, ${triHits} on triangles`);
 });
 
 // The raster's fwidth(world) at a pixel: the difference of the hits of neighbouring pixel

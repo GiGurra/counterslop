@@ -1,7 +1,7 @@
 // The ray tracer (r_renderer pathtrace, docs/raytrace.md), phase 1: a compute pass on the
 // WebGPU backend (engine/gpu/renderer.js runs it in place of its raster scene pass) that
-// casts one primary ray per pixel through a BVH of the map's boxes and wedges (built once
-// per map) and one of the frame's dynamic boxes (players' parts, movers, cars: rebuilt every
+// casts one primary ray per pixel through a BVH of the map's boxes, wedges and road
+// triangles (built once per map) and one of the frame's dynamic boxes (players' parts, movers, cars: rebuilt every
 // frame), shades the hit with the same materials and lighting as the raster (engine/shaders.js
 // rtLibrary, translated by wgsl.js's compute option) with shadow rays for the sun, the map's
 // lamps and the dynamic (muzzle) lights; ambient and sky visibility stay the light grid's.
@@ -22,7 +22,8 @@
 // Not in phase 1 (docs/raytrace.md): bounces / GI, temporal accumulation, traced
 // decals / casings / see-through solids, the lamps' and muzzle lights' shadows on them.
 import { gridBuild, GRID_BUILDS } from "../grid.js";
-import { bvhBuild, BVH_BUILDS, packBox, packDynBox, packSolid, solidBounds, BOX_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY } from "../bvh.js";
+import { bvhBuild, BVH_BUILDS, packStatBox, packTri, packDynBox, packSolid, solidBounds, STAT_VEC4, DYN_VEC4, FLAG_LID, FLAG_NO_SHADOW, FLAG_SHADOW_ONLY, TRI_SLACK } from "../bvh.js";
+import { roadHulls, roadMesh } from "../roadmesh.js";
 import { bitMatrix } from "../instanced.js";
 import { rtLibrary, RT_ROOTS } from "../shaders.js";
 import { fwidthCounts, DERIV_SLOTS } from "./wgsl.js";
@@ -63,6 +64,27 @@ const RT_STRUCT = `struct RT {
   shadowRays: u32, dbgKinds: u32, shadowLights: u32, shadowRest: u32,
 }`;
 export const RT_UNIFORM_BYTES = 16 * 4 + 64 + 16 + 16 + 16 + 16;
+
+// The triangles' ray test (WGSL: rtWgsl's and the cone's, with tris only).
+const TRI_HIT = `// A triangle (bvh.js packTri, rayTri: Möller-Trumbore, both sides): (t, u, v), the
+// barycentrics of v1 and v2; t INF: a miss, or not in (tmin, tmax).
+fn triHit(v0: vec3f, v1: vec3f, v2: vec3f, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> vec3f {
+  let e1 = v1 - v0; let e2 = v2 - v0;
+  let pv = cross(d, e2);
+  let det = dot(e1, pv);
+  if (abs(det) < 1.0e-12) { return vec3f(INF, 0.0, 0.0); }
+  let id = 1.0 / det;
+  let tv = o - v0;
+  let u = dot(tv, pv) * id;
+  if (u < -${TRI_SLACK} || u > 1.0 + ${TRI_SLACK}) { return vec3f(INF, 0.0, 0.0); }
+  let qv = cross(tv, e1);
+  let v = dot(d, qv) * id;
+  if (v < -${TRI_SLACK} || u + v > 1.0 + ${TRI_SLACK}) { return vec3f(INF, 0.0, 0.0); }
+  let t = dot(e2, qv) * id;
+  if (t <= tmin || t >= tmax) { return vec3f(INF, 0.0, 0.0); }
+  return vec3f(t, u, v);
+}
+`;
 
 // A traversal of one BVH (nodes N, records P of `stride` vec4) as WGSL, named suffix:
 // trace<suffix>(o, d, inv, tmin, tmax, anyHit) -> vec2f(t, record or -1). heat (the
@@ -199,7 +221,10 @@ function gridTraversal(suffix, N, test, heat = false) {
 // 0 leaves the WGSL as it was without it.
 // walk: how the static and the dynamic structure are walked ({stat, dyn}: "bvh", or "grid" for
 // both grids, accelWalk): the BVH by default.
-export const rtWgsl = (mode = "hard", budget = false, heat = 0, walk = BVH_WALK) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
+// tris: the static structure holds triangles (a map's roads: buildStatic's tris > 0); without,
+// the WGSL is the boxes' alone (SwiftShader's compiler has a size it crashes past: lab_lights'
+// lamps are near it).
+export const rtWgsl = (mode = "hard", budget = false, heat = 0, walk = BVH_WALK, tris = false) => `//@ engine/gpu/raytrace.js (hand-written: rays, traversal, the entry point)
 ${RT_STRUCT}
 @group(2) @binding(0) var<uniform> rt: RT;
 @group(2) @binding(1) var<storage, read> sNodes: array<vec4f>;
@@ -255,10 +280,13 @@ fn boxHit(a: vec4f, b: vec4f, pl: vec4f, o: vec3f, d: vec3f, inv: vec3f, tmin: f
   if (tn > tf || tn <= tmin || tn >= tmax) { return BoxHit(INF, n); }
   return BoxHit(tn, n);
 }
+${tris ? TRI_HIT : ""}// A static record (bvh.js STAT_VEC4): a box or wedge, or (tris) a triangle (row 1 .w < 0).
 fn statT(k: u32, o: vec3f, d: vec3f, inv: vec3f, tmin: f32, tmax: f32, anyHit: bool) -> f32 {
-  let base = k * ${BOX_VEC4}u;
+  let base = k * ${STAT_VEC4}u;
   if (rt.cut != 0u && (u32(sPrims[base + 3u].w) & ${FLAG_LID}u) != 0u) { return INF; }
-  return boxHit(sPrims[base], sPrims[base + 1u], sPrims[base + 2u], o, d, inv, tmin, tmax).t;
+${tris ? `  let b = sPrims[base + 1u];
+  if (b.w < 0.0) { return triHit(sPrims[base].xyz, b.xyz, sPrims[base + 2u].xyz, o, d, tmin, tmax).x; }
+  return boxHit(sPrims[base], b, sPrims[base + 2u], o, d, inv, tmin, tmax).t;` : `  return boxHit(sPrims[base], sPrims[base + 1u], sPrims[base + 2u], o, d, inv, tmin, tmax).t;`}
 }
 // A solid: its unit cube in its own space (rows r0..r2: world -> cube). n in world space.
 fn solidHit(base: u32, o: vec3f, d: vec3f, tmin: f32, tmax: f32) -> BoxHit {
@@ -303,7 +331,7 @@ fn rtShadow(o: vec3f, d: vec3f, tmax: f32) -> f32 {
   return 1.0;
 }
 
-${shadowWgsl(mode, budget)}
+${shadowWgsl(mode, budget, tris)}
 ${heat ? heatOut(heat) : outWgsl(mode)}
 
 // The face of a box a hit is on, as engine/boxmesh.js lays its uv out: x faces u=z v=y,
@@ -400,13 +428,21 @@ fn _cs(@builtin(global_invocation_id) gid: vec3u) {
     depth = depthOf(p);
     hdist = hd.x;
   } else if (hs.y >= 0.0) {
-    let base = u32(hs.y) * ${BOX_VEC4}u;
+    let base = u32(hs.y) * ${STAT_VEC4}u;
     let a = sPrims[base]; let b = sPrims[base + 1u];
-    let h = boxHit(a, b, sPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
     let p = rt.eye + d * hs.x;
+${tris ? `    if (b.w < 0.0) {
+      let h = shadeTri(base, p, hs.x / len, D, dDx, dDy, spread);
+      col = h.col; hn = h.n;
+    } else {
+      let h = boxHit(a, b, sPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
+      col = shadeBox(a, b, sPrims[base + 3u], h.n, p, hs.x / len, D, dDx, dDy, spread);
+      hn = h.n;
+    }` : `    let h = boxHit(a, b, sPrims[base + 2u], rt.eye, d, inv, 0.0, INF);
     col = shadeBox(a, b, sPrims[base + 3u], h.n, p, hs.x / len, D, dDx, dDy, spread);
+    hn = h.n;`}
     depth = depthOf(p);
-    hn = h.n; hdist = hs.x;
+    hdist = hs.x;
   } else if (rt.underwater != 0u) {
     col = rt.fogCol;
   } else {
@@ -430,6 +466,46 @@ fn shadeBox(a: vec4f, b: vec4f, org: vec4f, n: vec3f, p: vec3f, tD: f32, D: vec3
     if (_fw_rtDerivFailed()) { atomicAdd(&rtStats[0], 1u); }
   }
   return c;
+}
+
+${tris ? SHADE_TRI : ""}`;
+
+// A hit on a triangle's shading (rtWgsl with tris).
+const SHADE_TRI = `// A hit on a road triangle (bvh.js packTri) at p: its barycentrics by the plane's dual basis
+// (g1, g2: the gradients of v1's and v2's), the smoothed normal and the face uv interpolated,
+// the neighbouring pixels' points on its plane and their uv (the uv's gradient along dpx,
+// dpy), then shadeBox's material and lighting. n: the shading normal, on the ray's side (as
+// the geometric one: a hull's face seen from inside is lit as its outside).
+struct TriShade { col: vec3f, n: vec3f }
+fn shadeTri(base: u32, p: vec3f, tD: f32, D: vec3f, dDx: vec3f, dDy: vec3f, spread: f32) -> TriShade {
+  let r0 = sPrims[base]; let r1 = sPrims[base + 1u]; let r2 = sPrims[base + 2u];
+  let r4 = sPrims[base + 4u]; let r5 = sPrims[base + 5u]; let r6 = sPrims[base + 6u]; let r7 = sPrims[base + 7u];
+  let e1 = r1.xyz - r0.xyz; let e2 = r2.xyz - r0.xyz;
+  let ng0 = cross(e1, e2);
+  let gg = max(dot(ng0, ng0), 1.0e-30);
+  let g1 = cross(e2, ng0) / gg; let g2 = cross(ng0, e1) / gg;
+  let q = p - r0.xyz;
+  let b1 = dot(q, g1); let b2 = dot(q, g2); let b0 = 1.0 - b1 - b2;
+  let side = select(1.0, -1.0, dot(ng0, D) > 0.0);
+  let ng = ng0 * (side / sqrt(gg));
+  let ns = r6.xyz * b0 + r7.xyz * b1 + vec3f(r6.w, r7.w, r2.w) * b2;
+  let n = select(ng, normalize(ns) * side, dot(ns, ns) > 1.0e-12);
+  let du1 = r4.zw - r4.xy; let du2 = r5.xy - r4.xy;
+  let uv = r4.xy + du1 * b1 + du2 * b2;
+  let dn = dot(D, ng);
+  let dpx = tD * (dDx - (dot(dDx, ng) / dn) * D);
+  let dpy = tD * (dDy - (dot(dDy, ng) / dn) * D);
+  let du = du1 * dot(dpx, g1) + du2 * dot(dpx, g2);
+  let dv = du1 * dot(dpy, g1) + du2 * dot(dpy, g2);
+  let dist = tD * length(D);
+  let cone = dist * spread / max(abs(dn) / length(D), 0.05);
+  let k = i32(r0.w + 0.5);
+  let c = rtShadeMap(p, sPrims[base + 3u].xyz, n, vec4f(uv, r5.zw), k, dpx, du, dpy, dv, cone, rt.aa);
+  if (rt.aa == 1 && rtMatDerivs(k)) {
+    atomicAdd(&rtStats[1], 1u);
+    if (_fw_rtDerivFailed()) { atomicAdd(&rtStats[0], 1u); }
+  }
+  return TriShade(c, n);
 }
 `;
 
@@ -541,23 +617,69 @@ export function staticBoxes(map, kindIndex) {
   const surfaces = (map.water || []).map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
   return [...below.map((b) => [b, 0]), ...surfaces.map((b) => [b, 0]), ...lid.map((b) => [b, FLAG_LID])].filter(([b]) => b.kind in kindIndex);
 }
-// The map's static primitives (boxes, wedges, water surfaces, the lid above the cut),
-// in BVH order, built by method (r_pt_accel: bvh.js BVH_BUILDS): {nodes, prims, count,
-// depth, nodeCount, bytes (nodes + records)}.
+// The map's road faces as the static structure's triangles (roadmesh.js: the faces the
+// raster draws; a road on a material the look doesn't have left out, as boxes are): {mesh
+// (roadMesh's arrays), idx (its triangles' corners, 3 a triangle, ones of no area out)}.
+// Roads are never above the cut (never lid). Kept per map and kindIndex (roadMesh is ~0.25 s
+// on lab_stunt's 100k triangles: a new r_pt_accel rebuilds without it).
+const trisCache = new WeakMap();
+export function staticTris(map, kindIndex) {
+  const hit = trisCache.get(map);
+  if (hit?.kindIndex === kindIndex) return hit.tris;
+  const tris = staticTrisOf(map, kindIndex);
+  trisCache.set(map, { kindIndex, tris });
+  return tris;
+}
+function staticTrisOf(map, kindIndex) {
+  const hulls = roadHulls(map).filter((h) => h.mat in kindIndex);
+  if (!hulls.length) return { mesh: null, idx: new Uint32Array(0) };
+  const mesh = roadMesh(hulls, (h) => kindIndex[h.mat]), P = mesh.pos, src = mesh.idx;
+  const idx = new Uint32Array(src.length);
+  let n = 0;
+  for (let i = 0; i < src.length; i += 3) {
+    const a = src[i] * 3, b = src[i + 1] * 3, c = src[i + 2] * 3;
+    const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2];
+    const vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
+    const cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx;
+    if (!(cx * cx + cy * cy + cz * cz > 1e-14)) continue;
+    idx[n++] = src[i]; idx[n++] = src[i + 1]; idx[n++] = src[i + 2];
+  }
+  return { mesh, idx: idx.subarray(0, n) };
+}
+// The map's static primitives (boxes, wedges, water surfaces, the lid above the cut, then
+// the roads' triangles), in BVH order, built by method (r_pt_accel: bvh.js BVH_BUILDS):
+// {nodes, prims (STAT_VEC4 a record), count, tris (how many of them are triangles), depth,
+// nodeCount, bytes (nodes + records)}.
 export function buildStatic(map, kindIndex, method = "sah") {
   const all = staticBoxes(map, kindIndex);
-  const bounds = new Float32Array(all.length * 6);
+  const { mesh, idx } = staticTris(map, kindIndex);
+  const nb = all.length, nt = idx.length / 3, count = nb + nt;
+  const bounds = new Float32Array(count * 6);
   all.forEach(([b], i) => bounds.set([...b.min, ...b.max], i * 6));
-  const prims = new Float32Array(Math.max(1, all.length) * BOX_VEC4 * 4);
-  if (walkOf(method) === "grid") { // the records in map order; the cells list them
-    const g = gridBuild(bounds, all.length, method === "grid2");
-    all.forEach(([b, fl], k) => packBox(prims, k * BOX_VEC4 * 4, b, kindIndex[b.kind], fl));
-    return { nodes: g.nodes, prims, count: all.length, depth: method === "grid2" ? 2 : 1, method, nodeCount: g.cells, refs: g.refs, bytes: g.nodes.byteLength + prims.byteLength };
+  for (let t = 0; t < nt; t++) {
+    const o = (nb + t) * 6;
+    for (let a = 0; a < 3; a++) {
+      const x = mesh.pos[idx[t * 3] * 3 + a], y = mesh.pos[idx[t * 3 + 1] * 3 + a], z = mesh.pos[idx[t * 3 + 2] * 3 + a];
+      bounds[o + a] = Math.min(x, y, z); bounds[o + 3 + a] = Math.max(x, y, z);
+    }
   }
-  const bvh = bvhBuild(bounds, all.length, method);
-  bvh.order.forEach((i, k) => packBox(prims, k * BOX_VEC4 * 4, all[i][0], kindIndex[all[i][0].kind], all[i][1]));
+  const prims = new Float32Array(Math.max(1, count) * STAT_VEC4 * 4);
+  const v3 = (arr, x) => [arr[x * 3], arr[x * 3 + 1], arr[x * 3 + 2]];
+  const pack = (i, k) => {
+    const o = k * STAT_VEC4 * 4;
+    if (i < nb) { packStatBox(prims, o, all[i][0], kindIndex[all[i][0].kind], all[i][1]); return; }
+    const c = [idx[(i - nb) * 3], idx[(i - nb) * 3 + 1], idx[(i - nb) * 3 + 2]], F = mesh.face;
+    packTri(prims, o, { v: c.map((x) => v3(mesh.pos, x)), n: c.map((x) => v3(mesh.nrm, x)), uv: c.map((x) => [F[x * 4], F[x * 4 + 1]]), size: [F[c[0] * 4 + 2], F[c[0] * 4 + 3]] }, mesh.kind[c[0]]);
+  };
+  if (walkOf(method) === "grid") { // the records in map order; the cells list them
+    const g = gridBuild(bounds, count, method === "grid2");
+    for (let i = 0; i < count; i++) pack(i, i);
+    return { nodes: g.nodes, prims, count, tris: nt, depth: method === "grid2" ? 2 : 1, method, nodeCount: g.cells, refs: g.refs, bytes: g.nodes.byteLength + prims.byteLength };
+  }
+  const bvh = bvhBuild(bounds, count, method);
+  bvh.order.forEach((i, k) => pack(i, k));
   const nodes = bvh.nodes.length ? bvh.nodes : new Float32Array(8);
-  return { nodes, prims, count: all.length, depth: bvh.depth, method, nodeCount: nodes.length / 8, bytes: nodes.byteLength + prims.byteLength };
+  return { nodes, prims, count, tris: nt, depth: bvh.depth, method, nodeCount: nodes.length / 8, bytes: nodes.byteLength + prims.byteLength };
 }
 
 // The frame's dynamic primitives: movers' moving parts (map materials), the opaque solids
@@ -649,8 +771,8 @@ export function rtUniforms(buf, { cam, W, H, spread, aa, vp, cut, ovN, ovBase, u
 
 // The shading library for a map's materials (lit: the light-grid variant) and a shadow
 // variant (r_pt_shadows), its fwidth record slots and the materials that need them.
-// heat: the traversal heatmap's mode (r_pt_accel_debug; 0 none).
-export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 0, walk = BVH_WALK) {
+// heat: the traversal heatmap's mode (r_pt_accel_debug; 0 none). tris: rtWgsl's.
+export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 0, walk = BVH_WALK, tris = false) {
   const defs = [...(lit ? ["HAS_LIGHTS"] : []), ...shadowDefines(mode, budget)];
   const probe = rtLibrary(look.palette, look.materials, defs, used, look.sky);
   const counts = fwidthCounts(probe, { defines: ["RT_SHADOWS", ...defs], name: "rt" });
@@ -661,5 +783,5 @@ export function rtSource(look, used, lit, mode = "hard", budget = false, heat = 
     if (c > 0) { kinds.add(i); max.push(c); }
   });
   const slots = Math.min(DERIV_SLOTS, Math.max(...max));
-  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget, heat, walk) };
+  return { src: rtLibrary(look.palette, look.materials, defs, used, look.sky, kinds), slots, kinds, roots: RT_ROOTS, wgsl: rtWgsl(mode, budget, heat, walk, tris) };
 }

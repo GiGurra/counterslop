@@ -805,11 +805,11 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function rtProgram(lit) {
     const heat = heatMode(), mode = heat ? heatShadowMode(shadowMode()) : shadowMode(), budget = shadowLights() > 0; // the budget: its own pipelines (RT_BUDGET)
     const walk = { stat: walkOf(accelOf()), dyn: walkOf(accelDynOf()) };
-    const wk = `${walk.stat === "grid" ? "+grid" : ""}${walk.dyn === "grid" ? "+dgrid" : ""}`;
+    const wk = `${walk.stat === "grid" ? "+grid" : ""}${walk.dyn === "grid" ? "+dgrid" : ""}${rt.tris ? "+tris" : ""}`; // tris: the map's roads (raytrace.js rtWgsl)
     const key = `${+lit}|${mode}|${+budget}|${usedKey}${heat ? `|heat${heat}` : ""}${wk}`;
     if (!rt.progs[key]) {
       const t0 = performance.now();
-      const src = rtSource(look, usedKinds, lit, mode, budget, heat, walk);
+      const src = rtSource(look, usedKinds, lit, mode, budget, heat, walk, !!rt.tris);
       rt.progs[key] = computeProgram(`pathtrace${+lit}-${mode}${budget ? "+budget" : ""}${heat ? `+heat${heat}` : ""}${wk}[${usedKinds?.size ?? "all"} materials]`, src.src, { roots: src.roots, wgsl: src.wgsl, slots: src.slots, g2: mode === "contact" ? G2_CONTACT : mode === DENOISE ? G2_DENOISE : G2, async: !ctx.syncLoad });
       rt.progs[key].mode = mode;
       rt.progs[key].budget = budget;
@@ -839,7 +839,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     rt.sNodes?.destroy(); rt.sPrims?.destroy(); rt.sNodes = rt.sPrims = null;
     rt.sNodes = storageFor(null, st.nodes);
     rt.sPrims = storageFor(null, st.prims);
-    rt.statN = st.count; rt.statDepth = st.depth;
+    rt.statN = st.count; rt.statDepth = st.depth; rt.tris = st.tris > 0;
     rt.map = map; rt.accel = st.method; rt.statNodes = st.nodeCount; rt.statBytes = st.bytes;
     rt.boxes = map.boxes; rt.movers = map.movers || [];
     const t1 = performance.now();
