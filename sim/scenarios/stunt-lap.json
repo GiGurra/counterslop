@@ -1,0 +1,304 @@
+{
+ "description": "rc_infinite_loop's stunts on the rigid-body cars (docs/stunt-racing.md P6a, P6d), driven by physics: alice spectates a race of one bot (the pilot, internal/pilot) and a shot of each stunt is taken from a camera beside it as the car reaches it (waitState on where the followed car is drawn, testapi observed; the spectators' chase camera does not turn with a car over a loop's top yet): over the loop's top, upside down in the corkscrew on the bridge, banked on the 80° wall corner, in the air off the kicker over the gap, and down on the landing's knoll",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "join": true
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_round_restart_delay 30; mp_race_races 1; mp_respawn 0; bot_difficulty 3"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "bot_add_vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "spectator"
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "observe",
+   "args": [
+    {
+     "mode": "chase",
+     "next": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "observed.1": [
+      ">",
+      42
+     ]
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      60,
+      44,
+      -88
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.05
+    }
+   ]
+  },
+  {
+   "snapshot": "loop-top",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "observed.1": [
+      ">",
+      56
+     ]
+    },
+    90000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      243,
+      52,
+      -394
+     ],
+     "yaw": -1.33,
+     "pitch": 0.05
+    }
+   ]
+  },
+  {
+   "snapshot": "corkscrew",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "observed.0": [
+      "~",
+      [
+       358,
+       5
+      ]
+     ],
+     "observed.2": [
+      "~",
+      [
+       -276,
+       5
+      ]
+     ]
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      352,
+      53,
+      -311
+     ],
+     "yaw": -2.67,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "snapshot": "jump",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "observed.0": [
+      "~",
+      [
+       346,
+       5
+      ]
+     ],
+     "observed.2": [
+      "~",
+      [
+       -264,
+       5
+      ]
+     ]
+    },
+    20000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      352,
+      53,
+      -311
+     ],
+     "yaw": -2.67,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "snapshot": "landing",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "observed.0": [
+      "~",
+      [
+       -232,
+       6
+      ]
+     ],
+     "observed.2": [
+      "~",
+      [
+       -38,
+       6
+      ]
+     ]
+    },
+    90000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -199,
+      40,
+      -53
+     ],
+     "yaw": 1.9,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "snapshot": "wall-corner",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "bot_kick"
+   ]
+  }
+ ]
+}

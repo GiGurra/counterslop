@@ -423,6 +423,11 @@ lab_stunt, then rc_infinite_loop, rc_merge_train and rc_hotfix_highway); with ev
 on it the glued model (`carglue.go`) and the switch are gone: every map with roads runs
 the rigid body, every map without the classic car (untouched).
 
+- State (sim `Car`, replicated exact in the driver's self-snapshot and predicted from
+  the same generated code): position, velocity, orientation `Q` (a quaternion: it can
+  be upside down), angular velocity `W` (world frame), the wheels' contacts (`Contact`
+  bits) and compression (`Comp`), `Hold` (what holds it to the road: the summed normal
+  load per mass, m/s²), `Flip`, plus the classic car's fields (HP, boost, upgrades).
 - A box-inertia body (`inertia` scale in cars.json) stepped in 8 fixed sub-steps per
   tick (semi-implicit Euler, gyroscopic term). Gravity is 20 m/s² straight down,
   everywhere: no sticking.
@@ -445,16 +450,18 @@ the rigid body, every map without the classic car (untouched).
   and the other cars' discs, with restitution and friction impulses. It lies flat on
   its roof. (Three wide spheres first: the car rolled on them like a ball, sank its
   wheel probes under the floor and the bump stops launched it 5 m up.)
-- `Flip` counts only while the car is stopped on its roof or side (`CarFlipWreck`,
-  1.5 s); `World.CarFlipLimit` gives the server each model's limit.
+- `Flip` counts only while the car is stopped on its roof or side; at `CarFlipWreck`
+  (1.5 s) the server wrecks it. A car still for 3 s with a wheel off the ground (hung on
+  a rail) is a wreck too in a race (`carHung`, P6d); the world's bounds count the roads'
+  hulls (`outOfWorld`, P6d).
+- Boost pads (P6b): a wheel on a pad's deck pushes the car along the ground's plane at
+  40 m/s² up to the pad's speed.
 - Measured on lab_stunt: coasting conserves ½v² + g·y through the loop; a coasting
   buggy leaves the loop's ceiling at 11 m. Held at a speed by the throttle, the buggy
   clears the loop from 13 m/s (15 pinned; 12 falls: the top needs v²/r ≥ g, 12 m/s at
-  its 7.2 m radius, and the 15 m climb costs more than the engine puts back). Every type holding W clears the loop, the
-  jump, the spiral and the banked corner; none clears the wall ride (a straight plank
-  at 80°) or the 7 m barrel roll at run-up speed (`TestStuntBeyondRunUp` pins that until
-  the stunts are rebuilt). The hovercraft leaves the kicker nose down (its rear wheels
-  are last on the ramp) and lands past the 24 m landing slope at 28.5 m/s.
+  its 7.2 m radius, and the 15 m climb costs more than the engine puts back). The
+  speeds each type clears each stunt at: P6c. (Before the stunts were rebuilt for it
+  none cleared the straight 80° wall plank or the 7 m barrel roll: P6b replaced both.)
 
 ## P6b: boost pads and the curved wall ride
 
@@ -552,6 +559,23 @@ the table above:
   still with a wheel off the ground (a tank bumped onto a rail at 26 m/s sat there on two
   wheels; neither the bots' back-off nor a player frees that) puts its driver back on
   the last gate, as a car on its roof does (TestCarHungIsAWreck).
+- **The loop under load** (TestInfiniteLoopLoopLoad, `Car.Hold` in g, on the pilot from
+  the grid): over the top every type is held on by 1.4-3.2 g, near v²/r − g at the top's
+  7.2 m radius (the centre of mass rides inside it: the tall tank more), and the peak is
+  on the way down (faster, the radius still tight), 7-9 g:
+
+  | type | in | over the top | held on by | peak |
+  |------|----|--------------|------------|------|
+  | buggy | 23.7 m/s | 18.9 m/s | 1.40 g | 6.8 g |
+  | racecar | 25.2 m/s | 18.0 m/s | 1.53 g (downforce) | 6.9 g |
+  | tank | 26.3 m/s | 19.1 m/s | 2.08 g | 7.5 g |
+  | hovercraft | 28.1 m/s | 24.3 m/s | 3.24 g | 8.9 g |
+- Scenario `stunt-lap`: a bot races rc_infinite_loop on the rigid model; a shot of each
+  stunt as its car gets there (waitState on where the followed car is drawn): upside down
+  over the loop's top, turned on the corkscrew, in the air over the gap, down on the
+  knoll, on the 80° wall corner. (The spectators' chase camera does not yet turn with a
+  car over a loop's top as the driver's does, carcam.js stuntFrame: it ends up in the
+  deck; the shots use cameras beside the stunts.)
 - The closure solver starts from the pinned solution (from zero it ran to NaN on the new
   layout; TestInfiniteLoopClosure fails on a NaN now).
 

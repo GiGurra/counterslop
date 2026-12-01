@@ -471,3 +471,64 @@ func TestInfiniteLoopLandings(t *testing.T) {
 		}
 	}
 }
+
+// rc_infinite_loop's loop under load (the rigid cars, Car.Hold: the summed
+// normal load per mass): every type, on the pilot from the grid, comes over
+// the top held on by at least 0.5 g (v²/r − g at the top's 7.2 m radius, the
+// centre of mass a little inside it), and nothing spikes past 10 g (the peak
+// is on the way down, faster, the radius still tight: 7-9 g).
+func TestInfiniteLoopLoopLoad(t *testing.T) {
+	b, err := os.ReadFile("../../../web/assets/cars.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct{ Cars []*sim.CarSpec }
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatal(err)
+	}
+	m := RcInfiniteLoop()
+	up, _ := InfiniteLoopRoads()
+	s0, s1 := 0.0, 0.0
+	for _, p := range up.Pieces {
+		if p.Kind == prefabs.KindLoop && p.Pitch != 0 { // the helix (not its lead-in turns)
+			s1 = s0 + p.Len
+			break
+		}
+		s0 += p.Len
+	}
+	w := sim.NewWorld(&m)
+	for _, sp := range f.Cars {
+		car := sim.NewCar(sp, sim.Vec3(m.Cars[0].Pos), m.Cars[0].Yaw)
+		pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
+		speed := func() float64 {
+			return math.Sqrt(car.Vel[0]*car.Vel[0] + car.Vel[1]*car.Vel[1] + car.Vel[2]*car.Vel[2])
+		}
+		peak, topY, topHold, topV, vIn := 0.0, math.Inf(-1), 0.0, 0.0, 0.0
+		for range 3000 {
+			in, _ := pl.Input(sp, car, 0)
+			w.StepCar(sp, car, in, 0.01)
+			s := pl.L.F[pl.I].S
+			if s < s0 {
+				vIn = speed()
+				continue
+			}
+			if s > s1 {
+				break
+			}
+			peak = math.Max(peak, car.Hold)
+			if car.Pos[1] > topY {
+				topY, topHold, topV = car.Pos[1], car.Hold, speed()
+			}
+		}
+		t.Logf("%-10s in at %.1f m/s, over the top at %.1f m/s held by %.2f g, peak %.1f g", sp.ID, vIn, topV, topHold/sim.CarGrav, peak/sim.CarGrav)
+		if topY-InfiniteLoopY < 12 {
+			t.Errorf("%s: never reached the loop's top (%.1f m up)", sp.ID, topY-InfiniteLoopY)
+		}
+		if topHold < 0.5*sim.CarGrav {
+			t.Errorf("%s: held on by %.2f g over the top (want 0.5 or more)", sp.ID, topHold/sim.CarGrav)
+		}
+		if peak > 10*sim.CarGrav {
+			t.Errorf("%s: %.1f g in the loop", sp.ID, peak/sim.CarGrav)
+		}
+	}
+}
