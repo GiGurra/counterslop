@@ -113,15 +113,20 @@ type World struct {
 	cur      []content.Box      // their boxes at its end: collided with like Boxes
 	peer     []content.Box      // the peers' hulls this body collides with in the current Step
 	ghost    []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
-	riding   bool               // the body is carried by a mover in this sub-step
-	onRamp   bool               // moveV put the body on a walkable wedge (wedge.go)
-	frames   []*World           // the world turned into each gravity's frame (gravity.go), built when first used
-	keepCur  bool               // a frame world (gravity.go frame): w.cur is its own
-	fg       int                // a frame world: the gravity it is turned into (GravDown: the world itself); its movers are turned in per sub-step (movers.go)
-	sup      []int              // a frame world: the static boxes the body stood on as the step began (edgeWrap)
-	supM     []int              // a frame world: the movers (slides and paths) it stood on then (edgeWrap)
-	pushers  []pusher           // the boxes that push the body in the current sub-step (push.go)
-	pushed   []bool             // per peer: a pusher already (push.go setPushers)
+	near     []int              // the static boxes near a body (nearBody: the walk's, apart from the tree's Buf)
+	// The walk over the solids near a body (itBegin, itNext).
+	itLast, itK, itN, itDyn int
+	itStatic                bool
+	itX, itY, itZ           float64
+	riding                  bool     // the body is carried by a mover in this sub-step
+	onRamp                  bool     // moveV put the body on a walkable wedge (wedge.go)
+	frames                  []*World // the world turned into each gravity's frame (gravity.go), built when first used
+	keepCur                 bool     // a frame world (gravity.go frame): w.cur is its own
+	fg                      int      // a frame world: the gravity it is turned into (GravDown: the world itself); its movers are turned in per sub-step (movers.go)
+	sup                     []int    // a frame world: the static boxes the body stood on as the step began (edgeWrap)
+	supM                    []int    // a frame world: the movers (slides and paths) it stood on then (edgeWrap)
+	pushers                 []pusher // the boxes that push the body in the current sub-step (push.go)
+	pushed                  []bool   // per peer: a pusher already (push.go setPushers)
 }
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
@@ -165,12 +170,80 @@ func (w *World) overlaps(x, y, z float64, b *content.Box, h float64) bool {
 }
 
 func (w *World) free(x, y, z, h float64) bool {
+	if w.BoxTree != nil { // the static boxes near the body (the tree: tk_70f1e58b), then the movers' and the peers'
+		n := w.BoxTree.OverlapBox(x-R, y, z-R, x+R, y+h, z+R)
+		for k := 0; k < n; k++ {
+			if w.overlaps(x, y, z, &w.Boxes[w.BoxTree.Buf[k]], h) {
+				return false
+			}
+		}
+		for i := len(w.Boxes); i < w.solids(); i++ {
+			if w.overlaps(x, y, z, w.box(i), h) {
+				return false
+			}
+		}
+		return true
+	}
 	for i := range w.solids() {
 		if w.overlaps(x, y, z, w.box(i), h) {
 			return false
 		}
 	}
 	return true
+}
+
+// nearBody is the static boxes whose bounds may touch body s (at its place,
+// its height), ascending, in w.near (the tree's own Buf stays free for the
+// checks inside a loop over these: free).
+func (w *World) nearBody(s *Body) int {
+	x, y, z := s.Pos[0], s.Pos[1], s.Pos[2]
+	n := w.BoxTree.OverlapBox(x-R, y, z-R, x+R, y+s.H, z+R)
+	for len(w.near) < n {
+		w.near = append(w.near, 0)
+	}
+	for k := 0; k < n; k++ {
+		w.near[k] = w.BoxTree.Buf[k]
+	}
+	return n
+}
+
+// itBegin and itNext walk the solids body s may overlap, in index order, as a
+// loop over them all would: for i := w.itBegin(s); i >= 0; i = w.itNext(s).
+// The static boxes come from the tree (tk_70f1e58b); when the loop's body
+// moved s since the last one, the tree is asked again where it went, for the
+// later boxes only; then the movers' and the peers' (a few). One walk at a
+// time (moveH, moveV); no closures (none made per call in the generated JS).
+func (w *World) itBegin(s *Body) int {
+	w.itLast, w.itK, w.itDyn = -1, 0, 0
+	w.itStatic = w.BoxTree != nil
+	if w.itStatic {
+		w.itN = w.nearBody(s)
+		w.itX, w.itY, w.itZ = s.Pos[0], s.Pos[1], s.Pos[2]
+	}
+	return w.itNext(s)
+}
+
+func (w *World) itNext(s *Body) int {
+	if w.itStatic {
+		if s.Pos[0] != w.itX || s.Pos[1] != w.itY || s.Pos[2] != w.itZ { // moved: the boxes where it is now
+			w.itN, w.itK = w.nearBody(s), 0
+			w.itX, w.itY, w.itZ = s.Pos[0], s.Pos[1], s.Pos[2]
+		}
+		for w.itK < w.itN {
+			i := w.near[w.itK]
+			w.itK++
+			if i > w.itLast {
+				w.itLast = i
+				return i
+			}
+		}
+		w.itStatic, w.itDyn = false, len(w.Boxes)
+	}
+	if w.itDyn < w.solids() {
+		w.itDyn++
+		return w.itDyn - 1
+	}
+	return -1
 }
 
 func (w *World) setCrouch(s *Body, want bool) {
@@ -203,7 +276,7 @@ func (w *World) moveH(s *Body, ax int, d float64) {
 		s.Vel[ax] = 0
 		return
 	}
-	for i := range w.solids() {
+	for i := w.itBegin(s); i >= 0; i = w.itNext(s) {
 		b := w.box(i)
 		if !w.overlaps(s.Pos[0], s.Pos[1], s.Pos[2], b, s.H) {
 			continue
@@ -231,7 +304,7 @@ func (w *World) moveV(s *Body, d float64) {
 	s.OnGround = false
 	w.onRamp = false
 	s.Pos[1] += d
-	for i := range w.solids() {
+	for i := w.itBegin(s); i >= 0; i = w.itNext(s) {
 		b := w.box(i)
 		if !w.overlaps(s.Pos[0], s.Pos[1], s.Pos[2], b, s.H) {
 			continue

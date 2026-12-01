@@ -146,19 +146,26 @@ export function touches(lo, hi, qlo, qhi) {
   return qlo[0] <= hi[0] + Margin && qhi[0] >= lo[0] - Margin && qlo[1] <= hi[1] + Margin && qhi[1] >= lo[1] - Margin && qlo[2] <= hi[2] + Margin && qhi[2] >= lo[2] - Margin;
 }
 
-// touchesAt is touches for the bounds b[6k : 6k+6] (no arrays copied).
-// spatial.go:175
-export function touchesAt(b, k, qlo, qhi) {
-  let j = 6 * k;
-  return qlo[0] <= b[j + 3] + Margin && qhi[0] >= b[j] - Margin && qlo[1] <= b[j + 4] + Margin && qhi[1] >= b[j + 1] - Margin && qlo[2] <= b[j + 5] + Margin && qhi[2] >= b[j + 2] - Margin;
-}
-
 // Overlap puts the items whose bounds meet the box lo..hi (within Margin)
 // into Buf, ascending, and returns how many.
-// spatial.go:182
+// spatial.go:176
 export function Tree_Overlap(t, lo, hi) {
+  return Tree_OverlapBox(t, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
+}
+
+// touchesBox: the bounds b[6k : 6k+6] meet the box l..h (within Margin).
+// spatial.go:181
+export function touchesBox(b, k, lx, ly, lz, hx, hy, hz) {
+  let j = 6 * k;
+  return lx <= b[j + 3] + Margin && hx >= b[j] - Margin && ly <= b[j + 4] + Margin && hy >= b[j + 1] - Margin && lz <= b[j + 5] + Margin && hz >= b[j + 2] - Margin;
+}
+
+// OverlapBox is Overlap with the box's corners as numbers (no arrays: none
+// made in the generated JS per query).
+// spatial.go:188
+export function Tree_OverlapBox(t, lx, ly, lz, hx, hy, hz) {
   let n = 0;
-  if ((t.lo?.length ?? 0) === 0 || !touchesAt(t.nb, 0, lo, hi)) {
+  if ((t.lo?.length ?? 0) === 0 || !touchesBox(t.nb, 0, lx, ly, lz, hx, hy, hz)) {
     return 0;
   }
   let sp = Tree_push(t, 0, 0);
@@ -168,13 +175,13 @@ export function Tree_Overlap(t, lo, hi) {
     if (t.count[k] === 0) {
       {
         let l = t.l[k];
-        if (touchesAt(t.nb, l, lo, hi)) {
+        if (touchesBox(t.nb, l, lx, ly, lz, hx, hy, hz)) {
           sp = Tree_push(t, sp, l);
         }
       }
       {
         let r = t.r[k];
-        if (touchesAt(t.nb, r, lo, hi)) {
+        if (touchesBox(t.nb, r, lx, ly, lz, hx, hy, hz)) {
           sp = Tree_push(t, sp, r);
         }
       }
@@ -183,7 +190,7 @@ export function Tree_Overlap(t, lo, hi) {
     for (let j = t.start[k]; j < t.start[k] + t.count[k]; j++) {
       {
         let i = t.items[j];
-        if (touchesAt(t.ib, i, lo, hi)) {
+        if (touchesBox(t.ib, i, lx, ly, lz, hx, hy, hz)) {
           n = Tree_take(t, n, i);
         }
       }
@@ -194,7 +201,7 @@ export function Tree_Overlap(t, lo, hi) {
 
 // Ray puts the items whose bounds the segment o + s·d, s in [0, maxT], meets
 // (bounds widened by Margin) into Buf, ascending, and returns how many.
-// spatial.go:211
+// spatial.go:217
 export function Tree_Ray(t, o, d, maxT) {
   let n = 0;
   if ((t.lo?.length ?? 0) === 0) {
@@ -237,7 +244,7 @@ export function Tree_Ray(t, o, d, maxT) {
 // slabAt: the segment meets the bounds b[6k : 6k+6] widened by Margin
 // (conservative: a ray the exact tests find inside a box always passes; a
 // grazing one may too).
-// spatial.go:244
+// spatial.go:250
 export function slabAt(bs, k, o, d, maxT) {
   let t0 = 0;
   let t1 = maxT;
@@ -273,7 +280,7 @@ export function slabAt(bs, k, o, d, maxT) {
   return true;
 }
 
-// spatial.go:274
+// spatial.go:280
 export function Tree_push(t, sp, k) {
   if (sp === (t.stack?.length ?? 0)) {
     (t.stack ??= []).push(0);
@@ -283,7 +290,7 @@ export function Tree_push(t, sp, k) {
 }
 
 // take adds item i to Buf[:n] in order (once) and returns the new count.
-// spatial.go:283
+// spatial.go:289
 export function Tree_take(t, n, i) {
   let j = n;
   while (j > 0 && t.buf[j - 1] > i) {

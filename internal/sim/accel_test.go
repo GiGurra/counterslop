@@ -1,8 +1,11 @@
 package sim
 
 import (
+	"encoding/json"
 	"math"
 	"math/rand"
+	"os"
+	"reflect"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -55,4 +58,79 @@ func TestRayBoxesIsRay(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Player movement over the box tree is the scan over every box, bit for bit
+// (free, moveH, moveV: each hit that moves the body asks again where it
+// went): bodies walking, jumping and crouching from the spawns of the maps
+// with the most boxes, one world with the tree, one without.
+func TestStepTreeIsScan(t *testing.T) {
+	for _, name := range []string{"gs_megabyte", "cq_moonshot", "de_stack", "lab_stunt"} {
+		raw, err := os.ReadFile("../content/maps/testdata/" + name + ".json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m content.Map
+		if err := json.Unmarshal(raw, &m); err != nil {
+			t.Fatal(err)
+		}
+		wt := NewWorld(&m)
+		ws := NewWorld(&m)
+		ws.BoxTree = nil
+		r := rand.New(rand.NewSource(9))
+		steps := 0
+		for i := 0; i < 40; i++ {
+			sp := m.Spawns[i%len(m.Spawns)]
+			p := Vec3{sp[0] + (r.Float64()-0.5)*6, sp[1] + 0.05, sp[2] + (r.Float64()-0.5)*6}
+			a, b := NewBody(p), NewBody(p)
+			for k := 0; k < 300; k++ {
+				in := Input{F: math.Cos(float64(k)*0.05 + float64(i)), R: math.Sin(float64(k)*0.07 + float64(i)*3), Walk: k%50 > 40, Jump: k%19 == 0, Crouch: k%29 > 22, Speed: 1, JumpHeld: k%19 < 3}
+				ea, eb := wt.Step(a, in, 0.01), ws.Step(b, in, 0.01)
+				steps++
+				if !reflect.DeepEqual(a, b) || ea != eb {
+					t.Fatalf("%s run %d step %d: tree %+v, scan %+v", name, i, k, *a, *b)
+				}
+			}
+		}
+		t.Logf("%s: %d steps identical", name, steps)
+	}
+}
+
+// The same in small worlds packed with boxes and steep wedges, where a hit
+// moves the body into boxes it didn't reach before (a slope pushes it off
+// along its normal, up into a box over its head; a step up; a snap out of a
+// wall): those are only met when the walk asks the tree again where the
+// body went.
+func TestStepTreeIsScanDense(t *testing.T) {
+	r := rand.New(rand.NewSource(11))
+	steps := 0
+	for world := 0; world < 300; world++ {
+		var bs []content.Box
+		bs = append(bs, content.Box{Min: Vec3{-20, -1, -20}, Max: Vec3{20, 0, 20}, Kind: content.Concrete})
+		for range 40 {
+			c := Vec3{(r.Float64() - 0.5) * 8, r.Float64() * 4, (r.Float64() - 0.5) * 8}
+			e := Vec3{0.1 + r.Float64()*1.5, 0.05 + r.Float64()*1.2, 0.1 + r.Float64()*1.5}
+			b := content.Box{Min: Vec3{c[0] - e[0], c[1] - e[1], c[2] - e[2]}, Max: Vec3{c[0] + e[0], c[1] + e[1], c[2] + e[2]}, Kind: content.Concrete}
+			if r.Intn(2) == 0 {
+				b.Ramp = 1 + r.Intn(4)
+			}
+			bs = append(bs, b)
+		}
+		m := content.Map{Boxes: bs}
+		wt, ws := NewWorld(&m), NewWorld(&m)
+		ws.BoxTree = nil
+		for run := 0; run < 4; run++ {
+			p := Vec3{(r.Float64() - 0.5) * 8, 1 + r.Float64()*5, (r.Float64() - 0.5) * 8}
+			a, b := NewBody(p), NewBody(p)
+			for k := 0; k < 120; k++ {
+				in := Input{F: math.Cos(float64(k)*0.1 + float64(run)), R: math.Sin(float64(k)*0.13 + float64(world)), Jump: k%13 == 0, Crouch: k%17 > 12, Speed: 1}
+				ea, eb := wt.Step(a, in, 0.01), ws.Step(b, in, 0.01)
+				steps++
+				if !reflect.DeepEqual(a, b) || ea != eb {
+					t.Fatalf("world %d run %d step %d: tree %+v, scan %+v", world, run, k, *a, *b)
+				}
+			}
+		}
+	}
+	t.Logf("%d steps identical", steps)
 }

@@ -168,7 +168,7 @@ export const spaceSpeed = 6;
 
 /** @typedef {{jumped: boolean, landed: number, steps: number, splash: number, launched: boolean, hook: number, wrapped: boolean, turn: number, crushed: number}} Events */
 
-/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, boxTree: ?Tree, hullTree: ?Tree, rlo: number[], rhi: number[], nearH: ?number[], nearB: ?number[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
+/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, boxTree: ?Tree, hullTree: ?Tree, rlo: number[], rhi: number[], nearH: ?number[], nearB: ?number[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], near: ?number[], itLast: number, itK: number, itN: number, itDyn: number, itStatic: boolean, itX: number, itY: number, itZ: number, riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
 
 /** @typedef {{b1: Box, d: number[], dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
 
@@ -469,7 +469,7 @@ export function LandOnBoat(b, s, y0, d) {
 // body in the map from here on, moving with the boat.
 // boat.go:218
 export function World_StepDeck(w, b, s, d, in_, dt) {
-  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   let yaw = s.yaw;
   s.yaw = yaw - b.yaw;
   const $1 = d.pos.slice();
@@ -2334,7 +2334,7 @@ export function World_frame(w, g) {
   }
   let f = w.frames[g];
   if (f == null) {
-    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, supM: null, pushers: null, pushed: null };
+    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: null, keepCur: true, fg: g, sup: null, supM: null, pushers: null, pushed: null };
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
       BoxToFrame(g, w.boxes[i], f.boxes[i]);
     }
@@ -3796,10 +3796,10 @@ export function NewBody(spawn) {
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
 // its escalators replace) and its movers.
-// physics.go:129
+// physics.go:134
 export function NewWorld(m) {
   let hs = road.Compile(m.roads);
-  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 } }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   w.hullTree = hullTree(hs);
   if ((m.movers?.length ?? 0) > 0) {
     let boxes = null;
@@ -3816,12 +3816,12 @@ export function NewWorld(m) {
 
 // box i of the solids collided with: the static boxes, the movers', then the
 // other players' hulls.
-// physics.go:148
+// physics.go:153
 export function World_solids(w) {
   return (w.boxes?.length ?? 0) + (w.cur?.length ?? 0) + (w.peer?.length ?? 0);
 }
 
-// physics.go:150
+// physics.go:155
 export function World_box(w, i) {
   if (i < (w.boxes?.length ?? 0)) {
     return w.boxes[i];
@@ -3832,22 +3832,113 @@ export function World_box(w, i) {
   return w.peer[i - (w.boxes?.length ?? 0) - (w.cur?.length ?? 0)];
 }
 
-// physics.go:160
+// physics.go:165
 export function World_overlaps(w, x, y, z, b, h) {
   return x + R > b.min[0] + eps && x - R < b.max[0] - eps && y + h > b.min[1] + eps && y < b.max[1] - eps && z + R > b.min[2] + eps && z - R < b.max[2] - eps && (!IsWedge(b) || slopeDepth(b, x, y, z, R) * SlopeNormal(b)[1] > eps);
 }
 
-// physics.go:167
+// physics.go:172
 export function World_free(w, x, y, z, h) {
-  for (let i = 0, $1 = World_solids(w); i < $1; i++) {
-    if (World_overlaps(w, x, y, z, World_box(w, i), h)) {
+  if (w.boxTree != null) {
+    let n = spatial.Tree_OverlapBox(w.boxTree, x - R, y, z - R, x + R, y + h, z + R);
+    for (let k = 0; k < n; k++) {
+      if (World_overlaps(w, x, y, z, w.boxes[w.boxTree.buf[k]], h)) {
+        return false;
+      }
+    }
+    for (let i = w.boxes?.length ?? 0; i < World_solids(w); i++) {
+      if (World_overlaps(w, x, y, z, World_box(w, i), h)) {
+        return false;
+      }
+    }
+    return true;
+  }
+  for (let i$1 = 0, $1 = World_solids(w); i$1 < $1; i$1++) {
+    if (World_overlaps(w, x, y, z, World_box(w, i$1), h)) {
       return false;
     }
   }
   return true;
 }
 
-// physics.go:176
+// nearBody is the static boxes whose bounds may touch body s (at its place,
+// its height), ascending, in w.near (the tree's own Buf stays free for the
+// checks inside a loop over these: free).
+// physics.go:198
+export function World_nearBody(w, s) {
+  let x = s.pos[0];
+  let y = s.pos[1];
+  let z = s.pos[2];
+  let n = spatial.Tree_OverlapBox(w.boxTree, x - R, y, z - R, x + R, y + s.h, z + R);
+  while ((w.near?.length ?? 0) < n) {
+    (w.near ??= []).push(0);
+  }
+  for (let k = 0; k < n; k++) {
+    w.near[k] = w.boxTree.buf[k];
+  }
+  return n;
+}
+
+// itBegin and itNext walk the solids body s may overlap, in index order, as a
+// loop over them all would: for i := w.itBegin(s); i >= 0; i = w.itNext(s).
+// The static boxes come from the tree (tk_70f1e58b); when the loop's body
+// moved s since the last one, the tree is asked again where it went, for the
+// later boxes only; then the movers' and the peers' (a few). One walk at a
+// time (moveH, moveV); no closures (none made per call in the generated JS).
+// physics.go:216
+export function World_itBegin(w, s) {
+  w.itLast = -1;
+  w.itK = 0;
+  w.itDyn = 0;
+  w.itStatic = w.boxTree != null;
+  if (w.itStatic) {
+    w.itN = World_nearBody(w, s);
+    const $1 = s.pos[0];
+    const $2 = s.pos[1];
+    const $3 = s.pos[2];
+    w.itX = $1;
+    w.itY = $2;
+    w.itZ = $3;
+  }
+  return World_itNext(w, s);
+}
+
+// physics.go:226
+export function World_itNext(w, s) {
+  if (w.itStatic) {
+    if (s.pos[0] !== w.itX || s.pos[1] !== w.itY || s.pos[2] !== w.itZ) {
+      const $1 = World_nearBody(w, s);
+      const $2 = 0;
+      w.itN = $1;
+      w.itK = $2;
+      const $3 = s.pos[0];
+      const $4 = s.pos[1];
+      const $5 = s.pos[2];
+      w.itX = $3;
+      w.itY = $4;
+      w.itZ = $5;
+    }
+    while (w.itK < w.itN) {
+      let i = w.near[w.itK];
+      w.itK++;
+      if (i > w.itLast) {
+        w.itLast = i;
+        return i;
+      }
+    }
+    const $6 = false;
+    const $7 = w.boxes?.length ?? 0;
+    w.itStatic = $6;
+    w.itDyn = $7;
+  }
+  if (w.itDyn < World_solids(w)) {
+    w.itDyn++;
+    return w.itDyn - 1;
+  }
+  return -1;
+}
+
+// physics.go:249
 export function World_setCrouch(w, s, want) {
   let x = s.pos[0];
   let y = s.pos[1];
@@ -3871,7 +3962,7 @@ export function World_setCrouch(w, s, want) {
   }
 }
 
-// physics.go:195
+// physics.go:268
 export function World_moveH(w, s, ax, d) {
   if (d === 0) {
     return;
@@ -3883,7 +3974,7 @@ export function World_moveH(w, s, ax, d) {
     s.vel[ax] = 0;
     return;
   }
-  for (let i = 0, $1 = World_solids(w); i < $1; i++) {
+  for (let i = World_itBegin(w, s); i >= 0; i = World_itNext(w, s)) {
     let b = World_box(w, i);
     if (!World_overlaps(w, s.pos[0], s.pos[1], s.pos[2], b, s.h)) {
       continue;
@@ -3907,12 +3998,12 @@ export function World_moveH(w, s, ax, d) {
   }
 }
 
-// physics.go:230
+// physics.go:303
 export function World_moveV(w, s, d) {
   s.onGround = false;
   w.onRamp = false;
   s.pos[1] += d;
-  for (let i = 0, $1 = World_solids(w); i < $1; i++) {
+  for (let i = World_itBegin(w, s); i >= 0; i = World_itNext(w, s)) {
     let b = World_box(w, i);
     if (!World_overlaps(w, s.pos[0], s.pos[1], s.pos[2], b, s.h)) {
       continue;
@@ -3944,7 +4035,7 @@ export function World_moveV(w, s, d) {
 
 // Step advances the body by dt (capped at 0.1 s, sub-stepped at 120 Hz).
 // A body with its own gravity steps in its frame (gravity.go).
-// physics.go:265
+// physics.go:338
 export function World_Step(w, s, in_, dt) {
   if (s.noclip) {
     World_noclip(w, s, in_, Math.min(dt, 0.1));
@@ -3978,7 +4069,7 @@ export function World_Step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:293
+// physics.go:366
 export function World_step(w, s, in_, dt) {
   let ev = { jumped: false, landed: 0, steps: 0, splash: 0, launched: false, hook: 0, wrapped: false, turn: 0, crushed: 0 };
   dt = Math.min(dt, 0.1);
@@ -4018,12 +4109,12 @@ export function World_step(w, s, in_, dt) {
   return ev;
 }
 
-// physics.go:330
+// physics.go:403
 export function clampAbs(v, m) {
   return Math.max(-m, Math.min(m, v));
 }
 
-// physics.go:332
+// physics.go:405
 export function World_sub(w, s, in_, dt, ev) {
   let sy = detmath.Sin(s.yaw);
   let cy = detmath.Cos(s.yaw);

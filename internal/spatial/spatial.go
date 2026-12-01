@@ -171,17 +171,23 @@ func touches(lo, hi, qlo, qhi Vec3) bool {
 	return qlo[0] <= hi[0]+Margin && qhi[0] >= lo[0]-Margin && qlo[1] <= hi[1]+Margin && qhi[1] >= lo[1]-Margin && qlo[2] <= hi[2]+Margin && qhi[2] >= lo[2]-Margin
 }
 
-// touchesAt is touches for the bounds b[6k : 6k+6] (no arrays copied).
-func touchesAt(b []float64, k int, qlo, qhi *Vec3) bool {
-	j := 6 * k
-	return qlo[0] <= b[j+3]+Margin && qhi[0] >= b[j]-Margin && qlo[1] <= b[j+4]+Margin && qhi[1] >= b[j+1]-Margin && qlo[2] <= b[j+5]+Margin && qhi[2] >= b[j+2]-Margin
-}
-
 // Overlap puts the items whose bounds meet the box lo..hi (within Margin)
 // into Buf, ascending, and returns how many.
 func (t *Tree) Overlap(lo, hi Vec3) int {
+	return t.OverlapBox(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2])
+}
+
+// touchesBox: the bounds b[6k : 6k+6] meet the box l..h (within Margin).
+func touchesBox(b []float64, k int, lx, ly, lz, hx, hy, hz float64) bool {
+	j := 6 * k
+	return lx <= b[j+3]+Margin && hx >= b[j]-Margin && ly <= b[j+4]+Margin && hy >= b[j+1]-Margin && lz <= b[j+5]+Margin && hz >= b[j+2]-Margin
+}
+
+// OverlapBox is Overlap with the box's corners as numbers (no arrays: none
+// made in the generated JS per query).
+func (t *Tree) OverlapBox(lx, ly, lz, hx, hy, hz float64) int {
 	n := 0
-	if len(t.Lo) == 0 || !touchesAt(t.nb, 0, &lo, &hi) {
+	if len(t.Lo) == 0 || !touchesBox(t.nb, 0, lx, ly, lz, hx, hy, hz) {
 		return 0
 	}
 	sp := t.push(0, 0)
@@ -189,16 +195,16 @@ func (t *Tree) Overlap(lo, hi Vec3) int {
 		sp--
 		k := t.stack[sp]
 		if t.Count[k] == 0 { // the children it touches (tested before they are stacked)
-			if l := t.L[k]; touchesAt(t.nb, l, &lo, &hi) {
+			if l := t.L[k]; touchesBox(t.nb, l, lx, ly, lz, hx, hy, hz) {
 				sp = t.push(sp, l)
 			}
-			if r := t.R[k]; touchesAt(t.nb, r, &lo, &hi) {
+			if r := t.R[k]; touchesBox(t.nb, r, lx, ly, lz, hx, hy, hz) {
 				sp = t.push(sp, r)
 			}
 			continue
 		}
 		for j := t.Start[k]; j < t.Start[k]+t.Count[k]; j++ {
-			if i := t.Items[j]; touchesAt(t.ib, i, &lo, &hi) {
+			if i := t.Items[j]; touchesBox(t.ib, i, lx, ly, lz, hx, hy, hz) {
 				n = t.take(n, i)
 			}
 		}
