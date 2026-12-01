@@ -1,6 +1,7 @@
 package game
 
 import (
+	"github.com/gigurra/counterslop/internal/pilot"
 	"math"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -26,6 +27,8 @@ type aiRace struct {
 	stuck int    // ticks it has been barely moving with the throttle on
 	back  int    // ticks left backing off (stuck)
 	steer float64
+	pl    pilot.Pilot // on stunt roads: its pilot (internal/pilot) and the line it is on
+	plKey string
 }
 
 // raceLine is a map's racing line sampled every raceLineStep m along a
@@ -195,6 +198,9 @@ func (s *Server) aiRace(p *Player) Cmd {
 		b.race.stuck, b.race.back = 0, 0
 		return c // on the grid (the countdown holds the cars), or not racing
 	}
+	if len(s.Map.Roads) > 0 {
+		return s.aiRoad(p, car, c)
+	}
 	sc := &car.sim
 	pos := Vec3(sc.Pos)
 	rs := &b.race
@@ -273,6 +279,41 @@ func (s *Server) aiRace(p *Player) Cmd {
 	if sc.Boost > 0 && thr == 1 && rs.back == 0 && speed > 8 && vt >= top-0.5 && math.Abs(errYaw) < 0.15 && s.lineStraight(l, rs.i, 50) {
 		c.B |= BtnBoost
 	}
+	if !s.aiPeace {
+		s.aiRaceItems(p, car, &c)
+		s.aiRaceGun(p, car, &c)
+	}
+	return c
+}
+
+// aiRoad drives a race on stunt roads: the pilot (internal/pilot: Stanley
+// steering in the road's frame, braking for the flat corners, flat out into
+// every stunt) at its skill's share of top speed; stuck, it backs off as on
+// any track; items and guns as on any track.
+func (s *Server) aiRoad(p *Player, car *Car, c Cmd) Cmd {
+	rs := &p.ai.race
+	key := s.Map.Name + "|" + itoa(len(s.Map.Roads))
+	if s.aiRoadLine == nil || s.aiRoadKey != key {
+		s.aiRoadLine, s.aiRoadKey = pilot.FromRoads(s.Map.Roads), key
+	}
+	if rs.plKey != key {
+		rs.pl, rs.plKey = pilot.Pilot{L: s.aiRoadLine}, key
+	}
+	rs.pl.L = s.aiRoadLine
+	in, _ := rs.pl.Input(car.spec, &car.sim, car.spec.TopSpeed*raceSkill[s.aiDifficulty()])
+	thr, steer := in.Throttle, in.Steer
+	speed := sim.CarSpeed(&car.sim)
+	if rs.back > 0 {
+		rs.back--
+		thr, steer = -1, -rs.steer
+	} else if thr > 0 && speed < raceStuckSpeed {
+		if rs.stuck++; rs.stuck > raceStuckTicks {
+			rs.stuck, rs.back, rs.steer = 0, raceBackTicks, steer
+		}
+	} else {
+		rs.stuck = 0
+	}
+	c.F, c.R = thr, steer
 	if !s.aiPeace {
 		s.aiRaceItems(p, car, &c)
 		s.aiRaceGun(p, car, &c)

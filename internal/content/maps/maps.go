@@ -22,6 +22,7 @@ var All = map[string]func() c.Map{
 	"gs_kiosk":            GsKiosk,
 	"gs_megabyte":         GsMegabyte,
 	"rc_ci_pipeline":      RcCiPipeline,
+	"rc_infinite_loop":    RcInfiniteLoop,
 	"rc_merge_train":      RcMergeTrain,
 	"rc_hotfix_highway":   RcHotfixHighway,
 	"pk_happy_path":       PkHappyPath,
@@ -29,4 +30,4 @@ var All = map[string]func() c.Map{
 }
 
 // Order is the default rotation and the selector's order.
-var Order = []string{"de_slop", "de_monorepo", "de_standup", "de_stack", "de_pipeline", "de_legacy", "de_hackathon", "de_cloudfarm", "de_runway", "de_rackmount", "de_serverless", "de_hostile_takeover", "surf_scope_creep", "gs_kiosk", "gs_megabyte", "cq_moonshot", "rc_ci_pipeline", "rc_merge_train", "rc_hotfix_highway", "pk_happy_path", "he_merge_hell"}
+var Order = []string{"de_slop", "de_monorepo", "de_standup", "de_stack", "de_pipeline", "de_legacy", "de_hackathon", "de_cloudfarm", "de_runway", "de_rackmount", "de_serverless", "de_hostile_takeover", "surf_scope_creep", "gs_kiosk", "gs_megabyte", "cq_moonshot", "rc_ci_pipeline", "rc_merge_train", "rc_hotfix_highway", "rc_infinite_loop", "pk_happy_path", "he_merge_hell"}

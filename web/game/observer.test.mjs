@@ -17,3 +17,12 @@ test("overview: framed on the boxes played on, not a backdrop far below (rc_ci_p
   assert.ok(BACKDROP_BELOW > 0);
   assert.deepEqual(overview(null), { eye: [0, 75, 0.01], yaw: 0, pitch: -1.5 });
 });
+
+test("overview: stunt roads are played on too (rc_infinite_loop: the lap is framed, not just the paddock)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const map = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop.json", import.meta.url)));
+  const o = overview(map);
+  // The lap spans about 330 x 540 m: the camera sits over its middle, high enough to see it all.
+  assert.ok(o.eye[1] > 400, `eye ${o.eye}`);
+  assert.ok(o.eye[0] > 100 && o.eye[0] < 250 && o.eye[2] < -100, `eye ${o.eye}`);
+});

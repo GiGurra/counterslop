@@ -6,6 +6,7 @@ package game
 import (
 	"compress/flate"
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/pilot"
 	"log/slog"
 	"math"
 	"math/rand/v2"
@@ -279,8 +280,10 @@ type Server struct {
 	sidesSwapped bool
 	warmupEnd    bool // admin mp_warmup_end: start the match on the next tick
 
-	dmgLedger  roundLedger                 // this round's hits and kills (mvp.go)
-	aiRaceLine *raceLine                   // the map's racing line, sampled (ai_race.go raceLineOf)
+	dmgLedger  roundLedger // this round's hits and kills (mvp.go)
+	aiRaceLine *raceLine   // the map's racing line, sampled (ai_race.go raceLineOf)
+	aiRoadLine *pilot.Line // on stunt roads: their line (ai_race.go aiRoad)
+	aiRoadKey  string
 	aiPeace    bool                        // tests: racing bots drive and never fire (ai_race.go)
 	aiIntel    map[string]aiIntel          // per team: the latest enemy a bot saw (ai_defend.go)
 	aiEntrance map[string]Vec3             // "map/site": where the attackers' route enters it

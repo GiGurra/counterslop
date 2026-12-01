@@ -576,6 +576,11 @@ decks, low rails, pillars, arches, signs, gates with each track's own look):
   for the brave, straight on up a narrow ramp and over a 9 m gap (no gate on
   either way). The longest: about 1.1 km a lap. The bots go round.
 
+- `rc_infinite_loop`: stunt roads (docs/stunt-racing.md: road pieces compiled to
+  hulls, the stunt car model): a loop, a barrel roll, a jump over a 14 m gap, a wall
+  ride, a spiral, banked corners, 30 m over the data sea. About 1.9 km; bots drive it
+  with internal/pilot.
+
 Every rotation race map has a racing line (`TestDriveTheTracks` drives it in
 every car with a simple autopilot; `lab_race`, without one, has a line in
 the test). Scenarios `map-rc_merge_train`, `map-rc_hotfix_highway`.

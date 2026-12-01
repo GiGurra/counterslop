@@ -450,3 +450,35 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   its corners in x, z), shaded by its top like a box, curbs and walls darker, painted low
   to high over the floor plan (a loop's top over its entry, a road over the one under
   it); the roads grow the radar's footprint. Shots `radar`, `radar-full` in stunt-roads.
+
+## P4: rc_infinite_loop and the pilot
+
+- `rc_infinite_loop` (internal/content/maps rc_infinite_loop.go, in the rotation): one
+  closed lap of stunt roads 30 m over the data sea, clockwise: the start straight north
+  into the loop and the barrel roll; a banked corner; east over the kicker and a 14 m gap
+  onto the landing; a corner; south up onto the wall ride; a corner; west round a full
+  turn of the spiral, climbing, and down the long ramp; the last corner onto the start
+  straight. Two roads (the lap to the kicker's lip, the landing round to the start); the
+  lap's closure is solved in the map code (the last corner's angle, the west leg's and
+  the last straight's lengths, the last ramp's drop). ~1.9 km, a lap 71-80 s on the
+  pilot. Rails (1.2 m: over a wheel probe's reach) on the corners and the spiral. Nine
+  gates (one after each stunt and each corner: a wreck costs at most one
+  stretch), an 8-slot grid, a paddock platform for the spawns, the void a pit.
+- `internal/pilot`: the line is the roads' own centre line in the map's road order
+  (`FromRoads`: frames, their flat curvature, the stunt pieces and their 80 m run-ins);
+  `Place` searches a window round the last place (never the road above or below);
+  `Input` steers with a Stanley controller in the road's frame (the heading's error and
+  the way back to the centre, plus the road's turn as feed-forward), brakes for the flat
+  corners ahead as the bots do on other tracks, and is flat out on a stunt and its
+  run-in whatever the skill (speed is what holds a car in a loop or over a gap).
+- Bots (`aiRoad`, ai_race.go) drive road maps with it; the on-foot edge guard no longer
+  touches a driver's keys (it zeroed them over road hulls it couldn't see).
+- `TestDriveTheTracks` drives road maps with the pilot: every tier laps rc_infinite_loop.
+  `TestBotsDriveEveryCar` / `TestBotsRaceEveryTrack` include it.
+- Races end 30 s after the winner, or 2/3 of the winner's average lap where that is
+  longer (`raceFinishWait`; docs/racing.md).
+- Fixed on the way: a wheel probe that found a face along the car's up (a kicker's end,
+  from a wheel just past the lip) counted as ground and sent the car down into the gap.
+- The spectators' overview camera frames roads too. Scenario `map-rc_infinite_loop`.
+- Not yet: pickups and hazards on the track (to keep off the stunts' run-ins), a look
+  of its own (it borrows the floating-road tracks' tarmac, curbs and data sea), P5 tuning.

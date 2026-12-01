@@ -5,6 +5,7 @@
 // draws what view() returns.
 //   Fire / zoom (left / right click): next / previous live player
 //   Jump (Space): next camera mode
+import { roadHulls } from "../engine/roadmesh.js";
 import { basis } from "../engine/math.js";
 import { frameOf, above } from "../engine/gravity.js";
 
@@ -138,7 +139,7 @@ export function overview(map) {
   const floor = ys.length ? Math.min(...ys) - BACKDROP_BELOW : -Infinity;
   const play = map.boxes.filter((b) => b.max[1] >= floor);
   let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-  for (const b of play.length ? play : map.boxes) {
+  for (const b of [...(play.length ? play : map.boxes), ...roadHulls(map)]) { // (stunt roads: their hulls)
     x0 = Math.min(x0, b.min[0]); x1 = Math.max(x1, b.max[0]);
     z0 = Math.min(z0, b.min[2]); z1 = Math.max(z1, b.max[2]);
   }

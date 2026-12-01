@@ -745,7 +745,7 @@ func (s *Server) sidestep(p *Player, side float64) float64 {
 // sidestep and jump) went over the bridges' edges and their rails. People
 // fall in; bots only when a grenade throws them.
 func (s *Server) aiEdgeGuard(p *Player, c *Cmd) {
-	if len(s.Map.Pits) == 0 || p.body == nil || !p.body.OnGround || c.F == 0 && c.R == 0 {
+	if len(s.Map.Pits) == 0 || p.body == nil || !p.body.OnGround || c.F == 0 && c.R == 0 || p.car != 0 { // (a driver's keys drive the car: ai_race.go keeps it on the road)
 		return
 	}
 	fwd := Vec3{-math.Sin(c.Yaw), 0, -math.Cos(c.Yaw)}

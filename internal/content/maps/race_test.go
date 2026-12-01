@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	c "github.com/gigurra/counterslop/internal/content"
+	"github.com/gigurra/counterslop/internal/pilot"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -64,6 +65,10 @@ func TestDriveTheTracks(t *testing.T) {
 			continue
 		}
 		for _, sp := range f.Cars {
+			if len(mp.Roads) > 0 { // stunt roads: the pilot (internal/pilot), as the bots drive them
+				t.Run(name+"/"+sp.ID, func(t *testing.T) { driveRoadLap(t, &mp, sp) })
+				continue
+			}
 			t.Run(name+"/"+sp.ID, func(t *testing.T) { driveLap(t, &mp, sp, line) })
 		}
 	}
@@ -131,6 +136,41 @@ func driveLap(t *testing.T, m *c.Map, sp *sim.CarSpec, line [][2]float64) {
 		}
 	}
 	t.Fatalf("no lap in 2 minutes: %d gates passed, at %v", passed, car.Pos)
+}
+
+// driveRoadLap: a lap of a stunt road track with the pilot (internal/pilot:
+// the bots' driver), from the first grid slot, every gate in order, never into
+// the pit.
+func driveRoadLap(t *testing.T, m *c.Map, sp *sim.CarSpec) {
+	w := sim.NewWorld(m)
+	g := m.Cars[0]
+	car := sim.NewCar(sp, sim.Vec3(g.Pos), g.Yaw)
+	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads)}
+	cps := m.Checkpoints
+	passed := 0
+	const dt = 0.01
+	for tick := range 18000 { // 3 minutes
+		in, _ := pl.Input(sp, car, 0)
+		w.StepCar(sp, car, in, dt)
+		p := [3]float64(car.Pos)
+		for _, z := range m.Pits {
+			if z.Contains(p) {
+				t.Fatalf("tick %d: off the track at %v (gate %d next, line s %.0f)", tick, p, passed%len(cps), pl.L.F[pl.I].S)
+			}
+		}
+		if car.Flip >= sim.CarFlipWreck {
+			t.Fatalf("tick %d: wrecked on its roof at %v (line s %.0f)", tick, p, pl.L.F[pl.I].S)
+		}
+		seat := [3]float64(sim.CarSeatWorld(sp, car))
+		if cps[passed%len(cps)].In(seat) {
+			passed++
+			if passed == len(cps)+1 {
+				t.Logf("a lap in %.1f s", float64(tick)*dt)
+				return
+			}
+		}
+	}
+	t.Fatalf("no lap in 3 minutes: %d gates passed, at %v (line s %.0f)", passed, car.Pos, pl.L.F[pl.I].S)
 }
 
 // cornerSpeed: how fast the autopilot takes a sharp turn (m/s).

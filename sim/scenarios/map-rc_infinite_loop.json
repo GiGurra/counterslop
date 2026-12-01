@@ -1,0 +1,210 @@
+{
+ "description": "rc_infinite_loop (race mode on stunt roads, docs/stunt-racing.md P4): the paddock from the spawn, the whole lap from above, then the loop and the barrel roll on the start leg, the jump over the gap, the wall ride and the spiral over the data sea (changelevel from the console)",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "rc_infinite_loop",
+     "team": "vibe",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "rc_infinite_loop",
+     "team": "artisan"
+    }
+   ]
+  },
+  {
+   "snapshot": "spawn"
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    "overview"
+   ]
+  },
+  {
+   "draw": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.roadTris": [
+      ">",
+      50000
+     ],
+     "gfx.drawn": [
+      ">",
+      0
+     ],
+     "renderer.shaderErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "overview",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -40,
+      45,
+      -60
+     ],
+     "yaw": -0.28,
+     "pitch": -0.15
+    }
+   ]
+  },
+  {
+   "snapshot": "loop-and-roll",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      150,
+      50,
+      -400
+     ],
+     "yaw": -0.43,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "snapshot": "jump",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      280,
+      45,
+      -190
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.2
+    }
+   ]
+  },
+  {
+   "snapshot": "wall-ride",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      197,
+      70,
+      150
+     ],
+     "yaw": 0.0,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "snapshot": "spiral",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}
