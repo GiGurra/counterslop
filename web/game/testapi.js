@@ -946,7 +946,14 @@ export function installTestApi(g) {
       let last = { f: g.loop.stats().rafs, p: g.loop.stats().presents ?? 0, t: performance.now(), ticks: g.testCtl.simTicks || 0, dropped: g.testCtl.droppedTicks || 0, replays: st.replays, skips: st.skips, corr: st.corrections, res: st.resyncs, sk: g.skippedDraws }; // wall: realtime runs only
       let worst = 0, prev = performance.now(); // wall: realtime runs only
       g.testCtl.live = true;
-      const frameWatch = () => { const t = performance.now(); worst = Math.max(worst, t - prev); prev = t; if (g.testCtl.live) requestAnimationFrame(frameWatch); }; // wall: realtime runs only
+      let heap = performance.memory?.usedJSHeapSize ?? 0, alloc = 0, gcs = 0; // the JS heap per frame: allocated (its rises), collections (its drops)
+      const frameWatch = () => {
+        const t = performance.now(); worst = Math.max(worst, t - prev); prev = t; // wall: realtime runs only
+        const h = performance.memory?.usedJSHeapSize ?? 0;
+        if (h < heap) gcs++; else alloc += h - heap;
+        heap = h;
+        if (g.testCtl.live) requestAnimationFrame(frameWatch);
+      };
       requestAnimationFrame(frameWatch);
       try {
         for (let el = 0; el < ms; el += 500) {
@@ -954,9 +961,9 @@ export function installTestApi(g) {
           if (untilOut && !g.me.car) break;
           const t = performance.now(), f = g.loop.stats().rafs, dt = (t - last.t) / 1000; // wall: realtime runs only
           out.push({ fps: Math.round(((g.loop.stats().presents ?? 0) - (last.p ?? 0)) / dt), rafs: Math.round((f - last.f) / dt), ticks: (g.testCtl.simTicks || 0) - last.ticks, dropped: (g.testCtl.droppedTicks || 0) - last.dropped,
-            replays: st.replays - last.replays, skips: st.skips - last.skips, corrections: st.corrections - last.corr, resyncs: st.resyncs - last.res, pending: st.pending, undrawn: g.skippedDraws - last.sk, worstMs: Math.round(worst), pos: g.me.pos.map((v) => Math.round(v)), car: g.me.car || 0 });
+            replays: st.replays - last.replays, skips: st.skips - last.skips, corrections: st.corrections - last.corr, resyncs: st.resyncs - last.res, pending: st.pending, undrawn: g.skippedDraws - last.sk, allocKB: Math.round(alloc / 1024), gcs, worstMs: Math.round(worst), pos: g.me.pos.map((v) => Math.round(v)), car: g.me.car || 0 });
           last = { f, t, p: g.loop.stats().presents ?? 0, ticks: g.testCtl.simTicks || 0, dropped: g.testCtl.droppedTicks || 0, replays: st.replays, skips: st.skips, corr: st.corrections, res: st.resyncs, sk: g.skippedDraws };
-          worst = 0;
+          worst = 0; alloc = 0; gcs = 0;
         }
       } finally {
         g.testCtl.live = false;
@@ -965,7 +972,7 @@ export function installTestApi(g) {
         g.predictor.skipReplays = true;
       }
       const sum = (k) => out.reduce((a, x) => a + (x[k] || 0), 0);
-      g.testCtl.driveSummary = { ticks: sum("ticks"), dropped: sum("dropped"), undrawn: sum("undrawn"), replays: sum("replays"), skips: sum("skips"), corrections: sum("corrections"), resyncs: sum("resyncs"), worstMs: Math.max(0, ...out.map((x) => x.worstMs || 0)), diffs: g.predictor.stats.diffs };
+      g.testCtl.driveSummary = { ticks: sum("ticks"), dropped: sum("dropped"), undrawn: sum("undrawn"), allocKB: sum("allocKB"), gcs: sum("gcs"), replays: sum("replays"), skips: sum("skips"), corrections: sum("corrections"), resyncs: sum("resyncs"), worstMs: Math.max(0, ...out.map((x) => x.worstMs || 0)), diffs: g.predictor.stats.diffs };
       g.testCtl.driveProbe = out;
       return out;
     },

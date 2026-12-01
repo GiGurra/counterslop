@@ -134,7 +134,7 @@ func launchBrowserOnce(width, height int, softCompositing bool, flags []string) 
 		return nil, err
 	}
 	cmd := exec.Command(bin,
-		"--headless=new", "--no-sandbox", "--mute-audio", "--no-first-run",
+		"--headless=new", "--no-sandbox", "--mute-audio", "--no-first-run", "--enable-precise-memory-info", // performance.memory per allocation (driveProbe: the heap a frame allocates)
 		"--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
 		fmt.Sprintf("--window-size=%d,%d", width, height),
 		"--host-resolver-rules=MAP "+insecureHost+" 127.0.0.1", // scenario "insecure": a non-secure origin on loopback
