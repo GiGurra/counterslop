@@ -25,7 +25,9 @@ long='^(TestAI|TestRideRealtime|TestBotRuns)'
 # The slowest of the rest (~2 min of the package's ~3 sequential: every sim/case
 # through the server, delta vs json, server vs client, spawn and site searches):
 # CI runs them as test-ai's third shard, beside test, to keep CI under 5 min.
-slow='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart)$'
+# (And internal/sim's TestStuntMinSpeeds: every lab stunt, car type and speed, ~3.5
+# CPU-min; run there without coverage: the rest of internal/sim covers its code.)
+slow='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart|TestStuntMinSpeeds)$'
 gamepkg=github.com/gigurra/counterslop/internal/game
 part=${COVERAGE_PART:-all}
 # go test's own timeout (default 10 min) times internal/game out on a loaded box;
@@ -74,6 +76,10 @@ case "$part" in
     esac
     go test -count=1 -timeout "$tmo" "${sel[@]}" -coverprofile="cover-ai-$AI_SHARD.out" ./internal/game 2>&1 | tee "$raw" | grep -E -- '^(--- FAIL|FAIL|panic:|ok)|_test\.go:[0-9]+:' | head -200
     [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "go test failed"; fail=1; }
+    if [[ "$AI_SHARD" == slow ]]; then
+      go test -count=1 -timeout "$tmo" -run '^TestStuntMinSpeeds$' ./internal/sim 2>&1 | grep -E -- '^(--- FAIL|FAIL|panic:|ok)|_test\.go:[0-9]+:' | head -200
+      [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "go test (internal/sim stunt speeds) failed"; fail=1; }
+    fi
     rm -f "$raw" "$out"
     exit $fail
     ;;

@@ -79,7 +79,8 @@ func (d *stuntDriver) input(c *Car) CarInput {
 }
 
 // stuntRun drives car type typ down the lane (names: its roads) from its
-// start for secs seconds or to 8 m before its end (stuntDriver: cap, liftS),
+// start for secs seconds, to 8 m before its end, or until it has sat still
+// for 2 s (fallen off: not out on the run-out) (stuntDriver: cap, liftS),
 // calling each after every step; it returns the car.
 func stuntRun(t *testing.T, w *World, m content.Map, typ string, cap, liftS, secs float64, each func(c *Car), names ...string) *Car {
 	t.Helper()
@@ -87,10 +88,17 @@ func stuntRun(t *testing.T, w *World, m content.Map, typ string, cap, liftS, sec
 	fr := laneFrames(m, names...)
 	c := NewCar(sp, vAdd(fr[0].P, fr[0].F, 2), math.Atan2(-fr[0].F[0], -fr[0].F[2]))
 	d := &stuntDriver{fr: fr, cap: cap, liftS: liftS, sp: sp}
-	for range int(secs * 100) {
+	still := 0 // steps it has sat still: off the lane (fallen, on its roof), it is done
+	for k := range int(secs * 100) {
 		w.StepCar(sp, c, d.input(c), 0.01)
 		if each != nil {
 			each(c)
+		}
+		if still = still + 1; vLen(c.Vel) > 0.3 || k < 300 {
+			still = 0
+		}
+		if still > 200 {
+			break
 		}
 		if d.i >= len(fr)-8 { // near the lane's end: done
 			break

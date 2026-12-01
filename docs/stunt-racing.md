@@ -492,6 +492,26 @@ it: boost pads, the curved wall ride).
   every type goes round flat out (pad-less, held at 10 a buggy drops off its top, at
   18 it goes round: `TestStuntCorkscrewSpeed`).
 
+## P6c: the speeds each stunt takes, measured
+
+`TestStuntMinSpeeds` (internal/sim; CI's slow shard) drives every car type into every
+lab_stunt stunt at every speed (1 m/s steps, held, the pads off) and pins the range it
+clears (`internal/sim/testdata/stunt_minspeed.json`; `UPDATE=1` rewrites it); it checks
+the physics' predictions against it (the wall's bank, the corkscrew upside down).
+
+| stunt  | buggy (top 24) | racecar (25.5) | tank (27) | hovercraft (28.5) |
+|--------|----------------|----------------|-----------|-------------------|
+| loop   | 15–24          | 15–25.5        | 17–27     | 10–28.5           |
+| wall   | 16–24          | 16–25.5        | 17–27     | 14–28.5           |
+| roll   | 17–24          | 19–25.5        | 20–27     | 14–28.5           |
+| jump   | 23–24          | 25–25.5        | 26–27     | 23–28.5           |
+| spiral | 10–24          | 10–25.5        | 10–27     | 9–27              |
+| banked | 4–24           | 4–25.5         | 4–27      | 4–28.5            |
+
+What it says for a track: the jump wants its run-in pad (racecar and tank clear it only
+within 1 m/s of their top speed); the corkscrew and the loop want the car near its top
+speed (a pad a few seconds before them); the hovercraft lifts for the spiral.
+
 ## P2b: roads are solid to everything else
 
 - On foot (internal/sim hulls.go, after each sub-step's box moves): the body's box is
