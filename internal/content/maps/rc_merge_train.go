@@ -180,11 +180,13 @@ func RcMergeTrain() c.Map {
 		}
 		b.Car("buggy", 68+float64(i/2)*7, 0, z, west)
 	}
-	return b.
+	m := b.
 		TeamSpawns(c.Vibe, [3]float64{105, 0, -4.5}, [3]float64{105, 0, -1.5}, [3]float64{105, 0, 1.5}, [3]float64{105, 0, 4.5}).
 		TeamSpawns(c.Artisan, [3]float64{110, 0, -4.5}, [3]float64{110, 0, -1.5}, [3]float64{110, 0, 1.5}, [3]float64{110, 0, 4.5}).
 		BuyAroundSpawns(2).
 		Meta("Merge Train: diffs paved over a sea of molten merge conflicts. A banked hairpin, a jump, a narrow bridge, an underpass diving under the start straight, and the merge: two lanes round a slot of void. Low rails.", 8).
 		Category(c.Racing).
 		Map()
+	m.CarModel = "rigid" // rigid-body cars on its roads (docs/stunt-racing.md P6a)
+	return m
 }

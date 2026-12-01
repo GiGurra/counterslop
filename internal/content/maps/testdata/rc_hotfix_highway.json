@@ -2849,6 +2849,7 @@
   }
  ],
  "sky": "dusk",
+ "carModel": "rigid",
  "desc": "Hotfix Highway: an elevated highway at dusk over the city's lights, the longest track. A banked corner, a narrow bridge, a jump, the interchange flying over the start straight, and the road works: round the closed block, or straight over the gap for the brave.",
  "maxPlayers": 8,
  "category": "racing"

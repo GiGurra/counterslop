@@ -2294,6 +2294,7 @@
    ]
   }
  ],
+ "carModel": "rigid",
  "desc": "Merge Train: diffs paved over a sea of molten merge conflicts. A banked hairpin, a jump, a narrow bridge, an underpass diving under the start straight, and the merge: two lanes round a slot of void. Low rails.",
  "maxPlayers": 8,
  "category": "racing"
