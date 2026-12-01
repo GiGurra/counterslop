@@ -200,7 +200,7 @@ export function createPredictor(phys) {
       for (const c of pending) {
         me.yaw = c.yaw;
         const inp = { ...moveInput(c, prevB, me), speed: c.speed }; // before getting out, as the server
-        moveCmd(phys, me, c, inp, prevB, simDt, CmdTime(tb, c.seq), c.peers !== undefined ? c.peers : peers, boats, cars); // speed: as predicted (localsim); the peers it was predicted with (drawn at its vt); in a boat (ride_shared.go)
+        moveCmd(phys, me, c, inp, prevB, simDt, CmdTime(tb, c.seq), c.peers !== undefined ? c.peers : peers, boats, c.cars !== undefined ? c.cars : cars); // cars: as drawn at its vt (main.js cmd.cars); speed: as predicted (localsim); the peers it was predicted with (drawn at its vt); in a boat (ride_shared.go)
         prevB = c.b;
       }
       Object.assign(me, keep);

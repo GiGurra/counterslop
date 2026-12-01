@@ -1667,6 +1667,7 @@ function simTick(now) {
     const ft = predictor.cmdTime(cmd.seq), placed = placePeers(predictor.peers, (fr, l) => remotes.place(fr, l, ft));
     const cores = coresAhead(placed, (id) => remotes.velocity(id), lastAck >= 0 ? cmd.seq - lastAck : 0);
     cmd.peers = vt === undefined ? placed : peersAt(remotes.sampleAt(vt, true, ft), myId, serverCvars.mp_solid_players !== "0", cores);
+    cmd.cars = vt === undefined ? predictor.cars : cars.discsAt(vt, me.car || 0); // the cars as drawn at vt (= server carDiscsAt), kept for replays
     prof.end();
     cmd.wire = { s: cmd.seq, f: cmd.f, r: cmd.r, y: cmd.yaw, p: cmd.pitch, b, vt, w: cmd.w };
     // The fire press's command: the shot goes where the view was at the click (Go ShotView).
@@ -1686,7 +1687,7 @@ function simTick(now) {
     lastStepSeq = cmd.seq;
     const before = testCtl.onCmd && { pos: [...me.pos], vel: [...me.vel] }; // test API: collideProbe
     prof.begin("step");
-    const { ev, vm } = stepLocal({ phys, arsenal, me, cmd, prevB: prevButtons, dt: simDt, t: predictor.cmdTime(cmd.seq), peers: cmd.peers, boats: predictor.boats, cars: predictor.cars, shoot: (w) => shoot(w, now, cmd.wire), zoomHeld: down("+zoom") && inPlay(), sites: map.sites || [], items: items.map((it) => it.p) });
+    const { ev, vm } = stepLocal({ phys, arsenal, me, cmd, prevB: prevButtons, dt: simDt, t: predictor.cmdTime(cmd.seq), peers: cmd.peers, boats: predictor.boats, cars: cmd.cars, shoot: (w) => shoot(w, now, cmd.wire), zoomHeld: down("+zoom") && inPlay(), sites: map.sites || [], items: items.map((it) => it.p) });
     prof.end();
     vmCur = vm;
     testCtl.onCmd?.({ cmd, vt, before, me, drawn: vt === undefined ? null : remotes.sampleAt(vt) });

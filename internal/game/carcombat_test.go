@@ -253,7 +253,7 @@ func TestBulletsOnACarRewound(t *testing.T) {
 	if a.HP >= 100 {
 		t.Fatalf("a shot at bob's head over the car as seen: bob %d HP", a.HP)
 	}
-	if got := s.carsAt(seen + 2.5)[c.ID]; math.Abs(got.Pos[0]+0.5) > 1e-9 || got.Yaw != west {
+	if got := s.carsAt(seen + 2.5)[c.ID]; math.Abs(got.Pos[0]+0.5) > 1e-9 || got.Yaw != math.Round(west*1e4)/1e4 { // the yaw as sent (Angle)
 		t.Fatalf("the car between snapshots: %+v, want x -0.5 (as cars.js carAt draws it)", got)
 	}
 }

@@ -1,0 +1,146 @@
+{
+ "name": "Two drivers bump (internal/game cars.go carDiscsAt): on lab_kart alice (Intern Buggy, car 1) and bob (Senior Racecar, car 2) drive east side by side 3 m apart; alice steers into bob and leans on him, both flat out. Each driver's car is pushed off the other's discs, never through them (no rubber banding); in the real client (e2e) each collides with the other car as drawn at its command's view tick, the server too, so the prediction stays in sync every tick through the contact (go and js collide with where the other car is now, e2e with where it was drawn 3 ticks back: the outcomes differ a little, the bounds hold both)",
+ "levels": [
+  "go",
+  "js",
+  "e2e"
+ ],
+ "map": "lab_kart",
+ "players": {
+  "alice": {
+   "team": "vibe",
+   "pos": [
+    -60,
+    0,
+    22
+   ],
+   "yaw": -1.5708,
+   "cur": "melee",
+   "car": 1,
+   "carAt": {
+    "pos": [
+     -60,
+     0,
+     24
+    ],
+    "yaw": -1.5708
+   }
+  },
+  "bob": {
+   "team": "artisan",
+   "pos": [
+    -63,
+    0,
+    25
+   ],
+   "yaw": -1.5708,
+   "cur": "melee",
+   "car": 2,
+   "carAt": {
+    "pos": [
+     -63,
+     0,
+     27
+    ],
+    "yaw": -1.5708
+   }
+  }
+ },
+ "script": [
+  {
+   "n": 2
+  },
+  {
+   "expect": {
+    "alice": {
+     "car": 1
+    },
+    "bob": {
+     "car": 2
+    }
+   }
+  },
+  {
+   "n": 150,
+   "alice": {
+    "f": 1
+   },
+   "bob": {
+    "f": 1
+   }
+  },
+  {
+   "n": 25,
+   "alice": {
+    "f": 1,
+    "r": 1
+   },
+   "bob": {
+    "f": 1
+   }
+  },
+  {
+   "n": 40,
+   "alice": {
+    "f": 1,
+    "r": 0.3
+   },
+   "bob": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "bob": {
+     "carPos": [
+      null,
+      null,
+      {
+       "min": 27.005
+      }
+     ]
+    }
+   }
+  },
+  {
+   "n": 80,
+   "alice": {
+    "f": 1,
+    "r": 0.3
+   },
+   "bob": {
+    "f": 1
+   }
+  },
+  {
+   "expect": {
+    "alice": {
+     "carPos": [
+      {
+       "min": -17,
+       "max": -13.6
+      },
+      null,
+      {
+       "min": 25.5,
+       "max": 27
+      }
+     ]
+    },
+    "bob": {
+     "carPos": [
+      {
+       "min": -7.5,
+       "max": -6.1
+      },
+      null,
+      {
+       "min": 27.0,
+       "max": 27.2
+      }
+     ]
+    }
+   }
+  }
+ ]
+}

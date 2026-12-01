@@ -153,6 +153,26 @@ new on the wire). Mid-race E (or OUT) is refused (`me.cl`): the client says so
 (km/h) and the car's name with its keys, or "E drive the ..." on foot by a free
 car.
 
+**Collisions with the cars you see** (`carDiscsAt`, cars.js `discsAt`): a command
+bumps into the other cars where its client drew them at the command's view tick
+(`vt`, as shots and on-foot peers: `History.CarsAt`, no older than `sv_maxunlag`),
+on the server and in the prediction (`cmd.cars`, kept for the replays). Before, the
+client bumped into them where its newest snapshot had them (a one-way lag old) and
+the server into where they were now: every contact in a pack mispredicted, the
+driver's car was pulled back each snapshot (5-30 cm, a snap over 0.5 m), which the
+operator saw as the car jumping back now and then (TestCarPredictionRealtime: a race
+with four bots on rc_infinite_loop, 52-108 corrections up to 3 m before, none after).
+A contact only moves the car that steps: two drivers meeting each push themselves off
+the other's drawn (past) pose, never the other car, so there is no double push; they
+can overlap by at most how far one moves on the other within the rewind (the closing
+speed times the lag) for those ticks, and each step pushes it back out. Bots (no
+view tick) and `sv_maxunlag 0` collide with the cars where they are now, as before.
+The rams' damage (`tickRams`) is the server's, on the cars where they are. The
+history keeps each car's yaw as sent (1e-4 rad) so the two interpolate the same
+bits. What still corrects a driver: being hit (a gun, an item: the server's word),
+commands the server skips (a client clock over 3% fast for a second: the backlog
+trimmed, the anti-speedhack; commands lost for good). Case `car-bump` (go, js, e2e).
+
 **MCP debugger**: `car_set` (move a car, put it home, spawn one of a type, list
 them all with speed, ground, wet and driver).
 

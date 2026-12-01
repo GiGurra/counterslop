@@ -138,6 +138,21 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
       for (const c of live) { const sp = carSpec(c.k); if (sp && c.id !== skipId) out = CarDiscs(sp, { pos: c.p, yaw: c.y }, out); }
       return out;
     },
+    // The other cars' discs (all but skipId) as drawn at server tick vt
+    // (carAt): what one of our commands bumps into, the cars where we see
+    // them (= server cars.go carDiscsAt, History.CarsAt at the command's vt;
+    // the newest snapshot's would be a lag old, and every contact
+    // mispredicted). null: none.
+    discsAt(vt, skipId = 0) {
+      let out = null;
+      for (const c of live) {
+        const sp = carSpec(c.k);
+        if (!sp || c.id === skipId) continue;
+        const d = carAt(hist.get(c.id) || [{ tick: vt, c }], vt, tickHz);
+        out = CarDiscs(sp, { pos: d.p, yaw: d.y }, out);
+      }
+      return out;
+    },
     // own: {id, car: sim.Car, fwd, fx} the car we drive, drawn there instead (predicted);
     // aimOf(driverId): that driver's view yaw (a tank's turret follows it) or null.
     solids(time, now, own = null, aimOf = () => null) {

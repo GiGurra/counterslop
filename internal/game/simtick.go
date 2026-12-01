@@ -375,7 +375,7 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 		from = sim.Vec3{p.body.Pos[0] - moved[0], p.body.Pos[1] - moved[1], p.body.Pos[2] - moved[2]} // the walk cycle: only the steps on the deck, not the boat's motion
 	} else {
 		y0 := p.body.Pos[1]
-		w.Cars = s.carDiscs(nil) // the cars are solid to a body on foot (sim peers.go)
+		w.Cars = s.carDiscsAt(nil, c.VT) // the cars are solid to a body on foot (sim peers.go), where its client drew them
 		ev := w.Step(p.body, in, 1.0/SimHz)
 		w.Cars = nil
 		s.crush(p, ev.Crushed) // a mover pushed it into what won't give (crush.go)

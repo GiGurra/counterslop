@@ -222,6 +222,34 @@ func (s *Server) carDiscs(skip *Car) []sim.CarDisc {
 	return out
 }
 
+// carDiscsAt is carDiscs as a command with view tick vt sees them: every
+// other car where its client drew it then (History.CarsAt, as cars.js
+// discsAt; no older than sv_maxunlag), so the driver bumps into the car it
+// sees and its prediction (which can only know the snapshots) agrees with
+// the server. Against the cars where they are now, every contact in a pack
+// mispredicted by how far the other car moved in the lag: the driver's car
+// was pulled back, a snap over SNAP_M (docs/racing.md "Collisions with the
+// cars you see"). No view tick (bots, sv_maxunlag 0): where they are now.
+// Only the stepping car is pushed: the other car is not touched by it.
+func (s *Server) carDiscsAt(skip *Car, vt float64) []sim.CarDisc {
+	poses := s.carsAt(vt)
+	if poses == nil {
+		return s.carDiscs(skip)
+	}
+	var out []sim.CarDisc
+	for _, c := range s.cars {
+		if c == skip || c.parked {
+			continue
+		}
+		if p, ok := poses[c.ID]; ok {
+			out = sim.CarDiscs(c.spec, &sim.Car{Pos: sim.Vec3(p.Pos), Yaw: p.Yaw}, out)
+		} else {
+			out = sim.CarDiscs(c.spec, &c.sim, out) // not in the history yet: where it is
+		}
+	}
+	return out
+}
+
 // tickCars steps the cars nobody drives (they roll to a stop) and puts one
 // that fell out of the world back at its start. A driven car moves only by
 // its driver's commands (DriveStep), however they arrive: as its driver's
@@ -402,7 +430,7 @@ func (s *Server) carCmd(w *sim.World, p *Player, c Cmd) bool {
 		p.car, p.leftCar = 0, p.cmdTicks
 		return false
 	}
-	DriveStep(w, car.spec, &car.sim, p.body, c.F, c.R, c.B, s.carDiscs(car), 1.0/SimHz)
+	DriveStep(w, car.spec, &car.sim, p.body, c.F, c.R, c.B, s.carDiscsAt(car, c.VT), 1.0/SimHz)
 	s.carWeapons(p, car, c)
 	car.Fx = carFx(&car.sim, c.F, c.B)
 	car.sync()

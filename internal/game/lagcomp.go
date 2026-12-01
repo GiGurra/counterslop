@@ -274,7 +274,7 @@ func (s *Server) recordHistory() {
 			for i := range 3 {
 				p.Pos[i] = math.Round(c.sim.Pos[i]*1000) / 1000
 			}
-			p.Yaw = c.sim.Yaw
+			p.Yaw = math.Round(c.sim.Yaw*1e4) / 1e4 // as sent (Angle): the client lerps the same bits (cars.js carAt)
 			cars[c.ID] = p
 		}
 		s.history.frames[len(s.history.frames)-1].cars = cars
