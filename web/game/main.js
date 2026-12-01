@@ -78,6 +78,7 @@ import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
 import { padScreen } from "./padfx.js";
+import { catchUp, CATCHUP_BUDGET_MS } from "./catchup.js";
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
@@ -1555,13 +1556,19 @@ function updateLink() {
 // Test probe (testapi specCam): the spectators' chase camera on a driver: its up, and
 // the frames (cumulative) its eye was inside a road hull or behind a road from the car
 // (a ray from a metre over the car, along its own up, to the eye).
+// eyeHidden: a chase camera's eye at eye is in a road or behind one from the car at p
+// (orientation q: a metre up along its own up).
+function eyeHidden(p, q, eye) {
+  const u = q && q.some((v) => v !== 0) ? QRot(q, [0, 1, 0]) : [0, 1, 0];
+  const from = p.map((v, i) => v + u[i]), d = eye.map((v, i) => v - from[i]), len = Math.hypot(...d);
+  const blocked = len > 1e-3 && phys.rayRoads(from, d.map((v) => v / len), len) < len - 1e-3;
+  const inside = roadHulls(map).some((h) => h.p.every((pl) => pl[3] - (pl[0] * eye[0] + pl[1] * eye[1] + pl[2] * eye[2]) > 0));
+  return blocked || inside;
+}
 function specCamProbe(t, first, eye, frame, now) {
   const c = t && cars.drawnAt(now).find((x) => x.d === t.id && !x.boarding);
   if (!c || first || testCtl.camera) { testCtl.specCam = { frames: 0, bad: 0, ...testCtl.specCam, up: null, on: false }; return; }
-  const q = c.q && c.q.some((v) => v !== 0) ? c.q : null, u = q ? QRot(q, [0, 1, 0]) : [0, 1, 0];
-  const from = c.p.map((v, i) => v + u[i]), d = eye.map((v, i) => v - from[i]), len = Math.hypot(...d);
-  const blocked = len > 1e-3 && phys.rayRoads(from, d.map((v) => v / len), len) < len - 1e-3;
-  const inside = roadHulls(map).some((h) => h.p.every((pl) => pl[3] - (pl[0] * eye[0] + pl[1] * eye[1] + pl[2] * eye[2]) > 0));
+  const blocked = eyeHidden(c.p, c.q, eye), inside = false;
   const st = testCtl.specCam ?? { frames: 0, bad: 0 };
   testCtl.specCam = { on: true, frames: st.frames + 1, bad: st.bad + (blocked || inside ? 1 : 0),
     up: frame ? [frame[4], frame[5], frame[6]].map((v) => Math.round(v * 1e3) / 1e3) : [0, 1, 0], eye: eye.map((v) => Math.round(v * 100) / 100) };
@@ -1816,8 +1823,21 @@ function remoteMuzzleLight(id, w) {
 function frame(now, fixedDt, draw = true) {
   prof.frame();
   prof.begin("frame");
-  try { return frameSteps(now, fixedDt, draw); } finally { prof.end(); }
+  const t0 = performance.now();
+  try { return frameSteps(now, fixedDt, draw); } finally {
+    prof.end();
+    // A frame over LONG_FRAME_MS (the game near frozen: tk_20e0417d): said on the console with
+    // what we drove and where, counted for the tests (testapi longFrames).
+    const ms = performance.now() - t0;
+    if (ms > LONG_FRAME_MS) {
+      longFrames++;
+      const c = me?.carState;
+      console.error(`long frame: ${Math.round(ms)} ms (map ${map?.name}, car ${me?.car || 0}${c ? `, pos ${c.pos.map((v) => v.toFixed(1))}, vel ${c.vel.map((v) => v.toFixed(1))}` : ""}, sim backlog ${simAcc.toFixed(3)} s)`);
+    }
+  }
 }
+const LONG_FRAME_MS = 2000;
+let longFrames = 0;
 function frameSteps(now, fixedDt, draw) {
   prof.begin("link");
   const dt = fixedDt ?? Math.min(0.25, (now - last) / 1000);
@@ -1860,12 +1880,10 @@ function frameSteps(now, fixedDt, draw) {
   prof.end();
   prof.begin("predict"); // our commands: built, sent, predicted (simTick)
   simAcc += dt * (testCtl.clockScale ?? 1); // harness: a client clock running fast/slow
-  let ticks = 0;
-  while (simAcc >= simDt - 1e-9) {
-    simAcc -= simDt;
-    if (++ticks > MAX_TICKS) { simAcc = 0; break; }
-    simTick(now - simAcc * 1000);
-  }
+  // catchup.js: the ticks owed, within a per-frame budget (a slow tick can't spiral into a
+  // frozen game); test pages keep every tick (deterministic) unless testCtl.catchupBudget.
+  ({ acc: simAcc } = catchUp(simAcc, simDt, (acc) => simTick(now - acc * 1000), () => performance.now(),
+    TEST ? testCtl.catchupBudget ?? Infinity : CATCHUP_BUDGET_MS, MAX_TICKS));
   const alpha = Math.min(1, Math.max(0, simAcc / simDt));
   // The reconciliation offset eases out (and is watched: predict.js re-syncs a
   // stuck one) while we play a body; dead, spectating or observing, it's dropped.
@@ -2071,6 +2089,7 @@ function render(now, alpha, latch, dt = 0) {
       eye = chaseEye(carSpec(me.carType), ownCar.car.pos, yaw, pitch, chaseFrame);
       if (chaseFrame) frame = chaseFrame;
       if (TEST) testCtl.chaseUp = chaseFrame ? [chaseFrame[4], chaseFrame[5], chaseFrame[6]].map((v) => Math.round(v * 1e3) / 1e3) : null;
+      if (TEST) { const cc = testCtl.chaseCam ?? { frames: 0, bad: 0 }; testCtl.chaseCam = { frames: cc.frames + 1, bad: cc.bad + (eyeHidden(ownCar.car.pos, ownCar.car.q, eye) ? 1 : 0) }; } // the eye in or behind a road from the car (cumulative)
       viewmodel = null;
       const q = ownCar.car.q, stunt = q && (q[0] || q[1] || q[2] || q[3]);
       chaseSelf = { pos, crouch: 1, q: stunt ? q : null, aim: stunt && chaseAim ? chaseAim : [me.yaw, me.pitch] }; // a stunt car: turned with it, the aim in the world (me.yaw is in the chase frame)
@@ -2599,7 +2618,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, get longFrames() { return longFrames; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

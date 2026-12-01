@@ -2075,9 +2075,11 @@ export function installTestApi(g) {
         music: g.music ? { ...g.music.state(), raceSaid: g.musicDir?.state().raceSaid ?? [] } : null, // { on, want, loop, playing, last, stingers, segues, tracks } (assets/music) + the director's race stingers (game/music.js)
         reloadText: !!document.querySelector(".bottom-right.reloading"), // the "slopping…" indicator
         carcamOff: g.testCtl.carcamOff ?? null, // seated: the view's yaw off the car's heading, degrees (cl_carcam_follow; null: not seated)
+        chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}
         seatPoses: g.testCtl.seatPoses ?? null, // seated bodies in stunt cars as drawn (cars.js seatPose): {own, remotes: [{id, off: degrees from the car's up, hit: region first hit from above, carUp}]}
         padScreen: g.testCtl.padScreen ?? 0, // a boost pad's screen edge glow and speed lines on our view, 0..1 (main.js, padfx.js padScreen)
+        longFrames: g.longFrames, // frames over 2 s (main.js frame: the game near frozen)
         sfxPlays: { ...g.sfxPlays }, // how often each catalog sound was played (main.js sfx)
         padKick: g.testCtl.padKick ?? 0, // a boost pad's FOV kick on our view, 0..1 (main.js)
         chaseUp: g.testCtl.chaseUp ?? null, // the chase camera's up in a stunt car (carcam.js stuntFrame; null: level, the world's)
