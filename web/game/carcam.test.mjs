@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_HOLD, FOLLOW_PITCH } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, FOLLOW_HOLD, FOLLOW_PITCH, tiltTarget, roadFramesOf, roadUpAt } from "./carcam.js";
 import { QuatYPR, QRot } from "../engine/sim.gen.js";
 import { basis } from "../engine/math.js";
 
@@ -130,4 +130,111 @@ test("follow: inverted in a loop (stunt frame), the heading in the frame is what
   const h = fr ? frameHeading(fr, q) : 0;
   const [y] = run({}, h + 1.2, 0, h, 240);
   assert.ok(Math.abs(wrap(y - h)) < 0.02, `${y} vs ${h}`);
+});
+
+// The view's turn rate (rad/s) between two frames (null: level): its up's and its forward's.
+const axesOf = (f) => (f ? [[f[4], f[5], f[6]], [-f[8], -f[9], -f[10]]] : [[0, 1, 0], [0, 0, -1]]);
+const angle = (a, b) => Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
+function jitter(frames, dt) { // RMS turn rate of the view (up and forward), rad/s
+  let sum = 0, n = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const [u0, f0] = axesOf(frames[i - 1]), [u1, f1] = axesOf(frames[i]);
+    sum += (angle(u0, u1) / dt) ** 2 + (angle(f0, f1) / dt) ** 2; n++;
+  }
+  return Math.sqrt(sum / n);
+}
+// A car on a flat road whose body pitches and rolls on its springs and bumps (±5°, ±3°).
+const bumpy = (i) => QuatYPR(0.3, 0.09 * Math.sin(i * 0.9) + 0.03 * Math.sin(i * 2.3), 0.05 * Math.sin(i * 1.3 + 1));
+
+test("cl_carcam_tilt road: the body's pitch and roll on a flat road don't shake the view (car: they did)", () => {
+  const dt = 1 / 60, road = [], car = [], stR = {}, stC = {};
+  for (let i = 0; i < 600; i++) {
+    road.push(stuntFrame(stR, bumpy(i), dt, { up: [0, 1, 0], air: false }));
+    car.push(stuntFrame(stC, bumpy(i), dt));
+  }
+  assert.ok(jitter(car, dt) > 0.25, `car ${jitter(car, dt)}`); // what the operator saw
+  assert.equal(jitter(road, dt), 0); // level, every frame
+  assert.ok(road.every((f) => f === null));
+});
+
+test("road tilt: horizon-locked under 25°, the road's up past 40°, smoothly between", () => {
+  const up = (deg) => [Math.sin((deg * Math.PI) / 180), Math.cos((deg * Math.PI) / 180), 0];
+  assert.deepEqual(tiltTarget(up(15)), [0, 1, 0]); // a banked corner, a ramp: level
+  assert.deepEqual(tiltTarget(up(24.9)), [0, 1, 0]);
+  const t30 = tiltTarget(up(30)), t35 = tiltTarget(up(35));
+  assert.ok(angle(t30, [0, 1, 0]) > 0 && angle(t30, [0, 1, 0]) < angle(t35, [0, 1, 0]) && angle(t35, [0, 1, 0]) < (35 * Math.PI) / 180);
+  assert.ok(angle(tiltTarget(up(60)), up(60)) < 1e-12); // a wall ride
+  assert.ok(angle(tiltTarget([0, -1, 0]), [0, -1, 0]) < 1e-12); // a loop's top
+});
+
+test("road tilt: onto an 80° wall the view turns critically damped (no overshoot), in about a second, at any frame rate", () => {
+  const wall = [Math.sin(1.4), Math.cos(1.4), 0];
+  const run = (dt, secs) => { const st = {}; stuntFrame(st, QuatYPR(0, 0, 0), dt, { up: [0, 1, 0], air: false }); const a = []; for (let t = 0; t < secs; t += dt) { stuntFrame(st, QuatYPR(0, 0, -1.4), dt, { up: wall, air: false }); a.push(angle(st.up, [0, 1, 0])); } return a; };
+  const a60 = run(1 / 60, 2), a144 = run(1 / 144, 2);
+  for (let i = 1; i < a60.length; i++) assert.ok(a60[i] >= a60[i - 1] - 1e-12 && a60[i] <= 1.4 + 1e-9, `step ${i}: ${a60[i]}`);
+  assert.ok(Math.abs(a60[59] - 1.4) < 0.2 && Math.abs(a60.at(-1) - 1.4) < 0.01, `${a60[59]} ${a60.at(-1)}`);
+  assert.ok(Math.abs(a60[29] - a144[71]) < 0.02, `${a60[29]} vs ${a144[71]}`); // half a second either way
+});
+
+test("road tilt: a loop's top turns the view upside down; in the air the last road up holds, then eases level", () => {
+  const st = {}, dt = 1 / 60;
+  let f;
+  for (let i = 0; i <= 120; i++) { const a = (i / 120) * Math.PI; f = stuntFrame(st, pitched(a), dt, { up: [0, Math.cos(a), Math.sin(a)], air: false }); }
+  for (let i = 0; i < 60; i++) f = stuntFrame(st, pitched(Math.PI), dt, { up: [0, -1, 0], air: false });
+  assert.ok(f && f[5] < -0.95, `up ${[f?.[4], f?.[5], f?.[6]]}`);
+  // Off a kicker's lip pitched up 20°: the body turns in the air, the view doesn't follow it.
+  const s2 = {};
+  for (let i = 0; i < 60; i++) stuntFrame(s2, pitched(0.35), dt, { up: [0, Math.cos(0.35), -Math.sin(0.35)], air: false }); // under the lock: level
+  const air = [];
+  for (let i = 0; i < 60; i++) air.push(stuntFrame(s2, QuatYPR(0, 0.35 + i * 0.03, i * 0.05), dt, { up: null, air: true }));
+  assert.ok(air.every((x) => x === null), "a gentle road's lip: level in the air too");
+  const s3 = {}; // off a steep (60°) road into the air: held, then level after TILT_AIR and the follow
+  const steep = [0, Math.cos(1.05), -Math.sin(1.05)];
+  for (let i = 0; i < 120; i++) stuntFrame(s3, pitched(1.05), dt, { up: steep, air: false });
+  const a0 = angle(s3.up, [0, 1, 0]);
+  for (let i = 0; i < 6; i++) stuntFrame(s3, pitched(1.05 + i * 0.1), dt, { up: null, air: true });
+  assert.ok(angle(s3.up, [0, 1, 0]) > a0 - 0.15, `held at first: ${angle(s3.up, [0, 1, 0])} from ${a0}`);
+  for (let i = 0; i < 90; i++) stuntFrame(s3, pitched(2), dt, { up: null, air: true });
+  assert.ok(angle(s3.up, [0, 1, 0]) < 0.05, `level after ${angle(s3.up, [0, 1, 0])}`);
+});
+
+test("roadUpAt: the up of the road under a point (its centre line, between sections), null off the roads", async () => {
+  const { readFileSync } = await import("node:fs");
+  const stunt = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/lab_stunt.json", import.meta.url)));
+  const rf = roadFramesOf(stunt);
+  assert.ok(rf.length >= 6 && roadFramesOf(stunt) === rf);
+  assert.deepEqual(roadUpAt(rf, [230, 0.6, 140]).map((v) => Math.round(v * 1e6) / 1e6), [0, 1, 0]); // the loop lane's run-up
+  assert.equal(roadUpAt(rf, [-30, 0, 175]), null); // the spawn, off the roads
+});
+
+test("a lap of rc_infinite_loop by the pilot (internal/content/maps lap trace): the view's tilt on the flat is steady with cl_carcam_tilt road (car: shaken), and still turns upside down over the loop's top", async () => {
+  const { readFileSync } = await import("node:fs");
+  const map = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop.json", import.meta.url)));
+  const lap = JSON.parse(readFileSync(new URL("../../internal/content/maps/testdata/rc_infinite_loop_lap.json", import.meta.url)));
+  const rf = roadFramesOf(map), dt = lap.dt;
+  const run = (mode) => {
+    const st = {}, frames = [], flat = [];
+    let lowest = 1, since = 0;
+    for (const s of lap.samples) {
+      const up = roadUpAt(rf, s.p);
+      const f = stuntFrame(st, s.q, dt, mode === "road" ? { up, air: !s.g } : undefined);
+      frames.push(f);
+      since = up && up[1] > Math.cos(Math.PI / 18) && s.g === 1 ? since + dt : 0; // on a road within 10° of level, wheels down
+      flat.push(since > 1.5); // ... for 1.5 s: settled after a stunt
+      lowest = Math.min(lowest, f ? f[5] : 1);
+    }
+    let sum = 0, n = 0;
+    for (let i = 1; i < frames.length; i++) {
+      if (!flat[i] || !flat[i - 1]) continue;
+      const [u0, f0] = axesOf(frames[i - 1]), [u1, f1] = axesOf(frames[i]);
+      sum += (angle(u0, u1) / dt) ** 2 + (angle(f0, f1) / dt) ** 2; n++;
+    }
+    return { rms: (Math.sqrt(sum / n) * 180) / Math.PI, n, lowest };
+  };
+  const car = run("car"), road = run("road");
+  assert.ok(car.n > 500 && road.n === car.n, `flat samples ${car.n}`);
+  assert.ok(car.rms > 3, `car tilt: ${car.rms.toFixed(2)} deg/s RMS on the flat`); // main's: the body's bumps in the view
+  assert.ok(road.rms < 0.5, `road tilt: ${road.rms.toFixed(2)} deg/s RMS on the flat`);
+  assert.ok(road.lowest < -0.9 && car.lowest < -0.9, `over the loop's top: up.y ${road.lowest}, ${car.lowest}`);
+  console.log(`lap jitter on the flat (${car.n} samples): car ${car.rms.toFixed(2)}, road ${road.rms.toFixed(2)} deg/s RMS`);
 });

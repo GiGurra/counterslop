@@ -135,7 +135,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         const spec = carSpec(c.k), r = c.d && !c.boarding && players.find((x) => x.id === c.d);
         if (spec && r && !r.dead) {
           r.p = CarSeatWorld(spec, { pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || [0, 0, 0, 0] });
-          r.seatIn = { spec, p: c.p, y: c.y, q: c.q || null }; // the car as drawn (the spectators' chase camera follows it: observer.js)
+          r.seatIn = { spec, p: c.p, y: c.y, q: c.q || null, air: !(c.wc | 0) }; // the car as drawn (the spectators' chase camera follows it: observer.js)
           if (c.q && (c.q[0] || c.q[1] || c.q[2] || c.q[3])) r.q = c.q; // a stunt car: the body turns with it (the hit pose's PoseState.Q)
         }
       }

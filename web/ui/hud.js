@@ -718,6 +718,10 @@ export function mountHud(el, actions) {
         <div class="row" data-k="cl_carcam_follow car camera chase follow drive"><span>Car camera follows the car</span>
           <select class="carcam-follow" value=${v.cl_carcam_follow} onChange=${(e) => set("cl_carcam_follow", e.target.value)}>
             <option value="auto">Auto (with touch controls)</option><option value="on">On</option><option value="off">Off (the mouse aims)</option>
+          </select></div>
+        <div class="row" data-k="cl_carcam_tilt car camera chase tilt roll pitch stunt wobble horizon"><span>Car camera tilts with</span>
+          <select class="carcam-tilt" value=${v.cl_carcam_tilt} onChange=${(e) => set("cl_carcam_tilt", e.target.value)}>
+            <option value="road">The road (steady)</option><option value="car">The car</option>
           </select></div>`)}
       ${sec("Buy menu", check("cl_buy_close", "Close the buy menu after a purchase (CS 1.6); off: it goes back to the categories so buys chain (B 4 2 6 1)", "buy-close"))}
       ${sec("Touch", html`

@@ -6,6 +6,7 @@
 // centre ray hits (convergeAim): the shot goes where the crosshair is.
 import { basis } from "../engine/math.js";
 import { QRot } from "../engine/sim.gen.js";
+import { Frames } from "../gen/road.gen.js";
 
 // The chase camera's eye for a car of type spec at carPos, aimed at yaw, pitch.
 // frame (stuntFrame): a stunt car's, the view turned with it (null: level).
@@ -24,24 +25,118 @@ export function chasePivot(spec, carPos, frame = null) {
   return carPos.map((v, i) => v + up[i] * h);
 }
 
-// The rate (1/s) the chase camera's up follows a stunt car's.
+// The rate (1/s) the chase camera's up follows a stunt car's (cl_carcam_tilt car).
 export const STUNT_CAM_RATE = 6;
+// cl_carcam_tilt road (the default): the reference up is the road's, never the car body's.
+export const TILT_LOCK = (25 * Math.PI) / 180; // under this off the world's up, the view stays level (horizon lock)
+export const TILT_FULL = (40 * Math.PI) / 180; // past this, the road's up in full (between: blended smoothly)
+export const TILT_TAU = 0.25; // s: the critically damped follow's time constant (no overshoot)
+export const TILT_AIR = 0.5; // s: in the air, the last road up eases to the world's over this
+export const TILT_FF_MAX = 8; // rad/s: a target turning faster than this is a step (damped), not the road's turn (carried)
+export const ROAD_REACH = 12; // m: the farthest a car is from its road's centre line and still on it
+
+// roadFramesOf: the map's roads' centre lines (road.gen.js Frames: a frame per section),
+// once per map object. [] none.
+const roadFramesCache = new WeakMap();
+export function roadFramesOf(map) {
+  if (!map) return [];
+  let rf = roadFramesCache.get(map);
+  if (!rf) roadFramesCache.set(map, (rf = (map.roads || []).map((rd) => Frames(rd)).filter((f) => f && f.length > 1)));
+  return rf;
+}
+
+// roadUpAt: the up of the road under pos (rf: roadFramesOf): the centre line's nearest
+// point (between two sections' frames, their ups blended), within ROAD_REACH; null: off
+// every road (a box, the floor). Pure.
+export function roadUpAt(rf, pos) {
+  let best = ROAD_REACH * ROAD_REACH, up = null;
+  for (const fs of rf) {
+    for (let i = 0; i + 1 < fs.length; i++) {
+      const a = fs[i].p, b = fs[i + 1].p, ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+      const l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((pos[0] - a[0]) * ab[0] + (pos[1] - a[1]) * ab[1] + (pos[2] - a[2]) * ab[2]) / l2)) : 0;
+      const d = [a[0] + ab[0] * t - pos[0], a[1] + ab[1] * t - pos[1], a[2] + ab[2] * t - pos[2]];
+      const d2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      if (d2 < best) {
+        best = d2;
+        const ua = fs[i].u, ub = fs[i + 1].u, u = [0, 1, 2].map((j) => ua[j] + (ub[j] - ua[j]) * t), n = Math.hypot(...u) || 1;
+        up = u.map((v) => v / n);
+      }
+    }
+  }
+  return up;
+}
+
+// tiltTarget: the up the view turns to for reference up ref (the horizon lock: within
+// TILT_LOCK of the world's the world's, past TILT_FULL ref's, smoothly between). Pure.
+export function tiltTarget(ref) {
+  const a = Math.acos(Math.max(-1, Math.min(1, ref[1])));
+  const x = Math.max(0, Math.min(1, (a - TILT_LOCK) / (TILT_FULL - TILT_LOCK))), w = x * x * (3 - 2 * x);
+  if (w <= 0) return [0, 1, 0];
+  if (w >= 1) return ref;
+  const u = [ref[0] * w, 1 - w + ref[1] * w, ref[2] * w], n = Math.hypot(...u);
+  return n > 1e-6 ? u.map((v) => v / n) : ref;
+}
+
+// damp: one critically damped step (time constant tau) of x (velocity v) towards target:
+// exact for a target held over dt, so the same at any frame rate. Returns [x, v].
+export function damp(x, v, target, tau, dt) {
+  const w = 1 / tau, e = Math.exp(-w * dt);
+  const nx = [], nv = [];
+  for (let i = 0; i < x.length; i++) {
+    const d = x[i] - target[i], k = v[i] + w * d;
+    nx.push(target[i] + (d + k * dt) * e);
+    nv.push((v[i] - w * k * dt) * e);
+  }
+  return [nx, nv];
+}
 
 // stuntFrame: the chase camera's frame (a mat4 rotation, engine/math.js fpsView's) for a
-// stunt car of orientation q (internal/sim carstunt.go; [0,0,0,0]: not one): the world's
-// up turned onto the car's, followed smoothly (STUNT_CAM_RATE), so through a loop, a
-// barrel roll or along a wall ride the road stays under the screen's bottom and the view
-// looks along it (the mouse's yaw and pitch turn the view within it). The turn is about
-// the horizontal axis across the two ups; upside down, where that axis is lost, about the
-// last one (st.axis: the loop's turn goes on over its top, the roll's over its own). st:
-// the state kept between frames ({} to start). null: level (the plain chase camera).
-export function stuntFrame(st, q, dt) {
-  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; return null; }
-  const u = QRot(q, [0, 1, 0]);
-  const k = st.up ? 1 - Math.exp(-dt * STUNT_CAM_RATE) : 1;
-  let up = st.up ? st.up.map((v, i) => v + (u[i] - v) * k) : u;
+// stunt car of orientation q (internal/sim carstunt.go; [0,0,0,0]: not one), the world's
+// up turned onto a reference up, so through a loop, a barrel roll or along a wall ride the
+// road stays under the screen's bottom and the view looks along it (the mouse's yaw and
+// pitch turn the view within it). road (cl_carcam_tilt road): {up: the road's up under the
+// car (roadUpAt; null: off the roads, level), air: no wheel down}: the reference is the
+// road, never the body (its suspension's pitch and roll, bumps, landings and its turns in
+// the air don't shake the view), horizon-locked (tiltTarget: flat and gently banked or
+// sloped roads stay level), followed critically damped (TILT_TAU); in the air the last
+// road up, easing to the world's over TILT_AIR. Without road (cl_carcam_tilt car): the
+// car's up, followed at STUNT_CAM_RATE. The turn is about the horizontal axis across the
+// two ups; upside down, where that axis is lost, about the last one (st.axis: the loop's
+// turn goes on over its top, the roll's over its own). st: the state kept between frames
+// ({} to start). null: level (the plain chase camera).
+export function stuntFrame(st, q, dt, road) {
+  if (!q || (q[0] === 0 && q[1] === 0 && q[2] === 0 && q[3] === 0)) { st.up = null; st.axis = null; st.v = null; st.ref = null; st.tgt = null; st.air = 0; return null; }
+  let up;
+  if (road) {
+    let ref;
+    if (road.air && st.ref) {
+      st.air = (st.air || 0) + dt;
+      const x = Math.min(1, st.air / TILT_AIR), k = x * x * (3 - 2 * x), r = st.ref.map((v, i) => v + ((i === 1 ? 1 : 0) - v) * k), n = Math.hypot(...r);
+      ref = n > 1e-6 ? r.map((v) => v / n) : [0, 1, 0];
+    } else {
+      st.air = 0;
+      ref = road.air ? [0, 1, 0] : road.up || [0, 1, 0];
+      st.ref = ref;
+    }
+    const tgt = tiltTarget(ref);
+    if (!st.up) { up = tgt; st.v = [0, 0, 0]; }
+    else {
+      // The road's own turn is smooth (its geometry): carried through as it comes (a loop's
+      // turn doesn't lag 2·TILT_TAU behind); a step in the target (the horizon lock letting
+      // go, a jump's air, onto another road) is what the damping smooths.
+      const prev = st.tgt || tgt, turn = Math.acos(Math.max(-1, Math.min(1, prev[0] * tgt[0] + prev[1] * tgt[1] + prev[2] * tgt[2])));
+      const from = turn < TILT_FF_MAX * Math.max(dt, 1e-3) ? st.up.map((v, i) => v + tgt[i] - prev[i]) : st.up;
+      [up, st.v] = damp(from, st.v || [0, 0, 0], tgt, TILT_TAU, dt);
+    }
+    st.tgt = tgt;
+  } else {
+    const u = QRot(q, [0, 1, 0]);
+    const k = st.up ? 1 - Math.exp(-dt * STUNT_CAM_RATE) : 1;
+    up = st.up ? st.up.map((v, i) => v + (u[i] - v) * k) : u;
+  }
   const n = Math.hypot(...up);
-  up = n > 1e-6 ? up.map((v) => v / n) : u;
+  up = n > 1e-6 ? up.map((v) => v / n) : QRot(q, [0, 1, 0]);
   st.up = up;
   const c = [up[2], 0, -up[0]], s = Math.hypot(c[0], c[2]); // world up × up: horizontal
   if (s > 0.05) st.axis = [c[0] / s, 0, c[2] / s];

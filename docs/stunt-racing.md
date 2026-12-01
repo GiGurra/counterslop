@@ -744,6 +744,21 @@ the table above:
   flips over a loop's top), and the command's aim converges along the frame's centre ray
   (convergeAim). Level (and every other car): the plain chase camera. Scenario
   stunt-chasecam (the run-in, up the side, over the top, down, out), carcam.test.mjs.
+- Since tk_4b641950 (`cl_carcam_tilt road`, the default; `car` is the above): the
+  reference up is the ROAD's, never the body's: the centre line's up at the car's nearest
+  point on its road (`roadUpAt` over `roadFramesOf`: road.gen.js Frames, the shared
+  compile; off every road, level). Horizon-locked (`tiltTarget`): within 25° of the
+  world's up the view stays level (flat, gently banked and sloped roads: no roll and no
+  pitch, the default down-look), past 40° the road's up in full, smoothstep between.
+  Followed critically damped (`damp`, `TILT_TAU` 0.25 s, exact at any frame rate; no
+  overshoot) with the road's own turn fed forward (a loop's steady turn would lag 2τω
+  behind: 1.5 rad), so only steps (the lock letting go, the air, another road) are
+  smoothed. In the air the last road up holds and eases to the world's over `TILT_AIR`
+  (0.5 s). The car pitches and rolls inside a steady view. Same for the spectators'
+  chase camera (observer.js `tilt`). Measured on a lap of rc_infinite_loop by the pilot
+  (internal/content/maps `TestInfiniteLoopLapTrace` records it; carcam.test.mjs replays
+  it): the view's turn rate on settled flat road, 20.2 deg/s RMS with the body's up,
+  0.27 with the road's.
 - Race length: the map pins `mp_race_laps 2` (a map Rule, docs/physics.md "Rules"): a lap
   is ~90 s, so two laps run about as long as four of a short track's; its Meta says so.
 - The jump's landing (rc_infinite_loop, TestInfiniteLoopLandings): a 0.2 kicker over a

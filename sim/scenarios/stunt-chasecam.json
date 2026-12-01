@@ -1,5 +1,5 @@
 {
- "description": "The chase camera in a stunt car (web/game/carcam.js stuntFrame, docs/stunt-racing.md P5): alice gets into lab_stunt's buggy at the loop lane's start and holds W; on the run-in the camera is the plain chase camera (level), up the loop's side and over its top it turns with the car (its up the car's, followed smoothly, continuous over the top), the road under the screen's bottom and the car on it, the sky above; out of the loop it is level again",
+ "description": "The chase camera in a stunt car (web/game/carcam.js stuntFrame, docs/stunt-racing.md P5): alice gets into lab_stunt's buggy at the loop lane's start and holds W; on the run-in the camera is the plain chase camera (level), up the loop's side and over its top it turns with the car (its up the car's, followed smoothly, continuous over the top), the road under the screen's bottom and the car on it, the sky above; out of the loop it is level again (cl_carcam_tilt road: exactly, the horizon locked on the flat run-out)",
  "clients": [
   "alice"
  ],
@@ -194,10 +194,7 @@
    "call": "expectState",
    "args": [
     {
-     "chaseUp.1": [
-      ">",
-      0.95
-     ]
+     "chaseUp": null
     }
    ]
   },

@@ -102,6 +102,7 @@ export const CVARS = {
   cl_damage_numbers: { def: 0, bool: true, help: "floating damage numbers at your confirmed hits" },
   cl_ghost: { def: 1, bool: true, help: "race maps: a see-through ghost of your best run on the map (kept in this browser) races alongside you" },
   cl_carcam: { def: 1, bool: true, help: "driving a car: 1 chase camera behind it, 0 first person from the seat (V toggles)" },
+  cl_carcam_tilt: { def: "road", enum: ["road", "car"], help: "driving a stunt car, what the chase camera tilts with: road = the road under the car (level on flat and gently banked or sloped roads, turning with loops, walls and corkscrews; the car pitches and rolls inside a steady view), car = the car's body (every bump and suspension move)" },
   cl_carcam_follow: { def: "auto", enum: ["auto", "on", "off"], help: "driving a car: the view (and the aim) turns to the car's heading; a look (drag, mouse) holds it, a second after the last it springs back; auto = on with the touch controls, off with the mouse (it aims)" },
   cl_showhitboxes: { def: 0, bool: true, help: "draw every player's server hitboxes (head/body/legs) as wireframes" },
   volume: { def: 0.5, min: 0, max: 1, help: "master volume" },

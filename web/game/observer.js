@@ -17,8 +17,10 @@ const CHASE_DIST = 3.2, CHASE_HEIGHT = 1.7;
 const FLY_SPEED = 9, FLY_FAST = 3;
 export const FREEZE_TIME = 2; // seconds on the killer before following someone
 
-// raycast(o, d, maxT) -> {t} | null against the map (keeps the chase cam out of walls).
-export function createObserver({ raycast }) {
+// raycast(o, d, maxT) -> {t} | null against the map (keeps the chase cam out of walls);
+// tilt(pos, air) -> the stunt chase camera's road reference (carcam.js stuntFrame: the
+// road's up under pos; undefined: the car's body, cl_carcam_tilt car).
+export function createObserver({ raycast, tilt = () => undefined }) {
   const o = {
     mode: "first",
     target: 0, // followed player id (0 = nobody)
@@ -132,12 +134,12 @@ export function createObserver({ raycast }) {
 
   // The chase camera on a driver: the driver's own (carcam.js chaseEye) about its car as
   // drawn (t.seatIn, cars.js seat), the orbit turning with the car; on a stunt road in
-  // the car's frame (stuntFrame, smoothed: the road under the screen's bottom through a
+  // the road's frame (stuntFrame, cl_carcam_tilt: the road under the screen's bottom through a
   // loop's top or a corkscrew, never inside the deck), pulled in front of what is behind.
   function chaseCar(t, dt) {
     const c = t.seatIn;
     if (o.car?.id !== t.id) o.car = { id: t.id, y: null, stunt: {} };
-    const frame = stuntFrame(o.car.stunt, c.q, dt);
+    const frame = stuntFrame(o.car.stunt, c.q, dt, c.q ? tilt(c.p, !!c.air) : undefined);
     const head = frame ? frameHeading(frame, c.q) : c.y;
     if (!o.chase.set || o.car.y === null) { o.chase.yaw = head; o.chase.pitch = -0.25; o.chase.set = true; }
     else o.chase.yaw += Math.atan2(Math.sin(head - o.car.y), Math.cos(head - o.car.y));

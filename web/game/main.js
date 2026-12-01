@@ -73,7 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
-import { chaseEye, convergeAim, stuntFrame, frameHeading, followView } from "./carcam.js";
+import { chaseEye, convergeAim, stuntFrame, frameHeading, followView, roadFramesOf, roadUpAt } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
 import { createCars, carHud, leaveRefused, carSpec, carFxOf, seatGapProbe, seatPose } from "./cars.js";
@@ -945,7 +945,7 @@ async function saveRecording(i) {
 }
 const predictor = createPredictor(phys);
 const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mode });
-const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT) });
+const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT), tilt: (pos, air) => tiltRoad(pos, air) });
 const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
 const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now) }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
@@ -1572,6 +1572,9 @@ const PAD_FOV_KICK = 0.1; // the view widens by this much (of BASE_FOV) at a pad
 let chaseAim = null; // [yaw, pitch]: the world aim of our last command under the chase camera (buildCmd)
 let seatProbe = null; // TEST: this frame's seatPose of our seated body and of the seated remotes
 const stuntCam = {};
+// cl_carcam_tilt road: the stunt chase camera's reference, the road under the car at pos
+// (carcam.js roadUpAt) and whether it is in the air; car: undefined (the body's up).
+const tiltRoad = (pos, air) => (settings.get().cl_carcam_tilt === "car" ? undefined : { up: roadUpAt(roadFramesOf(map), pos), air });
 // cl_carcam_follow (carcam.js followView): seated, the view eases to the car's heading;
 // carFollow its state (null: not seated), looked: a look (mouse, drag, gyro) this frame.
 let carFollow = null, looked = false;
@@ -2038,7 +2041,7 @@ function render(now, alpha, latch, dt = 0) {
         car: { ...c, pos: pc.pos.map((v, i) => lerp(v, c.pos[i], alpha) + predictor.error[i]), yaw: y, pitch: lerp(pc.pitch, c.pitch, alpha), roll: lerp(pc.roll, c.roll, alpha), steer: lerp(pc.steer, c.steer, alpha) } };
       // A stunt car under the chase camera: the view's frame turned with it (carcam.js stuntFrame),
       // and its heading taken in that frame (the world heading flips over a loop's top).
-      chaseFrame = settings.get().cl_carcam && !testCtl.camera ? stuntFrame(stuntCam, c.q, dt) : null;
+      chaseFrame = settings.get().cl_carcam && !testCtl.camera ? stuntFrame(stuntCam, c.q, dt, tiltRoad(c.pos, !c.onGround)) : null;
       const hy = chaseFrame ? frameHeading(chaseFrame, c.q) : y;
       // Our view turns with the car (the gun still aims anywhere: the mouse turns it on top).
       if (carView?.id === me.car) me.yaw += Math.atan2(Math.sin(hy - carView.y), Math.cos(hy - carView.y));
