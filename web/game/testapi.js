@@ -1322,7 +1322,15 @@ export function installTestApi(g) {
       if (fly) for (let i = 0; i < Math.round((fly.secs ?? 1) * 60); i++) o.update(1 / 60, [0, 0], { f: fly.f || 0, r: fly.r || 0, up: fly.up || 0, fast: !!fly.fast });
       return { mode: o.mode, target: o.target, free: o.free.p.map(round), freeze: !!o.freeze };
     },
-    async exec(line) { g.con.exec(line); await gfxSettled(); return true; },
+    // A console line, as typed. A command the console doesn't know fails the
+    // step: the line would do nothing and the scenario pass by luck (a server
+    // cvar the console doesn't forward: rcon <cvar> <value>; tk_be51158f).
+    async exec(line) {
+      const unknown = g.con.exec(line);
+      if (unknown?.length) throw new Error(`exec "${line}": unknown console command(s) ${unknown.join(", ")} (a server cvar: rcon <cvar> <value>)`);
+      await gfxSettled();
+      return true;
+    },
     // A map load (game/loading.js): this client stays at a step ({step, pct}) as
     // a slow machine would, or goes on (null): the others' loading screens wait for it.
     holdLoad(at = null) { g.testCtl.holdLoad = at; return true; },

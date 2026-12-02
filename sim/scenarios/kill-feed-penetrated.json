@@ -47,7 +47,7 @@
       "client": "alice",
       "call": "exec",
       "args": [
-        "weapon_spread 0"
+        "rcon weapon_spread 0"
       ]
     },
     {

@@ -388,15 +388,19 @@ export function createConsole(ctx) {
   // non-"+" key bind silently does nothing.
   for (const x of ACTIONS) if (x.cmd[0] !== "+" && !COMMANDS[x.cmd]) COMMANDS[x.cmd] = [x.label.toLowerCase(), () => ctx.action?.(x.cmd)];
 
+  // Runs each ;-separated command of line; returns the ones it didn't know
+  // (each printed as Unknown command): the test API fails a step on them.
   function exec(line) {
+    const unknown = [];
     for (const part of line.split(";")) {
       const [cmd, ...args] = part.trim().split(/\s+/);
       if (!cmd) continue;
       const k = cmd.toLowerCase();
       if (COMMANDS[k]) { try { COMMANDS[k][1](args); } catch (e) { print(String(e), "warn"); } }
       else if (CVARS[k]) args.length ? setCvar(k, args.join(" ")) : print(fmt(k));
-      else print(`Unknown command "${cmd}"`, "warn");
+      else { print(`Unknown command "${cmd}"`, "warn"); unknown.push(cmd); }
     }
+    return unknown;
   }
 
   // Mirror the browser console into the scrollback.
