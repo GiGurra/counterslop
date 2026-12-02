@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -197,6 +198,7 @@ var (
 	matrixOut    = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
 	caseOut      = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
 	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
+	shardCaps    = flag.String("shard-caps", "", "with -shard i/n: each shard's capacity, comma-separated (default 1 each): a shard of 0.3 gets ~0.3 of a full one's share (CI: the fifth sim shard also runs the throttled set)")
 	timingsCache = flag.String("timings-cache", "", "with -shard: seconds per scenario over sim/timings.json for the split (CI: the latest main run's, from the cache the ci job saves); and the previous timings for -timings-merge")
 	timingsMerge = flag.String("timings-merge", "", "write the next run's timings here: -timings-cache's (if any) merged with the shards' timings.json files given as args (each scenario's mean); fails if a scenario ran in two shards or one of -expect in none")
 	expectNames  = flag.String("expect", "", "with -timings-merge: the scenarios the shards were to run (space-separated)")
@@ -234,7 +236,15 @@ func main() {
 			log.Printf("cases shard %d/%d: %s", i, n, strings.Join(names, " "))
 		} else {
 			secs, src := timingsFor(filepath.Join(filepath.Dir(*dir), "timings.json"), *timingsCache)
-			names = shardOf(names, i, n, weighScenarios(*dir, names, secs))
+			var caps []float64
+			for _, f := range strings.Split(*shardCaps, ",") {
+				if v, err := strconv.ParseFloat(strings.TrimSpace(f), 64); err == nil {
+					caps = append(caps, v)
+				} else if strings.TrimSpace(f) != "" {
+					log.Fatalf("-shard-caps %q: want numbers, comma-separated", *shardCaps)
+				}
+			}
+			names = shardOfCaps(names, i, n, weighScenarios(*dir, names, secs), caps)
 			log.Printf("shard %d/%d (timings: %s): %s", i, n, src, strings.Join(names, " "))
 		}
 	}

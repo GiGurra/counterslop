@@ -124,7 +124,7 @@ or at build time by a generator script checked into this repo.
   environment follows main's newest green commit and prod is deployed by hand by its operator;
   agents never deploy prod. Hosting details (URLs, ports, deploy commands) are not part of this
   repo: they come with the operator's agent setup, not CLAUDE.md.
-- CI (`.github/workflows/ci.yml`, workflow `ci`: 12 jobs: `test` (every package), `test-ai` (2: the long bot tests and internal/game's slowest), `cases` (3 shards, delta codec), `sim` (4 shards, json codec + a small delta list), `sim-throttled`, and a final job `ci` that
+- CI (`.github/workflows/ci.yml`, workflow `ci`: 12 jobs: `test` (every package), `test-ai` (2: the long bot tests and internal/game's slowest), `cases` (3 shards, delta codec), `sim` (5 shards, json codec + a small delta list; the fifth smaller, with the throttled set and the behaviour diff), and a final job `ci` that
   needs them all and checks internal/game's coverage floor and the action registry over every shard) is the deploy gate. Keep it about 12 jobs and under 5 min: deploy only commits whose `ci` check run is green.
   If main goes red, fixing it comes first. The nightly (`nightly.yml`) calls the same workflow with
   `scope: full` (every scenario with screenshots + golden diff, the long throttled set); add a

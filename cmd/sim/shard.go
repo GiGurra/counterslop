@@ -69,6 +69,21 @@ func loadTimings(path string) map[string]float64 {
 // lands in exactly one shard, and every shard computes the same split.
 // The result keeps the input order (so scenario order within a shard is stable).
 func shardOf(names []string, i, n int, secs map[string]float64) []string {
+	return shardOfCaps(names, i, n, secs, nil)
+}
+
+// shardOfCaps is shardOf with each shard's capacity (caps[k], 1 if caps is
+// short): a scenario goes to the shard it leaves least loaded for its size
+// ((load+dur)/cap), so a shard of cap 0.3 gets ~0.3 of a full one's share (CI:
+// the fifth sim shard, which also runs the throttled set and the behaviour
+// diff; tk_da7702b6). All 1: shardOf's split.
+func shardOfCaps(names []string, i, n int, secs map[string]float64, caps []float64) []string {
+	capOf := func(k int) float64 {
+		if k < len(caps) && caps[k] > 0 {
+			return caps[k]
+		}
+		return 1
+	}
 	dur := func(s string) float64 {
 		if d, ok := secs[s]; ok && d > 0 {
 			return d
@@ -85,13 +100,13 @@ func shardOf(names []string, i, n int, secs map[string]float64) []string {
 	load := make([]float64, n)
 	owner := map[string]int{}
 	for _, s := range order {
-		best := 0
+		best, d := 0, dur(s)
 		for k := 1; k < n; k++ {
-			if load[k] < load[best] {
+			if (load[k]+d)/capOf(k) < (load[best]+d)/capOf(best) {
 				best = k
 			}
 		}
-		load[best] += dur(s)
+		load[best] += d
 		owner[s] = best
 	}
 	var mine []string

@@ -123,3 +123,41 @@ func TestMergeTimings(t *testing.T) {
 		t.Fatalf("a twice and b in none: %v", problems)
 	}
 }
+
+// Capacities: a shard of cap 0.3 gets about 0.3 of a full shard's seconds
+// (CI's fifth sim shard runs the throttled set beside its share); every
+// scenario still in exactly one shard; caps of 1 are shardOf's split.
+func TestShardOfCaps(t *testing.T) {
+	var names []string
+	secs := map[string]float64{}
+	for k := range 60 {
+		n := string(rune('a'+k%26)) + string(rune('a'+k/26))
+		names = append(names, n)
+		secs[n] = float64(5 + (k*37)%40)
+	}
+	caps := []float64{1, 1, 1, 1, 0.3}
+	load, seen := make([]float64, 5), map[string]int{}
+	for i := 1; i <= 5; i++ {
+		for _, s := range shardOfCaps(names, i, 5, secs, caps) {
+			seen[s]++
+			load[i-1] += secs[s]
+		}
+	}
+	if len(seen) != len(names) {
+		t.Fatalf("%d of %d scenarios placed", len(seen), len(names))
+	}
+	for s, c := range seen {
+		if c != 1 {
+			t.Fatalf("%s in %d shards", s, c)
+		}
+	}
+	full := (load[0] + load[1] + load[2] + load[3]) / 4
+	if r := load[4] / full; r < 0.2 || r > 0.4 {
+		t.Fatalf("the 0.3 shard has %.2f of a full one's seconds: %v", r, load)
+	}
+	for i := 1; i <= 4; i++ {
+		if !slices.Equal(shardOfCaps(names, i, 4, secs, []float64{1, 1, 1, 1}), shardOf(names, i, 4, secs)) {
+			t.Fatalf("caps of 1: shard %d differs from shardOf", i)
+		}
+	}
+}

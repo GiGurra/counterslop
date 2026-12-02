@@ -47,10 +47,12 @@ J ?= 4
 NET_CODEC ?= delta
 # TIMINGS=file: seconds per scenario over sim/timings.json for -shard's split (CI: the latest main run's).
 TIMINGS ?=
+# SHARD_CAPS=1,1,1,1,0.3: each shard's capacity for SHARD's split (CI: the fifth also runs the throttled set).
+SHARD_CAPS ?=
 
 # The CI subset of sim scenarios (headless Chrome). SHARD=1/4 runs a quarter of them.
 sim-smoke:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(if $(SHARD_CAPS),-shard-caps $(SHARD_CAPS)) $(SMOKE)
 
 # The smoke list, for CI's ci job (every scenario in exactly one shard: -timings-merge -expect).
 smoke-list:
@@ -64,10 +66,10 @@ SMOKE_DELTA = resync-faults prediction grenades mvp1-frames harbor-boat race-pit
 	gpu-drop spawn-overview net-loss tickets-hud
 
 sim-smoke-delta:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec delta -out out/delta $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(SMOKE_DELTA)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec delta -out out/delta $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(if $(SHARD_CAPS),-shard-caps $(SHARD_CAPS)) $(SMOKE_DELTA)
 
 sim-throttled:
-	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 $(if $(SHARD),-shard $(SHARD)) $(SMOKE_THROTTLED)
+	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 -out out/throttled $(if $(SHARD),-shard $(SHARD)) $(SMOKE_THROTTLED)
 
 sim-throttled-nightly:
 	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 -out out/throttled $(SMOKE_THROTTLED_NIGHTLY)
