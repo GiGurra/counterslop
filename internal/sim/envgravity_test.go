@@ -37,3 +37,21 @@ func TestEnvironmentGravityScalesEveryKind(t *testing.T) {
 		t.Fatalf("no gravity: a player falls at %v m/s², a car at %v", p, c)
 	}
 }
+
+// A car falls by the gravity zone holding its centre of mass, as a body does
+// (the Moon, a ship's cabin, space): in a half-gravity zone at half its g,
+// outside it at its own (tk_bae47ca7).
+func TestCarsFeelGravityZones(t *testing.T) {
+	m := content.Map{Name: "moon", GravZones: []content.GravZone{{Name: "moon", Min: [3]float64{-50, 0, -50}, Max: [3]float64{50, 200, 50}, G: 0.5}}}
+	w := NewWorld(&m)
+	sp := carSpecs(t)["buggy"]
+	fall := func(x float64) float64 {
+		c := NewCar(sp, Vec3{x, 100, 0}, 0)
+		c.Q = QuatYPR(0, 0, 0)
+		w.StepCar(sp, c, CarInput{}, 0.01)
+		return -c.Vel[1] / 0.01
+	}
+	if in, out := fall(0), fall(80); math.Abs(in-CarGrav/2) > 1e-6 || math.Abs(out-CarGrav) > 1e-6 {
+		t.Fatalf("a car falls at %.6f m/s² in the half-g zone, %.6f outside (want %v, %v)", in, out, CarGrav/2, CarGrav)
+	}
+}

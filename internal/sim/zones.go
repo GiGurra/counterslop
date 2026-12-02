@@ -28,7 +28,12 @@ const (
 // carried by a mover (a ship's cabin) win over fixed ones; within each kind
 // the last listed wins.
 func (w *World) zoneOf(s *Body) int {
-	cy := s.Pos[1] + float64(s.H*0.5)
+	return w.zoneAt(s.Pos[0], s.Pos[1]+float64(s.H*0.5), s.Pos[2])
+}
+
+// zoneAt is the gravity zone holding the point (px, cy, pz) (zoneOf: a
+// body's feet across, its middle up; a car's centre of mass), -1 for none.
+func (w *World) zoneAt(px, cy, pz float64) int {
 	for pass := range 2 {
 		for i := len(w.Zones) - 1; i >= 0; i-- {
 			z := &w.Zones[i]
@@ -36,7 +41,7 @@ func (w *World) zoneOf(s *Body) int {
 				continue
 			}
 			o := w.carried(z.Mover)
-			if s.Pos[0] >= z.Min[0]+o[0] && s.Pos[0] <= z.Max[0]+o[0] && cy >= z.Min[1]+o[1] && cy < z.Max[1]+o[1] && s.Pos[2] >= z.Min[2]+o[2] && s.Pos[2] <= z.Max[2]+o[2] {
+			if px >= z.Min[0]+o[0] && px <= z.Max[0]+o[0] && cy >= z.Min[1]+o[1] && cy < z.Max[1]+o[1] && pz >= z.Min[2]+o[2] && pz <= z.Max[2]+o[2] {
 				return i
 			}
 		}

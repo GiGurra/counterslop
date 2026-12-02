@@ -167,7 +167,8 @@ func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	}
 	h := dt / carSub
 	w.carNear(sp, c, dt)
-	for range carSub {
+	for i := range carSub {
+		w.st = w.T + float64(float64(i+1)*h) // the movers' clock at the sub-step's end (carried zones), as a body's step
 		w.stuntStep(sp, c, in, h)
 	}
 	w.clearNear()
@@ -302,6 +303,20 @@ func carSag(sp *CarSpec, g float64) float64 {
 // a player's: longer jumps) scaled with the environment's (GravK).
 func (w *World) carGrav() float64 { return float64(CarGrav * w.GravK()) }
 
+// carZoneG is the gravity zone's scale at car c's centre of mass (com; 1
+// outside every zone): the Moon's, a ship's cabin's, space's 0, as a body's
+// (zoneAt). tk_bae47ca7.
+func (w *World) carZoneG(com Vec3) float64 {
+	if len(w.Zones) == 0 {
+		return 1
+	}
+	i := w.zoneAt(com[0], com[1], com[2])
+	if i < 0 {
+		return 1
+	}
+	return w.Zones[i].G
+}
+
 // stuntStep is one sub-step: the wheels' springs, gravity, aero and air
 // control as forces; then the tyres as impulses; the move; the body's
 // contacts as impulses.
@@ -340,9 +355,13 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		acc = float64(acc * carWaterEngine)
 	}
 	// Gravity, aero drag and downforce.
-	grav := cg
+	// The gravity: the environment's, times the zone's at its centre of mass
+	// (the springs' sag stays the environment's: no jump in ride height at a
+	// zone's edge).
+	zg := float64(cg * w.carZoneG(com))
+	grav := zg
 	if wet {
-		grav = float64(cg * carWaterGrav)
+		grav = float64(zg * carWaterGrav)
 	}
 	force := Vec3{0, -float64(grav * b.m), 0}
 	v2 := vDot(c.Vel, c.Vel)
@@ -603,7 +622,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		// (Thrust on the flat, where the load is g; little on a wall at a crawl).
 		lat := float64(float64(mu*c.Hold) * h)
 		if !in.Handbrake {
-			lat += float64(float64(sp.Thrust*float64(c.Hold/math.Max(cg, 1e-9))) * h)
+			lat += float64(float64(sp.Thrust*float64(c.Hold/math.Max(zg, 1e-9))) * h)
 		}
 		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
 		wy := vDot(c.W, up)
