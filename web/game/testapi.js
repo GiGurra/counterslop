@@ -384,6 +384,10 @@ export function installTestApi(g) {
       const yieldTask = () => new Promise((r) => setTimeout(r, 0)); // wall: lets the GPU timer queries resolve (between tasks), no game time
       g.profBench(true);
       const dt = opts.dt ?? 1 / 60;
+      // replayAll: every snapshot replays our pending commands even when it agrees with what
+      // we predicted (predict.js skipReplays off): the cost of a correction on every one.
+      const skipWas = g.predictor.skipReplays;
+      if (opts.replayAll) g.predictor.skipReplays = false;
       g.frame(performance.now(), 0, true); // a frame boundary: the profiler turns on here
       await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
       g.prof.reset();
@@ -397,6 +401,7 @@ export function installTestApi(g) {
         await yieldTask();
       }
       g.prof.frame(); // closes the last frame
+      g.predictor.skipReplays = skipWas;
       for (let i = 0; i < 20 && g.gfx.pollGpu(); i++) await yieldTask(); // the last frames' GPU times
       const t = g.prof.table(undefined, Infinity), e = g.profEnv();
       g.profBench(false);

@@ -1,0 +1,257 @@
+{
+ "description": "tk_89cc540e: the stunt car's prediction cost with a pack: rc_infinite_loop's race, alice and three bots off the grid together, alice flat out (held W), profiled 60 frames each at no lag, 50 ms and 150 ms, and at 150 ms with every snapshot replayed (profile replayAll: the worst case, a correction on each) (net_fakelag: the commands pending at a snapshot, each replayed through the car's 8 sub-steps when it disagrees). The predict / reconcile / step rows of profile.md are the JS sim's share of the frame; run it with -gpu hw (and -cpu-throttle 4 for a slow phone).",
+ "renderer": "webgpu",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "a live race and three 120-frame profiles (wall time), throttled on slow runners",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "viewport": [
+    960,
+    540
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_round_restart_delay 30; mp_race_laps 2; mp_respawn 0; bot_difficulty 3; bot_add_artisan; bot_add_vibe; bot_add_artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "rc_infinite_loop",
+     "round.race.3.car": [
+      ">",
+      0
+     ],
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "markPredict",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    60,
+    {
+     "label": "pack of 4, alice flat out, lag 0"
+    }
+   ]
+  },
+  {
+   "snapshot": "after-lag-0",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "net_fakelag 50"
+   ]
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "client": "alice",
+   "call": "markPredict",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    60,
+    {
+     "label": "pack of 4, alice flat out, lag 50 ms"
+    }
+   ]
+  },
+  {
+   "snapshot": "after-lag-50ms",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "net_fakelag 150"
+   ]
+  },
+  {
+   "wait": 1000
+  },
+  {
+   "client": "alice",
+   "call": "markPredict",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    60,
+    {
+     "label": "pack of 4, alice flat out, lag 150 ms"
+    }
+   ]
+  },
+  {
+   "snapshot": "after-lag-150ms",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "markPredict",
+   "args": []
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    60,
+    {
+     "label": "pack of 4, alice flat out, lag 150 ms, every snapshot replayed (replayAll)",
+     "replayAll": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "predict.replays": [
+      ">",
+      30
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "after-lag-150ms-replay-all",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.2.frames": 60,
+     "prof.log.3.frames": 60
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "net_fakelag 0; bot_kick"
+   ]
+  }
+ ]
+}

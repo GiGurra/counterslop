@@ -844,3 +844,28 @@ the table above:
   it levels out over 24 m. Every type comes down on the slope nearly along it (0-10 m/s
   into the deck; the first cut, a 0.3 kicker onto a short landing, put them all down on
   the flat at 9-14 m/s, a slam).
+
+## The client's prediction cost in a pack, measured (tk_89cc540e)
+
+`perf-stunt-pack` (realtime; run it with `-gpu hw`, and `-cpu-throttle 4` for a slow
+phone): rc_infinite_loop's race, alice and three bots off the grid together, alice flat out
+into the pile-up at the start (a wrecked tank, a stuck hovercraft: car-on-car contacts all
+along), profiled at no lag, 50 ms and 150 ms (`net_fakelag`), then at 150 ms with every
+snapshot replayed (`profile` `replayAll`: predict.js's skip off, the cost of a correction
+on each). CPU ms per frame on the Vega iGPU page (WebGPU), mean / p95:
+
+| | predict (our commands, the car's 8 sub-steps) | reconcile (snapshots) | replays in the window |
+|---|---:|---:|---:|
+| lag 0 | 1.07 / 1.6 | 0.15 / 0.3 | 0 |
+| lag 50 ms | 0.18 / 0.4 | 0.09 / 0.2 | 0 |
+| lag 150 ms | 0.88 / 1.2 | 0.13 / 0.3 | 0 |
+| lag 150 ms, every snapshot replayed | 0.88 / 1.3 | **5.79 / 9.9** (max 18.3) | 3199 |
+| 4x throttled, lag 150 ms | 3.40 / 5.1 | 1.00 / 2.0 | 7 |
+| 4x throttled, every snapshot replayed | 2.19 / 4.5 | **12.95 / 42.9** | 4243 |
+
+Read: in play, prediction agrees exactly with the server even in the pack (no replays
+unthrottled; a few a second at 4x throttle), and its cost is the car's own step, ~1 ms. A
+correction is the cost: replaying ~12 pending commands (150 ms) through the 8 sub-steps is
+~2.8 ms per corrected snapshot on the Vega, ~13 ms on a 4x slower CPU: over a 2 ms budget,
+a hitch when one comes. The levers are in internal/sim (fewer sub-steps in a replay, the
+hull candidates reused per command), not taken here.
