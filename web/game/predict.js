@@ -121,15 +121,25 @@ export function adoptCar(me, s) {
 // What a self-snapshot sets on us (reconcile's adopt), copied: a predicted command's
 // record (predictor.predicted) to compare the server's state for it with.
 const ADOPTED = ["pos", "vel", "onGround", "crouched", "grav", "boots", "energy", "noclip", "hook", "h", "ride", "seat", "boat", "deck", "car", "cl", "carState", "carType"];
-const copy = (v) => (Array.isArray(v) ? v.map(copy) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, copy(x)])) : v);
-export function adoptedView(me) { return Object.fromEntries(ADOPTED.map((k) => [k, copy(me[k])])); }
+// (Loops, not Object.entries/fromEntries: a record per command and per snapshot; tk_6f02814a.)
+function copy(v) {
+  if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = copy(v[i]); return a; }
+  if (v && typeof v === "object") { const o = {}; for (const k in v) if (Object.hasOwn(v, k)) o[k] = copy(v[k]); return o; }
+  return v;
+}
+export function adoptedView(me) { const o = {}; for (const k of ADOPTED) o[k] = copy(me[k]); return o; }
+// sameAdopted(adoptedView(me), p), without the copy.
+export function sameAdoptedMe(me, p) {
+  for (const k of ADOPTED) if (!sameAdopted(me[k], p[k])) return false;
+  return true;
+}
 // Every value of the server's view s is the predicted one's p, exactly (Object.is: -0 is
 // not 0; a key only p has, like a predicted car's own extra fields, doesn't count).
 export function sameAdopted(s, p) {
   if (Object.is(s, p)) return true;
   if (!s || !p || typeof s !== "object" || typeof p !== "object" || Array.isArray(s) !== Array.isArray(p)) return false;
   if (Array.isArray(s) && s.length !== p.length) return false;
-  for (const k of Object.keys(s)) if (!sameAdopted(s[k], p[k])) return false;
+  for (const k in s) if (Object.hasOwn(s, k) && !sameAdopted(s[k], p[k])) return false;
   return true;
 }
 
@@ -250,7 +260,7 @@ export function createPredictor(phys) {
       adopt(fresh, s);
       base = { seq: s.ack, adopted: adoptedView(fresh), tb };
       const sameClock = last?.tb === tb || !phys.hasMovers?.(); // a command's time moves only the movers (a rebased clock without them: the same steps)
-      if (!replay && pr.skipReplays !== false && last?.adopted && sameClock && !fresh.ride && !last.adopted.ride && sameAdopted(adoptedView(fresh), last.adopted)) {
+      if (!replay && pr.skipReplays !== false && last?.adopted && sameClock && !fresh.ride && !last.adopted.ride && sameAdoptedMe(fresh, last.adopted)) {
         me.carGear = fresh.carGear; // the HUD's charges (the server's only)
         stats.skips++;
       } else {

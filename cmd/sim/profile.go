@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"sort"
 	"strings"
 )
 
@@ -86,4 +89,90 @@ func profileMarkdown(scenario, client string, r profileRun) string {
 	}
 	b.WriteString("\n")
 	return b.String()
+}
+
+// heapNode is a node of V8's sampling heap profile (HeapProfiler.stopSampling).
+type heapNode struct {
+	CallFrame struct {
+		FunctionName string `json:"functionName"`
+		URL          string `json:"url"`
+		LineNumber   int    `json:"lineNumber"`
+	} `json:"callFrame"`
+	SelfSize float64    `json:"selfSize"`
+	Children []heapNode `json:"children"`
+}
+
+// heapProfile starts ("start") or stops ("stop") V8's sampling heap profiler
+// on the page; stop writes the profile's summary to path (heapSummary).
+func (p *page) heapProfile(op, path string) error {
+	switch op {
+	case "start":
+		if err := p.b.call(p.session, "HeapProfiler.enable", map[string]any{}, nil); err != nil {
+			return err
+		}
+		return p.b.call(p.session, "HeapProfiler.startSampling", map[string]any{"samplingInterval": 1024, "includeObjectsCollectedByMajorGC": true, "includeObjectsCollectedByMinorGC": true}, nil)
+	case "stop":
+		var r struct {
+			Profile struct {
+				Head heapNode `json:"head"`
+			} `json:"profile"`
+		}
+		if err := p.b.call(p.session, "HeapProfiler.stopSampling", map[string]any{}, &r); err != nil {
+			return err
+		}
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+		return os.WriteFile(path, []byte(heapSummary(&r.Profile.Head)), 0o644)
+	}
+	return fmt.Errorf("heapProfile %q: start or stop", op)
+}
+
+// heapSummary: the profile's total, its top functions by the bytes they
+// allocated themselves, and its top call paths (each allocating frame with
+// its three callers).
+func heapSummary(head *heapNode) string {
+	frame := func(n *heapNode) string {
+		f := n.CallFrame.FunctionName
+		if f == "" {
+			f = "(anon)"
+		}
+		u := n.CallFrame.URL
+		if i := strings.LastIndex(u, "/"); i >= 0 {
+			u = u[i+1:]
+		}
+		return fmt.Sprintf("%s %s:%d", f, u, n.CallFrame.LineNumber+1)
+	}
+	self, paths := map[string]float64{}, map[string]float64{}
+	total := 0.0
+	var walk func(n *heapNode, stack []string)
+	walk = func(n *heapNode, stack []string) {
+		stack = append(stack, frame(n))
+		if n.SelfSize > 0 {
+			total += n.SelfSize
+			self[stack[len(stack)-1]] += n.SelfSize
+			k := max(0, len(stack)-4)
+			path := append([]string(nil), stack[k:]...)
+			slices.Reverse(path)
+			paths[strings.Join(path, " < ")] += n.SelfSize
+		}
+		for i := range n.Children {
+			walk(&n.Children[i], stack)
+		}
+	}
+	walk(head, nil)
+	top := func(m map[string]float64, n int) string {
+		ks := make([]string, 0, len(m))
+		for k := range m {
+			ks = append(ks, k)
+		}
+		sort.Slice(ks, func(a, b int) bool { return m[ks[a]] > m[ks[b]] })
+		var b strings.Builder
+		for i, k := range ks {
+			if i == n {
+				break
+			}
+			fmt.Fprintf(&b, "%9.1f KB %5.1f%%  %s\n", m[k]/1024, 100*m[k]/math.Max(total, 1), k)
+		}
+		return b.String()
+	}
+	return fmt.Sprintf("allocated: %.1f MB\n\nby function (self):\n%s\nby path (allocating frame < callers):\n%s", total/1048576, top(self, 60), top(paths, 60))
 }

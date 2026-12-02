@@ -78,7 +78,7 @@ function decNV(r, n, base, hot) {
     case "bool": return { i: r.byte() };
     case "str": return { i: 0, s: r.str() };
     case "exact": return { i: exact(r, base.i, hot) };
-    case "vec3": return { i: 0, kids: [0, 1, 2].map((j) => ({ i: num(r, base.kids[j].i, hot) })) };
+    case "vec3": { const a = num(r, base.kids[0].i, hot), b = num(r, base.kids[1].i, hot), c = num(r, base.kids[2].i, hot); return { i: 0, kids: [{ i: a }, { i: b }, { i: c }] }; }
     case "exact3": {
       const m = r.byte();
       return { i: 0, kids: [0, 1, 2].map((j) => (m & (1 << j) ? { i: exact(r, base.kids[j].i, hot) } : base.kids[j])) };
@@ -137,41 +137,44 @@ function decNV(r, n, base, hot) {
 }
 
 // FNV-1a (32 bits) over the canonical bytes of a value (hashNV in Go).
-function hasher() {
-  let h = 0x811c9dc5;
-  const enc = new TextEncoder(), b8 = new DataView(new ArrayBuffer(8));
-  const H = {
-    byte(c) { h = Math.imul(h ^ c, 16777619) >>> 0; },
-    uv(v) { while (v >= 128) { H.byte((v % 128) | 128); v = Math.floor(v / 128); } H.byte(v); },
-    zz(v) { H.uv(v >= 0 ? v * 2 : -v * 2 - 1); },
-    u64(v) { b8.setBigUint64(0, v, true); for (let j = 0; j < 8; j++) H.byte(b8.getUint8(j)); },
-    str(s) { const b = enc.encode(s); H.uv(b.length); for (const c of b) H.byte(c); },
-    sum: () => h,
-  };
-  return H;
+// The checksum's FNV-1a state and its byte writers: plain functions over one
+// module state, no closure per node and no encoder buffer per string (the
+// whole state is hashed every snapshot: tk_6f02814a). The same bytes as
+// before: the server's (internal/game/netdelta.go).
+let hh = 0x811c9dc5;
+const hEnc = new TextEncoder(), hB8 = new DataView(new ArrayBuffer(8));
+function hByte(c) { hh = Math.imul(hh ^ c, 16777619) >>> 0; }
+function hUv(v) { while (v >= 128) { hByte((v % 128) | 128); v = Math.floor(v / 128); } hByte(v); }
+function hZz(v) { hUv(v >= 0 ? v * 2 : -v * 2 - 1); }
+function hU64(v) { hB8.setBigUint64(0, v, true); for (let j = 0; j < 8; j++) hByte(hB8.getUint8(j)); }
+function hStr(s) {
+  let ascii = true; // ASCII: its UTF-8 bytes are its char codes
+  for (let j = 0; j < s.length; j++) if (s.charCodeAt(j) >= 128) { ascii = false; break; }
+  if (ascii) { hUv(s.length); for (let j = 0; j < s.length; j++) hByte(s.charCodeAt(j)); return; }
+  const b = hEnc.encode(s); hUv(b.length); for (let j = 0; j < b.length; j++) hByte(b[j]);
 }
 
-function hashNV(H, n, v) {
+function hashNV(n, v) {
   switch (n.k) {
-    case "int": case "angle": return H.zz(v.i);
-    case "bool": return H.byte(v.i);
-    case "str": return H.str(v.s);
-    case "exact": return H.u64(v.i);
-    case "vec3": case "gait": H.uv(v.kids.length); for (const k of v.kids) H.zz(k.i); return;
-    case "exact3": for (const k of v.kids) H.u64(k.i); return;
-    case "struct": n.f.forEach((f, j) => hashNV(H, f.t, v.kids[j])); return;
-    case "ptr": if (!v.i) return H.byte(0); H.byte(1); return hashNV(H, n.e, v.kids[0]);
+    case "int": case "angle": return hZz(v.i);
+    case "bool": return hByte(v.i);
+    case "str": return hStr(v.s);
+    case "exact": return hU64(v.i);
+    case "vec3": case "gait": hUv(v.kids.length); for (let j = 0; j < v.kids.length; j++) hZz(v.kids[j].i); return;
+    case "exact3": for (let j = 0; j < v.kids.length; j++) hU64(v.kids[j].i); return;
+    case "struct": for (let j = 0; j < n.f.length; j++) hashNV(n.f[j].t, v.kids[j]); return;
+    case "ptr": if (!v.i) return hByte(0); hByte(1); return hashNV(n.e, v.kids[0]);
     case "list": case "map": {
-      if (!v.i) return H.byte(0);
-      H.byte(1); H.uv(v.kids.length);
-      const en = n.k === "list" && n.id !== undefined ? entity(n) : n.e;
-      v.kids.forEach((k, j) => { if (n.k === "map") H.str(v.keys[j]); hashNV(H, en, k); });
+      if (!v.i) return hByte(0);
+      hByte(1); hUv(v.kids.length);
+      const en = n.k === "list" && n.id !== undefined ? entity(n) : n.e, isMap = n.k === "map";
+      for (let j = 0; j < v.kids.length; j++) { if (isMap) hStr(v.keys[j]); hashNV(en, v.kids[j]); }
       return;
     }
   }
 }
 
-export function checksum(n, v) { const H = hasher(); hashNV(H, n, v); return H.sum(); }
+export function checksum(n, v) { hh = 0x811c9dc5; hashNV(n, v); return hh; }
 
 const f64 = new DataView(new ArrayBuffer(8));
 const bitsToFloat = (b) => { f64.setBigUint64(0, BigInt.asUintN(64, b), true); return f64.getFloat64(0, true); };
@@ -184,7 +187,7 @@ function toJSON(n, v) {
     case "str": return v.s;
     case "exact": return bitsToFloat(v.i);
     case "angle": return v.i / 1e4;
-    case "vec3": return v.kids.map((k) => k.i / 1000);
+    case "vec3": return [v.kids[0].i / 1000, v.kids[1].i / 1000, v.kids[2].i / 1000];
     case "exact3": return v.kids.map((k) => bitsToFloat(k.i));
     case "gait": return v.kids.map((k) => k.i);
     case "struct": { const o = {}; structJSON(n, v, o); return o; }
@@ -192,24 +195,26 @@ function toJSON(n, v) {
     case "list": {
       if (!v.i) return null;
       const en = n.id !== undefined ? entity(n) : n.e;
-      return v.kids.map((k) => toJSON(en, k));
+      const out = new Array(v.kids.length);
+      for (let j = 0; j < v.kids.length; j++) out[j] = toJSON(en, v.kids[j]);
+      return out;
     }
     case "map": {
       if (!v.i) return null;
       const o = {};
-      v.keys.forEach((k, j) => { o[k] = toJSON(n.e, v.kids[j]); });
+      for (let j = 0; j < v.keys.length; j++) o[v.keys[j]] = toJSON(n.e, v.kids[j]);
       return o;
     }
   }
 }
 
 function structJSON(n, v, o) {
-  n.f.forEach((f, j) => {
-    const c = v.kids[j];
-    if (f.i) { if (c.i) structJSON(f.t.e, c.kids[0], o); return; }
-    if (f.o && empty(f.t, c)) return;
+  for (let j = 0; j < n.f.length; j++) {
+    const f = n.f[j], c = v.kids[j];
+    if (f.i) { if (c.i) structJSON(f.t.e, c.kids[0], o); continue; }
+    if (f.o && empty(f.t, c)) continue;
     o[f.n] = toJSON(f.t, c);
-  });
+  }
 }
 
 // encoding/json's omitempty.

@@ -1,5 +1,5 @@
 {
- "description": "tk_e6e1b1f1 repro (slow page: run it with -cpu-throttle): rc_infinite_loop, alice in the buggy on the start line drives flat out through the boost pad and the loop's entry and on for up to 30 s (holding W only it misses the loop's entry, which veers aside, and leaves the deck: the probe stops when the car is taken from us), live (the real loop, the game's 8 ms catch-up budget, the server's real command budget, 120 ms fake lag). Per half second: frames, sim ticks run and dropped, replays, skips, corrections. Asserted: the predictor replays (almost) nothing and never corrects (it replayed 100-220 commands every half second here, ~10x the ticks it ran, before predict.js skipped replays a snapshot agrees with). Not in CI (wall time; headless frames are software-rendered)",
+ "description": "tk_e6e1b1f1 repro (slow page: run it with -cpu-throttle): rc_infinite_loop, alice in the buggy on the start line drives flat out through the boost pad and the loop's entry and on for up to 30 s (holding W only it misses the loop's entry, which veers aside, and leaves the deck: the probe stops when the car is taken from us), live (the real loop, the game's 8 ms catch-up budget, the server's real command budget, 120 ms fake lag). Per half second: frames, sim ticks run and dropped, replays, skips, corrections. Asserted: the predictor replays (almost) nothing and never corrects (it replayed 100-220 commands every half second here, ~10x the ticks it ran, before predict.js skipped replays a snapshot agrees with). Not in CI (wall time; headless frames are software-rendered) The drive is heap-profiled (heap-alice.txt next to the snapshot: what the page allocates while driving, by function and call path; tk_6f02814a).",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "a 30 s live drive (wall time), throttled",
@@ -107,6 +107,10 @@
   },
   {
    "client": "alice",
+   "heapProfile": "start"
+  },
+  {
+   "client": "alice",
    "call": "driveProbe",
    "args": [
     30000,
@@ -118,6 +122,10 @@
      "untilOut": true
     }
    ]
+  },
+  {
+   "client": "alice",
+   "heapProfile": "stop"
   },
   {
    "client": "alice",

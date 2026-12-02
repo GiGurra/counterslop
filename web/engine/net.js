@@ -338,8 +338,14 @@ export function createRemotes({ tickHz = 100 } = {}) {
   let playhead = null; // a replay (game/replayer.js): the tick drawn, set by the player, not by arrivals
 
   // The interpolation delay (ticks) the link needs now.
+  // lateBuf: the window's lateness sorted in place (a typed array's own
+  // numeric sort): no array and no boxed comparator result per call, several
+  // calls a frame (tk_6f02814a: 30% of what the driving page allocated).
+  let lateBuf = new Float64Array(512);
   function delayTicks() {
-    const ls = late.map((x) => x.l).sort((a, b) => a - b);
+    if (lateBuf.length < late.length) lateBuf = new Float64Array(2 * late.length);
+    for (let i = 0; i < late.length; i++) lateBuf[i] = late[i].l;
+    const ls = lateBuf.subarray(0, late.length).sort();
     const p95 = ls.length ? ls[Math.min(ls.length - 1, Math.floor(ls.length * 0.95))] : 0;
     if (pinned !== null) return pinned;
     return Math.min(MAX_DELAY * perMs, Math.max(floor, 2 * interval + p95 + 1));

@@ -21,7 +21,7 @@
 //   newCarAnim() / stepCarAnim(a, s, dt)   the per-car animation phases (game/cars.js keeps them)
 //   damageParts({spec, pos, yaw, vel, hp, maxHP, time, id})  smoke below half HP, then fire; a wreck burns
 //   charred(parts)  a wreck's parts, burnt black
-import { chain, translate, scale, rotX, rotY, rotZ } from "../../engine/math.js";
+import { chain, translate, scale, rotX, rotY, rotZ, trs } from "../../engine/math.js";
 import { PALETTE as P } from "../palette.js";
 import { flicker } from "../../engine/dynlights.js";
 import { QRot } from "../../engine/sim.gen.js";
@@ -98,7 +98,7 @@ export function carParts({ spec, pos, yaw = 0, pitch = 0, roll = 0, steer = 0, f
   const base = chain(translate(pos[0], pos[1], pos[2]), rotY(yaw), rotX(pitch), rotZ(-roll));
   const body = chain(base, translate(0, bodyBob, 0), rotZ(-bodyRoll), rotX(bodyPitch));
   const out = [];
-  const add = (frame, x, y, z, sx, sy, sz, c, emit = 0, extra = null) => out.push({ m: chain(frame, translate(x, y, z), ...(extra ? [extra] : []), scale(sx, sy, sz)), color: typeof c === "string" ? col(c) : c, emit });
+  const add = (frame, x, y, z, sx, sy, sz, c, emit = 0, extra = null) => out.push({ m: trs(frame, x, y, z, extra, sx, sy, sz), color: typeof c === "string" ? col(c) : c, emit }); // = chain(frame, translate, extra?, scale): one matrix a part
   const B = (...args) => add(body, ...args), G = (...args) => add(base, ...args);
   const r = wheelRadius(spec);
   const xs = [-spec.track / 2, spec.track / 2, -spec.track / 2, spec.track / 2], zs = [-spec.wheelbase / 2, -spec.wheelbase / 2, spec.wheelbase / 2, spec.wheelbase / 2];

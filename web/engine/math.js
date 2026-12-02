@@ -21,6 +21,30 @@ export function mul(a, b) {
   return o;
 }
 
+// mulInto: mul(a, b) into o (a Float32Array(16), not a or b): the same
+// arithmetic, so the same bits as mul.
+export function mulInto(o, a, b) {
+  for (let c = 0; c < 4; c++)
+    for (let r = 0; r < 4; r++) {
+      let s = 0;
+      for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+      o[c * 4 + r] = s;
+    }
+  return o;
+}
+
+// trs: chain(frame, translate(x, y, z), extra?, scale(sx, sy, sz)) (the same
+// bits) in one new matrix: the products through scratch ones (a model's
+// parts every frame; tk_6f02814a).
+const trsT = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]), trsS = new Float32Array(16), trsA = new Float32Array(16), trsB = new Float32Array(16);
+export function trs(frame, x, y, z, extra, sx, sy, sz) {
+  trsT[12] = x; trsT[13] = y; trsT[14] = z;
+  let m = mulInto(trsA, frame, trsT);
+  if (extra) m = mulInto(trsB, m, extra);
+  trsS[0] = sx; trsS[5] = sy; trsS[10] = sz; trsS[15] = 1;
+  return mulInto(new Float32Array(16), m, trsS);
+}
+
 export function translate(x, y, z) {
   return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 }

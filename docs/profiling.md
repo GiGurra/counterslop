@@ -278,3 +278,22 @@ lab_stunt, 251 -> 33 KB on rc_infinite_loop, the same bits (simdiff, TestCasesAg
 the car's end position). The page (stunt-loop-phone at `-cpu-throttle 2`, its
 `allocKB`/`gcs` per half second) allocates ~520 KB per sim tick besides: the next
 lever is not the car step.
+
+## What a page allocates: the `heapProfile` scenario step
+
+`{"client": "alice", "heapProfile": "start"}` ... `{"client": "alice", "heapProfile": "stop"}`
+in a scenario runs V8's sampling heap profiler on the page between the two steps
+(collected objects included: everything allocated, not only what lives) and writes
+`heap-<client>.txt` next to its snapshots: the total, the top functions by the bytes they
+allocated themselves, and the top call paths. stunt-loop-phone profiles its 30 s drive
+(`go run ./cmd/sim -cpu-throttle 2 stunt-loop-phone`). tk_6f02814a, from that profile:
+613 -> ~200-230 MB a drive (the probe's `allocKB`: ~13.6 -> ~7 MB/s while driving, GCs
+0.78 -> ~0.35/s; the throttled page runs ~2x the sim ticks): net.js `delayTicks` sorted a
+fresh copy of 3 s of arrival lateness with a JS comparator several times a frame (30%:
+now a typed array's own sort), the delta codec's per-snapshot checksum and `toJSON`
+(closures per node, a TextEncoder buffer per string: plain loops, an ASCII fast path),
+the car model's ~5 matrices per part per frame (`trs`: one, the same bits), predict.js's
+adopted records (`Object.entries`/`fromEntries`: loops, and the skip check compares
+without a copy), carcam's `roadUpAt` (two arrays per road section per frame: scalars).
+What is left: the decoder's value tree (`decNV`, `exact`'s BigInts, `toJSON`'s snapshot
+object), the predictor's records, `CarDiscs`.

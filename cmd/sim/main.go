@@ -122,6 +122,12 @@ type Step struct {
 	// Reload the page (as a version update or renderer restart does) and wait
 	// for the test API to come back.
 	Reload bool `json:"reload,omitempty"`
+	// HeapProfile "start" | "stop": V8's sampling heap profiler on the
+	// clients' pages (collected objects included: every allocation, not only
+	// what lives). stop writes heap-<client>.txt next to the snapshots: the
+	// bytes allocated by function (self) and by call path's top frames, the
+	// biggest first (docs/profiling.md; tk_6f02814a).
+	HeapProfile string `json:"heapProfile,omitempty"`
 	// Viewport [w, h] resizes the clients' viewports (CSS px), e.g. to see a
 	// layout at phone width. It stays for the rest of the scenario.
 	Viewport []int `json:"viewport,omitempty"`
@@ -715,6 +721,12 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 					return fmt.Errorf("step %d replay %s: %w", i, c, err)
 				}
 			}
+		case st.HeapProfile != "":
+			for _, c := range targets(st.Client, nil) {
+				if err := pages[c].heapProfile(st.HeapProfile, filepath.Join(out, "heap-"+c+".txt")); err != nil {
+					return fmt.Errorf("step %d heapProfile %s: %w", i, c, err)
+				}
+			}
 		case len(st.Viewport) == 2:
 			for _, c := range targets(st.Client, nil) {
 				if err := pages[c].resize(st.Viewport[0], st.Viewport[1]); err != nil {
@@ -772,7 +784,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		default:
 			return fmt.Errorf("step %d does nothing: %+v", i, st)
 		}
-		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
+		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.HeapProfile != "" || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
 			if err := ls.settle(); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
 			}

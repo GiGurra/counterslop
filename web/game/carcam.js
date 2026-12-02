@@ -92,11 +92,12 @@ export function roadUpAt(rf, pos) {
   let best = ROAD_REACH * ROAD_REACH, up = null;
   for (const fs of rf) {
     for (let i = 0; i + 1 < fs.length; i++) {
-      const a = fs[i].p, b = fs[i + 1].p, ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-      const l2 = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
-      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((pos[0] - a[0]) * ab[0] + (pos[1] - a[1]) * ab[1] + (pos[2] - a[2]) * ab[2]) / l2)) : 0;
-      const d = [a[0] + ab[0] * t - pos[0], a[1] + ab[1] * t - pos[1], a[2] + ab[2] * t - pos[2]];
-      const d2 = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+      // In scalars: every section, every frame (no arrays per section; tk_6f02814a).
+      const a = fs[i].p, b = fs[i + 1].p, ab0 = b[0] - a[0], ab1 = b[1] - a[1], ab2 = b[2] - a[2];
+      const l2 = ab0 * ab0 + ab1 * ab1 + ab2 * ab2;
+      const t = l2 > 1e-9 ? Math.max(0, Math.min(1, ((pos[0] - a[0]) * ab0 + (pos[1] - a[1]) * ab1 + (pos[2] - a[2]) * ab2) / l2)) : 0;
+      const d0 = a[0] + ab0 * t - pos[0], d1 = a[1] + ab1 * t - pos[1], d2_ = a[2] + ab2 * t - pos[2];
+      const d2 = d0 * d0 + d1 * d1 + d2_ * d2_;
       if (d2 < best) {
         best = d2;
         const ua = fs[i].u, ub = fs[i + 1].u, u = [0, 1, 2].map((j) => ua[j] + (ub[j] - ua[j]) * t), n = Math.hypot(...u) || 1;
