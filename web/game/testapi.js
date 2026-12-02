@@ -2034,6 +2034,30 @@ export function installTestApi(g) {
       if (bad.length || off.length) throw new Error(`touch controls overlap the HUD at ${W}x${H}: ${[...off, ...bad].join("; ")}`);
       return { controls: controls.length, hud: pieces.length };
     },
+    // The title menu stands clear: nothing else drawn on the page (a HUD panel, an
+    // overlay such as cl_showfps's, any box or text outside the menu's overlay)
+    // overlaps its title, name field, buttons or tips. Full-screen layers don't count.
+    noMenuOverlap(selector = ".title-menu") {
+      const menu = document.querySelector(selector);
+      if (!menu) throw new Error(`noMenuOverlap: no ${selector}`);
+      const W = innerWidth, H = innerHeight, overlay = menu.closest(".overlay") || menu;
+      const shown = (el) => { for (let e = el; e && e !== document.body; e = e.parentElement) { const cs = getComputedStyle(e); if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) return false; } return true; };
+      const name = (el) => `${el.tagName}.${(el.className?.baseVal ?? el.className ?? "").toString().trim().split(/\s+/).slice(0, 2).join(".")}`;
+      const parts = [...menu.children].filter(shown).map((el) => ({ what: name(el), r: el.getBoundingClientRect() })).filter((p) => p.r.width && p.r.height);
+      const bad = [];
+      for (const el of document.querySelectorAll("body *")) {
+        if (overlay.contains(el) || el.contains(overlay) || !shown(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || r.width * r.height > W * H * 0.4) continue;
+        const cs = getComputedStyle(el), bg = cs.backgroundColor.match(/[\d.]+/g);
+        const text = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        const drawn = text || (bg && (bg.length < 4 || +bg[3] > 0.05)) || cs.backgroundImage !== "none" || parseFloat(cs.borderTopWidth) > 0 || el.tagName === "CANVAS";
+        if (!drawn) continue;
+        for (const p of parts) if (Math.min(r.right, p.r.right) - Math.max(r.left, p.r.left) > 1 && Math.min(r.bottom, p.r.bottom) - Math.max(r.top, p.r.top) > 1) bad.push(`${name(el)} x ${p.what}`);
+      }
+      if (bad.length) throw new Error(`the title menu is overlapped at ${W}x${H}: ${bad.join("; ")}`);
+      return { parts: parts.length };
+    },
     uiAbsent(selector) { if (document.querySelector(selector)) throw new Error(`${selector} is shown`); return true; },
     async uiField(selector, value) {
       let el = document.querySelector(selector);

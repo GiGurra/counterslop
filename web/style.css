@@ -713,6 +713,7 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
   background: #111418e6; border: 1px solid #fff3; border-radius: 6px; box-shadow: 0 4px 14px #0009;
   font: 14px system-ui, sans-serif; color: #e8e8e8; animation: link-in 150ms ease-out;
 }
+.renderer-load.inline { position: static; transform: none; margin: 4px auto 0; box-shadow: none; }
 .renderer-load .spinner { flex: none; width: 20px; height: 20px; border-width: 3px; }
 .renderer-load .rl-lines { min-width: 0; }
 .renderer-load .rl-name { font-weight: bold; letter-spacing: 0.5px; }

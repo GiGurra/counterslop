@@ -1,5 +1,5 @@
 {
- "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows; the touch tips in place of the key help: how to fire, drop, and gyro aiming offered as the fine aim, a switch that sets touch_gyro), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone; spectating, the layer has NEXT, CAM and TEAM (which opens team select); team select has no key numbers and says tap outside (a tap there closes it), not Esc",
+ "description": "Menus at phone size (844x390 landscape, touch): the title menu (its buttons in rows; the touch tips in place of the key help: how to fire, drop, and gyro aiming offered as the fine aim, a switch that sets touch_gyro), team select, the scoreboard (held with TAB), the Esc menu (☰; tap outside to get back), the buy menu, the map vote (a tap votes); each fits the screen, the key help is gone; held upright, a hint asks to turn the phone; spectating, the layer has NEXT, CAM and TEAM (which opens team select); team select has no key numbers and says tap outside (a tap there closes it), not Esc · the title menu stands clear (testapi noMenuOverlap: no page box or text over its title, buttons or tips; the cl_showfps overlay once sat over the title as an empty box)",
  "clients": [
   "alice",
   "bob"
@@ -37,6 +37,10 @@
    "clients": [
     "alice"
    ]
+  },
+  {
+   "client": "alice",
+   "call": "noMenuOverlap"
   },
   {
    "client": "alice",

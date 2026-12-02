@@ -129,15 +129,16 @@ export function mountHud(el, actions) {
       ${s.scoreboard && s.screen !== "menu" && html`<${Scoreboard} s=${s} />`}
       ${s.vote && s.screen !== "menu" && !s.loadScreen?.server && html`<${MapVote} s=${s} />`}
       ${!s.replay && html`<${LinkStatus} v=${s.link} inMatch=${s.screen === "playing"} />`}
-      ${s.rendererLoad && !(s.loadScreen && s.screen !== "menu") && html`<${RendererLoad} v=${s.rendererLoad} />`}
+      ${s.rendererLoad && !(s.loadScreen && s.screen !== "menu") && !(s.screen === "menu" && s.titleView) && html`<${RendererLoad} v=${s.rendererLoad} />`}
     `;
   }
 
   // A renderer being made (game/rendererload.js: the first load, a live switch, a fallback,
   // a lost device): its name, what it is doing, why; over the running game (the old
   // renderer draws meanwhile). The map's loading screen says the same while it is up.
-  function RendererLoad({ v }) {
-    return html`<div class="renderer-load" role="status">
+  // inline: in the title menu, under its buttons (floating, it sat over the title).
+  function RendererLoad({ v, inline = false }) {
+    return html`<div class=${`renderer-load${inline ? " inline" : ""}`} role="status">
       <div class="spinner"></div>
       <div class="rl-lines">
         <div class="rl-name">${v.name}</div>
@@ -219,6 +220,9 @@ export function mountHud(el, actions) {
 
   function Menu({ s }) {
     const [view, setView] = useState("main");
+    const title = s.screen === "menu" && view === "main"; // the title view: it shows the renderer's loading itself (under its buttons)
+    useEffect(() => { if (!!state.titleView !== title) api.set({ titleView: title }); }, [title]);
+    useEffect(() => () => api.set({ titleView: false }), []);
     // Esc: Options goes back a level; the in-game menu closes. The console and key
     // rebinding catch Esc in the capture phase first, so it never gets here then.
     useEffect(() => {
@@ -271,6 +275,7 @@ export function mountHud(el, actions) {
         <input ref=${input} maxlength="16" placeholder="your name" defaultValue=${s.name} autofocus />
         <button type="submit">PLAY</button>
         ${opts}
+        ${s.rendererLoad && html`<${RendererLoad} v=${s.rendererLoad} inline=${true} />`}
         ${s.touch ? html`<${TouchHelp} />` : help}
       </form></div>`;
   }

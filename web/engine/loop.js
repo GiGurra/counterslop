@@ -326,11 +326,14 @@ export function createOverlay(loop, settings, getPing, extra = () => "") {
   el.append(text, cv);
   overlayColumn().appendChild(el);
   const g = cv.getContext("2d");
+  // Hidden until cl_showfps says otherwise, from the start and on every change: shown
+  // only by the first tick, it was an empty dark box over the title menu until then.
+  const show = () => { const on = !!settings.get().cl_showfps; el.style.display = on ? "" : "none"; return on; };
+  show();
+  settings.subscribe?.(show);
 
   setInterval(() => {
-    const on = !!settings.get().cl_showfps;
-    el.style.display = on ? "" : "none";
-    if (!on) return;
+    if (!show()) return;
     const s = loop.stats(), ping = getPing();
     const more = extra();
     text.textContent =
