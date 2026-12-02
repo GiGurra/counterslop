@@ -133,6 +133,10 @@ type Inventory struct {
 }
 
 // BombSlot is the inventory slot of The Big Diff (key 5; weapons.json "bomb").
+// NadeGravityK: a grenade falls at this much of the environment's gravity
+// (sim MoveRules.Gravity: sv_gravity, CS), so a full throw carries ~40 m.
+const NadeGravityK = 0.4
+
 const BombSlot = "bomb"
 
 // DeployTicks is how long a freshly drawn weapon can't fire (arsenal.js:

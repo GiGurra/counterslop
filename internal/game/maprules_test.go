@@ -33,7 +33,7 @@ func TestMapRulesPinCvars(t *testing.T) {
 	s := NewServer()
 	s.Weapons = registry(t)
 	p := s.join("1.1.1.1") // open admin
-	if r := s.moveRules(); r != (sim.MoveRules{Model: sim.MoveClassic, AirAccel: sim.DefaultAirAccel, Hook: sim.DefaultHook()}) {
+	if r := s.moveRules(); r != (sim.MoveRules{Model: sim.MoveClassic, AirAccel: sim.DefaultAirAccel, Hook: sim.DefaultHook(), Gravity: sim.Grav}) {
 		t.Fatalf("default rules %+v", r)
 	}
 	if !s.changeLevel("lab_bhop") {

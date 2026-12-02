@@ -12,6 +12,7 @@ import { afterPaint, createPreviewQueue } from "./previewqueue.js";
 import { openPreviewCache, previewKey, hashString } from "./previewcache.js";
 import { radarLayout, radarShade } from "./radar.js";
 import { playBounds, OVERVIEW_HAZE } from "./observer.js";
+import { envNote } from "./rules.js";
 
 const W = 384, H = 216;
 
@@ -107,8 +108,8 @@ export function createMapCatalog(look, { build = "", onPreview = () => {}, onSta
   }
 
   // Card data for the menus: no geometry. custom: from the server's maps dir.
-  const cards = async () => (await load()).map(({ name, desc, maxPlayers, size, sites, category, custom }) =>
-    ({ name, desc, maxPlayers, size, category: category || "training", sites: (sites || []).map((s) => s.name), custom: !!custom, preview: previews[name] || null }));
+  const cards = async () => (await load()).map(({ name, desc, maxPlayers, size, sites, category, custom, rules }) =>
+    ({ name, desc, maxPlayers, size, category: category || "training", sites: (sites || []).map((s) => s.name), custom: !!custom, env: envNote(rules), preview: previews[name] || null }));
 
   // Read /maps.json again (the Maps screen opens: custom maps come and go,
   // --maps-dir hot reload); a custom map whose data changed is drawn again

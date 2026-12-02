@@ -9,8 +9,11 @@ import { MODELS } from "../assets/models/weapons.js";
 import { WEAPONS } from "../assets/weapons/index.js";
 import { mulberry32 } from "../gen/rng.js";
 import { flicker, areaLights } from "../engine/dynlights.js";
+import { NadeGravityK } from "./shared.gen.js";
+import { Grav } from "../engine/sim.gen.js";
 
-const GRAVITY = 22, HE_TIME = 0.9, BULB_TIME = 0.25, SMOKE_GROW = 1.2, SMOKE_FADE = 2;
+// A grenade falls at NadeGravityK of the environment's gravity (= Go grenades.go nadeGravity; deps.gravK: its share of the default).
+const NADE_G = Grav * NadeGravityK, HE_TIME = 0.9, BULB_TIME = 0.25, SMOKE_GROW = 1.2, SMOKE_FADE = 2;
 const FIRE_GROW = 0.35, FIRE_FADE = 1.2, CRACKLE_EVERY = 0.45; // seconds
 
 // The light grenades give (engine/dynlights.js; r_fx_lights): a fire pool burns as up to
@@ -138,7 +141,7 @@ export function createNades(deps) {
       for (const n of live.values()) {
         if (n.st === "smoke") { out.push(...cloudParts(n, time)); continue; }
         if (n.st === "fire") { out.push(...fireParts(n.fl, n.id, time, fireGrow(spec(n.w).duration - n.left, n.left))); continue; }
-        const p = [n.p[0] + n.v[0] * dt, n.p[1] + n.v[1] * dt - 0.5 * GRAVITY * dt * dt, n.p[2] + n.v[2] * dt];
+        const p = [n.p[0] + n.v[0] * dt, n.p[1] + n.v[1] * dt - 0.5 * NADE_G * (deps.gravK?.() ?? 1) * dt * dt, n.p[2] + n.v[2] * dt];
         const spin = Math.hypot(n.v[0], n.v[2]) > 0.2 ? time * 9 + n.id : 0;
         const base = chain(translate(p[0], p[1] + 0.05, p[2]), rotY(n.id), rotX(spin), scale(1.2, 1.2, 1.2));
         for (const [x, y, z, sx, sy, sz, col, emit = 0] of MODELS[n.w] || []) {

@@ -84,7 +84,7 @@ import { catchUp, CATCHUP_BUDGET_MS, CATCHUP_BEHIND_BUDGET_MS } from "./catchup.
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
-import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot, BoxTree } from "../engine/sim.gen.js";
+import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot, BoxTree, MoveRules_GravK } from "../engine/sim.gen.js";
 import { roadHulls } from "../engine/roadmesh.js";
 import { createRadar } from "./radar.js";
 import { createDebris } from "./debris.js";
@@ -172,7 +172,7 @@ let map = null, me = null, myId = 0, myColor = "#fff", myTeam = "", spawnSeq = 0
 const known = new Map(); // id -> {name, team}, for join/leave/switch feed
 const joinedText = (name, t) => t === SPECTATOR ? `${name} is spectating` : `${name} joined the ${teamInfo(t)?.name ?? "server"}`;
 const spectating = () => myTeam === SPECTATOR;
-let marksFor = null, marks = [], arcs = []; // spawnMarks(map) and the pads' arcs (padArcs), rebuilt on a map change
+let marksFor = null, arcsK = 1, marks = [], arcs = []; // spawnMarks(map) and the pads' arcs (padArcs), rebuilt on a map change
 const friendlyFire = () => serverCvars.mp_friendlyfire === "1"; // server cvar (rcon mp_friendlyfire 1)
 const bodies = (list) => list.filter((r) => r.team !== SPECTATOR); // spectators have no body
 const alive = (list) => bodies(list).filter((r) => !r.dead); // the dead are corpses (corpse.js): drawn, never hit
@@ -958,7 +958,8 @@ async function saveRecording(i) {
 const predictor = createPredictor(phys);
 const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mode });
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT), tilt: (pos, air) => tiltRoad(pos, air) });
-const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
+let gravK = 1; // applyRules: MoveRules_GravK of the rules in force
+const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f), gravK: () => gravK });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
 // The death cam after a fall: FALL_CAM[0] m back along the look and FALL_CAM[1] m up
 // from the feet, pitched down at the blast's middle.
@@ -2034,6 +2035,7 @@ function askMap() {
 function applyRules() {
   const rules = effectiveCvars(serverCvars, map), mr = moveRules(rules);
   phys.setMovement(mr);
+  gravK = MoveRules_GravK(mr); // the environment's gravity, a share of the default (grenades drawn between snapshots fall by it)
   hud.set({ mapRules: map?.rules ?? null, rules, energyMax: mr.hook.energy });
 }
 const gfxMapOf = (m) => (m.signs?.length ? { ...m, boxes: [...m.boxes, ...signBoxes(m.signs)] } : m); // still signs: part of the map's mesh (assets/models/signs.js)
@@ -2221,7 +2223,7 @@ function render(now, alpha, latch, dt = 0) {
     const b = basis(yaw, pitch, frame), hand = eye.map((v, i) => v + b.right[i] * 0.22 - b.up[i] * 0.25 + b.fwd[i] * 0.4);
     solids.push(...ropeParts(me.pos, me.grav, me.hook.at, hexRgb(myColor), time, testCtl.camera ? null : hand));
   }
-  if (marksFor !== map) { marksFor = map; marks = spawnMarks(map); arcs = padArcs(map); } // team start pads + buy-zone outlines; where the pads throw
+  if (marksFor !== map || arcsK !== gravK) { marksFor = map; arcsK = gravK; marks = spawnMarks(map); arcs = padArcs(map, gravK); } // team start pads + buy-zone outlines; where the pads throw
   solids.push(...marks);
   solids.push(...padArcParts(arcs, time));
   solids.push(...pickupParts(lastRound?.pu, time)); // race power-ups (pickups.js)

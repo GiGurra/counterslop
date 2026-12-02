@@ -175,11 +175,13 @@ func (l *Line) Place(pos sim.Vec3, from int, known bool) int {
 // cornerGrip is the sideways acceleration (m/s²) the pilot asks of car type
 // sp round a flat corner: a share of its tyres' grip (Mu, the rigid model's,
 // against the car's weight); the hovercraft's side thrusters (Thrust: they
-// hold as much as the cushion's load) on its little skirt grip.
-func cornerGrip(sp *sim.CarSpec) float64 {
-	g := sp.Mu * sim.CarGrav
+// hold as much as the cushion's load) on its little skirt grip. gk: the
+// environment's gravity as a share of the default (sim MoveRules.GravK): the
+// weight the grip is a share of.
+func cornerGrip(sp *sim.CarSpec, gk float64) float64 {
+	g := sp.Mu * sim.CarGrav * gk
 	if sp.Drive == sim.DriveHover {
-		return (g + sp.Thrust) * HoverShare
+		return (g + sp.Thrust*gk) * HoverShare
 	}
 	return g * GripShare
 }
@@ -193,6 +195,16 @@ type Pilot struct {
 	// pickup just off it); the caller sets it each step.
 	Via   road.Vec3
 	ViaOn bool
+	// GK: the environment's gravity as a share of the default (sim
+	// MoveRules.GravK; 0: 1): corners are taken on the grip it leaves.
+	GK float64
+}
+
+func (p *Pilot) gk() float64 {
+	if p.GK == 0 {
+		return 1
+	}
+	return p.GK
 }
 
 // airAhead: how far ahead (s) the pilot looks for the slope it lands on.
@@ -253,7 +265,7 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 				break // the stunt's run-in from here on: no braking for it
 			}
 			if k := l.K[j]; k > 1e-4 {
-				lim := math.Min(sp.TurnRate*TurnMargin/k, math.Sqrt(cornerGrip(sp)/k))
+				lim := math.Min(sp.TurnRate*TurnMargin/k, math.Sqrt(cornerGrip(sp, p.gk())/k))
 				vt = math.Min(vt, math.Sqrt(lim*lim+2*brake*dd))
 			}
 			n := p.next(j)

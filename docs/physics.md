@@ -13,7 +13,7 @@ on the next map the server's own values apply again.
 - Only the cvars in `content.RuleCvars` may be pinned (`TestMapRulesAreRuleCvars`), and
   every pinned value must be one rcon would set (`TestMapRulesAreValidCvars` runs it
   through `cvarValue`). Today: `sv_movement`, `sv_airaccelerate`, `sv_autobunnyhopping`,
-  `mp_gravityboots`, and the house rules below (`mp_respawn`, `mp_respawntime`,
+  `mp_gravityboots`, `sv_gravity`, and the house rules below (`mp_respawn`, `mp_respawntime`,
   `mp_loadout`, `mp_nade_refill`, `mp_buy_guns`).
 - Maps pin with the builder: `mapgen.New(...).Rule("sv_movement", "source")`.
 - Server: `Server.cvar(name)` is the value in force (the map's pin, else `s.cvars`);
@@ -28,6 +28,18 @@ on the next map the server's own values apply again.
   reconciled like any other.
 - Server settings shows a "pinned by <map>: <value> applies on this map" line under a
   pinned row; the control still edits the server's value (for the other maps).
+- **The environment's gravity** (`sv_gravity`, m/s², default 22; a map pins it like any
+  rule) is one parameter for everything (tk_befe0674): `sim.MoveRules.Gravity`
+  (`GravityRule`: 0 in the rules is the default, negative none; `sv_gravity 0` is none)
+  and `World.GravK()`, its share of the default. Each kind keeps its own tuned g as a
+  share of it: players `Grav` (22) and their water jump, cars `CarGrav` (20: the springs'
+  sag, the hovercraft's side thrust and the bots' corner grip with it), launch pads'
+  arcs (still landing on their target), grenades `NadeGravityK` (0.4), practice bots.
+  At the default every factor is exactly 1: the same bits as ever (simdiff identical).
+  The client takes it from `moveRules` (prediction, grenades drawn between snapshots,
+  the pads' arcs); the Maps screen's card says so when a map's isn't the default.
+  Tests: `TestEnvironmentGravityScalesEveryKind` (sim), `TestEnvironmentGravityFromTheMap`,
+  `web/game/envnote.test.mjs`, sim/case `env-gravity` (a jump at 11 m/s², lockstep).
 
 ## Movement models (internal/sim, generated to web/engine/sim.gen.js)
 

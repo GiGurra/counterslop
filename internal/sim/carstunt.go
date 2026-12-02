@@ -193,7 +193,7 @@ func (w *World) carNear(sp *CarSpec, c *Car, dt float64) {
 	// Every point a query reaches, from c.Pos in any orientation: within the
 	// sum of its offsets along the car's axes (each axis a unit vector).
 	lift := float64(math.Max(0, float64(sp.Size[2]/2)-float64(sp.Wheelbase/2)) * carApproach)
-	r := float64(sp.Size[0]/2) + float64(sp.Size[2]/2) + float64(sp.Wheelbase/2) + float64(sp.Track/2) + sp.Ride + sp.Size[1] + lift + sp.Travel + carProbeUp + carSag(sp)
+	r := float64(sp.Size[0]/2) + float64(sp.Size[2]/2) + float64(sp.Wheelbase/2) + float64(sp.Track/2) + sp.Ride + sp.Size[1] + lift + sp.Travel + carProbeUp + carSag(sp, w.carGrav())
 	r += float64(vLen(c.Vel)*dt) + carNearSlack
 	p := c.Pos
 	if w.BoxTree != nil {
@@ -290,12 +290,17 @@ func carSpring(sp *CarSpec) (float64, float64) {
 	return k, float64(float64(2*sp.Damping) * math.Sqrt(float64(k*float64(sp.Mass/4))))
 }
 
-// carSag is how far the springs are compressed standing (m): the wheels
-// hang this far under Pos fully out, so a standing car's Pos is on the ground.
-func carSag(sp *CarSpec) float64 {
+// carSag is how far the springs are compressed standing under gravity g
+// (m/s²: World.carGrav): the wheels hang this far under Pos fully out, so a
+// standing car's Pos is on the ground.
+func carSag(sp *CarSpec, g float64) float64 {
 	om := float64(2 * math.Pi * sp.Freq)
-	return CarGrav / float64(om*om)
+	return g / float64(om*om)
 }
+
+// carGrav is the gravity a car falls by: its own CarGrav (a bit lighter than
+// a player's: longer jumps) scaled with the environment's (GravK).
+func (w *World) carGrav() float64 { return float64(CarGrav * w.GravK()) }
 
 // stuntStep is one sub-step: the wheels' springs, gravity, aero and air
 // control as forces; then the tyres as impulses; the move; the body's
@@ -308,7 +313,8 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	comY := float64(sp.Size[1] * carComY)
 	com := vAdd(c.Pos, up, comY)
 	k, damp := carSpring(sp)
-	sag := carSag(sp)
+	cg := w.carGrav()
+	sag := carSag(sp, cg)
 	top0 := sp.Travel + carProbeUp
 	reach := top0 + sag
 	down := vScale(up, -1)
@@ -323,9 +329,9 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		acc = float64(acc * carWaterEngine)
 	}
 	// Gravity, aero drag and downforce.
-	grav := CarGrav
+	grav := cg
 	if wet {
-		grav = float64(CarGrav * carWaterGrav)
+		grav = float64(cg * carWaterGrav)
 	}
 	force := Vec3{0, -float64(grav * b.m), 0}
 	v2 := vDot(c.Vel, c.Vel)
@@ -566,7 +572,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		// (Thrust on the flat, where the load is g; little on a wall at a crawl).
 		lat := float64(float64(mu*c.Hold) * h)
 		if !in.Handbrake {
-			lat += float64(float64(sp.Thrust*float64(c.Hold/CarGrav)) * h)
+			lat += float64(float64(sp.Thrust*float64(c.Hold/math.Max(cg, 1e-9))) * h)
 		}
 		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
 		wy := vDot(c.W, up)

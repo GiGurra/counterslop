@@ -158,6 +158,7 @@ func (s *Server) cvar(name string) string {
 // the cvars message and the map: web/game/rules.js). Callers hold s.mu.
 func (s *Server) moveRules() sim.MoveRules {
 	r := MoveRulesOf(s.cvar("sv_movement"), s.cvarF("sv_airaccelerate", 0), s.cvarF("sv_autobunnyhopping", 0) != 0)
+	r.Gravity = GravityRule(s.cvarF("sv_gravity", sim.Grav))
 	r.Hook = HookRulesOf(s.cvarF("sv_hook_range", 0), s.cvarF("sv_hook_energy", 0), s.cvarF("sv_hook_recharge", 0), s.cvarF("sv_hook_drain", 0), s.cvarF("sv_hook_cost", 0), s.cvarF("sv_hook_pull", 0))
 	return r
 }

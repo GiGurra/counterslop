@@ -25,7 +25,6 @@ import (
 // it flies before it bursts), radius m, duration s (smoke, fire)}.
 
 const (
-	nadeGravityK    = 0.4  // a grenade falls at this much of sv_gravity (CS), so a full throw carries ~40 m
 	nadeRadius      = 0.08 // collision radius
 	nadeBounce      = 0.45 // velocity kept along the axis it hits (CS elasticity)
 	lgtmBounce      = 0.92 // ... off an LGTM wall (content.LGTM, he_merge_hell): approved, back it comes
@@ -65,7 +64,10 @@ type Nade struct {
 }
 
 // nadeGravity: how fast grenades fall (m/s²).
-func (s *Server) nadeGravity() float64 { return s.cvarF("sv_gravity", 22) * nadeGravityK }
+func (s *Server) nadeGravity() float64 {
+	mr := s.moveRules()
+	return sim.Grav * NadeGravityK * mr.GravK() // the environment's gravity (sv_gravity, a map's pin), a grenade's share of it
+}
 
 // throwNade launches p's grenade along the command's view at strength
 // (ThrowStrength: 1 full, 0.5 medium, 0 lob; NadeLaunch). From the eye

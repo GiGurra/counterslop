@@ -204,6 +204,8 @@ func (s *Server) aiRace(p *Player) Cmd {
 		rs.pl, rs.plKey = pilot.Pilot{L: s.aiPilotLine}, key
 	}
 	rs.pl.L = s.aiPilotLine
+	mr := s.moveRules()
+	rs.pl.GK = mr.GravK() // corners on the grip the environment's gravity leaves
 	hx, hz := sim.BoatHeading(sc.Yaw)
 	q, ok := s.raceDetour(p, car, l, rs.i, pos, hx, hz) // a pickup worth it, just off the line ahead: through it
 	rs.pl.Via, rs.pl.ViaOn = road.Vec3(q), ok

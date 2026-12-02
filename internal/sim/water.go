@@ -125,7 +125,7 @@ func (w *World) swim(s *Body, in Input, lvl int, dt float64, ev *Events) {
 	}
 	for a := range 3 {
 		if a == 1 && s.Vel[1] > SwimSpeed { // a water jump under way: it rises against gravity, not the water
-			s.Vel[1] -= float64(Grav * dt)
+			s.Vel[1] -= float64(float64(Grav*w.GravK()) * dt)
 			continue
 		}
 		d := want[a] - s.Vel[a]

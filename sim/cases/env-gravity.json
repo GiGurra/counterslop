@@ -1,0 +1,140 @@
+{
+  "name": "The environment's gravity (sv_gravity) is the movement's: at 11 m/s² a jump goes twice as high (0.6 s after it: 2.34 m up, against 0.33 m at the default 22), the client's prediction with it (MoveRules.Gravity from the cvars message); back to the default after (tk_befe0674)",
+  "levels": [
+    "e2e"
+  ],
+  "players": {
+    "alice": {
+      "pos": [
+        -26,
+        0,
+        0
+      ],
+      "yaw": 1.57
+    }
+  },
+  "script": [
+    {
+      "n": 3,
+      "alice": {
+        "exec": "admin_login whatever"
+      }
+    },
+    {
+      "n": 3,
+      "alice": {
+        "exec": "rcon sv_gravity 11"
+      }
+    },
+    {
+      "n": 10
+    },
+    {
+      "expect": {
+        "world": {
+          "cvar.sv_gravity": "11"
+        },
+        "alice": {
+          "pos": [
+            -26,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "n": 1,
+      "alice": {
+        "b": [
+          "jump"
+        ]
+      }
+    },
+    {
+      "n": 59
+    },
+    {
+      "expect": {
+        "alice": {
+          "pos": [
+            -26,
+            {
+              "min": 2.2,
+              "max": 2.5
+            },
+            0
+          ]
+        }
+      }
+    },
+    {
+      "n": 3,
+      "alice": {
+        "exec": "rcon sv_gravity 22"
+      }
+    },
+    {
+      "n": 120
+    },
+    {
+      "expect": {
+        "world": {
+          "cvar.sv_gravity": "22"
+        },
+        "alice": {
+          "pos": [
+            -26,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "n": 1,
+      "alice": {
+        "b": [
+          "jump"
+        ]
+      }
+    },
+    {
+      "n": 59
+    },
+    {
+      "expect": {
+        "alice": {
+          "pos": [
+            -26,
+            {
+              "min": 0.2,
+              "max": 0.5
+            },
+            0
+          ]
+        }
+      }
+    },
+    {
+      "n": 20
+    },
+    {
+      "expect": {
+        "alice": {
+          "pos": [
+            -26,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "n": 3,
+      "alice": {
+        "exec": "admin_logout"
+      }
+    }
+  ]
+}

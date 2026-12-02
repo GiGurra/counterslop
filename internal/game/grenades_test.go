@@ -232,7 +232,26 @@ func TestNadeGravityZones(t *testing.T) {
 	if n.Vel[1] != 0 {
 		t.Errorf("in space the grenade fell: vel %v", n.Vel)
 	}
-	if want := -0.5 * 22 * nadeGravityK / 6; math.Abs(m.Vel[1]-want) > 1e-6 {
+	if want := -0.5 * 22 * NadeGravityK / 6; math.Abs(m.Vel[1]-want) > 1e-6 {
 		t.Errorf("on the moon: vel %v, want vy %.4f", m.Vel, want)
+	}
+}
+
+// The environment's gravity (sv_gravity, or a map's Rules pin over it) is
+// the one the movement and the grenades fall by, each kind its own share:
+// halved, both halve (tk_befe0674).
+func TestEnvironmentGravityFromTheMap(t *testing.T) {
+	s := authServer(t)
+	g0, k0 := s.nadeGravity(), s.moveRules()
+	if g0 != 22*NadeGravityK || k0.GravK() != 1 {
+		t.Fatalf("default: grenades %v, movement k %v", g0, k0.GravK())
+	}
+	s.Map.Rules = map[string]string{"sv_gravity": "11"}
+	if g, mr := s.nadeGravity(), s.moveRules(); g != g0/2 || mr.GravK() != 0.5 {
+		t.Fatalf("a map at 11 m/s²: grenades %v (want %v), movement k %v", g, g0/2, mr.GravK())
+	}
+	s.Map.Rules = map[string]string{"sv_gravity": "0"}
+	if g, mr := s.nadeGravity(), s.moveRules(); g != 0 || mr.GravK() != 0 {
+		t.Fatalf("no gravity: grenades %v, movement k %v", g, mr.GravK())
 	}
 }

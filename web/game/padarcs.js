@@ -11,13 +11,14 @@ const THICK = 0.03; // m
 const COLOR = [0.35, 0.9, 1.0];
 const OPEN_FLIGHT = 1.5; // s of a fixed-velocity pad's throw drawn
 
-// padArcs: per pad, the points of its arc (feet on the pad's middle).
-export function padArcs(map) {
+// padArcs: per pad, the points of its arc (feet on the pad's middle). gk: the
+// environment's gravity as a share of the default (sim MoveRules.GravK).
+export function padArcs(map, gk = 1) {
   const out = [];
   for (const l of map.launchers || []) {
     if (l.mover) continue;
     const from = [(l.min[0] + l.max[0]) / 2, l.min[1] + 0.1, (l.min[2] + l.max[2]) / 2];
-    const g = GravityAt(map.gravZones || [], from, Grav);
+    const g = GravityAt(map.gravZones || [], from, Grav) * gk;
     if (!(g > 0)) continue;
     let v = l.vel, T = OPEN_FLIGHT;
     if (l.apex > 0) {

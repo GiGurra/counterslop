@@ -471,7 +471,7 @@ func (w *World) sub(s *Body, in Input, dt float64, ev *Events) {
 	if len(w.Launch) > 0 {
 		w.launch(s, ev)
 	}
-	s.Vel[1] -= float64(float64(Grav*zg) * dt)
+	s.Vel[1] -= float64(float64(float64(Grav*zg)*w.GravK()) * dt)
 
 	wasGround, fall, p0 := s.OnGround, -s.Vel[1], s.Pos
 	w.moveH(s, 0, s.Vel[0]*dt)

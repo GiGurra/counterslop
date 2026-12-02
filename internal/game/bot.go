@@ -83,7 +83,8 @@ func (s *Server) tickBot(p *Player, dt float64) {
 		}
 		// vertical: simple hop on flat floor (bots only walk on y=0)
 		if b.vy != 0 || p.Pos[1] > 0 {
-			b.vy -= botGrav * dt
+			mr := s.moveRules()
+			b.vy -= botGrav * mr.GravK() * dt // the environment's gravity, its share
 			p.Pos[1] += b.vy * dt
 			if p.Pos[1] <= 0 {
 				p.Pos[1], b.vy = 0, 0

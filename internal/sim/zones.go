@@ -105,6 +105,7 @@ func (w *World) launch(s *Body, ev *Events) {
 			v := l.Vel
 			if l.Apex > 0 {
 				g, _ := w.zoneRules(s)
+				g = float64(g * w.GravK()) // the zone's share of the environment's
 				if g <= 0 {
 					continue // no gravity: no arc
 				}

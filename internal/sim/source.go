@@ -40,6 +40,28 @@ type MoveRules struct {
 	AirAccel float64   // source: sv_airaccelerate (0 = DefaultAirAccel)
 	AutoBhop bool      // sv_autobunnyhopping: holding jump jumps again on landing
 	Hook     HookRules // the Gravity Override's hook (hook.go; zero: no hook)
+	// Gravity is the environment's (m/s²: sv_gravity, or a map's Rules pin;
+	// 0: the default, Grav; negative: none). Every kind falls by its own
+	// tuned g as a share of it (World.GravK): one gravity for players, cars,
+	// grenades and launch pads alike (tk_befe0674).
+	Gravity float64
+}
+
+// GravK is the environment's gravity as a share of the players' default
+// (Grav): what every kind's own g (a player's Grav, a car's CarGrav) is
+// scaled by. Exactly 1 at the default (0 or Grav): the same bits as ever.
+func (w *World) GravK() float64 { return w.Move.GravK() }
+
+// GravK is the rules' environment gravity as a share of Grav (World.GravK).
+func (r *MoveRules) GravK() float64 {
+	g := r.Gravity
+	if g == 0 {
+		return 1
+	}
+	if g < 0 {
+		return 0
+	}
+	return g / Grav
 }
 
 // srcAccelerate adds speed along (wx, wz) up to wishspeed: Source's

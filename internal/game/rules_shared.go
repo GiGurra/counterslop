@@ -27,3 +27,13 @@ func MoveRulesOf(movement string, airAccel float64, autoBhop bool) sim.MoveRules
 	}
 	return sim.MoveRules{Model: model, AirAccel: math.Max(0, math.Min(sim.MaxAirAccelerate, airAccel)), AutoBhop: autoBhop, Hook: sim.HookRules{Range: 0, Energy: 0, Recharge: 0, Drain: 0, Cost: 0, Pull: 0}}
 }
+
+// GravityRule is MoveRules.Gravity for sv_gravity g (m/s², as the server's
+// cvar or a map's pin reads it): g itself, but 0 is none (-1: the rules' 0 is
+// the default) (tk_befe0674).
+func GravityRule(g float64) float64 {
+	if g == 0 {
+		return -1
+	}
+	return g
+}

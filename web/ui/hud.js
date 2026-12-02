@@ -395,7 +395,7 @@ export function mountHud(el, actions) {
             onClick=${() => { if (s.map !== m.name) { actions.changeLevel(m.name); back(); } }}>
             <${Preview} s=${s} name=${m.name} prio=${onPage.indexOf(m.name)} />
             <span class="mn">${m.name}${m.custom ? html` <em class="custom">· custom</em>` : ""}${s.map === m.name ? html` <em>· playing</em>` : s.pendingMap === m.name ? html` <em>· loads when you join</em>` : ""}</span>
-            <span class="mi">${Math.round(m.size[0])}×${Math.round(m.size[1])} m · up to ${m.maxPlayers} players · sites ${m.sites.join(" ")}</span>
+            <span class="mi">${Math.round(m.size[0])}×${Math.round(m.size[1])} m · up to ${m.maxPlayers} players · sites ${m.sites.join(" ")}${m.env ? html` · <b class="map-env">${m.env}</b>` : ""}</span>
             <span class="md">${m.desc}</span>
           </button>`)}
       </div>`)}
