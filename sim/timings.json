@@ -69,6 +69,7 @@
   "net-loss": 15.7,
   "observer-audio": 9,
   "options-controls": 5.4,
+  "pathtrace-options": 40.0,
   "pathtrace-viewmodel-wall": 29.3,
   "perf-lights": 384,
   "perf-marks": 260,

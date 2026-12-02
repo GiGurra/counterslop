@@ -1,0 +1,464 @@
+{
+ "description": "The ray tracer's own Options (r_renderer pathtrace, engine/gpu/raytrace.js; docs/raytrace.md), each through its field and seen in the renderer's state: its anti-aliasing (r_pt_aa, the AA mode list without MSAA/auto, fxaa/off), shadows (hard, rays and their count, the shadowed lights and the rest), the acceleration structures (static lbvh/sah, dynamic grid/sah, the debug view); one page at half render scale on de_legacy's mid (the CI check: renderer-pathtrace draws the views at full scale, nightly; tk_da7702b6)",
+ "callTimeout": 180,
+ "callTimeoutReason": "a ray-traced page on SwiftShader (a 4-vCPU CI runner): the first frames after r_pt_antialias fxaa compile its pipeline in the GPU process; slow, not stuck",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "pathtrace",
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_render_scale 50"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_legacy"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_legacy",
+     "team": "vibe",
+     "screen": "playing",
+     "settings.r_render_scale": 50
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      -24
+     ],
+     "yaw": 3.14,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "draw"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-aa",
+    "0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_aa": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-aa",
+    "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_aa": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".aa-mode option[value='msaa4']"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".aa-mode option[value='auto']"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".aa-mode",
+    "fxaa"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_antialias": "fxaa",
+     "settings.r_aa": "auto",
+     "gfx.aa": "fxaa"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".aa-reload"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".aa-mode",
+    "off"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_antialias": "off",
+     "gfx.aa": "off"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rays",
+    "8"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "rays",
+     "settings.r_pt_shadow_rays": 8
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rays",
+    "16"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadows",
+    "hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rays"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadows": "hard",
+     "settings.r_pt_shadow_rays": 16
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rest"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-lights",
+    "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rest",
+    "off"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadow_lights": 1,
+     "settings.r_pt_shadow_rest": "off"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "drawUntil",
+   "args": [
+    {
+     "renderer.rt.shadowLights": 1,
+     "renderer.rt.shadowRest": "off",
+     "renderer.rt.budget": true,
+     "renderer.shaderErrors.length": 0
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-rest",
+    "hard"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-shadow-lights",
+    "0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiAbsent",
+   "args": [
+    ".pt-shadow-rest"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_shadow_lights": 0,
+     "settings.r_pt_shadow_rest": "hard"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel",
+    "lbvh"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "draw"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_accel": "lbvh",
+     "renderer.rt.accel.static": "lbvh",
+     "renderer.shaderErrors.length": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel",
+    "sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel-dyn",
+    "grid"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_accel_dyn": "grid"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel-dyn",
+    "sah"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel-debug",
+    "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_pt_accel_debug": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".pt-accel-debug",
+    "0"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.backend": "pathtrace",
+     "renderer.gpuErrors.length": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.deviceLost": null
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_render_scale 100"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_slop"
+   ]
+  },
+  {
+   "wait": 400
+  }
+ ]
+}
