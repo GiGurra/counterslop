@@ -153,6 +153,15 @@ or at build time by a generator script checked into this repo.
 - Vehicle code works in the vehicle's own frame (its quaternion: right/up/forward), never the
   world's up plus a yaw: eyes, seats, weapons, hit boxes, drops and effects included.
 
+## Standing rule: new systems are opt-in until tested
+
+- A new system or a replacement engine (a renderer, a sound engine, a netcode/prediction path, an
+  input scheme, a physics model) ships behind a setting that defaults to the old behaviour. It
+  becomes the default only after the operator has tried it on real devices (phones included) and
+  said so; the old path stays until then.
+- Tests and scenarios cover both paths while both exist. "Fixes" to a symptom (crackle, a frame
+  drop) are not a reason to swap a system by default: find the cause first.
+
 ## Where things go
 
 Keep **algorithms** (reusable, pure, seeded, no game state) apart from **definitions**
