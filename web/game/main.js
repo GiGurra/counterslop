@@ -73,6 +73,7 @@ import { createRecorder } from "./recorder.js";
 import { createRounds } from "./rounds.js";
 import { createNades } from "./nades.js";
 import { createCarGear } from "./cargear.js";
+import { createSegfault } from "./segfault.js";
 import { chaseEye, chaseAim as chaseAimOf, stuntFrame, frameHeading, followView, FOLLOW_PITCH, roadFramesOf, roadUpAt, unoccluded, carFrame } from "./carcam.js";
 import { createBoats } from "./boats.js";
 import { boatHud } from "./boatseat.js";
@@ -671,6 +672,7 @@ function onServerMsg(m) {
       nades.ingest(m.nades, now, m.tick != null ? m.tick * simDt : undefined);
       boats.ingest(m.boats, now);
       cars.ingest(m.cars, now, m.tick);
+      segfault.noteCars(m.cars, now); // who drove what: a driver's fall takes the car with them
       carGear.ingest(m.gear, now, m.tick != null ? m.tick * simDt : undefined);
       spot = new Set(m.spot || []);
       if (m.round) rounds.ingest(m.round, now);
@@ -690,7 +692,7 @@ function onServerMsg(m) {
       const players = hudPlayers(m.players, myId); // id order: the HUD re-renders only when a row changes
       if (JSON.stringify(players) !== JSON.stringify(hud.get().players)) hud.set({ players });
       const mine = m.players.find((p) => p.id === myId);
-      myCorpse = mine?.dead && mine.dk ? { id: myId, team: mine.team, color: mine.color, p: mine.p, yaw: mine.yaw, dk: mine.dk, fy: mine.fy || 0, dv: !!mine.dv } : null;
+      myCorpse = mine?.dead && mine.dk ? { id: myId, team: mine.team, color: mine.color, p: mine.p, yaw: mine.yaw, dk: mine.dk, fy: mine.fy || 0, dv: !!mine.dv, db: !!mine.db } : null;
       if (mine && (!!mine.dead !== !!hud.get().myDead || (mine.k || 0) !== hud.get().myK || (mine.d || 0) !== hud.get().myD || (mine.a || 0) !== hud.get().myA || (mine.sp || 0) !== hud.get().mySp)) {
         hud.set({ myDead: !!mine.dead, myK: mine.k || 0, myD: mine.d || 0, myA: mine.a || 0, mySp: mine.sp || 0 });
       }
@@ -857,6 +859,9 @@ function onServerMsg(m) {
       if (TEST) testCtl.lastCarHit = m; // testapi shootPassingCar: our hit, not another's
       if (!replay) { sfx.hitArmor(); con.print(`hit car ${m.car}: ${m.dmg} (${m.hp} left)`, "dim"); }
       break;
+    case "segfault": // a blast where nothing died (a parkour fall, out of the world); a death's comes from the state (db)
+      segfault.event(m);
+      break;
     case "car": // car events: beam, fire, boom, wreck, ram, slip, pickup (the shots and drops ride in snapshots: "gear")
       carGear.event(m);
       if (m.ev === "pickup" && m.by === myId && !replay) { // ours: the caller names it, the feed says what it did
@@ -953,6 +958,9 @@ const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mo
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT), tilt: (pos, air) => tiltRoad(pos, air) });
 const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
+// A fall out of the map: the body (and its car) gone in a blast (segfault.js): from the state's db, or the event.
+const segfault = createSegfault({ sfx, spatial, light: (f) => fxLight(f), reduceFlash: () => settings.get().cl_reduce_flash,
+  bodyParts: (r) => { const q = r.team ? r : roster?.find((x) => x.id === r.id); return q ? playerParts({ id: q.id, team: q.team, p: r.p, yaw: q.yaw || 0, pitch: 0, rgb: hexRgb(q.color), time: 0, crouch: 0 }) : []; } });
 const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now), reduceFlash: () => settings.get().cl_reduce_flash }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
 const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
 const radar = createRadar();
@@ -1938,6 +1946,7 @@ function frameSteps(now, fixedDt, draw) {
   editorTick(); // the map editor: on while we fly in an edit session
   nades.update(dt);
   carGear.update(dt);
+  segfault.update(dt);
   debris.update(dt, rounds.state, map?.name);
   draw = draw && gfx.canRender(); // r_gpu_fence: keep the sim running, skip the frame
   updateDamageNumbers(dt, draw);
@@ -2213,6 +2222,7 @@ function render(now, alpha, latch, dt = 0) {
   solids.push(...rounds.solids(players, time, now, watchFirst ? watched?.id : 0, map));
   solids.push(...nades.solids(time, now));
   solids.push(...carGear.solids(time, now));
+  solids.push(...segfault.solids());
   for (const l of carGear.lights(now)) fxLight(l); // rockets, orbs, beams in flight: refreshed every frame
   solids.push(...boats.solids(time, now, ownBoat));
   solids.push(...cars.solids(time, now, ownCar, (id) => (id === myId ? me?.yaw : sampled.find((r) => r.id === id)?.yaw ?? null)));
@@ -2330,8 +2340,9 @@ function corpseSolids(sampled, now, time) {
   let drawn = 0;
   const dead = bodies(sampled).filter((r) => r.dead && r.dk);
   if (myCorpse && me?.dead && !spectating()) dead.push({ ...myCorpse, p: me.pos ?? myCorpse.p });
+  segfault.fromState(dead.map((r) => ({ ...r, age: deathAge(r, tick) })), now); // a fall: the blast, once
   for (const r of dead) {
-    const age = testCtl.corpseAge ?? deathAge(r, tick), pose = corpsePose(age, r.dv); // tests can pin the pose
+    const age = testCtl.corpseAge ?? deathAge(r, tick), pose = r.db ? null : corpsePose(age, r.dv); // tests can pin the pose; a fall's body went up in its blast
     ids.add(r.id);
     const before = corpseAge.get(r.id);
     corpseAge.set(r.id, age);
@@ -2701,7 +2712,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

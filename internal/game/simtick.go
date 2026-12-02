@@ -389,6 +389,7 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 		s.noteContact(p, w.Peers)
 	}
 	if s.outOfWorld(p.body.Pos) && !p.body.Noclip { // fell out of the world (an editor may fly anywhere) (down, or up and sideways in a gravity of its own)
+		s.sendAll(segfaultMsg{T: "segfault", At: Vec3(p.body.Pos), ID: p.ID})
 		at := s.spawnPoint(p)
 		if g, _, ok := s.raceSpawn(p); ok {
 			at = g // a parkour course: back on the last gate passed, at once
@@ -455,10 +456,39 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 	p.lastCmd = c
 	if z := s.pitCrossed(start, p.Pos); z != nil && !p.Dead && !p.body.Noclip {
 		if s.onFoot() && s.raceLive() && s.racer(p) != nil {
-			s.respawn(p) // a parkour course: back on the last gate at once, facing along the course (raceSpawn)
+			s.sendAll(segfaultMsg{T: "segfault", At: p.Pos, ID: p.ID}) // the blast where it fell (no death: no state to carry it)
+			s.respawn(p)                                               // a parkour course: back on the last gate at once, facing along the course (raceSpawn)
 			return
 		}
-		s.killBy(nil, p, z.Name, false) // fell in (he_merge_hell: merged into main); the feed names the pit
+		s.fellIn(p, z.Name) // fell in (he_merge_hell: merged into main); the feed names the pit
+	}
+}
+
+// segfaultMsg: something went up in a segfault's blast at At without a death
+// in state to carry it (a parkour fall: the body is back on its gate at once;
+// a body or a car out of the world, sent home). Presentation only: losing it
+// loses the blast, nothing else. A death by a fall is Player.Burst.
+type segfaultMsg struct {
+	T   string `json:"t"` // "segfault"
+	At  Vec3   `json:"p"`
+	ID  int    `json:"id,omitempty"`  // the player
+	Car int    `json:"car,omitempty"` // the car
+}
+
+// fellIn: p fell into a pit: dead, and gone in an explosion where it fell
+// (Burst: no corpse), the car it drove with it (blown: out of the world, a
+// wreck, until it is sent home: tickWrecks, a race's respawn). Callers hold s.mu.
+func (s *Server) fellIn(p *Player, pit string) {
+	c := s.carByID(p.car)
+	if c != nil && c.Driver != p.ID {
+		c = nil // a passenger: the car drives on
+	}
+	s.killBy(nil, p, pit, false)
+	p.Vanish, p.Burst = true, true
+	if c != nil {
+		c.blown, c.Driver = true, 0
+		c.sim.HP, c.cs.wreckAt = 0, s.clock()
+		c.sync()
 	}
 }
 
@@ -759,7 +789,7 @@ func (s *Server) respawn(p *Player) {
 	p.spawnSeq++
 	p.lastUpdate = s.clock()
 	p.cmds, p.lastCmd = p.cmds[:0], Cmd{}
-	p.Dead, p.body, p.DeathTick, p.FallYaw, p.Vanish = false, nil, 0, 0, false
+	p.Dead, p.body, p.DeathTick, p.FallYaw, p.Vanish, p.Burst = false, nil, 0, 0, false, false
 	p.Gait, p.Grav = Gait{}, sim.GravDown // a new body stands in the world's gravity
 	p.ride, p.seat, p.car = 0, 0, 0       // and on its own feet
 	p.jumped()                            // no trigger passed on the way here (sweep.go)

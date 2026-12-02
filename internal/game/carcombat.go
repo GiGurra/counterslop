@@ -168,6 +168,7 @@ func (s *Server) fitCar(c *Car, p *Player) {
 			c.spec, c.Type = sp, sp.ID
 			pos, yaw := c.sim.Pos, c.sim.Yaw
 			c.sim = *sim.NewCar(sp, pos, yaw)
+			c.blown = false
 		}
 	}
 	cs := &c.cs
@@ -328,7 +329,7 @@ func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64,
 	var hc *Car
 	var hp *Player
 	for _, c := range s.cars {
-		if c == skip {
+		if c == skip || c.out() {
 			continue
 		}
 		if t := carRayT(c, o, d); t < best {
@@ -354,7 +355,7 @@ func (s *Server) bulletCar(p *Player, o, d Vec3, wall float64, rewound map[int]c
 	var hc *Car
 	best := wall
 	for _, c := range s.cars {
-		if c.ID == p.car {
+		if c.ID == p.car || c.out() {
 			continue
 		}
 		at, ok := rewound[c.ID]
@@ -443,6 +444,9 @@ func (s *Server) carBlast(at Vec3, it *CarItem, by *Player) {
 	r := it.Radius
 	s.sendAll(carEvent{T: "car", Ev: "boom", Item: it.ID, At: at, By: idOf(by), R: r})
 	for _, c := range s.cars {
+		if c.out() {
+			continue
+		}
 		ctr, _, _, _, _ := carBox(c)
 		d := math.Max(0, math.Hypot(math.Hypot(ctr[0]-at[0], ctr[1]-at[1]), ctr[2]-at[2])-c.spec.Size[0]/2)
 		if d > r {
@@ -535,7 +539,7 @@ func (s *Server) stepGear(g *carGear, dt float64) bool {
 		}
 	}
 	for _, c := range s.cars {
-		if !g.Armed || (c.ID == g.car && !g.clear) {
+		if !g.Armed || (c.ID == g.car && !g.clear) || c.out() {
 			continue // its own car is spared until it got clear of it
 		}
 		switch it.Kind {

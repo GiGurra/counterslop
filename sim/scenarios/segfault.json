@@ -1,0 +1,351 @@
+{
+ "description": "Falling out of the map is a segfault (tk_c7ed8e52): alice drives a buggy off the east edge of rc_infinite_loop's start straight into the void; her car and body go up in a blast where she falls (segfault.js: core, shockwave ring, glitch pixels, her body's parts flung out, the car's wreck fireball; light, sound), seen by her and by bob; the car is no longer sent (7 of 8) and no corpse is drawn, during and after. Then on foot into de_serverless's void: the same blast, no corpse (WebGL)",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "bob",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -5.5,
+      30.6,
+      12
+     ],
+     "yaw": 0,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.car": 5,
+     "map": "rc_infinite_loop"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "carCount": 8,
+     "segfaults": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW",
+     "KeyD"
+    ]
+   ]
+  },
+  {
+   "step": 45
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 75
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      36,
+      30,
+      14
+     ],
+     "yaw": 0.7,
+     "pitch": -0.44
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "over-the-edge",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 1,
+     "carCount": 7,
+     "corpses": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 1,
+     "me.car": 0,
+     "carCount": 7,
+     "corpses": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "segfault-car",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 0,
+     "corpses": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "gone",
+   "clients": [
+    "bob"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_serverless"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "bob",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_serverless",
+     "segfaults": 0
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      30,
+      -38,
+      58
+     ],
+     "yaw": 0,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      30,
+      -40,
+      40
+     ],
+     "yaw": 0,
+     "pitch": -0.3
+    }
+   ]
+  },
+  {
+   "step": 70
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 1,
+     "corpses": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 1,
+     "corpses": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "segfault-void",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 200
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "segfaults": 0,
+     "corpses": 0
+    }
+   ]
+  }
+ ]
+}

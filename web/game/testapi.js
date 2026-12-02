@@ -2086,6 +2086,8 @@ export function installTestApi(g) {
         debris: g.debris?.stats() ?? null, // bullet holes, casings (lying + flying), bolt casings waiting (debris.js)
         marks: g.gfx.stats().marks ?? null, // what the renderer drew of them last frame: {decals, bits, draws}
         corpses: g.testCtl.corpses ?? 0, // bodies drawn last frame (corpse.js): lying, falling or shrinking away
+        segfaults: g.segfault?.count ?? 0, // falls' blasts showing (segfault.js)
+        carCount: g.cars.list.length, // the cars the snapshot sends (a blown or parked one isn't: out of the world)
         myGaitAmp: +(g.testCtl.myGaitAmp || 0).toFixed(3), // our own walk cycle's amplitude (main.js myGait): 0 in a car's seat, as the server's
         raceSaid: (g.rounds.raceSaid || []).join(" "), // the race caller's lines, in order (raceannouncer.js)
         ghost: { shown: !!g.ghostShown, best: g.ghost?.best?.t ?? 0, recording: g.ghost?.recording ?? 0 }, // the ghost of our best run (ghost.js)

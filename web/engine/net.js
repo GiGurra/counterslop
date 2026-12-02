@@ -518,7 +518,7 @@ export function createRemotes({ tickHz = 100 } = {}) {
       out.push({ v: tp ? 0 : speed,
         id, name: h.info.name, color: h.info.color, team: h.info.team,
         // latest replicated status (not interpolated): weapon in hand, HP, ammo
-        dk: h.info.dk || 0, fy: h.info.fy || 0, dv: !!h.info.dv, // the corpse (web/game/corpse.js)
+        dk: h.info.dk || 0, fy: h.info.fy || 0, dv: !!h.info.dv, db: !!h.info.db, // the corpse (web/game/corpse.js); db: gone in a fall's blast (segfault.js)
         gv: h.info.gv || 0, // the gravity it stands in (the boots): drawn and collided with turned
         hk: h.info.hk || null, // where its hook is latched (full snapshots: the rope)
         w: h.info.w, hp: h.info.hp,

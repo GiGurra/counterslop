@@ -115,7 +115,13 @@ type Player struct {
 	FallYaw   float64 `json:"fy,omitempty" net:"cold,exact"`
 	// Vanish: the body goes at once (warmup, timed respawns) instead of lying
 	// there for the rest of the round.
-	Vanish  bool   `json:"dv,omitempty" net:"cold"`
+	Vanish bool `json:"dv,omitempty" net:"cold"`
+	// Burst: the death was a fall out of the map (a pit: the void, molten
+	// merge conflicts): the segfault. The body (and the car it drove) went up
+	// in an explosion where it died: the client draws no corpse from that
+	// tick and the blast once (web/game/segfault.js), from this state, so a
+	// lost event can't leave a body hanging there.
+	Burst   bool   `json:"db,omitempty" net:"cold"`
 	Kills   int    `json:"k" net:"cold"`
 	Deaths  int    `json:"d" net:"cold"`
 	Assists int    `json:"a,omitempty" net:"cold"`

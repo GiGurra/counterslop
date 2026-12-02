@@ -16,7 +16,7 @@ import * as grenades from "./grenades.js";
 import * as impacts from "./impacts.js";
 import * as store from "./store.js";
 const { footstep, jump, launch, land, splash, hookFire, hookMiss, hookRelease, gravFlip } = movement;
-const { carEngine, carBeam, carRocket, carOrb, carDrop, carBoom, carWreck, carRam, carSkid, carBoostOn, carPadOn, carPit, carPickup } = cars;
+const { carEngine, carBeam, carRocket, carOrb, carDrop, carBoom, carWreck, carRam, carSkid, carBoostOn, carPadOn, carPit, carPickup, segfault } = cars;
 const { pew, click, reload, bonk, stubShot, promptShot, linterShot, reviewShot, keyboardSwing, deploy, boltCycle,
   duckShot, hotfixShot, autocompleteShot, copypasteShot, tokenShot, contextShot } = weapons;
 const { honk } = ui;
@@ -46,6 +46,7 @@ export const W = {
   splash: M(splash, { key: speedK, warm: SPEEDS }), hookFire: S(hookFire), hookMiss: S(hookMiss), hookRelease: S(hookRelease), gravFlip: S(gravFlip),
   carBeam: S(carBeam), carRocket: S(carRocket, { key: byFirst(false, Boolean), warm: [[false], [true]] }), carOrb: S(carOrb),
   carDrop: S(carDrop, { key: byFirst("mine"), warm: [["mine"], ["spikes"], ["oil"]] }), carBoom: S(carBoom), carWreck: S(carWreck), carRam: S(carRam),
+  segfault: S(segfault, { seconds: 2 }),
   carSkid: S(carSkid), carBoostOn: S(carBoostOn), carPadOn: S(carPadOn, { seconds: 3 }), carPit: S(carPit),
   carPickup: S(carPickup, { key: byFirst("bonus"), warm: ["bonus", "hotfix", "reorg", "caffeine", "freeze", "flag"].map((k) => [k]) }),
   pew: S(pew, { variants: 3 }), click: M(click), reload: M(reload, { key: byFirst(1.6, (v) => q(v, 0.05)), warm: [] }), bonk: M(bonk),
@@ -93,6 +94,9 @@ const {
 } = W;
 export { footstepW as footstep, jumpW as jump, launchW as launch, landW as land, splashW as splash, hookFireW as hookFire, hookMissW as hookMiss, hookReleaseW as hookRelease, gravFlipW as gravFlip, carBeamW as carBeam, carRocketW as carRocket, carOrbW as carOrb, carDropW as carDrop, carBoomW as carBoom, carWreckW as carWreck, carRamW as carRam, carSkidW as carSkid, carBoostOnW as carBoostOn, carPadOnW as carPadOn, carPitW as carPit, carPickupW as carPickup, pewW as pew, clickW as click, reloadW as reload, bonkW as bonk, stubShotW as stubShot, promptShotW as promptShot, linterShotW as linterShot, reviewShotW as reviewShot, keyboardSwingW as keyboardSwing, deployW as deploy, boltCycleW as boltCycle, duckShotW as duckShot, hotfixShotW as hotfixShot, autocompleteShotW as autocompleteShot, copypasteShotW as copypasteShot, tokenShotW as tokenShot, contextShotW as contextShot, honkW as honk, hurtFleshW as hurtFlesh, hurtArmorW as hurtArmor, heartbeatW as heartbeat, hitBodyW as hitBody, hitHeadW as hitHead, hitArmorW as hitArmor, killConfirmW as killConfirm, plantClickW as plantClick, ciBeepW as ciBeep, revertTickW as revertTick, revertedW as reverted, mergeBoomW as mergeBoom, roundEndW as roundEnd, nadeThrowW as nadeThrow, nadeBounceW as nadeBounce, heBlastW as heBlast, flashBangW as flashBang, flashRingW as flashRing, smokePopW as smokePop, fireBurstW as fireBurst, fireCrackleW as fireCrackle, fireOutW as fireOut, impactStoneW as impactStone, impactMetalW as impactMetal, impactWoodW as impactWood, impactGlassW as impactGlass, impactDirtW as impactDirt, impactCardboardW as impactCardboard, casingBrassW as casingBrass, casingShellW as casingShell, gpuGrabW as gpuGrab, gpuRestockW as gpuRestock, gpuSecureW as gpuSecure, paChimeW as paChime, scannerBeepW as scannerBeep };
 
+const { segfault: segfaultW } = W;
+export { segfaultW as segfault };
+
 // Catalog for the dev gallery: name -> play with representative arguments.
 export const CATALOG = {
   hurtFlesh: () => hurtFlesh(), hurtArmor: () => hurtArmor(), heartbeat: () => heartbeat(),
@@ -116,6 +120,7 @@ export const CATALOG = {
   carBeam: () => carBeam(), carRocket: () => carRocket(), carRocketHeavy: () => carRocket(undefined, true), carOrb: () => carOrb(),
   carSpikes: () => carDrop(undefined, "spikes"), carOil: () => carDrop(undefined, "oil"), carMine: () => carDrop(undefined, "mine"),
   carBoom: () => carBoom(), carWreck: () => carWreck(), carRam: () => carRam(), carSkid: () => carSkid(), carBoostOn: () => carBoostOn(), carPadOn: () => carPadOn(), carPit: () => carPit(),
+  segfault: () => segfault(),
   ...Object.fromEntries(["bonus", "hotfix", "reorg", "caffeine", "freeze", "flag"].map((k) => [`pickup_${k}`, () => carPickup(undefined, k)])),
   ...Object.fromEntries(["buggy", "racecar", "tank", "hovercraft"].map((k) => [`engine_${k}`, () => { // idle, up to the top, a boost, back down
     const h = carEngine({ pan: 0, gain: 0.45, rev: 0, boost: 0 }, k);

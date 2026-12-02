@@ -101,10 +101,15 @@ type Car struct {
 	spawn   int          `net:"-"` // its start in Map.Cars (-1: spawned by car_set)
 	cs      carState     `net:"-"` // combat: equipment, charges, wreck, rams (carcombat.go)
 	parked  bool         `net:"-"` // in the pit stop with its racer (pitstop.go): out of the world, not sent
+	blown   bool         `net:"-"` // gone in its driver's fall (fellIn): out of the world, not sent, until it is reset (a new sim.Car)
 	hung    float64      `net:"-"` // seconds it has sat still off its wheels (carHung)
 	resetAt time.Time    `net:"-"` // its driver's last carreset (carResetCooldown)
 	trying  bool         `net:"-"` // its driver's last command drove it (throttle or steering): out of a race only such a car is stuck (carHung)
 }
+
+// out: the car is out of the world (parked in the pit stop, or blown up in a
+// fall): not simulated, not collided with, not sent.
+func (c *Car) out() bool { return c.parked || c.blown }
 
 // CarComp packs the four suspension values (0..1) a byte each, wheel i in byte i.
 func CarComp(c [4]float64) int {
@@ -226,7 +231,7 @@ func carFx(c *sim.Car, f float64, b int) int {
 func (s *Server) carDiscs(skip *Car) []sim.CarDisc {
 	var out []sim.CarDisc
 	for _, c := range s.cars {
-		if c != skip {
+		if c != skip && !c.out() {
 			out = sim.CarDiscs(c.spec, &c.sim, out)
 		}
 	}
@@ -249,7 +254,7 @@ func (s *Server) carDiscsAt(skip *Car, vt float64) []sim.CarDisc {
 	}
 	var out []sim.CarDisc
 	for _, c := range s.cars {
-		if c == skip || c.parked {
+		if c == skip || c.out() {
 			continue
 		}
 		if p, ok := poses[c.ID]; ok {
@@ -279,8 +284,8 @@ func (s *Server) tickCars(dt float64) {
 		}
 	}
 	for _, c := range s.cars {
-		if c.parked {
-			continue // out of the world in the pit stop (pitstop.go)
+		if c.out() {
+			continue // out of the world: in the pit stop (pitstop.go), blown up (fellIn)
 		}
 		if c.Driver == 0 {
 			c.Fx = 0
@@ -289,6 +294,7 @@ func (s *Server) tickCars(dt float64) {
 			w.Cars = nil
 		}
 		if s.outOfWorld(c.sim.Pos) {
+			s.sendAll(segfaultMsg{T: "segfault", At: Vec3(c.sim.Pos), Car: c.ID})
 			s.carHome(c)
 		}
 		if c.sim.Flip >= sim.CarFlipWreck && c.sim.HP > 0 { // on its roof or side (the stunt model)
@@ -451,6 +457,7 @@ func (s *Server) carHome(c *Car) {
 	}
 	hp := c.sim.HP
 	c.sim = *sim.NewCar(c.spec, pos, yaw)
+	c.blown = false
 	c.sim.HP = hp
 	c.Driver = 0
 	for _, p := range s.players {
@@ -475,10 +482,10 @@ func (s *Server) carsJSON() []byte {
 // carsSent: the cars every snapshot carries (every codec, replays, MCP):
 // a car parked in the pit stop (pitstop.go) is out of the world, not sent.
 func (s *Server) carsSent() []*Car {
-	if !slices.ContainsFunc(s.cars, func(c *Car) bool { return c.parked }) {
+	if !slices.ContainsFunc(s.cars, (*Car).out) {
 		return s.cars
 	}
-	return slices.DeleteFunc(slices.Clone(s.cars), func(c *Car) bool { return c.parked })
+	return slices.DeleteFunc(slices.Clone(s.cars), (*Car).out)
 }
 
 // carByID is car id, or nil.
@@ -585,6 +592,7 @@ func (s *Server) seatInCar(p *Player, id int, at ...*CarAt) error {
 	}
 	if len(at) > 0 && at[0] != nil {
 		c.sim = *sim.NewCar(c.spec, sim.Vec3(at[0].Pos), at[0].Yaw)
+		c.blown = false
 		s.fitCar(c, p) // fitted as every car is: its items, a full tank
 	}
 	if s.carTaken(id) {

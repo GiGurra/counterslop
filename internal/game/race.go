@@ -361,6 +361,7 @@ func (s *Server) raceRespawn(p *Player, rs *racerState) {
 	}
 	c.parked = false // back from the pit stop (pitstop.go)
 	c.sim = *sim.NewCar(c.spec, sim.Vec3(at.Pos), at.Yaw)
+	c.blown = false
 	s.fitCar(c, p) // repaired, refilled, their garage's
 	_ = s.seatInCar(p, c.ID)
 	rs.backAt = time.Time{}

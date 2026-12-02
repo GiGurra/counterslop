@@ -147,6 +147,18 @@ export function carWreck(sp) {
   for (let i = 0; i < 9; i++) { const k = t + 0.5 + rnd(0, 1.2), f = rnd(900, 2600); env(osc("square", f, f * 0.9, k, 0.05), k, 0.05, 0.001, 0.04).connect(o); }
 }
 
+// The segfault: a body or a car fell out of the map and went up: a boom, a
+// deep thud, then the glitch of a process dying: square chirps stuttering
+// down the scale, and a last buzz cut dead.
+export function segfault(sp) {
+  if (!live()) return;
+  const t = now(), o = dest(sp);
+  carBoom(sp);
+  env(osc("sine", 55, 20, t, 0.9), t, 0.9, 0.005, 0.8).connect(o);
+  for (let i = 0; i < 7; i++) { const k = t + 0.18 + i * 0.07, f = 1800 / (1 + i * 0.6); env(osc("square", f, f * 0.5, k, 0.05), k, 0.12, 0.001, 0.045).connect(o); }
+  env(osc("sawtooth", 120, 118, t + 0.7, 0.35), t + 0.7, 0.18, 0.005, 0.3).connect(o);
+}
+
 // A ram: crumpling panels.
 export function carRam(sp) {
   if (!live()) return;

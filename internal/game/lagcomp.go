@@ -270,7 +270,7 @@ func (s *Server) recordHistory() {
 	if len(s.cars) > 0 { // the cars as this snapshot sends them (mm: Vec3.MarshalJSON)
 		cars := make(map[int]carPose, len(s.cars))
 		for _, c := range s.cars {
-			if c.parked {
+			if c.out() {
 				continue
 			}
 			var p carPose
