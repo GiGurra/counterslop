@@ -64,7 +64,7 @@ import { createConsole } from "../ui/console.js";
 import { installTestApi } from "./testapi.js";
 import { wireBox, wireBoxIn } from "../engine/debugdraw.js";
 import { WEAPONS, FIRE_SOUND, muzzleLight as muzzleLightOf } from "../assets/weapons/index.js";
-import { AimedItemG, ShotView, WallTrace, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach, SeatEye, CarFwdSpeed } from "./shared.gen.js";
+import { AimedItemG, ShotView, WallTraceIn, WallRoad, WallStop, MapBounds, SeatWorld, SeatDeck, CarBoardReach, SeatEye, CarFwdSpeed } from "./shared.gen.js";
 import { createObserver, MODE_NAMES } from "./observer.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { NET_SCHEMA_HASH } from "../engine/netdelta.js";
@@ -83,7 +83,7 @@ import { catchUp, CATCHUP_BUDGET_MS, CATCHUP_BEHIND_BUDGET_MS } from "./catchup.
 import { garageAllowed, garageView, pitWanted } from "./garage.js";
 import { createGarageScene } from "./garagescene.js";
 import { createEditor } from "./editor.js";
-import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot } from "../engine/sim.gen.js";
+import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot, BoxTree } from "../engine/sim.gen.js";
 import { roadHulls } from "../engine/roadmesh.js";
 import { createRadar } from "./radar.js";
 import { createDebris } from "./debris.js";
@@ -193,6 +193,7 @@ const impacts = [];
 const HITBOX_COLORS = { head: [1, 0.2, 0.2], body: [1, 0.85, 0.2], legs: [0.3, 0.8, 1], gun: [0.6, 0.6, 0.6] };
 let items = []; // weapons lying on the map, from snapshots
 let mapLo = [0, 0, 0], mapHi = [0, 0, 0]; // MapBounds of the map (WallTrace: its shell is never shot through)
+let mapTree = null; // a BVH over the map's boxes (BoxTree: WallTraceIn, as the server traces a shot)
 let clickView = null; // [yaw, pitch] at the last fire press, until its command takes it (subtick shots)
 const announcer = createAnnouncer();
 const music = createMusic();
@@ -1392,7 +1393,7 @@ function shoot(w, now, wire) {
     if (hit && hit.t > w.range) hit = null;
     const ray = { seq: cmdSeq, o: eye, d: b.fwd, hit: null };
     // The walls it goes through (wallbangs, Go WallTrace as the server traces it) and where it stops.
-    let passes = map ? WallTrace(map.boxes, mapLo, mapHi, eye, b.fwd, w.range, wallPower(w)) : [];
+    let passes = map ? WallTraceIn(mapTree, map.boxes, mapLo, mapHi, eye, b.fwd, w.range, wallPower(w)) : [];
     const roadT = map?.roads ? phys.rayRoads(eye, b.fwd, WallStop(passes, w.range)) : w.range; // (Server.ray: a road stops it)
     if (roadT < WallStop(passes, w.range)) passes = WallRoad(passes, roadT);
     const stop = WallStop(passes, w.range);
@@ -1962,6 +1963,7 @@ function loadMap(m, { edit = false } = {}) {
   setTeamMode(m.mode); // Earth and the Moon in tickets mode (assets/teams.js)
   applyRules();
   [mapLo, mapHi] = MapBounds(m.boxes); // wallbangs: the map's shell
+  mapTree = BoxTree(m.boxes);
   // A lockstep page builds at once (gl.js syncLoad: its readiness must not wait for a frame).
   gfxMapDue = m; gfxMapWait = edit || globalThis.__vclock ? 0 : 1;
   if (globalThis.__vclock) loadGfxMap();

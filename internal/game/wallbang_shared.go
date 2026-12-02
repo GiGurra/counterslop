@@ -7,6 +7,7 @@ import (
 
 	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/sim"
+	"github.com/gigurra/counterslop/internal/spatial"
 )
 
 // Wallbangs (GitHub #9): a bullet goes on through thin walls and props.
@@ -102,8 +103,24 @@ func MapBounds(boxes []content.Box) ([3]float64, [3]float64) {
 // last one stops the bullet when its Keep is 0 (else the ray is clear to rng).
 // lo/hi: MapBounds(boxes).
 func WallTrace(boxes []content.Box, lo, hi [3]float64, o, d Vec3, rng, power float64) []WallPass {
+	return WallTraceIn(nil, boxes, lo, hi, o, d, rng, power)
+}
+
+// WallTraceIn is WallTrace over t's candidates (a BVH over boxes: sim.BoxTree;
+// nil: every box). The boxes on the ray are sorted by entry, then index: the
+// same walls in the same order whichever boxes are tried, so long as every one
+// the ray meets is (tk_70f1e58b).
+func WallTraceIn(t *spatial.Tree, boxes []content.Box, lo, hi [3]float64, o, d Vec3, rng, power float64) []WallPass {
 	var on []wallBox
-	for i := range boxes {
+	n := len(boxes)
+	if t != nil {
+		n = t.RayAny(spatial.Vec3(o), spatial.Vec3(d), rng)
+	}
+	for k := 0; k < n; k++ {
+		i := k
+		if t != nil {
+			i = t.Buf[k]
+		}
 		in, out, ax := sim.RaySolid(o, d, &boxes[i]) // a wedge: through its slope, the real depth
 		if in < 0 || in >= rng {
 			continue

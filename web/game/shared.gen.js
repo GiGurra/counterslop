@@ -3,6 +3,7 @@
 import * as rng from "../gen/rng.gen.js";
 import * as detmath from "../gen/detmath.gen.js";
 import * as sim from "../engine/sim.gen.js";
+import * as spatial from "../gen/spatial.gen.js";
 import { teamSet_fromJSON } from "./hitbox.extern.js";
 export { teamSet_fromJSON };
 export const CarBoardReach = 3.2;
@@ -1424,7 +1425,7 @@ export function TeamOverLimit(joined, other, limit) {
 // wallMat is a material's resistance in wood metres per metre (wood = 1;
 // < 0: never through), and its skin: > 0 for a hollow prop (a crate, a car,
 // a desk): the ray pays at most two skins of it, however deep the box.
-// wallbang_shared.go:35
+// wallbang_shared.go:36
 export function wallMat(kind) {
   $sw1: {
     const $2 = kind;
@@ -1537,13 +1538,13 @@ export function wallMat(kind) {
 
 // shellBox: the box reaches the map's outer bounds lo/hi across (x or z):
 // the map's shell, never shot through.
-// wallbang_shared.go:83
+// wallbang_shared.go:84
 export function shellBox(b, lo, hi) {
   return b.min[0] <= lo[0] || b.min[2] <= lo[2] || b.max[0] >= hi[0] || b.max[2] >= hi[2];
 }
 
 // MapBounds is the box around every one of boxes.
-// wallbang_shared.go:88
+// wallbang_shared.go:89
 export function MapBounds(boxes) {
   let lo = [Infinity, Infinity, Infinity];
   let hi = [-Infinity, -Infinity, -Infinity];
@@ -1567,14 +1568,31 @@ export function MapBounds(boxes) {
 // wallPen; 0: the first wall stops it). It returns the walls in order; the
 // last one stops the bullet when its Keep is 0 (else the ray is clear to rng).
 // lo/hi: MapBounds(boxes).
-// wallbang_shared.go:104
+// wallbang_shared.go:105
 export function WallTrace(boxes, lo, hi, o, d, rng$1, power) {
+  return WallTraceIn(null, boxes, lo, hi, o, d, rng$1, power);
+}
+
+// WallTraceIn is WallTrace over t's candidates (a BVH over boxes: sim.BoxTree;
+// nil: every box). The boxes on the ray are sorted by entry, then index: the
+// same walls in the same order whichever boxes are tried, so long as every one
+// the ray meets is (tk_70f1e58b).
+// wallbang_shared.go:113
+export function WallTraceIn(t, boxes, lo, hi, o, d, rng$1, power) {
   let on = null;
-  for (let i = 0, $1 = boxes?.length ?? 0; i < $1; i++) {
-    const $2 = sim.RaySolid(o, d, boxes[i]);
-    let in_ = $2[0];
-    let out = $2[1];
-    let ax = $2[2];
+  let n = boxes?.length ?? 0;
+  if (t != null) {
+    n = spatial.Tree_RayAny(t, o, d, rng$1);
+  }
+  for (let k = 0; k < n; k++) {
+    let i = k;
+    if (t != null) {
+      i = t.buf[k];
+    }
+    const $1 = sim.RaySolid(o, d, boxes[i]);
+    let in_ = $1[0];
+    let out = $1[1];
+    let ax = $1[2];
     if (in_ < 0 || in_ >= rng$1) {
       continue;
     }
@@ -1582,33 +1600,33 @@ export function WallTrace(boxes, lo, hi, o, d, rng$1, power) {
   }
   for (let i$1 = 1; i$1 < (on?.length ?? 0); i$1++) {
     for (let j = i$1; j > 0 && (on[j].in < on[j - 1].in || on[j].in === on[j - 1].in && on[j].i < on[j - 1].i); j--) {
-      const $3 = $clone_wallBox(on[j - 1]);
-      const $4 = $clone_wallBox(on[j]);
-      on[j] = $3;
-      on[j - 1] = $4;
+      const $2 = $clone_wallBox(on[j - 1]);
+      const $3 = $clone_wallBox(on[j]);
+      on[j] = $2;
+      on[j - 1] = $3;
     }
   }
   let walls = null;
   let left = power;
   let at = 0;
-  for (let $5 = 0, $6 = on?.length ?? 0; $5 < $6; $5++) {
-    const w = on[$5];
+  for (let $4 = 0, $5 = on?.length ?? 0; $4 < $5; $4++) {
+    const w = on[$4];
     if (w.out <= at) {
       continue;
     }
     let in_$1 = Math.max(w.in, at);
     let b = $clone_Box(boxes[w.i]);
-    const $7 = wallMat(b.kind);
-    let k = $7[0];
-    let skin = $7[1];
-    if (k < 0 || w.ax === 1 || w.ax === 3 && sim.Walkable(b) || w.ax < 0 || shellBox(b, lo, hi) || left <= 0 || (walls?.length ?? 0) === wallMaxPasses) {
+    const $6 = wallMat(b.kind);
+    let k$1 = $6[0];
+    let skin = $6[1];
+    if (k$1 < 0 || w.ax === 1 || w.ax === 3 && sim.Walkable(b) || w.ax < 0 || shellBox(b, lo, hi) || left <= 0 || (walls?.length ?? 0) === wallMaxPasses) {
       return [...(walls ?? []), { in: in_$1, out: in_$1, keep: 0 }];
     }
     let depth = w.out - in_$1;
     if (skin > 0) {
       depth = Math.min(depth, 2 * skin);
     }
-    let cost = k * depth;
+    let cost = k$1 * depth;
     if (cost >= left) {
       return [...(walls ?? []), { in: in_$1, out: in_$1, keep: 0 }];
     }
@@ -1622,7 +1640,7 @@ export function WallTrace(boxes, lo, hi, o, d, rng$1, power) {
 
 // WallStop is where the walls stop the bullet: the stopping wall's In, or
 // rng when it gets through all of them.
-// wallbang_shared.go:148
+// wallbang_shared.go:165
 export function WallStop(walls, rng$1) {
   {
     let n = walls?.length ?? 0;
@@ -1634,7 +1652,7 @@ export function WallStop(walls, rng$1) {
 }
 
 // WallKeepAt is the share of the damage the walls before t leave the bullet.
-// wallbang_shared.go:156
+// wallbang_shared.go:173
 export function WallKeepAt(walls, t) {
   let k = 1;
   for (let $1 = 0, $2 = walls?.length ?? 0; $1 < $2; $1++) {
@@ -1649,7 +1667,7 @@ export function WallKeepAt(walls, t) {
 // WallRoad cuts a WallTrace at t, where a road stops the ray (sim
 // World.RayRoads: roads are never shot through): the walls before it, then
 // one that stops it there.
-// wallbang_shared.go:169
+// wallbang_shared.go:186
 export function WallRoad(walls, t) {
   let out = null;
   for (let $1 = 0, $2 = walls?.length ?? 0; $1 < $2; $1++) {

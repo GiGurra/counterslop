@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"math/rand"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -203,4 +204,41 @@ func scanFloorAlong(s *Server, a, b Vec3) bool {
 		y = best
 	}
 	return true
+}
+
+// A shot's walls over the map tree (WallTraceIn: the server's ray and the
+// client's tracer) are WallTrace's over every box: the same passes, bit for
+// bit, on every map, with and without the power to go through walls.
+func TestWallTraceTreeIsScan(t *testing.T) {
+	walls := 0
+	for _, name := range maps.Order {
+		m := maps.All[name]()
+		tree := sim.BoxTree(m.Boxes)
+		lo, hi := MapBounds(m.Boxes)
+		r := rand.New(rand.NewSource(23))
+		for i := 0; i < 3000; i++ {
+			o := Vec3{lo[0] + r.Float64()*(hi[0]-lo[0]), lo[1] + r.Float64()*(hi[1]-lo[1]+2), lo[2] + r.Float64()*(hi[2]-lo[2])}
+			d := Vec3{r.Float64() - 0.5, (r.Float64() - 0.5) * 0.4, r.Float64() - 0.5}
+			if i%5 == 0 {
+				d[1] = 0
+			}
+			if i%7 == 0 {
+				d[i/7%2*2] = 0
+			}
+			l := math.Sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2])
+			if l < 1e-6 {
+				continue
+			}
+			d = Vec3{d[0] / l, d[1] / l, d[2] / l}
+			for _, power := range []float64{0, 1.4, 4} {
+				a := WallTraceIn(tree, m.Boxes, lo, hi, o, d, 120, power)
+				b := WallTrace(m.Boxes, lo, hi, o, d, 120, power)
+				if !reflect.DeepEqual(a, b) {
+					t.Fatalf("%s WallTrace(%v, %v, power %v): tree %v, scan %v", name, o, d, power, a, b)
+				}
+				walls += len(a)
+			}
+		}
+	}
+	t.Logf("%d walls, the same", walls)
 }

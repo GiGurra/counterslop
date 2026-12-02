@@ -573,8 +573,8 @@ func (s *Server) ray(p *Player, w *Weapon, c Cmd, o Vec3, a [2]float64, rewound 
 	if g := p.body.Grav; g != sim.GravDown { // the angles are in the shooter's frame
 		d = Vec3(sim.FromFrame(g, sim.Vec3(d)))
 	}
-	lo, hi := MapBounds(s.Map.Boxes)
-	passes := WallTrace(s.Map.Boxes, lo, hi, o, d, w.Range, s.wallPower(w))
+	wc := s.cachedWorld()
+	passes := WallTraceIn(wc.tree, s.Map.Boxes, wc.lo, wc.hi, o, d, w.Range, s.wallPower(w))
 	if rt, _, _ := s.simWorld().RayRoads(sim.Vec3(o), sim.Vec3(d), w.Range); rt < WallStop(passes, w.Range) {
 		passes = WallRoad(passes, rt)
 	}
@@ -895,6 +895,7 @@ type worldCache struct {
 	movers []content.Mover
 	roads  []content.Road
 	tree   *spatial.Tree
+	lo, hi [3]float64 // MapBounds(boxes): the map's shell (wallbangs)
 }
 
 // cachedWorld is the world cache, rebuilt when the map changed.
@@ -903,6 +904,7 @@ func (s *Server) cachedWorld() *worldCache {
 	if c.w == nil || !sameSlice(c.boxes, s.Map.Boxes) || !sameSlice(c.movers, s.Map.Movers) || !sameSlice(c.roads, s.Map.Roads) {
 		c.w, c.boxes, c.movers, c.roads = sim.NewWorld(&s.Map), s.Map.Boxes, s.Map.Movers, s.Map.Roads
 		c.tree = sim.BoxTree(s.Map.Boxes)
+		c.lo, c.hi = MapBounds(s.Map.Boxes)
 	}
 	return c
 }
