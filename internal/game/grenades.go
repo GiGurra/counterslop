@@ -95,7 +95,10 @@ func (s *Server) nadeSolid(p Vec3) bool { return s.nadeHit(p) >= 0 }
 
 // nadeHit is the first map solid a grenade at p overlaps (-1: none).
 func (s *Server) nadeHit(p Vec3) int {
-	for i := range s.Map.Boxes {
+	t := s.mapTree() // the boxes near it, ascending: the first that holds it is the scan's
+	n := t.OverlapBox(p[0]-nadeRadius, p[1]-nadeRadius, p[2]-nadeRadius, p[0]+nadeRadius, p[1]+nadeRadius, p[2]+nadeRadius)
+	for k := 0; k < n; k++ {
+		i := t.Buf[k]
 		b := &s.Map.Boxes[i]
 		if p[0]+nadeRadius > b.Min[0] && p[0]-nadeRadius < b.Max[0] &&
 			p[1]+nadeRadius > b.Min[1] && p[1]-nadeRadius < b.Max[1] &&

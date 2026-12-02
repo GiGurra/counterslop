@@ -241,8 +241,10 @@ func (s *Server) aiSiteNades(p *Player) bool {
 // groundTop is the height of the highest box top over (x, z): where a grenade lands.
 func (s *Server) groundTop(x, z float64) float64 {
 	top := math.Inf(-1)
-	for i := range s.Map.Boxes {
-		b := &s.Map.Boxes[i]
+	t := s.mapTree()
+	n := t.OverlapBoxAny(x, math.Inf(-1), z, x, math.Inf(1), z)
+	for k := 0; k < n; k++ {
+		b := &s.Map.Boxes[t.Buf[k]]
 		if x >= b.Min[0] && x <= b.Max[0] && z >= b.Min[2] && z <= b.Max[2] && sim.TopAt(b, x, z) > top {
 			top = sim.TopAt(b, x, z)
 		}

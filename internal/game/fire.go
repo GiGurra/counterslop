@@ -66,7 +66,7 @@ func (s *Server) ignite(n *Nade) bool {
 
 // fireFloor is the height of the first box top under p within max metres.
 func (s *Server) fireFloor(p Vec3, max float64) (float64, bool) {
-	d := mapDistance(&s.Map, p, Vec3{0, -1, 0})
+	d := s.mapDistance(p, Vec3{0, -1, 0})
 	if d > max {
 		return 0, false
 	}

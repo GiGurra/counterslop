@@ -3,28 +3,31 @@
 export const Margin = 1e-6;
 export const leafMax = 4;
 
-/** @typedef {{lo: ?number[][], hi: ?number[][], l: ?number[], r: ?number[], start: ?number[], count: ?number[], items: ?number[], iLo: ?number[][], iHi: ?number[][], buf: ?number[], stack: ?number[], nb: ?number[], ib: ?number[]}} Tree */
+/** @typedef {{lo: ?number[][], hi: ?number[][], l: ?number[], r: ?number[], start: ?number[], count: ?number[], items: ?number[], iLo: ?number[][], iHi: ?number[][], buf: ?number[], stack: ?number[], ro: number[], rd: number[], rinv: number[], rlo: number[], rhi: number[], rmax: number, key: ?number[], nb: ?number[], ib: ?number[]}} Tree */
+const Tree_bestSplit$r = [];
 
 // Build makes the tree over items with bounds lo[i]..hi[i] (len(lo) items).
 // Deterministic: the same bounds give the same tree.
-// spatial.go:48
+// spatial.go:52
 export function Build(lo, hi) {
   let n = lo?.length ?? 0;
-  let t = { lo: null, hi: null, l: null, r: null, start: null, count: null, items: new Array(n).fill(0), iLo: Array.from({ length: n }, () => [0, 0, 0]), iHi: Array.from({ length: n }, () => [0, 0, 0]), buf: null, stack: null, nb: null, ib: null };
+  let t = { lo: null, hi: null, l: null, r: null, start: null, count: null, items: new Array(n).fill(0), iLo: Array.from({ length: n }, () => [0, 0, 0]), iHi: Array.from({ length: n }, () => [0, 0, 0]), buf: null, stack: null, ro: [0, 0, 0], rd: [0, 0, 0], rinv: [0, 0, 0], rlo: [0, 0, 0], rhi: [0, 0, 0], rmax: 0, key: null, nb: null, ib: null };
   for (let i = 0; i < n; i++) {
     t.items[i] = i;
     t.iLo[i] = lo[i].slice();
     t.iHi[i] = hi[i].slice();
   }
   if (n > 0) {
+    t.key = new Array(n).fill(0);
     Tree_node(t, 0, n);
+    t.key = null;
   }
   t.nb = flat(t.lo, t.hi);
   t.ib = flat(t.iLo, t.iHi);
   return t;
 }
 
-// spatial.go:64
+// spatial.go:70
 export function flat(lo, hi) {
   let f = new Array(6 * (lo?.length ?? 0)).fill(0);
   for (let k = 0, $1 = lo?.length ?? 0; k < $1; k++) {
@@ -38,30 +41,14 @@ export function flat(lo, hi) {
 
 // node builds the node over Items[a:b], its subtree after it, and returns
 // its index.
-// spatial.go:77
+// spatial.go:83
 export function Tree_node(t, a, b) {
   let k = t.lo?.length ?? 0;
   let lo = t.iLo[t.items[a]].slice();
   let hi = t.iHi[t.items[a]].slice();
-  let clo = centre(t.iLo[t.items[a]], t.iHi[t.items[a]]);
-  let chi = centre(t.iLo[t.items[a]], t.iHi[t.items[a]]);
   for (let j = a + 1; j < b; j++) {
     let i = t.items[j];
-    let c = centre(t.iLo[i], t.iHi[i]);
-    for (let x = 0; x < 3; x++) {
-      if (t.iLo[i][x] < lo[x]) {
-        lo[x] = t.iLo[i][x];
-      }
-      if (t.iHi[i][x] > hi[x]) {
-        hi[x] = t.iHi[i][x];
-      }
-      if (c[x] < clo[x]) {
-        clo[x] = c[x];
-      }
-      if (c[x] > chi[x]) {
-        chi[x] = c[x];
-      }
-    }
+    grow(lo, hi, t.iLo[i], t.iHi[i]);
   }
   (t.lo ??= []).push(lo.slice());
   (t.hi ??= []).push(hi.slice());
@@ -72,14 +59,10 @@ export function Tree_node(t, a, b) {
   if (b - a <= leafMax) {
     return k;
   }
-  let ax = 0;
-  for (let x$1 = 1; x$1 < 3; x$1++) {
-    if (chi[x$1] - clo[x$1] > chi[ax] - clo[ax]) {
-      ax = x$1;
-    }
-  }
+  const $1 = Tree_bestSplit(t, a, b);
+  let ax = $1[0];
+  let m = $1[1];
   Tree_sortBy(t, a, b, ax);
-  let m = Math.trunc((a + b) / 2);
   t.count[k] = 0;
   let l = Tree_node(t, a, m);
   let r = Tree_node(t, m, b);
@@ -88,19 +71,79 @@ export function Tree_node(t, a, b) {
   return k;
 }
 
-// spatial.go:125
-export function centre(lo, hi) {
-  return [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-}
-
 // sortBy orders Items[a:b] by their centres along axis ax, ties by index
 // (a merge sort: stable, no recursion limit to speak of, deterministic).
-// spatial.go:131
+// halfArea is half the surface area of the box lo..hi.
+// spatial.go:116
+export function halfArea(lo, hi) {
+  let dx = hi[0] - lo[0];
+  let dy = hi[1] - lo[1];
+  let dz = hi[2] - lo[2];
+  return dx * dy + dy * dz + dz * dx;
+}
+
+// bestSplit is the axis and the index (a < m < b, in the items sorted along
+// that axis) with the least surface area cost: area(left)·count(left) +
+// area(right)·count(right). Ties: the lower axis, the first index.
+// spatial.go:124
+export function Tree_bestSplit(t, a, b) {
+  let n = b - a;
+  let best = Infinity;
+  let bax = 0;
+  let bm = Math.trunc((a + b) / 2);
+  let right = new Array(n).fill(0);
+  for (let ax = 0; ax < 3; ax++) {
+    Tree_sortBy(t, a, b, ax);
+    let lo = t.iLo[t.items[b - 1]].slice();
+    let hi = t.iHi[t.items[b - 1]].slice();
+    for (let j = n - 1; j >= 1; j--) {
+      let i = t.items[a + j];
+      grow(lo, hi, t.iLo[i], t.iHi[i]);
+      right[j] = halfArea(lo, hi);
+    }
+    lo = t.iLo[t.items[a]].slice();
+    hi = t.iHi[t.items[a]].slice();
+    for (let j$1 = 1; j$1 < n; j$1++) {
+      if (j$1 > 1) {
+        let i$1 = t.items[a + j$1 - 1];
+        grow(lo, hi, t.iLo[i$1], t.iHi[i$1]);
+      }
+      let c = halfArea(lo, hi) * j$1 + right[j$1] * (n - j$1);
+      if (c < best) {
+        best = c;
+        bax = ax;
+        bm = a + j$1;
+      }
+    }
+  }
+  {
+    const $1 = bax;
+    const $2 = bm;
+    Tree_bestSplit$r[0] = $1;
+    Tree_bestSplit$r[1] = $2;
+    return Tree_bestSplit$r;
+  }
+}
+
+// grow widens lo..hi to take in ilo..ihi.
+// spatial.go:152
+export function grow(lo, hi, ilo, ihi) {
+  for (let x = 0; x < 3; x++) {
+    if (ilo[x] < lo[x]) {
+      lo[x] = ilo[x];
+    }
+    if (ihi[x] > hi[x]) {
+      hi[x] = ihi[x];
+    }
+  }
+}
+
+// spatial.go:163
 export function Tree_sortBy(t, a, b, ax) {
   let n = b - a;
   let src = new Array(n).fill(0);
   let dst = new Array(n).fill(0);
-  let key = new Array(t.iLo?.length ?? 0).fill(0);
+  let key = t.key;
   for (let j = 0; j < n; j++) {
     let i = t.items[a + j];
     src[j] = i;
@@ -141,20 +184,20 @@ export function Tree_sortBy(t, a, b, ax) {
 }
 
 // touches: bounds lo..hi meet the box qlo..qhi (within Margin).
-// spatial.go:170
+// spatial.go:202
 export function touches(lo, hi, qlo, qhi) {
   return qlo[0] <= hi[0] + Margin && qhi[0] >= lo[0] - Margin && qlo[1] <= hi[1] + Margin && qhi[1] >= lo[1] - Margin && qlo[2] <= hi[2] + Margin && qhi[2] >= lo[2] - Margin;
 }
 
 // Overlap puts the items whose bounds meet the box lo..hi (within Margin)
 // into Buf, ascending, and returns how many.
-// spatial.go:176
+// spatial.go:208
 export function Tree_Overlap(t, lo, hi) {
   return Tree_OverlapBox(t, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]);
 }
 
 // touchesBox: the bounds b[6k : 6k+6] meet the box l..h (within Margin).
-// spatial.go:181
+// spatial.go:213
 export function touchesBox(b, k, lx, ly, lz, hx, hy, hz) {
   let j = 6 * k;
   return lx <= b[j + 3] + Margin && hx >= b[j] - Margin && ly <= b[j + 4] + Margin && hy >= b[j + 1] - Margin && lz <= b[j + 5] + Margin && hz >= b[j + 2] - Margin;
@@ -162,8 +205,15 @@ export function touchesBox(b, k, lx, ly, lz, hx, hy, hz) {
 
 // OverlapBox is Overlap with the box's corners as numbers (no arrays: none
 // made in the generated JS per query).
-// spatial.go:188
+// spatial.go:220
 export function Tree_OverlapBox(t, lx, ly, lz, hx, hy, hz) {
+  return Tree_sorted(t, Tree_OverlapBoxAny(t, lx, ly, lz, hx, hy, hz));
+}
+
+// OverlapBoxAny is OverlapBox in no particular order (a query whose answer
+// doesn't depend on the order: any of them, the nearest, the highest).
+// spatial.go:226
+export function Tree_OverlapBoxAny(t, lx, ly, lz, hx, hy, hz) {
   let n = 0;
   if ((t.lo?.length ?? 0) === 0 || !touchesBox(t.nb, 0, lx, ly, lz, hx, hy, hz)) {
     return 0;
@@ -201,13 +251,20 @@ export function Tree_OverlapBox(t, lx, ly, lz, hx, hy, hz) {
 
 // Ray puts the items whose bounds the segment o + s·d, s in [0, maxT], meets
 // (bounds widened by Margin) into Buf, ascending, and returns how many.
-// spatial.go:217
+// spatial.go:255
 export function Tree_Ray(t, o, d, maxT) {
+  return Tree_sorted(t, Tree_RayAny(t, o, d, maxT));
+}
+
+// RayAny is Ray in no particular order (as OverlapBoxAny).
+// spatial.go:260
+export function Tree_RayAny(t, o, d, maxT) {
   let n = 0;
   if ((t.lo?.length ?? 0) === 0) {
     return 0;
   }
-  if (!slabAt(t.nb, 0, o, d, maxT)) {
+  Tree_rayStart(t, o, d, maxT);
+  if (!Tree_slab(t, t.nb, 0)) {
     return 0;
   }
   let sp = Tree_push(t, 0, 0);
@@ -217,13 +274,13 @@ export function Tree_Ray(t, o, d, maxT) {
     if (t.count[k] === 0) {
       {
         let l = t.l[k];
-        if (slabAt(t.nb, l, o, d, maxT)) {
+        if (Tree_slab(t, t.nb, l)) {
           sp = Tree_push(t, sp, l);
         }
       }
       {
         let r = t.r[k];
-        if (slabAt(t.nb, r, o, d, maxT)) {
+        if (Tree_slab(t, t.nb, r)) {
           sp = Tree_push(t, sp, r);
         }
       }
@@ -232,7 +289,7 @@ export function Tree_Ray(t, o, d, maxT) {
     for (let j = t.start[k]; j < t.start[k] + t.count[k]; j++) {
       {
         let i = t.items[j];
-        if (slabAt(t.ib, i, o, d, maxT)) {
+        if (Tree_slab(t, t.ib, i)) {
           n = Tree_take(t, n, i);
         }
       }
@@ -241,24 +298,118 @@ export function Tree_Ray(t, o, d, maxT) {
   return n;
 }
 
-// slabAt: the segment meets the bounds b[6k : 6k+6] widened by Margin
-// (conservative: a ray the exact tests find inside a box always passes; a
-// grazing one may too).
-// spatial.go:250
-export function slabAt(bs, k, o, d, maxT) {
-  let t0 = 0;
-  let t1 = maxT;
-  for (let x = 0; x < 3; x++) {
-    let a = bs[6 * k + x] - Margin;
-    let b = bs[6 * k + 3 + x] + Margin;
-    if (d[x] === 0) {
-      if (o[x] < a || o[x] > b) {
-        return false;
+// RayVisit calls hit(i) for the items whose bounds the segment o + s·d, s
+// in [0, maxT], meets, nearer nodes first, until hit returns true (then it
+// returns true; false when none did). For a question any one item answers
+// (a sight line: is anything in the way?), it stops at the first: the
+// nearer boxes come first, where a line is most often blocked. The order of
+// the calls is not the items' order. hit may not query the tree.
+// spatial.go:297
+export function Tree_RayVisit(t, o, d, maxT, hit) {
+  if ((t.lo?.length ?? 0) === 0) {
+    return false;
+  }
+  Tree_rayStart(t, o, d, maxT);
+  if (Tree_slabT(t, t.nb, 0) < 0) {
+    return false;
+  }
+  let sp = Tree_push(t, 0, 0);
+  while (sp > 0) {
+    sp--;
+    let k = t.stack[sp];
+    if (t.count[k] === 0) {
+      let l = t.l[k];
+      let r = t.r[k];
+      let tl = Tree_slabT(t, t.nb, l);
+      let tr = Tree_slabT(t, t.nb, r);
+      if (tl >= 0 && tr >= 0 && tl < tr) {
+        sp = Tree_push(t, sp, r);
+        sp = Tree_push(t, sp, l);
+        continue;
+      }
+      if (tl >= 0) {
+        sp = Tree_push(t, sp, l);
+      }
+      if (tr >= 0) {
+        sp = Tree_push(t, sp, r);
       }
       continue;
     }
-    let u = (a - o[x]) / d[x];
-    let v = (b - o[x]) / d[x];
+    for (let j = t.start[k]; j < t.start[k] + t.count[k]; j++) {
+      {
+        let i = t.items[j];
+        if (Tree_slab(t, t.ib, i) && hit(i)) {
+          return true;
+        }
+      }
+    }
+  }
+  return false;
+}
+
+// rayStart keeps a ray query's segment for slab: its origin, its
+// direction's inverse (a product per slab, not a division) and its own
+// bounds, widened (a box clear of them is rejected before the slabs).
+// spatial.go:337
+export function Tree_rayStart(t, o, d, maxT) {
+  for (let x = 0; x < 3; x++) {
+    const $1 = o[x];
+    const $2 = d[x];
+    t.ro[x] = $1;
+    t.rd[x] = $2;
+    t.rinv[x] = 0;
+    if (d[x] !== 0) {
+      t.rinv[x] = 1 / d[x];
+    }
+    let lo = o[x];
+    let hi = o[x];
+    if (d[x] !== 0) {
+      let e = o[x] + d[x] * maxT;
+      if (Number.isNaN(e)) {
+        e = Infinity;
+        if (d[x] < 0) {
+          e = -Infinity;
+        }
+      }
+      const $3 = Math.min(lo, e);
+      const $4 = Math.max(hi, e);
+      lo = $3;
+      hi = $4;
+    }
+    t.rlo[x] = lo - Margin - 1e-9 * (1 + Math.abs(lo));
+    t.rhi[x] = hi + Margin + 1e-9 * (1 + Math.abs(hi));
+  }
+  t.rmax = maxT;
+}
+
+// slab: the segment of rayStart meets the bounds b[6k : 6k+6] (widened by
+// Margin): the bounds touch the segment's own, and its slabs overlap.
+// spatial.go:363
+export function Tree_slab(t, bs, k) {
+  return Tree_slabT(t, bs, k) >= 0;
+}
+
+// slabT is where the segment of rayStart enters the bounds b[6k : 6k+6]
+// (widened: at most the true entry), -1 when it misses them.
+// spatial.go:367
+export function Tree_slabT(t, bs, k) {
+  let j = 6 * k;
+  if (t.rlo[0] > bs[j + 3] + Margin || t.rhi[0] < bs[j] - Margin || t.rlo[1] > bs[j + 4] + Margin || t.rhi[1] < bs[j + 1] - Margin || t.rlo[2] > bs[j + 5] + Margin || t.rhi[2] < bs[j + 2] - Margin) {
+    return -1;
+  }
+  let t0 = 0;
+  let t1 = t.rmax;
+  for (let x = 0; x < 3; x++) {
+    let a = bs[j + x] - Margin;
+    let b = bs[j + 3 + x] + Margin;
+    if (t.rd[x] === 0) {
+      if (t.ro[x] < a || t.ro[x] > b) {
+        return -1;
+      }
+      continue;
+    }
+    let u = (a - t.ro[x]) * t.rinv[x];
+    let v = (b - t.ro[x]) * t.rinv[x];
     if (u > v) {
       const $1 = v;
       const $2 = u;
@@ -274,13 +425,13 @@ export function slabAt(bs, k, o, d, maxT) {
       t1 = v;
     }
     if (t0 > t1) {
-      return false;
+      return -1;
     }
   }
-  return true;
+  return t0;
 }
 
-// spatial.go:280
+// spatial.go:401
 export function Tree_push(t, sp, k) {
   if (sp === (t.stack?.length ?? 0)) {
     (t.stack ??= []).push(0);
@@ -289,22 +440,66 @@ export function Tree_push(t, sp, k) {
   return sp + 1;
 }
 
-// take adds item i to Buf[:n] in order (once) and returns the new count.
-// spatial.go:289
+// take adds item i to Buf[:n] and returns the new count (each item is in one
+// leaf: met once; ordered by sorted, at the query's end).
+// spatial.go:411
 export function Tree_take(t, n, i) {
-  let j = n;
-  while (j > 0 && t.buf[j - 1] > i) {
-    j--;
-  }
-  if (j > 0 && t.buf[j - 1] === i) {
-    return n;
-  }
   if (n === (t.buf?.length ?? 0)) {
     (t.buf ??= []).push(0);
   }
-  for (let m = n; m > j; m--) {
-    t.buf[m] = t.buf[m - 1];
-  }
-  t.buf[j] = i;
+  t.buf[n] = i;
   return n + 1;
+}
+
+// sorted puts Buf[:n] in ascending order and returns n: an insertion sort
+// for a few, a heapsort for many (a long bot path's hundreds of boxes: in
+// place, no allocation, O(n log n)).
+// spatial.go:422
+export function Tree_sorted(t, n) {
+  let b = t.buf;
+  if (n <= 24) {
+    for (let i = 1; i < n; i++) {
+      let v = b[i];
+      let j = i;
+      while (j > 0 && b[j - 1] > v) {
+        b[j] = b[j - 1];
+        j--;
+      }
+      b[j] = v;
+    }
+    return n;
+  }
+  for (let i$1 = Math.trunc(n / 2) - 1; i$1 >= 0; i$1--) {
+    siftDown(b, i$1, n);
+  }
+  for (let end = n - 1; end > 0; end--) {
+    const $1 = b[end];
+    const $2 = b[0];
+    b[0] = $1;
+    b[end] = $2;
+    siftDown(b, 0, end);
+  }
+  return n;
+}
+
+// siftDown moves b[i] down the max-heap b[:n] to its place.
+// spatial.go:447
+export function siftDown(b, i, n) {
+  while (true) {
+    let c = 2 * i + 1;
+    if (c >= n) {
+      return;
+    }
+    if (c + 1 < n && b[c + 1] > b[c]) {
+      c++;
+    }
+    if (b[i] >= b[c]) {
+      return;
+    }
+    const $1 = b[c];
+    const $2 = b[i];
+    b[i] = $1;
+    b[c] = $2;
+    i = c;
+  }
 }

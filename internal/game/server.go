@@ -215,12 +215,9 @@ type Server struct {
 	prof       tickProf      // sv_prof: where the tick's time goes (tickprof.go); prof.now: a test's clock
 	hellos     int           // first hellos so far (Player.helloSeq)
 	idleAfter  time.Duration // idleLimit outside lockstep (0 = idleTimeout; tests shorten it)
-	worldCache struct {
-		w      *sim.World
-		boxes  []content.Box
-		movers []content.Mover
-		roads  []content.Road
-	} // simWorld: the movement world of the current map
+	rayO, rayD Vec3          // boxesClear's segment (blocksRay)
+	rayLimit   float64
+	worldCache worldCache // simWorld: the movement world of the current map (and mapTree)
 	// rng: the server's own randomness (bot wander, Big Diff carrier, team
 	// tie-break). Seeded at random; tests seed it (Seed) so a match replays.
 	rng        *rand.Rand
@@ -1162,7 +1159,7 @@ func (s *Server) shotHits(shooter *Player, w *Weapon, o, d Vec3) {
 	if math.Hypot(math.Hypot(o[0]-eye[0], o[1]-eye[1]), o[2]-eye[2]) > 2 {
 		return
 	}
-	wall := math.Min(mapDistance(&s.Map, o, d), w.Range)
+	wall := math.Min(s.mapDistance(o, d), w.Range)
 	var target *Player
 	var part Hitbox
 	best := wall

@@ -11,6 +11,7 @@ import (
 
 	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/sim"
+	"github.com/gigurra/counterslop/internal/spatial"
 )
 
 // The authoritative simulation. Clients send input commands (one per client
@@ -879,14 +880,37 @@ func (s *Server) coast(w *sim.World, p *Player, seq, n int) {
 // for as long as the map is the same (its Boxes and Movers backing arrays):
 // rebuilding them every tick was a fifth of a megabyte AI match's CPU.
 func (s *Server) simWorld() *sim.World {
-	c := &s.worldCache
-	if c.w == nil || !sameSlice(c.boxes, s.Map.Boxes) || !sameSlice(c.movers, s.Map.Movers) || !sameSlice(c.roads, s.Map.Roads) {
-		c.w, c.boxes, c.movers, c.roads = sim.NewWorld(&s.Map), s.Map.Boxes, s.Map.Movers, s.Map.Roads
-	}
+	c := s.cachedWorld()
 	w := *c.w // the per-step fields (T, Peers, ...) are the step's own
 	w.Move = s.moveRules()
 	return &w
 }
+
+// worldCache: the movement world of the map whose Boxes, Movers and Roads
+// these are, and a BVH over its boxes (the world's own tree is over its
+// filtered ones).
+type worldCache struct {
+	w      *sim.World
+	boxes  []content.Box
+	movers []content.Mover
+	roads  []content.Road
+	tree   *spatial.Tree
+}
+
+// cachedWorld is the world cache, rebuilt when the map changed.
+func (s *Server) cachedWorld() *worldCache {
+	c := &s.worldCache
+	if c.w == nil || !sameSlice(c.boxes, s.Map.Boxes) || !sameSlice(c.movers, s.Map.Movers) || !sameSlice(c.roads, s.Map.Roads) {
+		c.w, c.boxes, c.movers, c.roads = sim.NewWorld(&s.Map), s.Map.Boxes, s.Map.Movers, s.Map.Roads
+		c.tree = sim.BoxTree(s.Map.Boxes)
+	}
+	return c
+}
+
+// mapTree is a BVH over the map's boxes (internal/spatial, tk_70f1e58b): a
+// query's candidates, ascending, for the exact test of a loop over them all.
+// One query at a time: its Buf is the next query's.
+func (s *Server) mapTree() *spatial.Tree { return s.cachedWorld().tree }
 
 // sameSlice: a and b are the same slice (backing array and length).
 func sameSlice[T any](a, b []T) bool {

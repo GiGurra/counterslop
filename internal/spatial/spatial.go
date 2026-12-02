@@ -40,21 +40,27 @@ type Tree struct {
 	ILo, IHi     []Vec3 // each item's own bounds (by item index)
 	Buf          []int  // a query's result: Buf[:n], ascending
 	stack        []int
-	nb, ib       []float64 // the nodes' and the items' bounds flat (lo x y z, hi x y z: 6 each): the queries read these
+	// a ray query's segment (rayStart): origin, direction, its inverse, its bounds, its length
+	ro, rd, rinv, rlo, rhi Vec3
+	rmax                   float64
+	key                    []float64 // sortBy's, while building
+	nb, ib                 []float64 // the nodes' and the items' bounds flat (lo x y z, hi x y z: 6 each): the queries read these
 }
 
 // Build makes the tree over items with bounds lo[i]..hi[i] (len(lo) items).
 // Deterministic: the same bounds give the same tree.
 func Build(lo, hi []Vec3) *Tree {
 	n := len(lo)
-	t := &Tree{Lo: nil, Hi: nil, L: nil, R: nil, Start: nil, Count: nil, Items: make([]int, n), ILo: make([]Vec3, n), IHi: make([]Vec3, n), Buf: nil, stack: nil, nb: nil, ib: nil}
+	t := &Tree{Lo: nil, Hi: nil, L: nil, R: nil, Start: nil, Count: nil, Items: make([]int, n), ILo: make([]Vec3, n), IHi: make([]Vec3, n), Buf: nil, stack: nil, ro: Vec3{0, 0, 0}, rd: Vec3{0, 0, 0}, rinv: Vec3{0, 0, 0}, rlo: Vec3{0, 0, 0}, rhi: Vec3{0, 0, 0}, rmax: 0, key: nil, nb: nil, ib: nil}
 	for i := range n {
 		t.Items[i] = i
 		t.ILo[i] = lo[i]
 		t.IHi[i] = hi[i]
 	}
 	if n > 0 {
+		t.key = make([]float64, n) // sortBy's keys by item (the build's only)
 		t.node(0, n)
+		t.key = nil
 	}
 	t.nb = flat(t.Lo, t.Hi)
 	t.ib = flat(t.ILo, t.IHi)
@@ -77,25 +83,9 @@ func flat(lo, hi []Vec3) []float64 {
 func (t *Tree) node(a, b int) int {
 	k := len(t.Lo)
 	lo, hi := t.ILo[t.Items[a]], t.IHi[t.Items[a]]
-	clo := centre(t.ILo[t.Items[a]], t.IHi[t.Items[a]])
-	chi := centre(t.ILo[t.Items[a]], t.IHi[t.Items[a]])
 	for j := a + 1; j < b; j++ {
 		i := t.Items[j]
-		c := centre(t.ILo[i], t.IHi[i])
-		for x := range 3 {
-			if t.ILo[i][x] < lo[x] {
-				lo[x] = t.ILo[i][x]
-			}
-			if t.IHi[i][x] > hi[x] {
-				hi[x] = t.IHi[i][x]
-			}
-			if c[x] < clo[x] {
-				clo[x] = c[x]
-			}
-			if c[x] > chi[x] {
-				chi[x] = c[x]
-			}
-		}
+		grow(&lo, &hi, t.ILo[i], t.IHi[i])
 	}
 	t.Lo = append(t.Lo, lo)
 	t.Hi = append(t.Hi, hi)
@@ -106,15 +96,13 @@ func (t *Tree) node(a, b int) int {
 	if b-a <= leafMax {
 		return k
 	}
-	// Split at the median along the axis the centres spread most.
-	ax := 0
-	for x := 1; x < 3; x++ {
-		if chi[x]-clo[x] > chi[ax]-clo[ax] {
-			ax = x
-		}
-	}
+	// Split where the surface area heuristic says (the cost of a ray through
+	// it: each side's area times its items), over every split of the items
+	// sorted along each axis: big floors and walls apart from the small boxes
+	// round them, so a ray meets few nodes. (A median split put a floor's
+	// bounds over half the map in every node it was in.)
+	ax, m := t.bestSplit(a, b)
 	t.sortBy(a, b, ax)
-	m := (a + b) / 2
 	t.Count[k] = 0
 	l := t.node(a, m)
 	r := t.node(m, b)
@@ -122,17 +110,61 @@ func (t *Tree) node(a, b int) int {
 	return k
 }
 
-func centre(lo, hi Vec3) Vec3 {
-	return Vec3{float64((lo[0] + hi[0]) / 2), float64((lo[1] + hi[1]) / 2), float64((lo[2] + hi[2]) / 2)}
-}
-
 // sortBy orders Items[a:b] by their centres along axis ax, ties by index
 // (a merge sort: stable, no recursion limit to speak of, deterministic).
+// halfArea is half the surface area of the box lo..hi.
+func halfArea(lo, hi Vec3) float64 {
+	dx, dy, dz := hi[0]-lo[0], hi[1]-lo[1], hi[2]-lo[2]
+	return float64(float64(dx*dy)+float64(dy*dz)) + float64(dz*dx)
+}
+
+// bestSplit is the axis and the index (a < m < b, in the items sorted along
+// that axis) with the least surface area cost: area(left)·count(left) +
+// area(right)·count(right). Ties: the lower axis, the first index.
+func (t *Tree) bestSplit(a, b int) (int, int) {
+	n := b - a
+	best, bax, bm := math.Inf(1), 0, (a+b)/2
+	right := make([]float64, n) // right[j]: the area of the items a+j .. b-1
+	for ax := range 3 {
+		t.sortBy(a, b, ax)
+		lo, hi := t.ILo[t.Items[b-1]], t.IHi[t.Items[b-1]]
+		for j := n - 1; j >= 1; j-- {
+			i := t.Items[a+j]
+			grow(&lo, &hi, t.ILo[i], t.IHi[i])
+			right[j] = halfArea(lo, hi)
+		}
+		lo, hi = t.ILo[t.Items[a]], t.IHi[t.Items[a]]
+		for j := 1; j < n; j++ { // the left: a .. a+j-1, the right: a+j .. b-1
+			if j > 1 {
+				i := t.Items[a+j-1]
+				grow(&lo, &hi, t.ILo[i], t.IHi[i])
+			}
+			c := float64(halfArea(lo, hi)*float64(j)) + float64(right[j]*float64(n-j))
+			if c < best {
+				best, bax, bm = c, ax, a+j
+			}
+		}
+	}
+	return bax, bm
+}
+
+// grow widens lo..hi to take in ilo..ihi.
+func grow(lo, hi *Vec3, ilo, ihi Vec3) {
+	for x := range 3 {
+		if ilo[x] < lo[x] {
+			lo[x] = ilo[x]
+		}
+		if ihi[x] > hi[x] {
+			hi[x] = ihi[x]
+		}
+	}
+}
+
 func (t *Tree) sortBy(a, b, ax int) {
 	n := b - a
 	src := make([]int, n)
 	dst := make([]int, n)
-	key := make([]float64, len(t.ILo))
+	key := t.key
 	for j := range n {
 		i := t.Items[a+j]
 		src[j] = i
@@ -186,6 +218,12 @@ func touchesBox(b []float64, k int, lx, ly, lz, hx, hy, hz float64) bool {
 // OverlapBox is Overlap with the box's corners as numbers (no arrays: none
 // made in the generated JS per query).
 func (t *Tree) OverlapBox(lx, ly, lz, hx, hy, hz float64) int {
+	return t.sorted(t.OverlapBoxAny(lx, ly, lz, hx, hy, hz))
+}
+
+// OverlapBoxAny is OverlapBox in no particular order (a query whose answer
+// doesn't depend on the order: any of them, the nearest, the highest).
+func (t *Tree) OverlapBoxAny(lx, ly, lz, hx, hy, hz float64) int {
 	n := 0
 	if len(t.Lo) == 0 || !touchesBox(t.nb, 0, lx, ly, lz, hx, hy, hz) {
 		return 0
@@ -215,11 +253,17 @@ func (t *Tree) OverlapBox(lx, ly, lz, hx, hy, hz float64) int {
 // Ray puts the items whose bounds the segment o + s·d, s in [0, maxT], meets
 // (bounds widened by Margin) into Buf, ascending, and returns how many.
 func (t *Tree) Ray(o, d Vec3, maxT float64) int {
+	return t.sorted(t.RayAny(o, d, maxT))
+}
+
+// RayAny is Ray in no particular order (as OverlapBoxAny).
+func (t *Tree) RayAny(o, d Vec3, maxT float64) int {
 	n := 0
 	if len(t.Lo) == 0 {
 		return 0
 	}
-	if !slabAt(t.nb, 0, &o, &d, maxT) {
+	t.rayStart(&o, &d, maxT)
+	if !t.slab(t.nb, 0) {
 		return 0
 	}
 	sp := t.push(0, 0)
@@ -227,16 +271,16 @@ func (t *Tree) Ray(o, d Vec3, maxT float64) int {
 		sp--
 		k := t.stack[sp]
 		if t.Count[k] == 0 {
-			if l := t.L[k]; slabAt(t.nb, l, &o, &d, maxT) {
+			if l := t.L[k]; t.slab(t.nb, l) {
 				sp = t.push(sp, l)
 			}
-			if r := t.R[k]; slabAt(t.nb, r, &o, &d, maxT) {
+			if r := t.R[k]; t.slab(t.nb, r) {
 				sp = t.push(sp, r)
 			}
 			continue
 		}
 		for j := t.Start[k]; j < t.Start[k]+t.Count[k]; j++ {
-			if i := t.Items[j]; slabAt(t.ib, i, &o, &d, maxT) {
+			if i := t.Items[j]; t.slab(t.ib, i) {
 				n = t.take(n, i)
 			}
 		}
@@ -244,24 +288,101 @@ func (t *Tree) Ray(o, d Vec3, maxT float64) int {
 	return n
 }
 
-// slabAt: the segment meets the bounds b[6k : 6k+6] widened by Margin
-// (conservative: a ray the exact tests find inside a box always passes; a
-// grazing one may too).
-func slabAt(bs []float64, k int, o, d *Vec3, maxT float64) bool {
-	t0, t1 := 0.0, maxT
-	for x := range 3 {
-		a, b := bs[6*k+x]-Margin, bs[6*k+3+x]+Margin
-		if d[x] == 0 {
-			if o[x] < a || o[x] > b {
-				return false
+// RayVisit calls hit(i) for the items whose bounds the segment o + s·d, s
+// in [0, maxT], meets, nearer nodes first, until hit returns true (then it
+// returns true; false when none did). For a question any one item answers
+// (a sight line: is anything in the way?), it stops at the first: the
+// nearer boxes come first, where a line is most often blocked. The order of
+// the calls is not the items' order. hit may not query the tree.
+func (t *Tree) RayVisit(o, d Vec3, maxT float64, hit func(i int) bool) bool {
+	if len(t.Lo) == 0 {
+		return false
+	}
+	t.rayStart(&o, &d, maxT)
+	if t.slabT(t.nb, 0) < 0 {
+		return false
+	}
+	sp := t.push(0, 0)
+	for sp > 0 {
+		sp--
+		k := t.stack[sp]
+		if t.Count[k] == 0 {
+			l, r := t.L[k], t.R[k]
+			tl, tr := t.slabT(t.nb, l), t.slabT(t.nb, r)
+			if tl >= 0 && tr >= 0 && tl < tr { // the nearer one on top of the stack
+				sp = t.push(sp, r)
+				sp = t.push(sp, l)
+				continue
+			}
+			if tl >= 0 {
+				sp = t.push(sp, l)
+			}
+			if tr >= 0 {
+				sp = t.push(sp, r)
 			}
 			continue
 		}
-		u, v := (a-o[x])/d[x], (b-o[x])/d[x]
+		for j := t.Start[k]; j < t.Start[k]+t.Count[k]; j++ {
+			if i := t.Items[j]; t.slab(t.ib, i) && hit(i) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// rayStart keeps a ray query's segment for slab: its origin, its
+// direction's inverse (a product per slab, not a division) and its own
+// bounds, widened (a box clear of them is rejected before the slabs).
+func (t *Tree) rayStart(o, d *Vec3, maxT float64) {
+	for x := range 3 {
+		t.ro[x], t.rd[x] = o[x], d[x]
+		t.rinv[x] = 0
+		if d[x] != 0 {
+			t.rinv[x] = 1 / d[x]
+		}
+		lo, hi := o[x], o[x]
+		if d[x] != 0 {
+			e := o[x] + float64(d[x]*maxT) // +-Inf for an endless ray
+			if math.IsNaN(e) {
+				e = math.Inf(1)
+				if d[x] < 0 {
+					e = math.Inf(-1)
+				}
+			}
+			lo, hi = math.Min(lo, e), math.Max(hi, e)
+		}
+		t.rlo[x] = lo - Margin - float64(1e-9*(1+math.Abs(lo)))
+		t.rhi[x] = hi + Margin + float64(1e-9*(1+math.Abs(hi)))
+	}
+	t.rmax = maxT
+}
+
+// slab: the segment of rayStart meets the bounds b[6k : 6k+6] (widened by
+// Margin): the bounds touch the segment's own, and its slabs overlap.
+func (t *Tree) slab(bs []float64, k int) bool { return t.slabT(bs, k) >= 0 }
+
+// slabT is where the segment of rayStart enters the bounds b[6k : 6k+6]
+// (widened: at most the true entry), -1 when it misses them.
+func (t *Tree) slabT(bs []float64, k int) float64 {
+	j := 6 * k
+	if t.rlo[0] > bs[j+3]+Margin || t.rhi[0] < bs[j]-Margin || t.rlo[1] > bs[j+4]+Margin || t.rhi[1] < bs[j+1]-Margin || t.rlo[2] > bs[j+5]+Margin || t.rhi[2] < bs[j+2]-Margin {
+		return -1
+	}
+	t0, t1 := 0.0, t.rmax
+	for x := range 3 {
+		a, b := bs[j+x]-Margin, bs[j+3+x]+Margin
+		if t.rd[x] == 0 {
+			if t.ro[x] < a || t.ro[x] > b {
+				return -1
+			}
+			continue
+		}
+		u, v := float64((a-t.ro[x])*t.rinv[x]), float64((b-t.ro[x])*t.rinv[x])
 		if u > v {
 			u, v = v, u
 		}
-		// widen by a relative hair: the division rounds
+		// widen by a relative hair: the products round
 		u -= float64(1e-9 * (1 + math.Abs(u)))
 		v += float64(1e-9 * (1 + math.Abs(v)))
 		if u > t0 {
@@ -271,10 +392,10 @@ func slabAt(bs []float64, k int, o, d *Vec3, maxT float64) bool {
 			t1 = v
 		}
 		if t0 > t1 {
-			return false
+			return -1
 		}
 	}
-	return true
+	return t0
 }
 
 func (t *Tree) push(sp, k int) int {
@@ -285,21 +406,57 @@ func (t *Tree) push(sp, k int) int {
 	return sp + 1
 }
 
-// take adds item i to Buf[:n] in order (once) and returns the new count.
+// take adds item i to Buf[:n] and returns the new count (each item is in one
+// leaf: met once; ordered by sorted, at the query's end).
 func (t *Tree) take(n, i int) int {
-	j := n
-	for j > 0 && t.Buf[j-1] > i {
-		j--
-	}
-	if j > 0 && t.Buf[j-1] == i {
-		return n
-	}
 	if n == len(t.Buf) {
 		t.Buf = append(t.Buf, 0)
 	}
-	for m := n; m > j; m-- {
-		t.Buf[m] = t.Buf[m-1]
-	}
-	t.Buf[j] = i
+	t.Buf[n] = i
 	return n + 1
+}
+
+// sorted puts Buf[:n] in ascending order and returns n: an insertion sort
+// for a few, a heapsort for many (a long bot path's hundreds of boxes: in
+// place, no allocation, O(n log n)).
+func (t *Tree) sorted(n int) int {
+	b := t.Buf
+	if n <= 24 {
+		for i := 1; i < n; i++ {
+			v := b[i]
+			j := i
+			for j > 0 && b[j-1] > v {
+				b[j] = b[j-1]
+				j--
+			}
+			b[j] = v
+		}
+		return n
+	}
+	for i := n/2 - 1; i >= 0; i-- {
+		siftDown(b, i, n)
+	}
+	for end := n - 1; end > 0; end-- {
+		b[0], b[end] = b[end], b[0]
+		siftDown(b, 0, end)
+	}
+	return n
+}
+
+// siftDown moves b[i] down the max-heap b[:n] to its place.
+func siftDown(b []int, i, n int) {
+	for {
+		c := 2*i + 1
+		if c >= n {
+			return
+		}
+		if c+1 < n && b[c+1] > b[c] {
+			c++
+		}
+		if b[i] >= b[c] {
+			return
+		}
+		b[i], b[c] = b[c], b[i]
+		i = c
+	}
 }

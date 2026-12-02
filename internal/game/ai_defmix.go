@@ -312,8 +312,10 @@ func (s *Server) siteSpots(name string) []Vec3 {
 // pointFree: a disc of radius r at q overlaps no box at walking height.
 func (s *Server) pointFree(q Vec3, r float64) bool {
 	lo, hi := q[1]+0.45, q[1]+1.7
-	for i := range s.Map.Boxes {
-		b := &s.Map.Boxes[i]
+	t := s.mapTree()
+	n := t.OverlapBoxAny(q[0]-r, lo, q[2]-r, q[0]+r, hi, q[2]+r)
+	for k := 0; k < n; k++ {
+		b := &s.Map.Boxes[t.Buf[k]]
 		if b.Max[1] > lo && b.Min[1] < hi && q[0] > b.Min[0]-r && q[0] < b.Max[0]+r && q[2] > b.Min[2]-r && q[2] < b.Max[2]+r {
 			return false
 		}
@@ -326,8 +328,10 @@ func (s *Server) pointFree(q Vec3, r float64) bool {
 // above).
 func (s *Server) floorUnder(q Vec3) float64 {
 	top := math.Inf(-1)
-	for i := range s.Map.Boxes {
-		b := &s.Map.Boxes[i]
+	t := s.mapTree()
+	n := t.OverlapBoxAny(q[0], math.Inf(-1), q[2], q[0], q[1]+1.6, q[2])
+	for k := 0; k < n; k++ {
+		b := &s.Map.Boxes[t.Buf[k]]
 		if q[0] >= b.Min[0] && q[0] <= b.Max[0] && q[2] >= b.Min[2] && q[2] <= b.Max[2] && sim.TopAt(b, q[0], q[2]) <= q[1]+1.6 && sim.TopAt(b, q[0], q[2]) > top {
 			top = sim.TopAt(b, q[0], q[2])
 		}

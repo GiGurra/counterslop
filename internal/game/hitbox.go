@@ -99,6 +99,20 @@ func mapDistance(m *content.Map, o, d Vec3) float64 {
 	return best
 }
 
+// mapDistance is mapDistance over the map tree's candidates (the boxes the
+// ray's line meets: the same nearest t).
+func (s *Server) mapDistance(o, d Vec3) float64 {
+	t := s.mapTree()
+	n := t.RayAny(sim.Vec3(o), sim.Vec3(d), math.Inf(1)) // the nearest: any order
+	best := math.Inf(1)
+	for k := 0; k < n; k++ {
+		if h, _, _ := sim.RaySolid(o, d, &s.Map.Boxes[t.Buf[k]]); h >= 0 && h < best {
+			best = h
+		}
+	}
+	return best
+}
+
 // mapClear reports whether no map box starts within limit along the ray:
 // mapDistance(m, o, d) >= limit, without the nearest hit. Line-of-sight checks
 // (bots looking, grenade blasts) only need that, and they are most of a bot
@@ -111,7 +125,7 @@ func mapClear(m *content.Map, o, d Vec3, limit float64) bool {
 // clearLine is mapClear with the roads too (sim World.RayRoads): bots' sight,
 // grenades' lines. Callers hold s.mu.
 func (s *Server) clearLine(o, d Vec3, limit float64) bool {
-	if !boxesClear(&s.Map, o, d, limit) {
+	if !s.boxesClear(o, d, limit) {
 		return false
 	}
 	if len(s.Map.Roads) == 0 || !(limit > 0) {
@@ -141,6 +155,33 @@ func boxesClear(m *content.Map, o, d Vec3, limit float64) bool {
 		}
 	}
 	return true
+}
+
+// sightTreeMin: maps with fewer boxes check a sight line by the scan over
+// their bounds (cheaper there: a 10-bot match on de_slop or de_stack, ~200
+// boxes, ran 10% slower over the tree; cq_moonshot, 532, even; gs_megabyte,
+// 1940, 25% faster).
+const sightTreeMin = 500
+
+// boxesClear is boxesClear over the map tree (bots' sight and grenades'
+// lines are most of a bot match's CPU): nearer boxes first, the first that
+// blocks the segment ends it.
+func (s *Server) boxesClear(o, d Vec3, limit float64) bool {
+	if !(limit > 0) {
+		return true
+	}
+	if len(s.Map.Boxes) < sightTreeMin {
+		return boxesClear(&s.Map, o, d, limit)
+	}
+	s.rayO, s.rayD, s.rayLimit = o, d, limit
+	return !s.mapTree().RayVisit(sim.Vec3(o), sim.Vec3(d), limit, s.blocksRay)
+}
+
+// blocksRay: map box i starts within s.rayLimit along the ray s.rayO, s.rayD
+// (boxesClear's test; a method value made once, no closure per query).
+func (s *Server) blocksRay(i int) bool {
+	h, _, _ := sim.RaySolid(s.rayO, s.rayD, &s.Map.Boxes[i])
+	return h >= 0 && h < s.rayLimit
 }
 
 // hitPlayer ray-traces a player's posed model.

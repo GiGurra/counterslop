@@ -1043,6 +1043,29 @@ order, so a result is the full scan's, bit for bit.
 - Measured (rc_infinite_loop lap samples, a buggy): JS mean 91 -> 68 us a step, the loop's
   worst stretch 281 -> 128; Go the whole lap +3 %, the loop 874 -> 384 us per 10 steps.
   Old and new generated code: 106,720 car steps and 60,000 player steps identical.
-- Still a scan (next slices): player movement's solids, hook, peers, pushes, gravity,
-  boats, internal/game's shots, sight lines, grenades and bot vision.
+- The build splits by the surface area heuristic (each axis's sorted items, every split
+  point: area times count on each side), so big floors and walls don't widen every node
+  a ray meets (a median split did). `OverlapBoxAny`/`RayAny` skip the sort, for answers
+  that don't depend on order (any, nearest, highest); `RayVisit` walks nearer nodes first
+  and stops at the first item its test accepts (a sight line: is anything in the way?).
+- Player movement (slice 2): `free`, and `moveH`/`moveV` walk the solids near the body
+  (`itBegin`/`itNext`): the tree's boxes, asked again where the body went after a hit that
+  moved it (the later boxes only), then the movers' and the peers' as before.
+  `TestStepTreeIsScanDense` fails without the re-ask. gs_megabyte (1940 boxes), a body
+  walking: Go 3.4 ms -> 0.12 ms a 100 steps, JS 21 -> 5.5 us a step, no allocation.
+- One query each (slices 3, 4): `onWedge`, `roomFor`, `carGround`, the hook's landing,
+  a peer's step out, `room` (the hull swept by the push). Car and boat walls walk the
+  boxes near the disc (`boxWalk`), re-asked after each push (`TestVehiclesTreeIsScan`).
+- The server (slice 5): its own tree over `Map.Boxes` (`Server.mapTree`; the world's is
+  over its filtered boxes): `mapDistance`, sight lines (`boxesClear` by `RayVisit`), a
+  grenade's box, bots' segments, discs and floors (`TestMapTreeQueriesAreScans` against
+  the scans). Below `sightTreeMin` (500) boxes a sight line scans the bounds: cheaper
+  there. A 10-bot match, us a tick: de_slop 55 -> 54, de_stack 61 -> 61, cq_moonshot
+  628 -> 630, gs_megabyte 205 -> 158.
+- The loop lap (SAH tree): JS mean 70 -> 65 us a step, p99 161 -> 140; Go 420 -> 392 us
+  per 10 steps. Building rc_infinite_loop's world in JS 285 -> 186 ms (a sort's keys
+  allocated once a build, not once a node).
+- Still a scan: a gravity frame's world (its boxes rotated: no tree), `standingOn` in it,
+  the wallbang trace (shared, every box along the ray in order), the editor's and MCP's
+  picks (no hot path).
 

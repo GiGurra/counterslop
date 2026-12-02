@@ -197,7 +197,10 @@ func (s *Server) randomFloorPoint(from Vec3) (Vec3, bool) {
 // segment's own height there, as at its high end or its tall sides.
 func (s *Server) segmentClear(a, b Vec3, r float64) bool {
 	lo, hi := math.Min(a[1], b[1])+0.45, math.Max(a[1], b[1])+1.7
-	for _, bx := range s.Map.Boxes {
+	t := s.mapTree() // the boxes near the segment's disc (tk_70f1e58b)
+	n := t.OverlapBoxAny(math.Min(a[0], b[0])-r, lo, math.Min(a[2], b[2])-r, math.Max(a[0], b[0])+r, hi, math.Max(a[2], b[2])+r)
+	for k := 0; k < n; k++ {
+		bx := s.Map.Boxes[t.Buf[k]]
 		if bx.Max[1] <= lo || bx.Min[1] >= hi {
 			continue
 		}

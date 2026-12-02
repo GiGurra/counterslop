@@ -197,7 +197,14 @@ const RaySolid$r = [];
 const Ray$r = [];
 const World_zoneRules$r = [];
 
-// accel.go:17
+// BoxTree is a BVH over boxes bs (the server's over its map's boxes: its
+// shots, sight lines and grenades).
+// accel.go:19
+export function BoxTree(bs) {
+  return boxTree(bs);
+}
+
+// accel.go:21
 export function boxTree(bs) {
   let lo = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
   let hi = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
@@ -210,7 +217,7 @@ export function boxTree(bs) {
   return spatial.Build(lo, hi);
 }
 
-// accel.go:25
+// accel.go:29
 export function hullTree(hs) {
   let lo = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
   let hi = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
@@ -225,7 +232,7 @@ export function hullTree(hs) {
 
 // rayBoxes is Ray(w.Boxes, o, d, maxT) over the box tree's candidates (the
 // same t, box and normal: a box the segment's bounds miss never wins there).
-// accel.go:35
+// accel.go:39
 export function World_rayBoxes(w, o, d, maxT) {
   if (w.boxTree == null) {
     return Ray(w.boxes, o, d, maxT);
@@ -269,7 +276,7 @@ export function World_rayBoxes(w, o, d, maxT) {
 }
 
 // start begins a walk with the boxes near lo..hi (all of n without a tree).
-// accel.go:67
+// accel.go:71
 export function boxWalk_start(bw, t, n, lx, ly, lz, hx, hy, hz) {
   bw.last = -1;
   bw.all = t == null;
@@ -282,7 +289,7 @@ export function boxWalk_start(bw, t, n, lx, ly, lz, hx, hy, hz) {
 }
 
 // ask: the boxes near lo..hi from here on (a no-op without a tree).
-// accel.go:78
+// accel.go:82
 export function boxWalk_ask(bw, t, lx, ly, lz, hx, hy, hz) {
   if (bw.all) {
     return;
@@ -299,7 +306,7 @@ export function boxWalk_ask(bw, t, lx, ly, lz, hx, hy, hz) {
 }
 
 // next is the next box's index, -1 at the end.
-// accel.go:93
+// accel.go:97
 export function boxWalk_next(bw) {
   while (bw.k < bw.n) {
     let i = bw.k;

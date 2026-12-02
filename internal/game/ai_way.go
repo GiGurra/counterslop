@@ -104,8 +104,8 @@ func (s *Server) aiGiveWay(p *Player, c *Cmd, next Vec3, engaged bool) bool {
 	// Sideways: perpendicular to the way to the waypoint.
 	ux, uz := (next[0]-p.Pos[0])/math.Max(d, 1e-9), (next[2]-p.Pos[2])/math.Max(d, 1e-9)
 	chest := Vec3{p.Pos[0], p.Pos[1] + 1.0, p.Pos[2]}
-	right := mapDistance(&s.Map, chest, Vec3{-uz, 0, ux})
-	left := mapDistance(&s.Map, chest, Vec3{uz, 0, -ux})
+	right := s.mapDistance(chest, Vec3{-uz, 0, ux})
+	left := s.mapDistance(chest, Vec3{uz, 0, -ux})
 	switch {
 	case math.Max(left, right) < aiWayRoom: // no room: back off from it
 		ax, az := p.Pos[0]-q.Pos[0], p.Pos[2]-q.Pos[2]

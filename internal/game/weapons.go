@@ -220,8 +220,10 @@ func (s *Server) dropSpot(feet, vel Vec3) Vec3 {
 // solidNear: a box of the map takes up the space within deathDropClear of q
 // horizontally, between a step over its height and a player's height.
 func (s *Server) solidNear(q Vec3) bool {
-	for i := range s.Map.Boxes {
-		b := &s.Map.Boxes[i]
+	t := s.mapTree()
+	n := t.OverlapBoxAny(q[0]-deathDropClear, q[1]+0.3, q[2]-deathDropClear, q[0]+deathDropClear, q[1]+1.6, q[2]+deathDropClear)
+	for k := 0; k < n; k++ {
+		b := &s.Map.Boxes[t.Buf[k]]
 		if q[0]+deathDropClear > b.Min[0] && q[0]-deathDropClear < b.Max[0] &&
 			q[2]+deathDropClear > b.Min[2] && q[2]-deathDropClear < b.Max[2] &&
 			q[1]+1.6 > b.Min[1] && q[1]+0.3 < b.Max[1] {
@@ -235,8 +237,10 @@ func (s *Server) solidNear(q Vec3) bool {
 // height (q itself when there is none).
 func (s *Server) floorBelow(q Vec3) float64 {
 	top := math.Inf(-1)
-	for i := range s.Map.Boxes {
-		b := &s.Map.Boxes[i]
+	t := s.mapTree()
+	n := t.OverlapBoxAny(q[0], math.Inf(-1), q[2], q[0], q[1]+0.3, q[2])
+	for k := 0; k < n; k++ {
+		b := &s.Map.Boxes[t.Buf[k]]
 		if q[0] >= b.Min[0] && q[0] <= b.Max[0] && q[2] >= b.Min[2] && q[2] <= b.Max[2] && sim.TopAt(b, q[0], q[2]) <= q[1]+0.3 && sim.TopAt(b, q[0], q[2]) > top {
 			top = sim.TopAt(b, q[0], q[2])
 		}

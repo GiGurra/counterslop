@@ -14,6 +14,10 @@ import (
 // order: the same result as the scan over all of them. Nil (a frame world, a
 // boat's deck): every solid, as before.
 
+// BoxTree is a BVH over boxes bs (the server's over its map's boxes: its
+// shots, sight lines and grenades).
+func BoxTree(bs []content.Box) *spatial.Tree { return boxTree(bs) }
+
 func boxTree(bs []content.Box) *spatial.Tree {
 	lo, hi := make([]spatial.Vec3, len(bs)), make([]spatial.Vec3, len(bs))
 	for i := range bs {
