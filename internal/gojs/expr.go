@@ -7,6 +7,7 @@ import (
 	"go/format"
 	"go/token"
 	"go/types"
+	"math"
 	"strings"
 )
 
@@ -383,10 +384,26 @@ func (t *tr) checkFusable(at ast.Node, operand ast.Expr) {
 		e = ast.Unparen(u.X)
 	}
 	m, ok := e.(*ast.BinaryExpr)
-	if !ok || m.Op != token.MUL || !isFloat(t.info.Types[m].Type) || t.info.Types[m].Value != nil {
+	if !ok || (m.Op != token.MUL && !(m.Op == token.QUO && t.exactReciprocal(m.Y))) || !isFloat(t.info.Types[m].Type) || t.info.Types[m].Value != nil {
 		return
 	}
 	t.errf(m, "%s may be fused with the surrounding +/- on some CPUs (FMA), never in JS: write float64(%s)", exprSrc(t.fset, m), exprSrc(t.fset, m))
+}
+
+// exactReciprocal: divisor y is a constant whose reciprocal is exact (a
+// power of two): Go compiles x/y to x*(1/y), a product it may then fuse
+// (a/2 + b became FMADD on arm64: tk_d5125bf5).
+func (t *tr) exactReciprocal(y ast.Expr) bool {
+	v := t.info.Types[y].Value
+	if v == nil {
+		return false
+	}
+	f, ok := constant.Float64Val(constant.ToFloat(v))
+	if !ok || f == 0 || math.IsInf(f, 0) {
+		return false
+	}
+	_, exp := math.Frexp(f)
+	return math.Abs(f) == math.Ldexp(0.5, exp)
 }
 
 var mathExact = map[string]string{

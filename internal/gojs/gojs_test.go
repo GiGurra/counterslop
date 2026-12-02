@@ -205,6 +205,19 @@ func TestNoFusedMultiplyAdd(t *testing.T) {
 	}
 }
 
+// A division by a constant that isn't a power of two stays a division (no
+// exact reciprocal): no FMA, no error; nor an integer one.
+func TestDivisionNotFused(t *testing.T) {
+	dir := t.TempDir()
+	src := "package p\n\nfunc F(a, c float64, i, j int) float64 { return a/3 + c - a/10 + float64(i/2+j) }\n"
+	if err := os.WriteFile(filepath.Join(dir, "p.go"), []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Translate(Config{Dir: dir}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // What is outside the subset is an error with a position, not wrong JS.
 func TestRejects(t *testing.T) {
 	for _, c := range []struct{ name, src, want string }{
@@ -215,6 +228,8 @@ func TestRejects(t *testing.T) {
 func f(x float64) float64 { return math.Sin(x) }`, "use internal/detmath"},
 		{"fma", `func f(a, b, c float64) float64 { return a*b + c }`, "write float64(a * b)"},
 		{"fma-assign", `func f(a, b, c float64) float64 { c += a * b; return c }`, "write float64(a * b)"},
+		{"fma-half", `func f(a, c float64) float64 { return a/2 + c }`, "write float64(a / 2)"}, // a*0.5 + c: FMADD on arm64 (tk_d5125bf5)
+		{"fma-quarter", `func f(a, c float64) float64 { return c - a/0.25 }`, "write float64(a / 0.25)"},
 		{"mutate-param", `type T struct{ X float64 }
 func f(t T) float64 { t.X = 1; return t.X }`, "value parameter t is shared by reference"},
 		{"mutate-range", `type T struct{ X float64 }
