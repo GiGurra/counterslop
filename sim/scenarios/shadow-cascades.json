@@ -1,5 +1,5 @@
 {
- "description": "Sun shadow cascades and filters (r_shadow_cascades 1-4, r_shadow_filter grid/tent/disc) at the same views: the Code Review rifle on the floor close up, a body's edge, a standing player, a crate edge, far: one snapshot per <view>-c<cascades>-<filter>; c1-grid is the old look, c1-tent the default; then Options → Video's Shadow cascades and Shadow filter rows",
+ "description": "Sun shadow cascades and filters (r_shadow_cascades 1-4, r_shadow_filter grid/tent/disc) at the same views: the Code Review rifle on the floor close up, a body's edge, a standing player, a crate edge, far: one snapshot per <view>-c<cascades>-<filter>; c1-grid is the old look, c1-tent the default; then Options → Video's Shadow cascades and Shadow filter rows With 3 cascades also r_shadow_aa pcss (contact hardening: the rifle sharp where it lies, the walls' wide penumbras soft on the near cascades too).",
  "clients": [
   "alice",
   "bob",
@@ -862,6 +862,155 @@
      "renderer.shadowCascades": 3,
      "renderer.shadowFilter": 1
     }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3; r_shadow_filter tent; r_shadow_aa pcss"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.3,
+      0.75,
+      8.8
+     ],
+     "yaw": 0.73,
+     "pitch": -0.62
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "rifle-c3-pcss",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12.7,
+      0.9,
+      6.3
+     ],
+     "yaw": 1.5708,
+     "pitch": -0.6
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "body-c3-pcss",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -13.5,
+      1.8,
+      11.5
+     ],
+     "yaw": 0.5,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "player-c3-pcss",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      2,
+      3.2,
+      6
+     ],
+     "yaw": 2.0,
+     "pitch": -0.45
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "crate-c3-pcss",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -6,
+      6,
+      -6
+     ],
+     "yaw": 2.4,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "far-c3-pcss",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "renderer.shadowCascades": 3,
+     "renderer.shadowFilter": 1,
+     "renderer.shadowAA": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_aa off"
    ]
   },
   {

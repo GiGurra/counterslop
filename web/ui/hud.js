@@ -778,7 +778,7 @@ export function mountHud(el, actions) {
           </select></div>
         <div ...${gate("r_shadow_aa")}><span>Shadow anti-aliasing</span>${whyOf("r_shadow_aa")}
           <select class="shadow-aa" value=${v.r_shadow_aa} onChange=${(e) => set("r_shadow_aa", e.target.value)} disabled=${+v.r_shadow_quality < 2 || !!na("r_shadow_aa")}>
-            <option value="off">Off (the filter)</option><option value="moments">Moments (EVSM)</option>
+            <option value="off">Off (the filter)</option><option value="moments">Moments (EVSM)</option><option value="pcss">Contact-hardening (PCSS)</option>
           </select></div>
         <div ...${gate("r_lamp_shadows")}><span>Lamp shadows</span>${whyOf("r_lamp_shadows")}
           <select class="lamp-shadows" value=${v.r_lamp_shadows} onChange=${(e) => set("r_lamp_shadows", e.target.value)} disabled=${!!na("r_lamp_shadows")}>

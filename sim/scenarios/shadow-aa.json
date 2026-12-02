@@ -1,5 +1,5 @@
 {
- "description": "Sun shadow anti-aliasing (r_shadow_aa, Options -> Video 'Shadow anti-aliasing'; engine/shadowmoments.js, gen/glsl/shadow.js shMoments): de_slop's sun shadows with 3 cascades, a wall's edge from 3 m and a crate's and a wall's from 16-30 m, off (the tent filter) then moments (EVSM: each cascade's blurred exponential moments, one filtered tap) picked in the Options dropdown: each renders without shader or GPU errors, reports its mode, the shadow stays dark and the sunlit sand bright (no light bleeding, no acne). Lamps keep their own filter (moments are the sun's). WebGL.",
+ "description": "Sun shadow anti-aliasing (r_shadow_aa, Options -> Video 'Shadow anti-aliasing'; engine/shadowmoments.js, gen/glsl/shadow.js shMoments): de_slop's sun shadows with 3 cascades, a wall's edge from 3 m and a crate's and a wall's from 16-30 m, off (the tent filter) then moments (EVSM: each cascade's blurred exponential moments, one filtered tap) then pcss (contact hardening: the penumbra from the blockers' distance; just inside the 5 m wall's edge half lit, where the filter's edge is dark) picked in the Options dropdown: each renders without shader or GPU errors, reports its mode, the shadow stays dark and the sunlit sand bright (no light bleeding, no acne). Lamps keep their own filter (moments are the sun's). WebGL.",
  "clients": [
   "alice"
  ],
@@ -128,6 +128,22 @@
     ],
     "min": 0.6,
     "name": "sunlit"
+   }
+  },
+  {
+   "snapshot": "near-off-penumbra",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.297,
+     0.453,
+     0.594,
+     0.469
+    ],
+    "name": "inside the wall's edge",
+    "max": 0.33
    }
   },
   {
@@ -339,6 +355,179 @@
   },
   {
    "snapshot": "far-moments-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.8,
+     0.5,
+     0.9
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-aa",
+    "pcss"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -11.2,
+      1.4,
+      9
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "pcss",
+     "renderer.shadowAA": 2,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "near-pcss",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.36,
+     0.5,
+     0.42
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "near-pcss-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.7,
+     0.5,
+     0.8
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "snapshot": "near-pcss-penumbra",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.297,
+     0.453,
+     0.594,
+     0.469
+    ],
+    "name": "inside the wall's edge",
+    "min": 0.35
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12,
+      5,
+      -21
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.17
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "pcss",
+     "renderer.shadowAA": 2,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "far-pcss",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.56,
+     0.58,
+     0.6,
+     0.6
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "far-pcss-lit",
    "clients": [
     "alice"
    ],

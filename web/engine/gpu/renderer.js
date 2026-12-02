@@ -20,6 +20,7 @@
 import { perspective, mul, fpsView, basis, fogFor } from "../math.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "../shadowfit.js";
 import { MOM_H_WGSL, MOM_V_WGSL, MOM_WG, momRadius, momParams } from "../shadowmoments.js";
+import { PCSS_MIN_WGSL, PCSS_WG, pcssSize, pcssParams } from "../shadowpcss.js";
 import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS, kindUniforms, prism, sunPull, pointPull } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
@@ -711,6 +712,30 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     mom.on = true;
   }
 
+  // ---- the sun's depth copy (r_shadow_aa pcss: engine/shadowpcss.js), half size: compute ----
+  const pc = { tex: null, view: null, size: 0, layers: 0, pipe: null, ubufs: [], bgs: [], key: "", on: false };
+  function pcssPass() {
+    const size = pcssSize(sh.size);
+    if (pc.size !== size || pc.layers !== sh.layers) {
+      pc.tex?.destroy();
+      pc.tex = device.createTexture({ size: [size, size, sh.layers], format: "rgba16float", usage: GPUTextureUsage.STORAGE_BINDING | TB, label: "sun depth copy" });
+      pc.view = pc.tex.createView({ dimension: "2d-array" });
+      pc.size = size; pc.layers = sh.layers; pc.key = "";
+    }
+    pc.pipe ||= device.createComputePipeline({ label: "sun-depth-copy", layout: "auto", compute: { module: device.createShaderModule({ code: PCSS_MIN_WGSL, label: "sun-depth-copy" }), entryPoint: "main" } });
+    while (pc.ubufs.length < sh.layers) pc.ubufs.push(device.createBuffer({ size: 16, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }));
+    const key = `${idOf(sh.view)},${idOf(pc.view)}`;
+    if (pc.key !== key) {
+      pc.bgs = pc.ubufs.slice(0, sh.layers).map((u) => device.createBindGroup({ layout: pc.pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: sh.view }, { binding: 1, resource: pc.view }, { binding: 2, resource: { buffer: u } }] }));
+      pc.key = key;
+    }
+    sh.cs.forEach((c, i) => device.queue.writeBuffer(pc.ubufs[i], 0, pcssParams(i, size)));
+    const cp = beginCompute({ label: "sun depth copy" }), n = Math.ceil(size / PCSS_WG);
+    sh.cs.forEach((c, i) => { cp.setPipeline(pc.pipe); cp.setBindGroup(0, pc.bgs[i]); cp.dispatchWorkgroups(n, n); draws++; });
+    cp.end();
+    pc.on = true;
+  }
+
   // ---- the map ----
   const belts = { movers: [], hidden: undefined, steps: 0, bufs: null, caps: null, idx: null, idxCap: 0 };
   function beltBuffers(m) {
@@ -1119,11 +1144,12 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       p.set("uShadowVP", sh.vp); p.set("uShadowTexel", u.texel); p.set("uShadowXf", u.xf);
       p.set("uShadowN", u.n); p.set("uShadowFilter", opts.shadowFilter | 0);
     }
-    p.set("uShadowAA", q > 1 && mom.on ? opts.shadowAA | 0 : 0);
+    p.set("uShadowAA", q > 1 && (mom.on || pc.on) ? opts.shadowAA | 0 : 0);
+    if (pc.on) p.set("uShadowRange", sh.base.f - sh.base.n);
   }
   let res = {};
   const litRes = () => ({
-    uShadowMap: sh.view, uShadowMom: mom.on ? mom.view : undefined, uSkyVis: lgt.sky?.view, uLightCells: lgt.cells?.view, uLightList: lgt.list?.view, uLightData: lgt.data?.view,
+    uShadowMap: sh.view, uShadowMom: mom.on ? mom.view : undefined, uShadowDepth: pc.on ? pc.view : undefined, uSkyVis: lgt.sky?.view, uLightCells: lgt.cells?.view, uLightList: lgt.list?.view, uLightData: lgt.data?.view,
     uLShadow: lsd.statView, uLSMat: lsd.mat?.view, uLShadowDyn: lsd.dynView, uDynMask: mask.view, uDynShadow: ds.view, uDynSMat: ds.mat?.view,
   });
 
@@ -1232,8 +1258,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapB ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
     if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
-    mom.on = false;
+    mom.on = false; pc.on = false;
     if (mapB && !PT && opts.shadowQuality > 1 && opts.shadowAA === 1) { prof.begin("moments"); momentsPass(); prof.end(); }
+    if (mapB && !PT && opts.shadowQuality > 1 && opts.shadowAA === 2) { prof.begin("pcss"); pcssPass(); prof.end(); }
     if (mapB && !PT) {
       prof.begin("lamps");
       if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc);
@@ -1343,7 +1370,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function stats() {
     const q = mapB ? opts.shadowQuality : 0;
     return {
-      backend: BACKEND, shadowQuality: PT && rt.prog?.mode !== "hybrid" ? 0 : q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowAA: mom.on ? opts.shadowAA | 0 : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
+      backend: BACKEND, shadowQuality: PT && rt.prog?.mode !== "hybrid" ? 0 : q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowAA: mom.on || pc.on ? opts.shadowAA | 0 : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris,
       drawn, draws, aa: lastPlan.label, renderScale: lastPlan.scale, target: [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: gt ? { done: gt.done, pending: gt.pending, disjoint: 0, skipped: gt.skipped } : null, inFlight, maxInFlight: opts.maxInFlight, finish: opts.finish,

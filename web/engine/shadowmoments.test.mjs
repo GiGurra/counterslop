@@ -32,3 +32,11 @@ test("the sampler's exponent is the generator's (fp16: exp(c)² fits)", () => {
   assert.match(SHADOW, new RegExp(`#define SHM_C ${SHM_C}\\b`));
   assert.ok(Math.exp(2 * SHM_C) < 65504);
 });
+
+test("PCSS: the shader's constants are shadowpcss.js's, the copy half size", async () => {
+  const { PCSS_SUN, PCSS_MAX_R, pcssSize } = await import("./shadowpcss.js");
+  assert.match(SHADOW, new RegExp(`#define PCSS_SUN ${PCSS_SUN}\\b`));
+  assert.match(SHADOW, new RegExp(`#define PCSS_MAX_R ${PCSS_MAX_R.toFixed(1)}\\b`));
+  assert.equal(pcssSize(2048), 1024);
+  assert.equal(pcssSize(1), 1);
+});

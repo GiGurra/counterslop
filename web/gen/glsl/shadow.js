@@ -11,7 +11,11 @@
 //                 taps, smooth, no copies of a stepped edge), 2 disc (8 / 16 taps on a Vogel disc
 //                 turned per pixel: steps become fine noise)
 //   uShadowAA     r_shadow_aa: 0 off (the filter above), 1 moments: EVSM (uShadowMom: each cascade's
-//                 exponential moments, blurred: engine/shadowmoments.js), sampled filtered, one tap
+//                 exponential moments, blurred: engine/shadowmoments.js), sampled filtered, one tap;
+//                 2 pcss: a blocker search in uShadowDepth (each cascade's depth at half size, the
+//                 nearest of 2x2: engine/shadowpcss.js) sizes a tent per pixel from the blockers'
+//                 distance (uShadowRange: metres of the depth range), on a coarser cascade when
+//                 the fine one would need more than PCSS_MAX_R texels
 // Near cascades widen the tent and the disc to the whole map's penumbra in metres, as far as
 // their taps allow (shadowIn).
 // A point takes the first cascade whose square holds it, and fades into the next one over the
@@ -179,7 +183,11 @@ float shGrid(vec2 uv, float L, float z, int r, vec2 sz){
 // Chebyshev's bound of each, the smaller wins; the bound's low tail is cut (light bleeding).
 // c: what fp16 holds squared (engine/shadowmoments.js SHM_C, the same).
 uniform highp sampler2DArray uShadowMom; uniform int uShadowAA;
+uniform highp sampler2DArray uShadowDepth; uniform float uShadowRange;
 #define SHM_C 5.54
+#define PCSS_SUN 0.05
+#define PCSS_MAX_R 6.0
+#define PCSS_REACH 8.0
 #define SHM_BLEED 0.3
 float shCheb(vec2 m, float t, float minV){
   if (t <= m.x) return 1.0;
@@ -223,6 +231,48 @@ float shadowIn(int i, vec3 world, vec3 n, float ndl, int r){
   if (uShadowFilter == 2) return shDisc(s.xy, L, s.z, r, sz / ks);
   return shGrid(s.xy, L, s.z, r, sz);
 }
+#ifndef RT_SHADOWS
+// Cascade i's shadow-map coordinates of world (xy uv, z the compared depth), with the normal
+// offset and the bias for a kernel of te metres a texel and half-width R texels; z < 0: outside.
+vec3 shCoord(int i, vec3 world, vec3 n, float ndl, float te, float R){
+  vec3 p = world + n * te * (1.0 + 0.5*R) * (1.0 + 1.5*(1.0 - ndl));
+  vec4 c = uShadowVP * vec4(p, 1.0);
+  vec4 xf = uShadowXf[i];
+  vec3 s = vec3(c.xy * xf.xy + xf.zw, c.z) * 0.5 + 0.5;
+  if (any(lessThan(s, vec3(0.0))) || any(greaterThan(s, vec3(1.0)))) return vec3(-1.0);
+  s.z -= 0.0004 * (te / shTexel(uShadowN - 1)) * max(1.0, R / 2.5);
+  return s;
+}
+// PCSS: the mean depth of the blockers within reach (PCSS_REACH metres above) in cascade i's
+// half-size copy, 16 taps on a turned disc; the penumbra PCSS_SUN per metre between them and
+// the point; filtered by a tent that wide on the finest cascade from i whose texels hold it
+// in PCSS_MAX_R, never narrower than the filter's own tent there (shadowIn: 2.5 / 3.5 texels,
+// widened on near cascades): PCSS only widens, where blockers stand high. No blockers found (a thin thing a few cm up, under the search's bias): the filter.
+float shPcss(int i, vec3 world, vec3 n, float ndl, int r){
+  float tex = shTexel(i);
+  vec3 s = shCoord(i, world, n, ndl, tex, 1.0);
+  if (s.z < 0.0) return 1.0;
+  vec2 sz = vec2(textureSize(uShadowMap, 0).xy);
+  float reach = PCSS_SUN * PCSS_REACH / (tex * sz.x); // uv
+  float a = 6.2831853 * shNoise(s.xy, sz);
+  vec2 d = vec2(cos(a), sin(a)) * max(reach, 2.0 / sz.x);
+  float sum = 0.0, cnt = 0.0;
+  for (int k = 0; k < 16; k++) {
+    float b = texture(uShadowDepth, vec3(s.xy + d * sqrt((float(k) + 0.5) / 16.0), float(i))).r;
+    if (b < s.z - 1.0e-4) { sum += b; cnt += 1.0; }
+    d = vec2(d.x*-0.7373688 - d.y*0.6754903, d.x*0.6754903 + d.y*-0.7373688);
+  }
+  if (cnt == 0.0) return shadowIn(i, world, n, ndl, r);
+  float pen = max(0.0, s.z - sum / cnt) * uShadowRange * PCSS_SUN; // metres
+  int j = i;
+  for (int k = 0; k < 3; k++) if (j < uShadowN - 1 && pen / shTexel(j) > PCSS_MAX_R) j++;
+  float tj = shTexel(j), ks = clamp(shTexel(uShadowN - 1) / tj, 1.0, r == 1 ? 2.0 : 6.0 / 3.5); // shadowIn's own widening
+  float R = clamp(pen / tj, min((r == 1 ? 2.5 : 3.5) * ks, PCSS_MAX_R), PCSS_MAX_R);
+  vec3 sj = shCoord(j, world, n, ndl, tj, R);
+  if (sj.z < 0.0) return 1.0;
+  return shTentWide(sj.xy, float(j), sj.z, R, sz);
+}
+#endif
 float shadow(vec3 world, vec3 n){
   if (uShadowQ == 0) return 1.0;
   int r = uShadowQ - 1;
@@ -239,6 +289,14 @@ float shadow(vec3 world, vec3 n){
       }
     }
   }
+#ifndef RT_SHADOWS
+  if (uShadowAA == 2 && r > 0) {
+    float w = shPcss(ci, world, n, ndl, r);
+    float bw = ci < last ? smoothstep(0.85, 0.97, e) : 0.0;
+    if (bw > 0.0) w = mix(w, shPcss(ci + 1, world, n, ndl, r), bw);
+    return w;
+  }
+#endif
   float v = shadowIn(ci, world, n, ndl, r);
   float bl = ci < last ? smoothstep(0.85, 0.97, e) : 0.0;
   if (bl > 0.0) v = mix(v, shadowIn(ci + 1, world, n, ndl, r), bl);

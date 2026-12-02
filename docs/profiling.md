@@ -59,6 +59,7 @@ for vsync or the cap, the browser's own work (compositing, input, GC).
 | `frame/render/scene` | every solid to draw: player models, corpses, items, grenades, effects |
 | `frame/render/gfx` | the renderer (`engine/gl.js frame`); its GPU column is the whole frame's GPU time |
 | `.../gfx/shadow` | the sun's shadow maps (map + solids into the depth map, once per cascade: `r_shadow_cascades`; the overlay's `shadows` line names the cascades' texel sizes in cm) |
+| `.../gfx/pcss` | `r_shadow_aa pcss`: each sun cascade's depth copied at half size (the nearest of 2x2) for the blocker search (`engine/shadowpcss.js`) |
 | `.../gfx/moments` | `r_shadow_aa moments`: each sun cascade's depth into blurred exponential moments (two passes a cascade, `engine/shadowmoments.js`) |
 | `.../gfx/lights` | light culling, dynamic light updates (CPU only) |
 | `.../gfx/lamps` | lamp shadows: baking static tiles, players drawn into live ones, and the movers into the on-screen lamps they are in range of (docs/physics.md, movers' shadows) |
