@@ -227,3 +227,17 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   looks, double-tap-hold fires and aims, `.touch-fire-mode` in Options; the
   left FIRE fires while the right thumb aims, `noTouchOverlap` on foot at
   844x390, 667x375 and 1180x820; EDIT LAYOUT drags FIRE to the middle, where it fires.
+
+## Sound on phones
+
+Audio starts with the first gesture; on a phone a touch only counts as one at
+its end, so `touchend`, `pointerup` and `click` start (resume) it as well as
+`touchstart` (the first tap's start alone left the context suspended). Every
+device gets the default ("interactive") latency and the sounds are synthesised
+as they play, the master bus volume -> compressor (tk_4483937f: ed59f0f's
+"playback" latency on touch scheduled envelopes at a stale currentTime: a
+phone's first shots silent, then garbled). `snd_prerender 1` (Options → Audio)
+is the opt-in: one-shots from buffers rendered when audio starts, a 24-voice
+cap and a soft-clip limiter (gen/synth/oneshot.js). Scenario `touch-fire-sounds`
+(realtime, touch, 6x throttled in CI): one fire sound per shot from the first,
+and testapi `soundCheck` over every kind of sound in both modes.

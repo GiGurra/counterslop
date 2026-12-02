@@ -2,7 +2,8 @@
 // The game plays one-shots from buffers rendered when audio starts (gen/synth/oneshot.js:
 // no synthesis at play time); CATALOG (the gallery) plays the recipes themselves.
 import { initAudio as initCore } from "../../gen/synth/core.js";
-import { oneShot, warmAll } from "../../gen/synth/oneshot.js";
+import { oneShot, warmAll, setPrerender as setPre } from "../../gen/synth/oneshot.js";
+import { audioCtx, setLimiter } from "../../gen/synth/core.js";
 export { setVolume, audioState } from "../../gen/synth/core.js";
 import * as movement from "./movement.js";
 import { outboard } from "./boat.js";
@@ -27,9 +28,13 @@ const { nadeThrow, nadeBounce, heBlast, flashBang, flashRing, smokePop, fireBurs
 const { impactStone, impactMetal, impactWood, impactGlass, impactDirt, impactCardboard, casingBrass, casingShell } = impacts;
 const { gpuGrab, gpuRestock, gpuSecure, paChime, PA_CHIME_SECONDS, escalatorHum, scannerBeep } = store;
 
-// Starts (or resumes) audio and, the first time, renders the one-shots.
-let warmed = false;
-export function initAudio() { initCore(); if (!warmed) { warmed = true; warmAll(); } }
+// Starts (or resumes) audio and, with snd_prerender on, the first time renders the one-shots.
+let warmed = false, prerenderOn = false;
+const warm = () => { if (!warmed && audioCtx()) { warmed = true; warmAll(); } };
+export function initAudio() { initCore(); if (prerenderOn) warm(); }
+// snd_prerender: one-shots from buffers rendered once audio runs (off: synthesised at play time, the default).
+export const prerendering = () => prerenderOn;
+export function setPrerender(on) { prerenderOn = !!on; setPre(prerenderOn); setLimiter(prerenderOn); if (prerenderOn) warm(); }
 
 // Keys for the arguments that shape a sound (oneshot.js). A pitch factor p plays
 // the buffer at that rate; a speed or a duration rounds (presentation only).

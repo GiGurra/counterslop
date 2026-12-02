@@ -9,16 +9,24 @@
 // once and renders for the next time (stats.live counts those). Renders run one per
 // idle callback, so the warm-up (~130 renders) never takes a frame's time in a burst.
 //
-// Voices: at most MAX_VOICES at once; a new one past that takes the place of the
+//
+// Opt-in (snd_prerender 1; tk_4483937f): by default every play synthesises its
+// recipe as it plays, as before ed59f0f, with no voice cap and no warm-up. With
+// the buffers on, a phone's first mag played through the half-done warm-up.
+//
+// Voices (prerender only): at most MAX_VOICES at once; a new one past that takes the place of the
 // quietest playing (faded in 5 ms), or is dropped when it is the quietest itself.
 import { audioCtx, live, dest, renderOffline } from "./core.js";
 
 export const MAX_VOICES = 24;
-export const stats = { buffered: 0, live: 0, stolen: 0, dropped: 0, rendered: 0 };
+export const stats = { buffered: 0, live: 0, stolen: 0, dropped: 0, rendered: 0, plays: {} }; // plays: heard, by recipe name
 const voices = []; // {src, g, level, end}
 const queue = [];
-let busy = false;
+let busy = false, prerender = false;
 const all = [];
+// snd_prerender: play from rendered buffers (true) or synthesise each play (false, the default).
+export function setPrerender(on) { prerender = !!on; }
+export const prerendering = () => prerender;
 
 // fn(...args): a recipe. sp: the index of its spatial argument ({pan, gain} ->
 // dest), -1 for none (master). key(args without sp) -> {key, args, rate}: the
@@ -43,11 +51,13 @@ export function oneShot(fn, { sp = 0, key = null, variants = 1, warm = [[]], sec
   };
   const play = (...a) => {
     if (!live()) return;
+    const heard = () => { stats.plays[fn.name] = (stats.plays[fn.name] || 0) + 1; };
+    if (!prerender) { heard(); return fn(...a); } // the default: synthesised as it plays
     const spv = sp >= 0 ? a[sp] : undefined, rest = sp >= 0 ? a.filter((_, i) => i !== sp) : a;
     const c = canon(rest), e = cache.get(c.key);
-    if (!e?.bufs.length) { stats.live++; render(c); return fn(...a); } // not rendered yet: this once, live
+    if (!e?.bufs.length) { stats.live++; heard(); render(c); return fn(...a); } // not rendered yet: this once, live
     const buf = e.bufs[(Math.random() * e.bufs.length) | 0];
-    playBuffer(buf, spv, e.peak * (spv?.gain ?? 1), c.rate);
+    if (playBuffer(buf, spv, e.peak * (spv?.gain ?? 1), c.rate)) heard();
   };
   play.warm = () => { for (const w of warm) render(canon(w)); };
   play.recipe = fn;
@@ -56,7 +66,7 @@ export function oneShot(fn, { sp = 0, key = null, variants = 1, warm = [[]], sec
 }
 
 // Render every sound's warm keys (once audio runs), one after another.
-export function warmAll() { for (const p of all) p.warm(); }
+export function warmAll() { if (prerender) for (const p of all) p.warm(); }
 export const pendingRenders = () => queue.length + (busy ? 1 : 0);
 
 async function pump() {
@@ -109,7 +119,7 @@ function playBuffer(buf, spv, level, rate = 1) {
   if (voices.length >= MAX_VOICES) {
     let q = 0;
     for (let i = 1; i < voices.length; i++) if (voices[i].level < voices[q].level) q = i;
-    if (voices[q].level > level) { stats.dropped++; return; }
+    if (voices[q].level > level) { stats.dropped++; return false; }
     const v = voices.splice(q, 1)[0];
     v.g.gain.setTargetAtTime(0, t, 0.005);
     v.src.stop(t + 0.03);
@@ -125,5 +135,6 @@ function playBuffer(buf, spv, level, rate = 1) {
   voices.push(v);
   src.onended = () => { const i = voices.indexOf(v); if (i >= 0) voices.splice(i, 1); };
   stats.buffered++;
+  return true;
 }
 export const voiceCount = () => voices.length;

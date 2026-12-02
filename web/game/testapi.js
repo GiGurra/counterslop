@@ -1105,6 +1105,71 @@ export function installTestApi(g) {
       if (bad.length) throw new Error("expectHashBits failed: " + JSON.stringify(Object.fromEntries(bad)));
       return res;
     },
+    // tk_4483937f: every shot fired from here on is heard: one fire sound (its
+    // recipe's plays, gen/synth/oneshot.js) per shot the arsenal fired.
+    markFireSounds() { gate.fireMark = { shots: g.testCtl.shots, plays: { ...oneShotStats.plays } }; return gate.fireMark; },
+    expectFireSounds(recipe, minShots = 1) {
+      const m = gate.fireMark;
+      if (!m) throw new Error("expectFireSounds: markFireSounds first");
+      const shots = g.testCtl.shots - m.shots, heard = (oneShotStats.plays[recipe] || 0) - (m.plays[recipe] || 0);
+      if (shots < minShots || heard !== shots) throw new Error(`expectFireSounds: ${shots} shots (want >= ${minShots}), ${heard} ${recipe} sounds heard (audio ${g.audioState?.()})`);
+      return { shots, heard };
+    },
+    // tk_4483937f: a set of every kind of sound, played as the game plays it, under the
+    // page's own audio settings (snd_prerender): each one runs its recipe once (no drop,
+    // no second copy), starts on time (its first source within 50 ms of currentTime,
+    // none scheduled more than 15 ms in the past: building a graph on a 6x
+    // throttled page takes a few ms after its recipe read the time), and its
+    // level (rendered offline through the live master chain at full volume) is audible
+    // and under 0 dBFS; three Prompt shots at once too (its rapid fire overlaps two or three).
+    // Throws on the first bad one; returns {name: {starts, peak}}.
+    async soundCheck() {
+      const core = await import("../gen/synth/core.js"), s = await import("../assets/sounds/index.js"), voice = await import("../assets/voice/index.js");
+      const { FIRE_SOUND } = await import("../assets/weapons/index.js");
+      const ctx = core.audioCtx();
+      if (!ctx || ctx.state !== "running") throw new Error(`soundCheck: audio ${ctx?.state ?? "none"}`);
+      const sp = { pan: 0.2, gain: 0.8 };
+      const line = Object.keys(voice.LINES).find((id) => !voice.LINES[id].chime);
+      const oneShots = [ // [name, the game's one-shot (W: .recipe), ...its arguments]
+        ...Object.entries(FIRE_SOUND).filter(([id, f]) => f.recipe && id !== "bigdiff").map(([id, f]) => [`fire ${id}`, f, sp]),
+        ["reload", s.W.reload, 1.6], ["dry fire click", s.W.click], ["deploy", s.W.deploy], ["footstep", s.W.footstep, sp], ["land", s.W.land, 9],
+        ["pickup bonus", s.W.carPickup, sp, "bonus"], ["pickup caffeine", s.W.carPickup, sp, "caffeine"], ["boost pad", s.W.carPadOn, sp], ["shift boost", s.W.carBoostOn, sp],
+        ["he blast", s.W.heBlast, sp], ["car boom", s.W.carBoom, sp], ["segfault", s.W.segfault, sp], ["hit confirm", s.W.hitHead], ["ui honk", s.W.honk],
+      ];
+      const protos = [AudioScheduledSourceNode.prototype, AudioBufferSourceNode.prototype].filter((p) => Object.hasOwn(p, "start")), start0 = protos.map((p) => p.start);
+      let starts = [];
+      protos.forEach((p, i) => { p.start = function (when = 0, ...r) { starts.push({ live: this.context === ctx, when, now: this.context.currentTime }); return start0[i].call(this, when, ...r); }; });
+      const at = (x) => Math.max(x.when, x.now) - x.now; // seconds after the call it was asked for
+      const out = {}, check = (name, play, recipe = null, n0 = null) => {
+        let design = 0;
+        if (recipe) { starts = []; core.renderOffline(recipe, 0.01); design = Math.min(...starts.map(at)); } // the recipe's own first start (now() = 0)
+        starts = [];
+        const before = oneShotStats.plays[n0] || 0;
+        const h = play();
+        const mine = starts.filter((x) => x.live);
+        if (!mine.length) throw new Error(`soundCheck: ${name} started nothing`);
+        for (const x of mine) if (x.when && x.when < x.now - 0.015) throw new Error(`soundCheck: ${name} schedules a part at ${x.when.toFixed(3)}, currentTime ${x.now.toFixed(3)}: in the past`);
+        const first = Math.min(...mine.map(at));
+        if (first > design + 0.02) throw new Error(`soundCheck: ${name} starts ${first.toFixed(3)} s after the call, its recipe ${design.toFixed(3)}: late`);
+        if (n0 && (oneShotStats.plays[n0] || 0) - before !== 1) throw new Error(`soundCheck: ${name} played ${(oneShotStats.plays[n0] || 0) - before} times, want 1`);
+        out[name] = { starts: mine.length, first: Math.round(first * 1000) / 1000 };
+        return h;
+      };
+      try {
+        for (const [name, w, ...args] of oneShots) check(name, () => w(...args), () => w.recipe(...args), w.recipe.name);
+        check("car engine loop", () => s.carEngine({ pan: 0, gain: 0.45, rev: 0.5, boost: 0 }, "buggy"))?.stop();
+        check("announcer", () => voice.say(line));
+      } finally { protos.forEach((p, i) => { p.start = start0[i]; }); }
+      const peakOf = async (f, secs = 3) => { const b = await core.renderOffline(f, secs, { master: 1, limit: s.prerendering() }); let p = 0; const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); return Math.round(p * 1000) / 1000; };
+      const levels = [...oneShots.map(([name, w, ...args]) => [name, () => w(...args)]), ["three prompt shots at once", () => { for (let i = 0; i < 3; i++) FIRE_SOUND.prompt(sp); }]];
+      for (const [name, play] of levels) {
+        const peak = await peakOf(play);
+        if (!(peak > 0.005 && peak <= 1)) throw new Error(`soundCheck: ${name} peaks at ${peak} through the master: ${peak > 1 ? "clipped" : "silent"}`);
+        (out[name] ||= {}).peak = peak;
+      }
+      g.testCtl.soundCheck = out;
+      return out;
+    },
     expectState(want) {
       const bad = stateMismatches(api.state(), want);
       if (bad.length) throw new Error("expectState failed: " + bad.join("; "));

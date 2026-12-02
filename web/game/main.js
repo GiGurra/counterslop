@@ -209,8 +209,11 @@ function startAudio() {
 // One AudioContext per page; browsers only start (or resume) it in a user
 // gesture. Every gesture anywhere on the page does it, so audio comes back
 // after any reload (new version, renderer restart: the page auto-rejoins
-// without the Play button) or a suspension, whatever gets clicked first.
-for (const ev of ["pointerdown", "keydown", "touchstart"]) {
+// without the Play button) or a suspension, whatever gets clicked first. On a
+// phone a touch starts (touchstart) before it counts as a gesture: only its end
+// (touchend, pointerup, click) lets a context run, so those resume it too; the
+// first tap's start alone left it suspended until the next (tk_4483937f).
+for (const ev of ["pointerdown", "keydown", "touchstart", "touchend", "pointerup", "click"]) {
   addEventListener(ev, () => { if (sfx.audioState() !== "running") startAudio(); }, { capture: true });
 }
 let serverCvars = {}; // mp_*/sv_* from the server, plus openAdmin
@@ -2559,6 +2562,8 @@ function latencyReadout() {
 }
 sfx.setVolume(settings.get().volume);
 settings.subscribe((s) => sfx.setVolume(s.volume));
+sfx.setPrerender(!!settings.get().snd_prerender);
+settings.subscribe((s) => sfx.setPrerender(!!s.snd_prerender)); // snd_prerender: one-shots from buffers (opt-in; tk_4483937f)
 const gfxOptions = (s, gfxBackend) => ({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,

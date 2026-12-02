@@ -127,7 +127,8 @@ test("looped sounds stop all their sources and stay faded out", async () => {
 // (gen/synth/oneshot.js); a play builds a buffer source and its bus, nothing else:
 // no oscillator, no filter, no buffer made (the crackle on phones: a pickup on a
 // boost pad built ~30 nodes mid-frame).
-const settle = async () => { const { pendingRenders } = await import("../../gen/synth/oneshot.js"); for (let i = 0; i < 2000 && pendingRenders(); i++) await new Promise((r) => setTimeout(r, 0)); };
+// The buffers are opt-in (snd_prerender 1; tk_4483937f): these turn them on.
+const settle = async () => { (await import("./index.js")).setPrerender(true); const { pendingRenders } = await import("../../gen/synth/oneshot.js"); for (let i = 0; i < 2000 && pendingRenders(); i++) await new Promise((r) => setTimeout(r, 0)); };
 test("one-shots play pre-rendered buffers: no synthesis inside a play", async () => {
   const s = await import("./index.js");
   await settle();
