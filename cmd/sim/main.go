@@ -483,7 +483,7 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 					// alice joins (name-tags failed so in CI, after team-cap).
 					err := waitServerEmpty(srv, 10*time.Second)
 					if err == nil {
-						srv.ResetWorld() // no state leaks from the scenario before (map, bots, cvars, items)
+						resetWorld(srv, lockstepFor(n)) // no state leaks from the scenario before (map, bots, cvars, items)
 						err = run(base, a, b, n, lg)
 					}
 					if err != nil {
@@ -539,6 +539,26 @@ func phases(names []string, allRealtime bool) (lock, alone, real, gpu []string) 
 }
 
 // waitServerEmpty waits until no client is connected to srv (bots aside).
+// resetWorld resets the server for the next scenario (srv.ResetWorld: tick 0, the
+// map, bots, cvars, items), lockstep: the scenario runs in lockstep. Lockstep goes
+// on first: the movers run on the server's tick (moverClock), and Run's ticker
+// ticking in wall time while the scenario boots (its output dir, browser context,
+// pages) put them ahead by however long that took (10-27 ticks on a CI runner).
+// run's newLockstep finds it on and leaves it so; its stop turns it off again.
+func resetWorld(srv *game.Server, lockstep bool) {
+	if lockstep {
+		srv.SetLockstep(true)
+	}
+	srv.ResetWorld()
+}
+
+// lockstepFor: whether scenario name runs in lockstep (not realtime; true if it can't be read:
+// run reports that).
+func lockstepFor(name string) bool {
+	sc, err := loadScenario(name)
+	return (err != nil || !sc.Realtime) && !*realtime
+}
+
 func waitServerEmpty(srv *game.Server, timeout time.Duration) error {
 	deadline := time.Now().Add(timeout) // wall: hang guard
 	for srv.Connected() > 0 {
