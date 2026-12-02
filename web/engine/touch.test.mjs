@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt } from "./touch.js";
+import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt, TAP, tapGesture } from "./touch.js";
 
 test("stick: dead zone, 8 directions like WASD, a light push walks", () => {
   assert.deepEqual(stickDirs(0, 0, 60), { f: 0, r: 0, walk: false, mag: 0 });
@@ -277,4 +277,68 @@ test("tilt: calibrated on the first reading, full lock at 25°, a dead zone; the
   t.reset();
   assert.equal(t.calibrated(), false);
   assert.equal(t.sample(at(25, 270), 270), 0, "boarding again: calibrates anew");
+});
+
+function tapRig(fireTap = true) {
+  const log = [], looks = [];
+  let t = 1000;
+  const pad = createTouchPad({
+    hold: (cmd, on) => log.push(`${on ? "down" : "up"} ${cmd}`),
+    tap: (cmd) => log.push(`tap ${cmd}`),
+    look: (dx, dy) => looks.push([dx, dy]),
+    width: () => 800, radius: () => 50, fireTap: () => fireTap, now: () => t,
+  });
+  return { pad, log, looks, wait: (ms) => { t += ms; } };
+}
+
+test("tapGesture: the second touch fires only soon after a quick tap and near it", () => {
+  const last = { x: 600, y: 200, t: 1000 };
+  assert.equal(tapGesture(null, 600, 200, 1000), "look");
+  assert.equal(tapGesture(last, 610, 205, 1100), "fire");
+  assert.equal(tapGesture(last, 610, 205, 1000 + TAP.gap), "fire", "the gap's edge still fires");
+  assert.equal(tapGesture(last, 610, 205, 1001 + TAP.gap), "look", "too slow");
+  assert.equal(tapGesture(last, 600 + TAP.near + 1, 200, 1100), "look", "too far");
+  assert.equal(tapGesture(last, 600, 200, 900), "look", "a clock going back");
+});
+
+test("double-tap-hold on the look half fires while held and still aims", () => {
+  const { pad, log, looks, wait } = tapRig();
+  pad.down(1, 600, 200); wait(80); pad.up(1); // the tap
+  wait(120);
+  pad.down(2, 605, 210); // the hold
+  assert.deepEqual(log, ["down +attack"]);
+  assert.equal(pad.tapFiring(), true);
+  pad.move(2, 625, 220); // spray control: it looks too
+  assert.deepEqual(looks, [[20, 10]]);
+  wait(500); pad.up(2);
+  assert.deepEqual(log, ["down +attack", "up +attack"]);
+  assert.equal(pad.tapFiring(), false);
+  assert.deepEqual(pad.held(), []);
+  pad.down(3, 605, 210); // right after a fire: not a double tap again
+  assert.deepEqual(log.length, 2);
+});
+
+test("a drag, a slow tap, a long press or a far second touch only looks", () => {
+  for (const [name, first, gap, at] of [
+    ["drag then touch", (pad, wait) => { pad.down(1, 600, 200); pad.move(1, 640, 200); wait(60); pad.up(1); }, 50, [640, 200]],
+    ["long first press", (pad, wait) => { pad.down(1, 600, 200); wait(TAP.tap + 1); pad.up(1); }, 50, [600, 200]],
+    ["slow second touch", (pad, wait) => { pad.down(1, 600, 200); wait(50); pad.up(1); }, TAP.gap + 1, [600, 200]],
+    ["far second touch", (pad, wait) => { pad.down(1, 600, 200); wait(50); pad.up(1); }, 50, [600 + TAP.near + 10, 200]],
+  ]) {
+    const { pad, log, wait } = tapRig();
+    first(pad, wait); wait(gap);
+    pad.down(2, ...at); pad.move(2, at[0] + 30, at[1]); pad.up(2);
+    assert.deepEqual(log, [], name);
+  }
+});
+
+test("touch_fire_mode button: a double tap only looks; the stick side never fires", () => {
+  const { pad, log, wait } = tapRig(false);
+  pad.down(1, 600, 200); wait(50); pad.up(1); wait(50); pad.down(2, 600, 200);
+  assert.deepEqual(log, []);
+  const r = tapRig();
+  r.pad.down(1, 100, 300); r.wait(50); r.pad.up(1); r.wait(50); r.pad.down(2, 100, 300); // the stick, twice
+  assert.deepEqual(r.log, []);
+  r.pad.down(3, 600, 200); r.wait(50); r.pad.reset(); r.wait(50); r.pad.down(4, 600, 200); // reset forgets the tap
+  assert.deepEqual(r.log, []);
 });

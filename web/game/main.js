@@ -224,6 +224,8 @@ const touchPad = createTouchPad({
   height: () => innerHeight,
   radius: () => Math.max(40, Math.min(innerWidth, innerHeight) * 0.16),
   drive: () => touchDrive,
+  fireTap: () => settings.get().touch_fire_mode === "tap", // double-tap-hold on the look half fires
+  now: () => performance.now(),
 });
 // Driving with the touch controls (docs/touch.md "Driving"): the steer mode
 // (touch_steer) while we drive, else null; the tilt steering's calibration.

@@ -14,7 +14,8 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   commands, taps and look deltas. Left half: a floating stick where the finger
   lands, 8 directions like WASD; a light push adds `+speed` (walk), the base
   follows a finger dragged past its rim. Right half: drag to look,
-  `touch_sensitivity` degrees per px (`lookCounts`). Buttons: hold, tap, toggle
+  `touch_sensitivity` degrees per px (`lookCounts`). Fire without the FIRE
+  button (`touch_fire_mode`, below). Buttons: hold, tap, toggle
   (DUCK), and `aim` (FIRE: hold and drag to spray). JUMP with DUCK toggled
   lets go of the toggle (DUCK shows off) and jumps standing: one thumb can't
   hold both, and the rules never jump crouched on the ground (`MoveInput`,
@@ -50,6 +51,26 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   (slot taps), ☰ (the Esc menu), TAB; spectating: NEXT, CAM, TEAM. The HUD's
   buy badge is the buy button. It shows only in play with no menu, console or
   chat up (`touchShown`); hiding it lets go of everything (`pad.reset`).
+
+## Firing without moving the aim thumb
+
+The FIRE button sits up the right side, where the aiming thumb has to leave
+the look area to press it. `touch_fire_mode` (Options → Controls → Touch,
+"Fire"; the modes the mobile shooters offer: Fortnite's Tap Anywhere /
+Dedicated Button, CoD Mobile's Simple / Advanced):
+
+- `tap` (the default): **double tap and hold** on the look half. A quick tap
+  (down and up within `TAP.tap` 250 ms, moved under 16 px), then a second
+  finger down within `TAP.gap` 250 ms of its lift and within 90 px of it
+  holds `+attack` while it stays down; it still looks, so the drag is spray
+  control (`tapGesture`, the pad's `fireTap`). A plain drag, a long first
+  press, a slow or far second touch only look: looking never shoots by
+  accident. The FIRE button lights while it fires (it is the same
+  `Touch:+attack`), and FIRE still works.
+- `button`: only the FIRE button fires (as before).
+
+The pad's only clock is `now()` (main.js: `performance.now`, the virtual clock
+in a lockstep scenario), read on a finger's down and up: no timers.
 
 ## Driving
 
@@ -152,4 +173,5 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   (`thumbDrive` / `thumbStop`, `deviceGravity` for a still tilt).
   Unit: touch.test.mjs (pedals, arrows, slider, tilt, `screenRoll` at 0, 90,
   180 and 270, the recalibration), controls.test.mjs (the analog steer).
-- Case `touch-console` covers the cvars.
+- Case `touch-console` covers the cvars. touch-controls: a drag then a touch only
+  looks, double-tap-hold fires and aims, `.touch-fire-mode` in Options.

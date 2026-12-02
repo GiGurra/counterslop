@@ -6,7 +6,13 @@
 //
 //   left half, free:   a floating stick where the finger lands: 8 directions
 //                      like WASD; a light push walks (+speed), a far one runs
-//   right half, free:  drag to look (px -> mouse counts, lookCounts)
+//   right half, free:  drag to look (px -> mouse counts, lookCounts); with
+//                      fireTap() (touch_fire_mode tap) a double tap held
+//                      fires: a quick tap, then within TAP.gap ms a second
+//                      finger down near it holds +attack while it stays down
+//                      and still looks (spray control). A plain drag, a slow
+//                      second touch or a far one only looks: looking never
+//                      shoots by accident (tapGesture)
 //   a button:          hold (held while the finger is down), tap (pressed
 //                      and released at once on down), toggle (each tap flips
 //                      it held / released); aim: true also looks while held
@@ -31,8 +37,9 @@
 //                      roll steers (tilt(), createTilt), the right half looks
 //   a button:          as on foot (the handbrake, the car's weapons, FIRE)
 //
-// No timers and no clocks: what a gesture does depends on positions and the
-// commands sent (sent()) only, so a lockstep scenario plays the same.
+// No timers: what a gesture does depends on positions, the commands sent
+// (sent()) and, for the double tap, the time each finger went down and up
+// (now(): performance.now, the virtual clock in a lockstep scenario).
 
 export const TOUCH = "Touch:"; // the input code of a touch command: TOUCH + "+jump", TOUCH + "reload"
 
@@ -95,13 +102,26 @@ export function slideSteer(dx, h) {
   return Math.sign(v) * Math.round(k * 64) / 64;
 }
 
-export function createTouchPad({ hold, tap, look, width = () => 800, height = () => 400, radius = () => 60, drive = () => null }) {
+// The double tap that fires (touch_fire_mode tap): the first touch a tap
+// (down and up within `tap` ms, moved under `slop` px), the second down within
+// `gap` ms of its lift and within `near` px of it.
+export const TAP = { tap: 250, gap: 250, slop: 16, near: 90 };
+
+// What a look finger's down is, given the last quick tap ({x, y, t}: where and
+// when it lifted, or null) and now: "fire" (the double tap's second touch) or "look".
+export function tapGesture(last, x, y, t) {
+  if (!last || !(t - last.t <= TAP.gap) || t < last.t) return "look";
+  return Math.hypot(x - last.x, y - last.y) <= TAP.near ? "fire" : "look";
+}
+
+export function createTouchPad({ hold, tap, look, width = () => 800, height = () => 400, radius = () => 60, drive = () => null, fireTap = () => false, now = () => 0 }) {
   const fingers = new Map(); // id -> {kind: "stick"|"look"|"button", ...}
   const held = new Map(); // cmd -> how many sources hold it
   const toggled = new Set();
   const waiting = []; // {id, cmd, lifted}: presses for the next command (RELEASES)
   let stick = null; // {id, ox, oy, x, y, cmds}: the stick being pushed (drawn by the UI)
   let tiltR = 0; // the tilt's steer (tilt mode)
+  let lastTap = null; // {x, y, t}: the last quick tap on the look half (the double tap's first)
   // A finger's commands follow it (a pedal, an arrow): what it holds now swaps for cmds.
   function follow(f, cmds) {
     for (const c of f.cmds) if (!cmds.includes(c)) up(c);
@@ -154,7 +174,14 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
         fingers.set(id, { kind: "stick" });
         return;
       }
-      fingers.set(id, { kind: "look", x, y });
+      const t = now();
+      if (fireTap() && tapGesture(lastTap, x, y, t) === "fire") {
+        lastTap = null;
+        down("+attack");
+        fingers.set(id, { kind: "look", x, y, fire: true });
+        return;
+      }
+      fingers.set(id, { kind: "look", x, y, t0: t, x0: x, y0: y, free: true });
     },
     move(id, x, y) {
       const f = fingers.get(id);
@@ -184,6 +211,11 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
       else if (f.cmds) follow(f, []); // a pedal, an arrow
       else if (f.waiting) { const w = waiting.find((w) => w.id === id && !w.lifted); if (w) w.lifted = true; } // a tap quicker than a command
       else if (f.kind === "button") up(f.cmd);
+      else if (f.fire) up("+attack");
+      else if (f.free) { // a quick tap here is a double tap's first
+        const t = now();
+        lastTap = t - f.t0 <= TAP.tap && Math.hypot(f.x - f.x0, f.y - f.y0) < TAP.slop ? { x: f.x, y: f.y, t } : null;
+      }
     },
     // A command was built: the presses waiting for it go down (a lifted one as a tap).
     sent() {
@@ -201,6 +233,7 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
       waiting.length = 0;
       for (const c of [...toggled]) { toggled.delete(c); up(c); }
       tiltR = 0;
+      lastTap = null;
     },
     // The tilt's steer (-1..1, tilt mode; main.js from createTilt).
     tilt(r) { tiltR = r; },
@@ -219,6 +252,8 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
     },
     stick: () => stick && { ox: stick.ox, oy: stick.oy, x: stick.x, y: stick.y, r: radius() },
     toggled: (cmd) => toggled.has(cmd),
+    // Whether a double tap's finger holds the trigger (the layer lights a ring there).
+    tapFiring: () => [...fingers.values()].some((f) => f.fire),
     held: () => [...held.keys()],
   };
   return pad;
