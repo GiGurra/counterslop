@@ -189,6 +189,10 @@
    "step": 5
   },
   {
+   "client": "alice",
+   "draw": true
+  },
+  {
    "snapshot": "fire-pool",
    "clients": [
     "alice"
@@ -373,6 +377,10 @@
   },
   {
    "step": 2
+  },
+  {
+   "client": "alice",
+   "draw": true
   },
   {
    "snapshot": "burning-cars",
