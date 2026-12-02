@@ -126,6 +126,31 @@ func (p *page) heapProfile(op, path string) error {
 	return fmt.Errorf("heapProfile %q: start or stop", op)
 }
 
+// cpuProfile starts ("start") or stops ("stop") V8's sampling CPU profiler on
+// the page; stop writes the raw profile (a .cpuprofile) to path.
+func (p *page) cpuProfile(op, path string) error {
+	switch op {
+	case "start":
+		if err := p.b.call(p.session, "Profiler.enable", map[string]any{}, nil); err != nil {
+			return err
+		}
+		if err := p.b.call(p.session, "Profiler.setSamplingInterval", map[string]any{"interval": 100}, nil); err != nil {
+			return err
+		}
+		return p.b.call(p.session, "Profiler.start", map[string]any{}, nil)
+	case "stop":
+		var r struct {
+			Profile json.RawMessage `json:"profile"`
+		}
+		if err := p.b.call(p.session, "Profiler.stop", map[string]any{}, &r); err != nil {
+			return err
+		}
+		_ = os.MkdirAll(filepath.Dir(path), 0o755)
+		return os.WriteFile(path, r.Profile, 0o644)
+	}
+	return fmt.Errorf("cpuProfile %q: start or stop", op)
+}
+
 // heapSummary: the profile's total, its top functions by the bytes they
 // allocated themselves, and its top call paths (each allocating frame with
 // its three callers).

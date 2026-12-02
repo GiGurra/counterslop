@@ -128,6 +128,10 @@ type Step struct {
 	// bytes allocated by function (self) and by call path's top frames, the
 	// biggest first (docs/profiling.md; tk_6f02814a).
 	HeapProfile string `json:"heapProfile,omitempty"`
+	// CPUProfile "start" | "stop": V8's sampling CPU profiler (100 us) on the
+	// clients' pages; stop writes cpu-<client>.cpuprofile next to the
+	// snapshots (DevTools' Performance panel opens it; tk_ddfe6309).
+	CPUProfile string `json:"cpuProfile,omitempty"`
 	// Viewport [w, h] resizes the clients' viewports (CSS px), e.g. to see a
 	// layout at phone width. It stays for the rest of the scenario.
 	Viewport []int `json:"viewport,omitempty"`
@@ -747,6 +751,12 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 					return fmt.Errorf("step %d heapProfile %s: %w", i, c, err)
 				}
 			}
+		case st.CPUProfile != "":
+			for _, c := range targets(st.Client, nil) {
+				if err := pages[c].cpuProfile(st.CPUProfile, filepath.Join(out, "cpu-"+c+".cpuprofile")); err != nil {
+					return fmt.Errorf("step %d cpuProfile %s: %w", i, c, err)
+				}
+			}
 		case len(st.Viewport) == 2:
 			for _, c := range targets(st.Client, nil) {
 				if err := pages[c].resize(st.Viewport[0], st.Viewport[1]); err != nil {
@@ -804,7 +814,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		default:
 			return fmt.Errorf("step %d does nothing: %+v", i, st)
 		}
-		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.HeapProfile != "" || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
+		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.HeapProfile != "" || st.CPUProfile != "" || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
 			if err := ls.settle(); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
 			}

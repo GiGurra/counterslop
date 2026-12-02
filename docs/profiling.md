@@ -280,6 +280,15 @@ the car's end position). The page (stunt-loop-phone at `-cpu-throttle 2`, its
 `allocKB`/`gcs` per half second) allocates ~520 KB per sim tick besides: the next
 lever is not the car step.
 
+## Where a page's CPU goes: the `cpuProfile` scenario step
+
+`{"client": "alice", "cpuProfile": "start"}` ... `{"client": "alice", "cpuProfile": "stop"}`
+runs V8's sampling CPU profiler (100 us) on the page between the two steps and writes
+`cpu-<client>.cpuprofile` next to the snapshots (DevTools' Performance panel opens it).
+tk_ddfe6309 found with it, around perf-stunt-pack's replayAll profile, that a replay is
+~92% the car step and that the page's step was ~5x node's (docs/shared-logic.md:
+fixed float arrays are Float64Arrays).
+
 ## What a page allocates: the `heapProfile` scenario step
 
 `{"client": "alice", "heapProfile": "start"}` ... `{"client": "alice", "heapProfile": "stop"}`
