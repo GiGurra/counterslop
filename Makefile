@@ -4,11 +4,13 @@
 # Nightly only, for CI time (tk_da7702b6), each with its quick check here: lamp-shadows-rackmount
 # and -webgpu (17 draws each, ~2 min; lamp-shadows-contact and -webgpu set the same Options fields
 # and bake a near pool of 4, web/engine/lightstate.test.mjs the modes and the push-out); renderer-pathtrace
-# (the ray-traced views at full scale, ~2 min; its Options checks are pathtrace-options).
+# (the ray-traced views at full scale, ~2 min; its Options checks are pathtrace-options);
+# latency-knobs (realtime: wall-clock frame pacing, ~1 min; web/engine/loop.test.mjs the pacing
+# and status line, sim/registry-exempt.json already named it nightly).
 SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merge_hell map-de_hostile_takeover custom-map map-edit map-editor-ui replay-player replay-client-recording prediction hitboxes weapons scope pickup-swap teams team-cap shoot-the-bot admin jump-hold audio-peak \
 	jump-crouched sim-rate console-open console-clipboard console-clipboard-insecure spawn-overview aim weapon-keys \
 	weapon-keys-migrated reload-indicator resync-faults maps-vote maps-menu maps-previews spawn-marks buy-menu ai-match ai-melee lag-compensation damage-direction weapons-roster grenades radar gear kill-feed chat-radio name-tags buy-edges buy-badge rounds match gpu-drop tickets-hud tickets-spawn-click moon-flight mvp1-boarding mvp1-frames options-controls touch-controls touch-menus touch-gyro spray-pattern music corpses anti-aliasing buy-keys-keep-weapon escalator map-loading map-load-phase crosshair wysiwyg-own lockstep-link hit-feedback hud-grenade-row \
-	buy-chain bigdiff-no-countdown crosshair-options buy-details grenade-kinds sound-occlusion observer-audio server-settings movement-lab slopes-lab map-surf_scope_creep harbor-swim harbor-boat harbor-deck race-pitstop net-loss renderer-webgpu renderer-webgpu-lights mover-shadows mover-shadows-webgpu lamp-shadows-contact lamp-shadows-contact-webgpu renderer-webgpu-muzzle renderer-webgpu-previews renderer-webgpu-garage pathtrace-options pathtrace-viewmodel-wall renderer-default-touch renderer-context-loss latency-knobs
+	buy-chain bigdiff-no-countdown crosshair-options buy-details grenade-kinds sound-occlusion observer-audio server-settings movement-lab slopes-lab map-surf_scope_creep harbor-swim harbor-boat harbor-deck race-pitstop net-loss renderer-webgpu renderer-webgpu-lights mover-shadows mover-shadows-webgpu lamp-shadows-contact lamp-shadows-contact-webgpu renderer-webgpu-muzzle renderer-webgpu-previews renderer-webgpu-garage pathtrace-options pathtrace-viewmodel-wall renderer-default-touch renderer-context-loss
 
 # Timing-sensitive scenarios, run again with every page's CPU 6x slower (CI job sim-throttled):
 # lockstep runs on game time only, so a slow machine must not change a result. CI takes the
