@@ -1,8 +1,8 @@
 package sim
 
 import (
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
-	"os/exec"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -160,10 +160,7 @@ func TestEdgeWrapNot(t *testing.T) {
 // The generated JS wraps as the Go does, bit for bit (walks on every face
 // of a cube over its edges, with the hook's boots on).
 func TestEdgeWrapParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := content.Map{Boxes: []content.Box{content.B(-3, -3, -3, 3, 3, 3, content.Concrete), content.B(-40, -40, -40, 40, -39, 40, content.Concrete)}}
 	var runs []run
 	for g := 1; g < 6; g++ {

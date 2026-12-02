@@ -2,6 +2,7 @@ package sim
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -90,10 +91,7 @@ func TestBoatHitsPier(t *testing.T) {
 // Go and the generated JS step boats bit for bit (seeded tiller and
 // throttle runs around lab_harbor, into its walls).
 func TestBoatParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := maps.LabHarbor()
 	r := rand.New(rand.NewPCG(7, 9))
 	type step struct{ F, R float64 }
@@ -269,10 +267,7 @@ func TestStepDeck(t *testing.T) {
 // Go and the generated JS move bodies on decks bit for bit (seeded walking,
 // jumping and crouching on boats that are driven about meanwhile).
 func TestDeckParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := maps.LabHarbor()
 	r := rand.New(rand.NewPCG(3, 5))
 	type step struct {

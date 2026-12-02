@@ -1,8 +1,8 @@
 package sim
 
 import (
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
-	"os/exec"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -229,10 +229,7 @@ func moverHookRuns(m *content.Map) []run {
 }
 
 func TestHookParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	for _, m := range []content.Map{maps.LabBoots(), maps.DeSlop(), maps.DeRackmount()} {
 		spawns := make([]Vec3, len(m.Spawns))
 		for i, sp := range m.Spawns {

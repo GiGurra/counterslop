@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"os/exec"
 	"strings"
 	"testing"
@@ -8,10 +9,8 @@ import (
 
 // TestVClock runs vclock.test.mjs (the virtual clock lockstep pages run on).
 func TestVClock(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("no node")
-	}
-	out, err := exec.Command("node", "--test", "vclock.test.mjs").CombinedOutput()
+	node := nodetest.Node(t)
+	out, err := exec.Command(node, "--test", "vclock.test.mjs").CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

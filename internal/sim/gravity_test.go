@@ -1,8 +1,8 @@
 package sim
 
 import (
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
-	"os/exec"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -143,10 +143,7 @@ func TestGravityStandsOnEveryWall(t *testing.T) {
 // The generated JS steps rotated bodies as Go does, bit for bit: de_slop
 // turned by each gravity, its runs turned along.
 func TestGravityParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := turned(maps.DeSlop(), GravDown)
 	for _, g := range []int{GravUp, GravNX, GravPZ} {
 		tm := turned(m, g)
@@ -166,10 +163,7 @@ func TestGravityParityWithJS(t *testing.T) {
 // time collide (no riding, v1), the same in the generated JS. A body that
 // never stepped turned touches nobody.
 func TestGravityMoversParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	mb := maps.GsMegabyte()
 	var esc []Vec3
 	for _, mv := range mb.Movers {

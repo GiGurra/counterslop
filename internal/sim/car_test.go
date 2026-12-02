@@ -2,6 +2,7 @@ package sim
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -242,10 +243,7 @@ func TestCarHitsCar(t *testing.T) {
 // and handbrake runs of every type around lab_kart (walls, the jump, the
 // bank, the water, another car).
 func TestCarParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := maps.LabKart()
 	specs := carSpecs(t)
 	r := rand.New(rand.NewPCG(11, 13))

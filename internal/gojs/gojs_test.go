@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -20,11 +21,7 @@ const root = "../.."
 
 func node(t *testing.T) string {
 	t.Helper()
-	n, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
-	return n
+	return nodetest.Node(t)
 }
 
 // runNode runs an ES module script (src) in dir and returns its stdout.

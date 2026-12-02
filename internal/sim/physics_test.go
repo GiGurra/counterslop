@@ -2,6 +2,7 @@ package sim
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -91,10 +92,7 @@ func randomRuns(spawns []Vec3) []run {
 }
 
 func TestParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	m := maps.DeSlop()
 	spawns := make([]Vec3, len(m.Spawns))
 	for i, s := range m.Spawns {

@@ -112,6 +112,10 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
 - **A feature lands with unit tests**, plus a scenario assertion or case if it is user-visible.
 - A new command, bind or cvar needs a sim/case exercising it (CI enforces this).
 - After a gameplay change run `make simdiff` and check that it shows only the intended effect.
+- **A Go test that runs node gets it from `nodetest.Node(t)`** (internal/nodetest): it opens every
+  .js/.mjs and the JSON under web/ and sim/cases/ first, so go test's cache sees the JS node will
+  read (node's own reads are invisible to it: a stale cached `ok` once hid a red parity test).
+  `TestEveryNodeTestUsesNode` fails on a test that looks node up or runs it by name itself.
 - **Tests never depend on real-time clocks; every clock is scriptable.** The server ticks when the
   harness steps it (lockstep) and reads game time (`s.clock()`); every page runs on the virtual clock
   (`cmd/sim/vclock.js`: `performance.now`, `Date.now`, timers, animation frames), moved by the

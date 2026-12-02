@@ -3,6 +3,7 @@ package game
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"os"
 	"os/exec"
@@ -92,10 +93,7 @@ var whyNot = map[string]bool{"no weapon": true, "reloading": true, "cycling": tr
 // field both sides know differs, expectations or not: the twin sims must agree
 // on every tick, not just where a case looks.
 func TestCasesAgree(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	dir, _ := filepath.Abs(casesDir())
 	cmd := exec.Command(node, "../../web/game/casetrace.mjs", dir)
 	cmd.Stderr = os.Stderr

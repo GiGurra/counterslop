@@ -2,6 +2,7 @@ package sim
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"os"
 	"os/exec"
@@ -359,10 +360,7 @@ func stuntState(c *Car) []float64 {
 }
 
 func TestCarStuntParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	w, m := stuntWorld(t)
 	specs := carSpecs(t)
 	type step struct {

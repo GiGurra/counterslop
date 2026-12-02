@@ -2,6 +2,7 @@ package road
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -328,10 +329,7 @@ func TestGridNear(t *testing.T) {
 }
 
 func TestRoadParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	rs := testRoads()
 	j, _ := json.Marshal(rs)
 	f := filepath.Join(t.TempDir(), "roads.json")

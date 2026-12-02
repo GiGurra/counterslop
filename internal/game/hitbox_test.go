@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"github.com/gigurra/counterslop/internal/nodetest"
 	"math"
 	"math/rand/v2"
 	"os"
@@ -36,10 +37,7 @@ func TestMain(m *testing.M) {
 
 // The server poses every model part exactly where the client draws it.
 func TestPoseParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	r := rand.New(rand.NewPCG(3, 4))
 	type jsState struct {
 		P      [3]float64 `json:"p"`
@@ -150,10 +148,7 @@ type jsGait struct {
 }
 
 func TestHitParityWithJS(t *testing.T) {
-	node, err := exec.LookPath("node")
-	if err != nil {
-		t.Skip("node not on PATH")
-	}
+	node := nodetest.Node(t)
 	type jsState struct {
 		P      [3]float64 `json:"p"`
 		Yaw    float64    `json:"yaw"`
