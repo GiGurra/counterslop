@@ -1006,6 +1006,14 @@ body.touch-drive { --du: min(1vh, 1vw, 5.5px); }
    the charges are on the controls) between the handbrake and the steering */
 .t-front em, .t-rear em, .t-boost em { font-style: normal; display: block; font-size: 0.85em; color: #ffd84f; text-align: center; }
 .t-boost em { display: inline; }
+/* a phone's width: the score bar keeps clear of the top buttons (t-sys) with room for a wider font
+   or a running clock (touch-drive at 667x375 met the menu button on CI's fonts: noTouchOverlap) */
+@media (max-width: 720px) {
+  body.touch .top-mid { gap: 6px; }
+  body.touch .top-mid .team-score { font-size: 14px; padding: 2px 6px; }
+  body.touch .top-mid .timer { font-size: 18px; padding: 1px 8px; }
+  body.touch .top-mid .timer.warmup { font-size: 13px; letter-spacing: 0.05em; }
+}
 body.touch.touch-drive .radar { left: auto; right: calc(var(--du) * 3 + env(safe-area-inset-right, 0px)); top: calc(var(--du) * 15 + env(safe-area-inset-top, 0px)); width: min(110px, 23vh); height: min(110px, 23vh); }
 body.touch.touch-drive #hud .feed { top: calc(var(--du) * 15 + env(safe-area-inset-top, 0px)); right: calc(var(--du) * 3 + min(110px, 23vh) + 10px + env(safe-area-inset-right, 0px)); }
 body.touch.touch-drive #hud .top-left { left: calc(var(--du) * 3 + env(safe-area-inset-left, 0px)); top: calc(var(--du) * 2 + env(safe-area-inset-top, 0px)); }
