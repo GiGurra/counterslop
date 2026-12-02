@@ -523,3 +523,47 @@ func TestCarOffALedgeKeepsHeading(t *testing.T) {
 		}
 	}
 }
+
+// Off lab_stunt's kicker every car type lands nose down about as the landing
+// ramp slopes (-0.3 rad), within 0.25 rad, not on its nose. The hovercraft
+// dived (-0.78 rad, a bounce off its nose): its rear cushion, last on the
+// ramp, pushed its tail up as the nose went over the lip. A hovercraft's
+// cushion is one plenum: where the skirt is off the ground it leaks, so its
+// lift is the share of the cushion over ground (tk_e452fc90).
+func TestCarsLandOffTheKicker(t *testing.T) {
+	specs := carSpecs(t)
+	m := maps.LabStunt()
+	w := NewWorld(&m)
+	fr := laneFrames(m, "jump", "landing")
+	for _, typ := range carTypes {
+		sp := specs[typ]
+		i0 := 0
+		for i0 < len(fr)-1 && fr[i0].S < 60 {
+			i0++
+		}
+		f := fr[i0]
+		c := NewCar(sp, f.P, math.Atan2(-f.F[0], -f.F[2]))
+		c.Vel = vScale(f.F, sp.TopSpeed)
+		for range 50 {
+			w.StepCar(sp, c, CarInput{Throttle: 1}, 0.01)
+		}
+		d := &stuntDriver{fr: fr, i: i0, sp: sp}
+		air, landed := 0, math.NaN()
+		for range 1500 {
+			w.StepCar(sp, c, d.input(c), 0.01)
+			if c.Contact == 0 && !c.OnGround {
+				air++
+				continue
+			}
+			if air > 30 { // down after the jump: its pitch as it touched
+				_, _, fw := CarAxes(c)
+				landed = math.Asin(math.Max(-1, math.Min(1, fw[1])))
+				break
+			}
+			air = 0
+		}
+		if math.IsNaN(landed) || math.Abs(landed+0.3) > 0.25 {
+			t.Errorf("%s landed pitched %.3f rad, want the ramp's -0.3 ±0.25", typ, landed)
+		}
+	}
+}

@@ -527,6 +527,14 @@ those on the rigid body too and deleted the classic car.
   (more than g·sin 80°): a trick, not physics. Now it needs speed there like the
   others, and on the spiral (28 m radius) it lifts to 26 m/s: its grip, about 1.25
   times its load, is short of its 28.5 (the classic model, since deleted, was untouched).
+- **The hovercraft's cushion is one plenum** (tk_e452fc90): its four corner probes are
+  springs as a car's wheels, but where the skirt is off the ground the cushion leaks,
+  so each corner on the ground holds the share of the cushion over ground (2 of 4: half
+  each). Off lab_stunt's kicker its rear corners, last on the ramp, kicked its tail up
+  as its nose went over the lip: it left pitching down at 0.98 rad/s and landed nose
+  first (-0.78 rad on a -0.3 ramp, a bounce off its nose); now 0.74 rad/s like the
+  wheeled cars and -0.51 (`TestCarsLandOffTheKicker`: every type within 0.25 rad of
+  the ramp). All four over ground: the same bits as before.
 - **Bank transitions**: the spiral's bank (now 20°) and climb ease in and out over
   25 m: over 10 m, at 25 m/s the deck rolled out from under the tank and threw it.
 - **The barrel roll, rebuilt** (`prefabs.RoadCorkscrew(r, al, e)`): the old corkscrew's

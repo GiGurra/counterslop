@@ -305,6 +305,17 @@ func (w *World) carGrav() float64 { return float64(CarGrav * w.GravK()) }
 // stuntStep is one sub-step: the wheels' springs, gravity, aero and air
 // control as forces; then the tyres as impulses; the move; the body's
 // contacts as impulses.
+// carProbe is where one wheel's (or the cushion corner's) probe met the
+// ground this sub-step (stuntStep): its start, how far down, the normal and
+// the boost of what it met.
+type carProbe struct {
+	on  bool
+	o   Vec3
+	t   float64
+	n   Vec3
+	bst float64
+}
+
 func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	thr, top, acc, turnRate, tyres, slipping := carControl(sp, c, in, h)
 	hover, tracks := sp.Drive == DriveHover, sp.Drive == DriveTracks
@@ -343,6 +354,14 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	load, boost := 0.0, 0.0
 	bn := Vec3{0, 0, 0} // the wheels' ground normals, summed
 	c.Contact = 0
+	// The probes first (where each wheel, or the cushion's corner, meets the
+	// ground), then the springs: a hovercraft's cushion is one plenum, and
+	// where the skirt is off the ground it leaks, so each corner holds the
+	// share of the cushion over ground (all four: as a wheel's spring). Off a
+	// kicker's lip its rear no longer kicks its tail up as the nose goes over
+	// (it dived; tk_e452fc90).
+	var probe [4]carProbe
+	over := 0
 	for i := range 4 {
 		a, s := fl, -fr
 		if i == 1 || i == 3 {
@@ -364,6 +383,18 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if !ok || vDot(n, up) < carProbeFace {
 			continue
 		}
+		probe[i] = carProbe{on: true, o: o, t: t, n: n, bst: bst}
+		over++
+	}
+	plenum := 1.0
+	if hover && over < 4 {
+		plenum = float64(over) / 4
+	}
+	for i := range 4 {
+		if !probe[i].on {
+			continue
+		}
+		o, t, n, bst := probe[i].o, probe[i].t, probe[i].n, probe[i].bst
 		x := reach - t // compressed from fully out
 		p := vAdd(o, down, t)
 		r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
@@ -372,7 +403,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if x > sp.Travel {
 			f += float64(float64(carBump*k) * float64(x-sp.Travel))
 		}
-		f = math.Max(0, f)
+		f = math.Max(0, float64(f*plenum))
 		wh[i] = carWheel{on: true, p: p, n: n, r: r, load: f}
 		c.Contact |= 1 << i
 		c.Comp[i] = math.Min(1, x/sp.Travel)

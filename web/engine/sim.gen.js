@@ -161,6 +161,8 @@ export const spaceSpeed = 6;
 
 /** @typedef {{on: boolean, p: number[], n: number[], r: number[], load: number}} carWheel */
 
+/** @typedef {{on: boolean, o: number[], t: number, n: number[], bst: number}} carProbe */
+
 /** @typedef {{range: number, energy: number, recharge: number, drain: number, cost: number, pull: number}} HookRules */
 
 /** @typedef {{on: boolean, at: number[], n: number[], lo: number[], hi: number[], flip: boolean, rope: number, mover: number, u: number, local: number[]}} Hook */
@@ -971,10 +973,7 @@ export function World_carGrav(w) {
   return CarGrav * World_GravK(w);
 }
 
-// stuntStep is one sub-step: the wheels' springs, gravity, aero and air
-// control as forces; then the tyres as impulses; the move; the body's
-// contacts as impulses.
-// carstunt.go:308
+// carstunt.go:319
 export function World_stuntStep(w, sp, c, in_, h) {
   const $1 = carControl(sp, c, in_, h);
   let thr = $1[0];
@@ -1022,6 +1021,8 @@ export function World_stuntStep(w, sp, c, in_, h) {
   let boost = 0;
   let bn = [0, 0, 0];
   c.contact = 0;
+  let probe = [{ on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }];
+  let over = 0;
   for (let i = 0; i < 4; i++) {
     let a = fl;
     let s = -fr;
@@ -1055,28 +1056,43 @@ export function World_stuntStep(w, sp, c, in_, h) {
     if (!ok || vDot(n, up) < carProbeFace) {
       continue;
     }
-    let x = reach - t;
-    let p = vAdd(o, down, t);
+    probe[i] = { on: true, o: o.slice(), t: t, n: n.slice(), bst: bst };
+    over++;
+  }
+  let plenum = 1;
+  if (hover && over < 4) {
+    plenum = over / 4;
+  }
+  for (let i$1 = 0; i$1 < 4; i$1++) {
+    if (!probe[i$1].on) {
+      continue;
+    }
+    let o$1 = probe[i$1].o.slice();
+    let t$1 = probe[i$1].t;
+    let n$1 = probe[i$1].n.slice();
+    let bst$1 = probe[i$1].bst;
+    let x = reach - t$1;
+    let p = vAdd(o$1, down, t$1);
     let r = [p[0] - com[0], p[1] - com[1], p[2] - com[2]];
     let vp = vAdd(c.vel, vCross(c.w, r), 1);
     let f = k * x - damp * vDot(vp, up);
     if (x > sp.travel) {
       f += carBump * k * (x - sp.travel);
     }
-    f = Math.max(0, f);
-    wh[i] = { on: true, p: p.slice(), n: n.slice(), r: r.slice(), load: f };
-    c.contact = c.contact | 1 << i;
-    c.comp[i] = Math.min(1, x / sp.travel);
+    f = Math.max(0, f * plenum);
+    wh[i$1] = { on: true, p: p.slice(), n: n$1.slice(), r: r.slice(), load: f };
+    c.contact = c.contact | 1 << i$1;
+    c.comp[i$1] = Math.min(1, x / sp.travel);
     force = vAdd(force, up, f);
     torque = vAdd(torque, vCross(r, vScale(up, f)), 1);
     cnt++;
     load += f;
-    if (bst < 0) {
-      boost = Math.max(boost, -bst);
-    } else if (bst > 0) {
-      boost = Math.max(boost, Math.max(bst, top + CarPadOver));
+    if (bst$1 < 0) {
+      boost = Math.max(boost, -bst$1);
+    } else if (bst$1 > 0) {
+      boost = Math.max(boost, Math.max(bst$1, top + CarPadOver));
     }
-    bn = vAdd(bn, n, 1);
+    bn = vAdd(bn, n$1, 1);
   }
   c.onGround = cnt > 0;
   if (boost > 0) {
@@ -1142,31 +1158,31 @@ export function World_stuntStep(w, sp, c, in_, h) {
   let cd = $6[1];
   let dLoad = 0;
   let rLoad = 0;
-  for (let i$1 = 0; i$1 < 4; i$1++) {
-    if (wh[i$1].on && (i$1 >= 2 || tracks)) {
-      dLoad += wh[i$1].load;
+  for (let i$2 = 0; i$2 < 4; i$2++) {
+    if (wh[i$2].on && (i$2 >= 2 || tracks)) {
+      dLoad += wh[i$2].load;
     }
-    if (wh[i$1].on && i$1 >= 2) {
-      rLoad += wh[i$1].load;
+    if (wh[i$2].on && i$2 >= 2) {
+      rLoad += wh[i$2].load;
     }
   }
   let imp = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
-  for (let i$2 = 0; i$2 < 4; i$2++) {
-    if (i$2 === 2) {
+  for (let i$3 = 0; i$3 < 4; i$3++) {
+    if (i$3 === 2) {
       for (let j = 0; j < 2; j++) {
         if (wh[j].on && !hover) {
           carRigid_impulse(b, c, wh[j].r, imp[j]);
         }
       }
     }
-    if (!wh[i$2].on || hover) {
+    if (!wh[i$3].on || hover) {
       continue;
     }
     let pair = 1;
-    if (wh[i$2 ^ 1].on) {
+    if (wh[i$3 ^ 1].on) {
       pair = 2;
     }
-    let rear = i$2 >= 2;
+    let rear = i$3 >= 2;
     let pivot = tracks && thr === 0 && c.steer !== 0 && Math.abs(vf$1) < carPivotV;
     let d = fw.slice();
     if (pivot) {
@@ -1175,8 +1191,8 @@ export function World_stuntStep(w, sp, c, in_, h) {
     } else if (tracks) {
       d = vAdd(vScale(fw, cd), rt, -sd);
     }
-    let n$1 = wh[i$2].n.slice();
-    let ft = vAdd(d, n$1, -vDot(n$1, d));
+    let n$2 = wh[i$3].n.slice();
+    let ft = vAdd(d, n$2, -vDot(n$2, d));
     {
       let l$1 = vLen(ft);
       if (l$1 > 1e-9) {
@@ -1185,37 +1201,37 @@ export function World_stuntStep(w, sp, c, in_, h) {
         continue;
       }
     }
-    let st = vCross(ft, n$1);
-    let vp$1 = vAdd(c.vel, vCross(c.w, wh[i$2].r), 1);
+    let st = vCross(ft, n$2);
+    let vp$1 = vAdd(c.vel, vCross(c.w, wh[i$3].r), 1);
     let vl = vDot(vp$1, ft);
     let vs = vDot(vp$1, st);
-    let ml = carRigid_meff(b, wh[i$2].r, ft) / pair;
-    let ms = carRigid_meff(b, wh[i$2].r, st) / pair;
+    let ml = carRigid_meff(b, wh[i$3].r, ft) / pair;
+    let ms = carRigid_meff(b, wh[i$3].r, st) / pair;
     let js = -(vs * ms);
     let jl = 0;
     let pushes = rear || tracks;
     let lim = 0;
     $sw7: {
       if (pivot) {
-        let wt$1 = vDot(vCross(vScale(up, -(c.steer * turnRate)), wh[i$2].r), ft);
-        let piv = mu * wh[i$2].load * carLongGrip * h;
+        let wt$1 = vDot(vCross(vScale(up, -(c.steer * turnRate)), wh[i$3].r), ft);
+        let piv = mu * wh[i$3].load * carLongGrip * h;
         jl = Math.max(-piv, Math.min(piv, (wt$1 - vl) * ml));
       } else if (in_.handbrake && rear) {
-        lim = b.m * sp.brake * carHandLock * h * share(wh[i$2].load, rLoad);
+        lim = b.m * sp.brake * carHandLock * h * share(wh[i$3].load, rLoad);
       } else if (thr > 0 && vf$1 < -0.5 /* -carCrawl */ || thr < 0 && vf$1 > carCrawl) {
-        lim = b.m * sp.brake * Math.abs(thr) * h * share(wh[i$2].load, load);
+        lim = b.m * sp.brake * Math.abs(thr) * h * share(wh[i$3].load, load);
       } else if (thr > 0 && vl < top && pushes) {
-        jl = b.m * acc * thr * (clamp01((top - vl) / (top * carFade)) * h) * share(wh[i$2].load, dLoad);
+        jl = b.m * acc * thr * (clamp01((top - vl) / (top * carFade)) * h) * share(wh[i$3].load, dLoad);
       } else if (thr < 0 && -vl < sp.reverse && pushes) {
-        jl = -(b.m * acc * -thr * (clamp01((sp.reverse + vl) / (sp.reverse * carFade)) * h)) * share(wh[i$2].load, dLoad);
+        jl = -(b.m * acc * -thr * (clamp01((sp.reverse + vl) / (sp.reverse * carFade)) * h)) * share(wh[i$3].load, dLoad);
       } else if (thr === 0 || thr > 0 && vl >= top || thr < 0 && -vl >= sp.reverse) {
-        lim = b.m * (sp.drag * Math.abs(vf$1) + carCoast) * h * share(wh[i$2].load, load);
+        lim = b.m * (sp.drag * Math.abs(vf$1) + carCoast) * h * share(wh[i$3].load, load);
       }
     }
     if (lim > 0) {
       jl = Math.max(-lim, Math.min(lim, -(vl * ml)));
     }
-    let cap = mu * wh[i$2].load * h;
+    let cap = mu * wh[i$3].load * h;
     if (in_.handbrake && rear) {
       cap = cap * carSlideMu;
     }
@@ -1241,7 +1257,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
         }
       }
     }
-    imp[i$2] = vAdd(vScale(ft, jl), st, js);
+    imp[i$3] = vAdd(vScale(ft, jl), st, js);
   }
   for (let j$1 = 2; j$1 < 4; j$1++) {
     if (wh[j$1].on && !hover) {
@@ -1296,7 +1312,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
 
 // share is a wheel's part (its load l of the total) of what its axles
 // share; none when none carries any load (no grip to put it down either).
-// carstunt.go:596
+// carstunt.go:627
 export function share(l, total) {
   if (total <= 0) {
     return 0;
@@ -1306,7 +1322,7 @@ export function share(l, total) {
 
 // carAirCap is air control's angular acceleration a while the turn rate w
 // about its axis is short of carAirRate that way (0 past it).
-// carstunt.go:605
+// carstunt.go:636
 export function carAirCap(a, w) {
   if (a > 0 && w >= carAirRate || a < 0 && w <= -2.5 /* -carAirRate */) {
     return 0;
@@ -1314,7 +1330,7 @@ export function carAirCap(a, w) {
   return a;
 }
 
-// carstunt.go:612
+// carstunt.go:643
 export function clamp01(x) {
   return Math.max(0, Math.min(1, x));
 }
@@ -1323,7 +1339,7 @@ export function clamp01(x) {
 // direction) meets within maxT: the distance, its surface's normal, the
 // road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
-// carstunt.go:618
+// carstunt.go:649
 export function World_stuntRay(w, o, d, maxT) {
   const $1 = World_rayBoxes(w, o, d, maxT);
   let t = $1[0];
@@ -1410,7 +1426,7 @@ export function World_stuntRay(w, o, d, maxT) {
 // crest). Each point
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
-// carstunt.go:661
+// carstunt.go:692
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
   let hw = sp.size[0] / 2;
@@ -1454,7 +1470,7 @@ export function World_stuntBody(w, sp, c) {
 
 // bodyPoint pushes the car out of the hulls and boxes its body's point k
 // (stuntBody's twelve) is in.
-// carstunt.go:694
+// carstunt.go:725
 export function World_bodyPoint(w, sp, c, b, k, hw, hl, lift, comY) {
   const $1 = CarAxes(c);
   let rt = $1[0];
@@ -1491,7 +1507,7 @@ export function World_bodyPoint(w, sp, c, b, k, hw, hl, lift, comY) {
 // car did. Pushed out and the speed into them taken away with a little
 // bounce, no rub: the discs carry no speed (two cars leaning on each other
 // at speed would brake each other as if one stood still; tk_e7ee5411).
-// carstunt.go:723
+// carstunt.go:754
 export function World_stuntCars(w, sp, c, b, comY) {
   if ((w.cars?.length ?? 0) === 0) {
     return;
@@ -1539,7 +1555,7 @@ export function World_stuntCars(w, sp, c, b, comY) {
 // order; it is the moved point. Each push moves the point, so the hulls are
 // asked for again where it went: the later ones only, of the road grid's
 // cell it began in (the hulls and the order of the scan over that cell).
-// carstunt.go:766
+// carstunt.go:797
 export function World_bodyHulls(w, c, b, pt, comY) {
   if (w.hullTree == null) {
     return;
@@ -1576,7 +1592,7 @@ export function World_bodyHulls(w, c, b, pt, comY) {
 
 // bodyHull pushes pt out of hull hh if it is inside (through the face it is
 // least deep under): the point, and whether it was inside.
-// carstunt.go:796
+// carstunt.go:827
 export function Car_bodyHull(c, b, hh, pt, comY) {
   if (!road.InBounds(hh, pt, pt)) {
     {
@@ -1624,7 +1640,7 @@ export function Car_bodyHull(c, b, hh, pt, comY) {
 
 // bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
 // its nearest face: boxDist). *pt is moved in place.
-// carstunt.go:820
+// carstunt.go:851
 export function World_bodyBoxes(w, c, b, pt, comY) {
   if (w.boxTree == null) {
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
@@ -1664,7 +1680,7 @@ export function World_bodyBoxes(w, c, b, pt, comY) {
   }
 }
 
-// carstunt.go:852
+// carstunt.go:883
 export function Car_bodyBox(c, b, bx, pt, comY) {
   if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
     {
@@ -1702,7 +1718,7 @@ export function Car_bodyBox(c, b, bx, pt, comY) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:866
+// carstunt.go:897
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   return Car_stuntHitWith(c, b, p0, n, push, comY, carRestit, carBodyMu, [0, 0, 0]);
 }
@@ -1710,7 +1726,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
 // velocity of what it hit (ov: another car's; zero: the map), the contact
 // taken on the relative velocity.
-// carstunt.go:873
+// carstunt.go:904
 export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu, ov) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1743,7 +1759,7 @@ export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu, ov) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:899
+// carstunt.go:930
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1791,7 +1807,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:924
+// carstunt.go:955
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];

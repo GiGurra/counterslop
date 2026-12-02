@@ -1,5 +1,5 @@
 {
- "name": "Stunt model (lab_stunt): alice in the Series-A Hovercraft (car 4) holds W up the jump lane: the climb onto the 6 m deck, off the kicker's lip (in the air, over 9 m up), over the 14 m gap and down onto the landing road (nose down off the lip, its rear wheels last on the ramp; one bounce off its nose, a few m aside, then 4 m up, on the ground, going on); predicted in sync every tick",
+ "name": "Stunt model (lab_stunt): alice in the Series-A Hovercraft (car 4) holds W up the jump lane: the climb onto the 6 m deck, off the kicker's lip (in the air, over 9 m up), over the 14 m gap and down onto the landing road (about level off the lip: its cushion leaks off the ramp's end, tk_e452fc90; W held in the air is air control, nose up, until its tail meets the landing; then 4 m up, on the ground, going on); predicted in sync every tick",
  "levels": ["go", "js", "e2e"],
  "map": "lab_stunt",
  "players": {
