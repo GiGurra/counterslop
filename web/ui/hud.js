@@ -111,7 +111,7 @@ export function mountHud(el, actions) {
     useEffect(() => { subs.add(setS); return () => subs.delete(setS); }, []);
     return html`
       ${s.garageOpen && s.screen === "playing" && !s.console ? html`<${Garage} s=${s} act=${actions.garage} />` : s.screen !== "menu" && html`<${Hud} s=${s} />`}
-      ${touchShown(s) && !s.garageOpen && html`<${TouchControls} s=${s} pad=${actions.touchPad} menu=${actions.touchMenu} />`}
+      ${touchShown(s) && !s.garageOpen && html`<${TouchControls} s=${s} pad=${actions.touchPad} menu=${actions.touchMenu} editDone=${actions.touchEditDone} />`}
       ${s.touch && html`<div class="rotate-hint"><b>↻</b> turn your phone sideways</div>`}
       ${s.loadScreen && s.screen !== "menu" && html`<${LoadScreen} v=${s.loadScreen} preview=${s.mapPreviews?.[s.loadScreen.map] || s.mapHolders?.[s.loadScreen.map] || null} />`}
       ${s.screen === "playing" && s.dmgArcs?.length > 0 && html`<div class="dmg-arcs">${s.dmgArcs.map((d) => html`<div class="dmg-arc" key=${d.id} style=${{ transform: `rotate(${d.a}rad)`, opacity: Math.max(0, d.k) }}></div>`)}</div>`}
@@ -736,6 +736,10 @@ export function mountHud(el, actions) {
           <select class="touch-fire-mode" value=${v.touch_fire_mode} onChange=${(e) => set("touch_fire_mode", e.target.value)}>
             <option value="tap">Tap anywhere (double tap and hold on the look side)</option><option value="button">FIRE button only</option>
           </select></div>
+        <div class="row" data-k="touch_layout layout move buttons customise customize edit"><span>Button layout</span>
+          ${s.touch && s.screen === "ingame" ? html`<button type="button" class="secondary touch-edit-layout" onClick=${() => actions.touchEdit()}>EDIT LAYOUT</button>`
+            : html`<span class="hint">in a match, with touch controls on</span>`}
+          ${v.touch_layout && html`<button type="button" class="secondary touch-layout-reset" onClick=${() => set("touch_layout", "")}>RESET</button>`}</div>
         <label class="row check" data-k="touch_fire_left fire left button pubg"><input type="checkbox" class="touch-fire-left" checked=${!!v.touch_fire_left}
           onChange=${(e) => set("touch_fire_left", e.target.checked)} /> Left FIRE button: the left thumb fires while the right one aims</label>
         <label class="row check" data-k="touch_gyro gyroscope motion"><input type="checkbox" class="touch-gyro" checked=${!!v.touch_gyro}

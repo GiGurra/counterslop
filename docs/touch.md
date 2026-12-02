@@ -75,6 +75,16 @@ left thumb's, while the right one aims; it aims too when dragged, as FIRE does.
 Off by default because it takes part of the stick's half: a thumb landing
 there to move would fire.
 
+**The layout editor** (Options → Controls → Touch → EDIT LAYOUT, in a match):
+back in play with the layer dimmed and its buttons dashed; a finger drags a
+button (nothing is pressed while editing), RESET puts this orientation's back,
+DONE returns to play. Where they went is `touch_layout`, a text cvar:
+`L.fire:0.520,0.640 P.jump:0.900,0.300`, each moved button's centre as
+fractions of the screen per orientation (L landscape, P portrait; `fire`,
+`fireleft`, `jump`, `duck`, `zoom`, `reload`, `use`), kept whole on the screen
+(`placeButton`); `touch_layout default` (or RESET in Options) puts them all
+back. So FIRE can sit by the middle, or up top for a claw grip.
+
 The pad's only clock is `now()` (main.js: `performance.now`, the virtual clock
 in a lockstep scenario), read on a finger's down and up: no timers.
 
@@ -182,4 +192,4 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
 - Case `touch-console` covers the cvars. touch-controls: a drag then a touch only
   looks, double-tap-hold fires and aims, `.touch-fire-mode` in Options; the
   left FIRE fires while the right thumb aims, `noTouchOverlap` on foot at
-  844x390, 667x375 and 1180x820.
+  844x390, 667x375 and 1180x820; EDIT LAYOUT drags FIRE to the middle, where it fires.

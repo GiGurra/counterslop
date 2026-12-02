@@ -1,7 +1,16 @@
 // One settings store behind both the options menu and the console cvars.
 // Persisted to localStorage; every change notifies subscribers immediately.
+import { parseLayout, layoutText } from "../engine/touch.js";
 import { DEFAULT_BINDS, applyDiff, bindsDiff, bindKey, migrateMouseCodes } from "./binds.js";
 import { XHAIR_CVARS } from "./xhair.js";
+
+// touch_layout's value: the layout's normal text ("default" or nothing: ""); undefined if no entry parses.
+function layoutCvar(raw) {
+  const t = String(raw ?? "").trim();
+  if (t === "" || t === "default" || t === '""') return "";
+  const l = layoutText(parseLayout(t));
+  return l || undefined;
+}
 
 // CS-style yaw: degrees per mouse count at sensitivity 1.
 export const M_YAW = 0.022;
@@ -45,6 +54,7 @@ export const CVARS = {
   touch_sensitivity: { def: 0.3, min: 0.02, max: 2, help: "touch look: degrees of turn per px dragged (zoom sensitivity and Invert Y apply as for the mouse)" },
   touch_fire_mode: { def: "tap", enum: ["tap", "button"], help: "touch controls: how to fire without the FIRE button: tap = tap anywhere on the look side, then touch again within a quarter second and hold: it fires while held and still aims (a plain drag only looks, so looking never shoots); button = only the FIRE button fires" },
   touch_fire_left: { def: 0, bool: true, help: "touch controls: a second FIRE button on the left edge, under the radar: the left thumb fires while the right one aims (hold and drag aims too)" },
+  touch_layout: { def: "", text: layoutCvar, help: "touch controls: where you moved the buttons (Options → Controls → Touch → Edit layout), per orientation: L.fire:0.520,0.640 is FIRE's centre in landscape at 52% of the width, 64% of the height (L landscape, P portrait; fire, fireleft, jump, duck, zoom, reload, use); touch_layout default puts them all back" },
   touch_gyro: { def: 0, bool: true, help: "touch controls: aim by turning the phone (its gyroscope; iOS asks for motion access when you turn it on)" },
   touch_steer: { def: "arrows", enum: ["arrows", "slider", "tilt"], help: "touch controls in a car: how the right thumb steers: arrows (left/right buttons, as A/D), slider (drag sideways from where the thumb lands: analog, back to straight on release), tilt (turn the phone like a wheel: full lock at 25°, calibrated as you get in; Android locks the screen's rotation while you drive in fullscreen, iOS Safari can't: keep it under its auto-rotate tilt or lock rotation in Control Centre)" },
   touch_gyro_sensitivity: { def: 1, min: 0.1, max: 5, help: "gyro aiming: degrees of view turn per degree the phone turns" },
@@ -175,6 +185,7 @@ export function coerce(k, raw) {
   if (!c) return undefined;
   if (c.enum) return c.enum.includes(String(raw)) ? String(raw) : undefined;
   if (c.key) return typeof raw === "string" && raw ? raw : undefined;
+  if (c.text) return c.text(raw); // its own parser: the normal form, or undefined
   if (c.color) { // #rrggbb (also rrggbb, #rgb)
     let m = /^#?([0-9a-f]{6})$/i.exec(String(raw).trim())?.[1];
     if (!m) m = /^#?([0-9a-f]{3})$/i.exec(String(raw).trim())?.[1]?.replace(/./g, "$&$&");

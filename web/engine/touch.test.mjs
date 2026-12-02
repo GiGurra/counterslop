@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt, TAP, tapGesture } from "./touch.js";
+import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt, TAP, tapGesture, parseLayout, layoutText, orientOf, placeButton } from "./touch.js";
 
 test("stick: dead zone, 8 directions like WASD, a light push walks", () => {
   assert.deepEqual(stickDirs(0, 0, 60), { f: 0, r: 0, walk: false, mag: 0 });
@@ -341,4 +341,20 @@ test("touch_fire_mode button: a double tap only looks; the stick side never fire
   assert.deepEqual(r.log, []);
   r.pad.down(3, 600, 200); r.wait(50); r.pad.reset(); r.wait(50); r.pad.down(4, 600, 200); // reset forgets the tap
   assert.deepEqual(r.log, []);
+});
+
+test("touch layout: parsed per orientation, bad entries dropped, the same layout the same text", () => {
+  const l = parseLayout(" P.jump:0.9,0.3  L.fire:0.52,0.64 L.nope:0.1,0.1 L.duck:x,1 L.use:1.5,-1 ");
+  assert.deepEqual(l, { L: { fire: [0.52, 0.64], use: [1, 0] }, P: { jump: [0.9, 0.3] } });
+  assert.equal(layoutText(l), "L.fire:0.520,0.640 L.use:1.000,0.000 P.jump:0.900,0.300");
+  assert.deepEqual(parseLayout(layoutText(l)), l);
+  assert.deepEqual(parseLayout(""), { L: {}, P: {} });
+  assert.equal(layoutText(parseLayout(undefined)), "");
+  assert.equal(orientOf(844, 390), "L");
+  assert.equal(orientOf(390, 844), "P");
+});
+
+test("placeButton: the centre as fractions, the whole button kept on the screen", () => {
+  assert.deepEqual(placeButton(422, 195, 80, 80, 844, 390), [0.5, 0.5]);
+  assert.deepEqual(placeButton(5, 400, 80, 80, 844, 390), [Math.round((40 / 844) * 1000) / 1000, Math.round((350 / 390) * 1000) / 1000]);
 });

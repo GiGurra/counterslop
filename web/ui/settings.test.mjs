@@ -97,3 +97,14 @@ test("rendererGate: the raster's shadow and AA cvars on the ray tracer, the trac
   assert.equal(rendererGate("volume", "pathtrace", v), null);
   assert.equal(rendererGate("nope", "pathtrace", v), null);
 });
+
+test("touch_layout: its normal text, default empties it, nothing parsable is refused; saved and loaded", async () => {
+  const { settings, coerce } = await fresh({ _v: 4, touch_layout: "L.fire:0.5,0.6" });
+  assert.equal(settings.get().touch_layout, "L.fire:0.500,0.600", "a saved layout loads in its normal form");
+  assert.equal(coerce("touch_layout", "P.jump:0.9,0.3 L.fire:0.52,0.64"), "L.fire:0.520,0.640 P.jump:0.900,0.300");
+  assert.equal(coerce("touch_layout", "default"), "");
+  assert.equal(coerce("touch_layout", ""), "");
+  assert.equal(coerce("touch_layout", "sideways"), undefined);
+  settings.set({ touch_layout: "" });
+  assert.equal(JSON.parse(globalThis.localStorage.getItem("cs.settings")).touch_layout, undefined, "the default isn't stored");
+});

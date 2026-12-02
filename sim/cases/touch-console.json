@@ -1,5 +1,5 @@
 {
-  "name": "Touch cvars from the console: cl_touch on / off / auto (the touch controls; a bad value is refused), touch_sensitivity clamps to 0.02..2 °/px, touch_gyro switches gyro aiming, touch_gyro_sensitivity clamps to 0.1..5, touch_steer picks arrows / slider / tilt (a bad value is refused), touch_fire_mode tap / button (a bad value is refused), touch_fire_left switches the left FIRE; back to the defaults at the end",
+  "name": "Touch cvars from the console: cl_touch on / off / auto (the touch controls; a bad value is refused), touch_sensitivity clamps to 0.02..2 °/px, touch_gyro switches gyro aiming, touch_gyro_sensitivity clamps to 0.1..5, touch_steer picks arrows / slider / tilt (a bad value is refused), touch_fire_mode tap / button (a bad value is refused), touch_fire_left switches the left FIRE, touch_layout takes moved buttons in its normal form (a bad value is refused, default empties it); back to the defaults at the end",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -19,6 +19,8 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"touch_fire_mode\" = \"button\"" } } } },
     { "n": 2, "alice": { "exec": "touch_fire_left 1; touch_fire_left" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"touch_fire_left\" = \"1\"" } } } },
-    { "n": 1, "alice": { "exec": "touch_fire_left 0; cl_touch auto; touch_sensitivity 0.3; touch_gyro 0; touch_gyro_sensitivity 1; touch_steer arrows; touch_fire_mode tap" } }
+    { "n": 2, "alice": { "exec": "touch_layout L.fire:0.5,0.6 P.jump:0.9,0.3; touch_layout sideways; touch_layout" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"touch_layout\" = \"L.fire:0.500,0.600 P.jump:0.900,0.300\"" } } } },
+    { "n": 1, "alice": { "exec": "touch_layout default; touch_fire_left 0; cl_touch auto; touch_sensitivity 0.3; touch_gyro 0; touch_gyro_sensitivity 1; touch_steer arrows; touch_fire_mode tap" } }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "description": "Touch controls on a phone (844x390 landscape, touch emulation: cl_touch auto turns them on): the stick runs (a far push) and walks (a light one), a drag on the right half looks, FIRE shoots, a drag then a touch only looks but a quick tap then a touch held on the look half fires and still aims (touch_fire_mode tap, the default; picked in Options), the left FIRE (touch_fire_left, off by default) fires with the left thumb while the right one aims, clear of the HUD at 844x390, 667x375 and 1180x820, JUMP jumps, DUCK toggles crouch (JUMP while ducked stands up and jumps), R reloads, a slot in the strip switches weapons (to the pistol bought), BUY opens the buy menu, which a tap buys from and closes, and holding USE in site B plants The Big Diff; all as the keys and the mouse would (the same commands)",
+  "description": "Touch controls on a phone (844x390 landscape, touch emulation: cl_touch auto turns them on): the stick runs (a far push) and walks (a light one), a drag on the right half looks, FIRE shoots, a drag then a touch only looks but a quick tap then a touch held on the look half fires and still aims (touch_fire_mode tap, the default; picked in Options), the left FIRE (touch_fire_left, off by default) fires with the left thumb while the right one aims, clear of the HUD at 844x390, 667x375 and 1180x820, Options → Touch → EDIT LAYOUT drags FIRE to the middle (nothing fires while editing; touch_layout saves it, DONE back to play, FIRE fires where it now is, touch_layout default puts it back), JUMP jumps, DUCK toggles crouch (JUMP while ducked stands up and jumps), R reloads, a slot in the strip switches weapons (to the pistol bought), BUY opens the buy menu, which a tap buys from and closes, and holding USE in site B plants The Big Diff; all as the keys and the mouse would (the same commands)",
   "clients": ["alice", "bob"],
   "touch": true,
   "steps": [
@@ -171,6 +171,33 @@
     {"client": "alice", "call": "expectState", "args": [{"settings.cl_touch": "off", "touch.on": false}]},
     {"client": "alice", "call": "uiField", "args": [".touch-mode", "auto"]},
     {"client": "alice", "call": "uiField", "args": [".touch-sens", "0.3"]},
-    {"client": "alice", "call": "expectState", "args": [{"settings.cl_touch": "auto", "touch.on": true}]}
+    {"client": "alice", "call": "expectState", "args": [{"settings.cl_touch": "auto", "touch.on": true}]},
+    {"client": "alice", "call": "uiClick", "args": [".touch-edit-layout"]},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"screen": "playing", "touch.edit": true, "touch.layer": true}]},
+    {"client": "alice", "touch": [{"id": 11, "on": ".t-fire"}]},
+    {"client": "alice", "touch": [{"id": 11, "at": [480, 250]}]},
+    {"client": "alice", "touch": [{"id": 11, "at": [520, 260]}]},
+    {"step": 2},
+    {"client": "alice", "call": "expectState", "args": [{"touch.held": ""}]},
+    {"snapshot": "touch-edit-layout", "clients": ["alice"]},
+    {"client": "alice", "touchUp": [11]},
+    {"step": 2},
+    {"client": "alice", "call": "expectState", "args": [{"settings.touch_layout": ["has", "L.fire:"], "touch.held": ""}]},
+    {"client": "alice", "touchOn": ".t-edit-done"},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"touch.edit": false, "touch.layer": true}]},
+    {"client": "alice", "touch": [{"id": 12, "on": ".t-fire.moved"}]},
+    {"step": 3},
+    {"client": "alice", "call": "expectState", "args": [{"touch.held": "+attack"}]},
+    {"client": "alice", "touchUp": [12]},
+    {"step": 3},
+    {"client": "alice", "call": "noTouchOverlap"},
+    {"snapshot": "touch-fire-moved", "clients": ["alice"]},
+    {"client": "alice", "call": "set", "args": [{"yaw": 0, "pitch": 0}]},
+    {"client": "alice", "call": "exec", "args": ["touch_layout default"]},
+    {"step": 3},
+    {"client": "alice", "call": "uiAbsent", "args": [".t-fire.moved"]},
+    {"client": "alice", "call": "expectState", "args": [{"settings.touch_layout": ""}]}
   ]
 }

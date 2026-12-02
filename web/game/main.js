@@ -285,6 +285,9 @@ const hud = mountHud(document.getElementById("hud"), {
   touchPad,
   touchMenu() { input.unlock(); openMenu(); }, // the touch controls' ☰: the Esc menu
   touchTap(cmd) { input.touchTap(cmd); }, // a HUD element that is a touch button (the buy badge)
+  // Options → Touch → EDIT LAYOUT: back in play with the layer in its editor (drag the buttons), DONE ends it.
+  touchEdit() { hud.set({ touchEdit: true, screen: "playing" }); input.lock(); },
+  touchEditDone() { hud.set({ touchEdit: false }); },
   askGyro() { askGyro(); }, // gyro aiming turned on (a tap: iOS may ask for motion access)
 
   play(name) {

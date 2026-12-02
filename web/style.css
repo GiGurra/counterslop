@@ -956,6 +956,12 @@ canvas.garage-view:active { cursor: grabbing; }
 /* The left FIRE (touch_fire_left): on the left edge under the radar, the left thumb's (PUBG's layout). */
 .t-fire.t-fire-left { width: calc(var(--u) * 17); height: calc(var(--u) * 17); right: auto; bottom: auto; left: calc(var(--u) * 3 + var(--sl));
   top: calc(var(--u) * 5 + 96px + min(200px, 30vh) + var(--st)); font-size: calc(var(--u) * 3.6) !important; }
+/* The layout editor (touch_layout): the buttons dashed, a bar with RESET and DONE at the top. */
+.touch-layer.editing { background: #0005; }
+.touch-layer.editing .tbtn { border-style: dashed; border-color: var(--slop) !important; }
+.t-edit-bar { position: absolute; top: calc(var(--u) * 3 + var(--st)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 6px 10px; border-radius: 8px; background: #000c; color: var(--hud); font-size: 14px; white-space: nowrap; }
+.t-edit-bar button { font-size: 14px; padding: 6px 14px; }
 .t-jump { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--u) * 37 + var(--sb)); }
 .t-duck { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 31 + var(--sr)); bottom: calc(var(--u) * 3 + var(--sb)); }
 .t-zoom { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 30 + var(--sr)); bottom: calc(var(--u) * 35 + var(--sb)); }

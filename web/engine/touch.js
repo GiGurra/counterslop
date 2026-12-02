@@ -319,3 +319,39 @@ export function createTilt({ range = 25, dead = 2, settle = 10 } = {}) {
     calibrated: () => zero !== null,
   };
 }
+
+// The touch layout (touch_layout; Options → Controls → Touch → Edit layout):
+// where the player moved the buttons, per orientation (L landscape, P
+// portrait), each as its centre in fractions of the screen. A text cvar:
+// "L.fire:0.520,0.640 P.jump:0.900,0.300"; "" is the default layout.
+export const MOVABLE = ["fire", "fireleft", "jump", "duck", "zoom", "reload", "use"];
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// The layout text as {L: {fire: [x, y]}, P: {...}}; entries that don't parse are dropped.
+export function parseLayout(text) {
+  const out = { L: {}, P: {} };
+  for (const e of String(text ?? "").trim().split(/\s+/)) {
+    const m = /^([LP])\.([a-z]+):(-?[\d.]+),(-?[\d.]+)$/.exec(e);
+    if (!m || !MOVABLE.includes(m[2])) continue;
+    const x = parseFloat(m[3]), y = parseFloat(m[4]);
+    if (Number.isFinite(x) && Number.isFinite(y)) out[m[1]][m[2]] = [clamp01(x), clamp01(y)];
+  }
+  return out;
+}
+
+// A layout as its text (sorted, 3 decimals: the same layout is the same text).
+export function layoutText(l) {
+  const out = [];
+  for (const o of ["L", "P"]) for (const k of MOVABLE) { const p = l?.[o]?.[k]; if (p) out.push(`${o}.${k}:${p[0].toFixed(3)},${p[1].toFixed(3)}`); }
+  return out.join(" ");
+}
+
+// The orientation key of a w x h screen.
+export const orientOf = (w, h) => (w >= h ? "L" : "P");
+
+// A button of size bw x bh dragged to centre (x, y) px on a w x h screen: its
+// centre as fractions, kept so the whole button stays on the screen.
+export function placeButton(x, y, bw, bh, w, h) {
+  const cx = Math.min(w - bw / 2, Math.max(bw / 2, x)), cy = Math.min(h - bh / 2, Math.max(bh / 2, y));
+  return [Math.round((cx / w) * 1000) / 1000, Math.round((cy / h) * 1000) / 1000];
+}
