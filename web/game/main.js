@@ -226,6 +226,14 @@ const touchPad = createTouchPad({
   drive: () => touchDrive,
   fireTap: () => settings.get().touch_fire_mode === "tap", // double-tap-hold on the look half fires
   now: () => performance.now(),
+  // A weapon slot's long press dropped (the drop went as G's): a haptic tick and a word, if there was a gun to drop.
+  onLong: (cmd) => {
+    if (cmd !== "drop") return;
+    const name = arsenal.cur !== "melee" && WEAPONS[arsenal.slots[arsenal.cur]?.id]?.name;
+    if (!name) return;
+    try { navigator.vibrate?.(30); } catch { /* not on iOS */ }
+    hud.feed(`Dropped ${name}`);
+  },
 });
 // Driving with the touch controls (docs/touch.md "Driving"): the steer mode
 // (touch_steer) while we drive, else null; the tilt steering's calibration.
@@ -1012,6 +1020,7 @@ const rounds = createRounds({
   showC4Timer: () => serverCvars.mp_c4_show_timer === "1",
   teamOf: (id) => (id === myId ? myTeam : known.get(id)?.team ?? ""),
   takeName: () => { const it = aimedItem(); return it ? WEAPONS[it.w]?.name || it.w : ""; },
+  takeSwap: () => { const it = aimedItem(); return !!(it && arsenal.slots[WEAPONS[it.w]?.slot]); },
 });
 // The floor weapon E would take (Go AimedItem, as the server picks it), or null.
 function aimedItem() {

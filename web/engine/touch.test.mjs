@@ -358,3 +358,38 @@ test("placeButton: the centre as fractions, the whole button kept on the screen"
   assert.deepEqual(placeButton(422, 195, 80, 80, 844, 390), [0.5, 0.5]);
   assert.deepEqual(placeButton(5, 400, 80, 80, 844, 390), [Math.round((40 / 844) * 1000) / 1000, Math.round((350 / 390) * 1000) / 1000]);
 });
+
+function longRig() {
+  const log = [], longs = [];
+  let t = 1000;
+  const pad = createTouchPad({
+    hold: (cmd, on) => log.push(`${on ? "down" : "up"} ${cmd}`),
+    tap: (cmd) => log.push(`tap ${cmd}`),
+    look: () => {}, width: () => 800, radius: () => 50, now: () => t, onLong: (c) => longs.push(c),
+  });
+  return { pad, log, longs, wait: (ms) => { t += ms; } };
+}
+
+test("long press: a slot's tap switches at once, held 500 ms it drops too (once, on a command built)", () => {
+  const { pad, log, longs, wait } = longRig();
+  const slot = { cmd: "slot1", mode: "tap", long: "drop" };
+  pad.down(1, 400, 370, slot);
+  assert.deepEqual(log, ["tap slot1"]);
+  wait(TAP.long - 1); pad.sent();
+  assert.deepEqual(log, ["tap slot1"], "not yet");
+  wait(1); pad.sent();
+  assert.deepEqual(log, ["tap slot1", "tap drop"]);
+  assert.deepEqual(longs, ["drop"]);
+  wait(1000); pad.sent(); pad.up(1);
+  assert.deepEqual(log, ["tap slot1", "tap drop"], "once per press");
+});
+
+test("long press: a quick tap or a finger slid off only switches", () => {
+  const { pad, log, longs, wait } = longRig();
+  const slot = { cmd: "slot2", mode: "tap", long: "drop" };
+  pad.down(1, 400, 370, slot); wait(200); pad.sent(); pad.up(1); wait(1000); pad.sent();
+  pad.down(2, 400, 370, slot); pad.move(2, 400 + TAP.slop, 370); wait(TAP.long); pad.sent();
+  pad.down(3, 400, 370, { cmd: "reload", mode: "tap" }); wait(TAP.long); pad.sent(); // no long on it
+  assert.deepEqual(log, ["tap slot2", "tap slot2", "tap reload"]);
+  assert.deepEqual(longs, []);
+});

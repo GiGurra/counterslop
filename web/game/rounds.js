@@ -16,6 +16,7 @@ const inSite = (s, p) => p[0] >= s.min[0] && p[0] <= s.max[0] && p[1] >= s.min[1
 // deps: {hud, sfx, say, announcer, spatial(p), feed(text), me() -> {id, team, pos, dead} , nameOf(id), c4time() -> s,
 //        showC4Timer() -> bool (mp_c4_show_timer; default: no countdown, as in CS), music (game/music.js director; optional), teamOf(id) (GPU Drop: who is grabbing vs restocking),
 //        takeName() -> the floor weapon E would take ("" none; optional),
+//        takeSwap() -> taking it drops ours (its slot is full; optional),
 //        self() -> the last self-snapshot, deployWant() -> our spawn / kit choice (tickets mode; optional)}
 // The planted Big Diff's beep tempo, seconds to the next beep with l seconds
 // left of total. Without a countdown on the HUD (mp_c4_show_timer 0) the
@@ -239,6 +240,7 @@ export function createRounds(deps) {
         // Planted: the site and a light flashing with the beeps; seconds and a bar only with mp_c4_show_timer 1.
         ci: st.ph === "planted" ? { site: b.site, beep: beeps, ...(showC4Timer() ? { left: Math.ceil(l), frac: Math.min(1, 1 - l / c4time()) } : {}) } : null,
         work: work && { ...work, pr: Math.round(work.pr * 50) / 50 }, hint, carrying,
+        take: take ? { name: take, swap: !!deps.takeSwap?.() } : null, // the touch layer's SWAP / TAKE
       };
       const key = JSON.stringify(h);
       if (key !== lastHud) { lastHud = key; hud.set(h); }

@@ -17,6 +17,10 @@
 //                      and released at once on down), toggle (each tap flips
 //                      it held / released); aim: true also looks while held
 //                      (fire: hold and drag to spray)
+//   long: a tap button's long press (a weapon slot's: drop): held TAP.long ms
+//                      without sliding off (TAP.slop px), tap(long) too, once,
+//                      and onLong(long) (the haptic tick, the toast); checked
+//                      on each command built (sent()), so no timers
 //   JUMP, DUCK toggled: lets go of the toggle and jumps standing (one thumb
 //                      can't hold both; the rules never jump crouched on the
 //                      ground, internal/game MoveInput). The command that
@@ -105,7 +109,7 @@ export function slideSteer(dx, h) {
 // The double tap that fires (touch_fire_mode tap): the first touch a tap
 // (down and up within `tap` ms, moved under `slop` px), the second down within
 // `gap` ms of its lift and within `near` px of it.
-export const TAP = { tap: 250, gap: 250, slop: 16, near: 90 };
+export const TAP = { tap: 250, gap: 250, slop: 16, near: 90, long: 500 };
 
 // What a look finger's down is, given the last quick tap ({x, y, t}: where and
 // when it lifted, or null) and now: "fire" (the double tap's second touch) or "look".
@@ -114,7 +118,7 @@ export function tapGesture(last, x, y, t) {
   return Math.hypot(x - last.x, y - last.y) <= TAP.near ? "fire" : "look";
 }
 
-export function createTouchPad({ hold, tap, look, width = () => 800, height = () => 400, radius = () => 60, drive = () => null, fireTap = () => false, now = () => 0 }) {
+export function createTouchPad({ hold, tap, look, width = () => 800, height = () => 400, radius = () => 60, drive = () => null, fireTap = () => false, now = () => 0, onLong = () => {} }) {
   const fingers = new Map(); // id -> {kind: "stick"|"look"|"button", ...}
   const held = new Map(); // cmd -> how many sources hold it
   const toggled = new Set();
@@ -142,8 +146,8 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
     down(id, x, y, button = null) {
       if (fingers.has(id)) pad.up(id);
       if (button) {
-        const { cmd, mode = "hold", aim = false } = button;
-        if (mode === "tap") { tap(cmd); fingers.set(id, { kind: "look", x, y, aim, dead: !aim }); return; }
+        const { cmd, mode = "hold", aim = false, long = null } = button;
+        if (mode === "tap") { tap(cmd); fingers.set(id, { kind: "look", x, y, aim, dead: !aim, long, t0: now(), x0: x, y0: y }); return; }
         if (mode === "toggle") {
           if (toggled.has(cmd)) { toggled.delete(cmd); up(cmd); } else { toggled.add(cmd); down(cmd); }
           fingers.set(id, { kind: "look", x, y, dead: true });
@@ -197,6 +201,7 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
       if (f.kind === "pedal") { follow(f, pedalCmds(y, height())); f.x = x; f.y = y; return; }
       if (f.kind === "arrow") { follow(f, arrowCmds(x)); f.x = x; f.y = y; return; }
       if (f.kind === "slide") { f.x = x; f.y = y; f.r = slideSteer(x - f.ox, height()); return; }
+      if (f.long && Math.hypot(x - f.x0, y - f.y0) >= TAP.slop) f.long = null; // slid off: no long press
       if ((f.kind === "look" && !f.dead) || (f.kind === "button" && f.aim)) {
         const dx = x - f.x, dy = y - f.y;
         if (dx || dy) look(dx, dy);
@@ -219,6 +224,8 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
     },
     // A command was built: the presses waiting for it go down (a lifted one as a tap).
     sent() {
+      const t = now();
+      for (const f of fingers.values()) if (f.long && t - f.t0 >= TAP.long) { const c = f.long; f.long = null; tap(c); onLong(c); }
       for (const w of waiting.splice(0)) {
         if (w.lifted) { tap(w.cmd); continue; }
         const f = fingers.get(w.id);

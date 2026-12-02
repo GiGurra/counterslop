@@ -17,16 +17,16 @@ export const touchShown = (s) => !!s.touch && s.screen === "playing" && !menuWan
 
 // One button: data-cmd/-mode/-aim are what the pad reads (buttonOf).
 // mv: its name in the layout (touch_layout), pos: where the player moved it ([x, y]: its centre, fractions of the screen).
-function Btn({ pad, cmd, mode = "hold", aim = false, cls, label, on = false, mv, pos }) {
+function Btn({ pad, cmd, mode = "hold", aim = false, cls, label, on = false, mv, pos, long }) {
   if (mode === "hold" && pad?.held().includes(cmd)) on = true; // lit while a finger holds it
   const style = pos ? { left: `${pos[0] * 100}%`, top: `${pos[1] * 100}%`, right: "auto", bottom: "auto", transform: "translate(-50%, -50%)" } : undefined;
-  return html`<div class=${`tbtn ${cls}${on ? " on" : ""}${pos ? " moved" : ""}`} data-cmd=${cmd} data-mode=${mode} data-aim=${aim ? "1" : ""} data-move=${mv} style=${style}><span>${label}</span></div>`;
+  return html`<div class=${`tbtn ${cls}${on ? " on" : ""}${pos ? " moved" : ""}`} data-cmd=${cmd} data-mode=${mode} data-aim=${aim ? "1" : ""} data-long=${long} data-move=${mv} style=${style}><span>${label}</span></div>`;
 }
 
 // The button a pointer event landed on, as the pad takes it, or null (the free area).
 export function buttonOf(target) {
   const el = target?.closest?.("[data-cmd]");
-  return el ? { cmd: el.dataset.cmd, mode: el.dataset.mode || "hold", aim: el.dataset.aim === "1" } : null;
+  return el ? { cmd: el.dataset.cmd, mode: el.dataset.mode || "hold", aim: el.dataset.aim === "1", long: el.dataset.long || null } : null;
 }
 
 // Short names for the weapon strip (the HUD's slot list, a tap each).
@@ -161,7 +161,8 @@ export function TouchControls({ s, pad, menu, editDone = () => {} }) {
       <${Btn} pad=${pad} cmd="+zoom" cls="t-zoom" label="SCOPE" on=${!!s.scoped} pos=${at("zoom")} />
       <${Btn} pad=${pad} cmd="reload" mode="tap" cls="t-reload" label="R" pos=${at("reload")} />
       <${Btn} pad=${pad} cmd="+use" cls="t-use" label="USE" pos=${at("use")} />
-      <div class="t-slots">${slots.map((x) => html`<${Btn} key=${x.slot} cmd=${`slot${x.key}`} mode="tap" cls=${`t-slot${x.cur ? " cur" : ""}`}
+      ${s.take && html`<${Btn} pad=${pad} cmd="+use" mode="tap" cls="t-swap" label=${html`${s.take.swap ? "SWAP" : "TAKE"} <b>${short(s.take.name)}</b>`} />`}
+      <div class=${`t-slots${slots.length > 3 ? " many" : ""}`}>${slots.map((x) => html`<${Btn} key=${x.slot} cmd=${`slot${x.key}`} mode="tap" long="drop" cls=${`t-slot${x.cur ? " cur" : ""}`}
         label=${html`<b>${x.key}</b> ${short(x.items ? x.items.find((n) => n.cur)?.name || x.items[0].name : x.name)}`} />`)}</div>`}
     ${spec && html`
       <${Btn} pad=${pad} cmd="+attack" cls="t-fire" label="NEXT" />

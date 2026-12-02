@@ -88,6 +88,20 @@ back. So FIRE can sit by the middle, or up top for a claw grip.
 The pad's only clock is `now()` (main.js: `performance.now`, the virtual clock
 in a lockstep scenario), read on a finger's down and up: no timers.
 
+## Weapons on the floor and dropping
+
+- **Long press a weapon slot** (the strip, `TAP.long` 500 ms without sliding
+  off): drops it, as G does (`drop`, the same action). The press switches to
+  that slot at once as a tap does, so the drop is the gun in hand: a long
+  press on another slot draws it and drops it. The pad checks the time on
+  each command built (`sent()`), no timers; `onLong` (main.js) gives a haptic
+  tick (`navigator.vibrate`, Android) and "Dropped <gun>" in the feed. The
+  knife (`melee`) isn't dropped (arsenal.drop), so no word either.
+- **SWAP / TAKE**: looking at a floor weapon USE would take (`AimedItem`, as
+  the server picks it; rounds.js `take`), a button over the ammo says
+  `SWAP <gun>` (its slot is full: ours goes to the floor where it lay) or
+  `TAKE <gun>`; a tap is USE. It replaces the HUD's "USE: take" hint on touch.
+
 ## Driving
 
 Seated in a car (any map, any type, boats' and hovercraft's too: `me.car`),
@@ -183,6 +197,8 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   holds, no hint)
   (`deviceMotion` in testapi). The testapi state's `touch` has what the layer
   holds and shows (`captured`: the touch capture, `aimHint`: the hint's text), `touch.overflow` the panels that don't fit the screen.
+- `touch-drop`: SWAP on de_slop's Code Review, a long press on the slot drops
+  it (not at 200 ms), a quick tap doesn't.
 - `touch-drive`: the drive layout on rc_infinite_loop and rc_ci_pipeline:
   boarding by USE, the pedals and arrows sliding, OUT; each steer mode picked
   in Options and driven through the first corner by the scripted thumb

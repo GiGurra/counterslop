@@ -1004,7 +1004,7 @@ export function mountHud(el, actions) {
       ${s.matchEnd && html`<${MatchEnd} s=${s} />`}
       ${s.work && html`<div class="work"><div class="work-label">${s.work.other ? `${s.work.other}: ` : ""}${WORK_LABEL[s.work.kind] ?? "git push --force origin main…"}</div>
         <div class="work-bar ${s.work.kind}"><i style=${{ width: `${s.work.pr * 100}%` }}></i></div></div>`}
-      ${s.hint && !s.work && html`<div class="bomb-hint">${s.hint}</div>`}
+      ${s.hint && !s.work && !(s.touch && s.take) && html`<div class="bomb-hint">${s.hint}</div>`}
       ${s.boat && s.myTeam !== SPECTATOR && !s.observe && html`<${BoatBadge} b=${s.boat} />`}
       ${s.car && !s.boat && s.myTeam !== SPECTATOR && !s.observe && html`<${CarBadge} c=${s.car} />`}
       ${s.roundEnd && html`<div class="round-end" key=${s.roundEnd.n}>
