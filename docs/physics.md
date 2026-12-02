@@ -1065,7 +1065,13 @@ order, so a result is the full scan's, bit for bit.
 - The loop lap (SAH tree): JS mean 70 -> 65 us a step, p99 161 -> 140; Go 420 -> 392 us
   per 10 steps. Building rc_infinite_loop's world in JS 285 -> 186 ms (a sort's keys
   allocated once a build, not once a node).
-- Still a scan: a gravity frame's world (its boxes rotated: no tree), `standingOn` in it,
-  the wallbang trace (shared, every box along the ray in order), the editor's and MCP's
-  picks (no hot path).
+- A gravity frame's world (its boxes rotated) has its own tree (`TestFrameTreeIsScan`);
+  the bots' floor walk (`floorAlong`) asks the map tree per sample.
+- A shot's walls (`WallTraceIn`, the server's ray and the client's tracer) over the map
+  tree: the boxes on the ray are sorted by entry, then index, so any candidate order gives
+  the scan's walls (`TestWallTraceTreeIsScan`). gs_megabyte 16 -> 1.1 us a trace.
+- Movers stay dynamic, but each one's sweep (`MoverSweep`, the map's data alone) is worked
+  out once per world (`sweepMovers`), not for every body every sub-step: a 10-bot
+  cq_moonshot match (47 movers) 465 -> 257 us a tick (628 before the tree).
+- Still a scan: the map editor's and the MCP's picks (no hot path).
 
