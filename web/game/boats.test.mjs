@@ -155,3 +155,32 @@ test("a moving boat's outboard plays near the listener (revs from its speed), st
 test("the wake: foam behind a moving boat only", () => {
   assert.ok(boatParts({ pos: [0, 0, 0], speed: 8 }).length > boatParts({ pos: [0, 0, 0], speed: 0 }).length + 10);
 });
+
+// On the remotes' clock a boat is drawn between the snapshots around the tick
+// drawn (as cars.js carAt), and each remote seated in it (the snapshot's
+// boat "s": rider id per seat) at its seat of the boat as drawn: the boat is
+// its riders' frame, no gap at speed. Dead-reckoned ahead, the boat ran up to
+// 0.15 s (1.6 m at 11 m/s) ahead of its passengers (tk_a2d0183b).
+test("boats on the remotes' clock: drawn between snapshots, remote riders in their seats as drawn", () => {
+  let t = 0;
+  const b = createBoats({ clock: () => t });
+  const at = (z, s) => ({ id: 1, p: [-12, -0.6, z], y: 0, v: [0, 0, -10], s });
+  b.ingest([at(8, [7, 9])], 1000, 100);
+  b.ingest([at(7, [7, 9])], 1100, 110);
+  t = 105;
+  const d = b.drawnAt(1150)[0];
+  assert.deepEqual(d.p, [-12, -0.6, 7.5]);
+  const players = [{ id: 7, p: [0, 0, 0] }, { id: 9, p: [0, 0, 0] }, { id: 3, p: [1, 2, 3] }];
+  b.seat(players, 1150);
+  for (const [i, id] of [[0, 7], [1, 9]]) {
+    const want = SeatWorld({ pos: [-12, -0.6, 7.5], yaw: 0 }, i);
+    assert.ok(players.find((r) => r.id === id).p.every((v, k) => Math.abs(v - want[k]) < 1e-9), `rider ${id} in seat ${i}`);
+  }
+  assert.deepEqual(players[2].p, [1, 2, 3], "not aboard: untouched");
+  // A seat that changed between the two snapshots (getting in or out): not placed.
+  b.ingest([at(6, [7, 0])], 1200, 120);
+  t = 115;
+  const r9 = { id: 9, p: [5, 5, 5] };
+  b.seat([r9], 1250);
+  assert.deepEqual(r9.p, [5, 5, 5]);
+});

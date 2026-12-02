@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -328,5 +329,52 @@ func TestDeckCarriedByTheBoat(t *testing.T) {
 	}
 	if p.ride != b.ID || p.deck.Pos != (sim.Vec3{0.3, sim.DeckTop, 0}) || p.body.Pos != sim.DeckWorld(&b.sim, p.deck.Pos) || Vec3(p.body.Pos) != p.Pos || p.body.Vel != b.sim.Vel {
 		t.Fatalf("not carried: deck %+v body %v vel %v, boat %v", p.deck, p.body.Pos, p.body.Vel, b.sim.Pos)
+	}
+}
+
+// A boat's seats go out in the snapshot (Boat.Seats: rider id per seat), and a
+// shot rewinds each seated rider into its seat of the boat as rewound (the
+// history keeps the boats as sent, BoatsAt as boats.js boatAt), where its
+// client draws them: at 10 m/s the rider's own interpolation and the boat's
+// drifted apart; turning, a rider lerped on its own cuts the arc its seat
+// goes round (tk_a2d0183b).
+func TestBoatRidersRewoundInTheirSeats(t *testing.T) {
+	s := harborServer(t)
+	p := s.join("10.0.9.1")
+	p.ready, p.Team = true, content.Vibe
+	s.teleport(p, Vec3{-12, 0, 10.5}, 0, false, 0)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b := s.boats[0]
+	s.sit(p, b, 1)
+	s.tickBoats(0)
+	if len(b.Seats) != BoatSeats || b.Seats[1] != p.ID || b.Seats[0] != 0 {
+		t.Fatalf("seats %v, want %d in seat 1", b.Seats, p.ID)
+	}
+	if j := string(s.boatsJSON()); !strings.Contains(j, fmt.Sprintf(`"s":[0,%d,0]`, p.ID)) {
+		t.Fatalf("the snapshot's boats: %s", j)
+	}
+	s.history = History{}
+	s.recordHistory()
+	seen := float64(s.tick)
+	for range 3 { // 10 m/s ahead (-z): 0.1 m a tick, turning (a seat off its centre line goes round an arc)
+		s.tick++
+		b.sim.Pos[2] -= 0.1
+		b.sim.Yaw += 0.3
+		b.sync()
+		s.tickBoats(0)
+		s.recordHistory()
+	}
+	at := seen + 1.5
+	bp := s.history.BoatsAt(at)[b.ID]
+	if math.Abs(bp.Pos[2]-(8-0.15)) > 1e-9 {
+		t.Fatalf("the boat rewound to z %v, want %v", bp.Pos[2], 8-0.15)
+	}
+	want := SeatWorld(&sim.Boat{Pos: sim.Vec3(bp.Pos), Yaw: bp.Yaw}, 1)
+	got := s.shotPosesAt(at, 0)[p.ID].Pos
+	for i := range 3 {
+		if math.Abs(got[i]-want[i]) > 1e-9 {
+			t.Fatalf("the rider rewound at %v, want its seat %v", got, want)
+		}
 	}
 }

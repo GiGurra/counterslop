@@ -507,14 +507,14 @@ const ROUND_HUD = { feed: [], roundEnd: null, dmgReport: null, halftime: null, m
 // A seek: the world is rebuilt from the snapshots before the target.
 function replayReset() {
   lastSnapTick = testCtl.snapTick = -1; lastRound = null;
-  remotes.clear(); cars.clear(); known.clear();
+  remotes.clear(); cars.clear(); boats.clear(); known.clear();
   bursts.length = 0; damageNumbers.length = 0; impacts.length = 0; items = [];
   hud.set(ROUND_HUD);
 }
 function stopReplay(toMenu = true) {
   if (!replay) return;
   replay = null;
-  remotes.setPlayhead(null); remotes.clear(); cars.clear(); known.clear();
+  remotes.setPlayhead(null); remotes.clear(); cars.clear(); boats.clear(); known.clear();
   me = null; myId = 0; myTeam = ""; lastSnapTick = testCtl.snapTick = -1;
   if (input.locked) input.unlock();
   hud.set({ ...ROUND_HUD, replay: null, replayMarks: null, replayNotes: null, players: [], observe: null, ...(toMenu ? { screen: "menu" } : {}) });
@@ -601,7 +601,7 @@ function onServerMsg(m) {
       hud.set({ connected: false, admin: false }); // admin_login lasts one connection; the next cvars message says again
       if (replay) break; // the socket a replay closed: the replay's world stays
       con.print("connection lost", "warn");
-      remotes.clear(); cars.clear(); known.clear();
+      remotes.clear(); cars.clear(); boats.clear(); known.clear();
       break;
     case "welcome":
       lastSnapTick = testCtl.snapTick = -1; lastAck = -1; // a new connection (maybe a restarted server): ticks start over
@@ -670,7 +670,7 @@ function onServerMsg(m) {
       if (m.pose) break;
       items = m.items || [];
       nades.ingest(m.nades, now, m.tick != null ? m.tick * simDt : undefined);
-      boats.ingest(m.boats, now);
+      boats.ingest(m.boats, now, m.tick);
       cars.ingest(m.cars, now, m.tick);
       segfault.noteCars(m.cars, now); // who drove what: a driver's fall takes the car with them
       carGear.ingest(m.gear, now, m.tick != null ? m.tick * simDt : undefined);
@@ -909,7 +909,7 @@ function onServerMsg(m) {
       prof.begin("light"); remoteMuzzleLight(m.id, m.w); prof.end();
       if (fx.last) (FIRE_SOUND[m.w] || sfx.pew)(spatial(fx.last));
       prof.begin("debris");
-      { const t = performance.now(); debris.remoteShot(m, WEAPONS[m.w], cars.seat(remotes.sample(t), t).find((r) => r.id === m.id)); }
+      { const t = performance.now(); debris.remoteShot(m, WEAPONS[m.w], seated(remotes.sample(t), t).find((r) => r.id === m.id)); }
       prof.end();
       break;
     }
@@ -972,7 +972,9 @@ function fallCam(p, yaw) {
 const segfault = createSegfault({ sfx, spatial, light: (f) => fxLight(f), reduceFlash: () => settings.get().cl_reduce_flash,
   bodyParts: (r) => { const q = r.team ? r : roster?.find((x) => x.id === r.id); return q ? playerParts({ id: q.id, team: q.team, p: r.p, yaw: q.yaw || 0, pitch: 0, rgb: hexRgb(q.color), time: 0, crouch: 0 }) : []; } });
 const cars = createCars({ engine: (sp, kind) => sfx.carEngine(sp, kind), spatial: (p) => spatial(p), sfx, clock: (now) => remotes.drawTick(now), reduceFlash: () => settings.get().cl_reduce_flash }); // the map's cars (cars.js: on the remotes' clock, their drivers in the seats; ours drawn where we predict it; their engines)
-const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p) });
+const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spatial(p), clock: (now) => remotes.drawTick(now) }); // on the remotes' clock, their riders in the seats (boats.js)
+// Remotes as drawn at now seated: drivers in their cars, riders in their boats (both drawn on the remotes' clock).
+const seated = (list, now) => boats.seat(cars.seat(list, now), now);
 const radar = createRadar();
 // Bullet holes and casings for the round, with their sounds (anyone's, near us).
 const debris = createDebris({
@@ -1401,7 +1403,7 @@ function shoot(w, now, wire) {
   muzzleLight(w.id, eyePos(), vy, vp, true, frameOf(me.grav));
   const spread = shotSpread();
   const eye = eyePos();
-  const seen = alive(cars.seat(remotes.sample(now), now)); // as drawn: drivers in their seats
+  const seen = alive(seated(remotes.sample(now), now)); // as drawn: drivers in their seats
   const [yaw0, pitch0] = recoilAngles(vy, vp, recoilOffset(w.recoil?.pattern, arsenal.shotIdx), recoilScale());
   const angles = shotAngles(yaw0, pitch0, spread, (Math.imul(myId, 2654435761) ^ cmdSeq) >>> 0, w.pellets);
   let shotRay = null;
@@ -1851,7 +1853,7 @@ function fxLight(f) {
 }
 function remoteMuzzleLight(id, w) {
   prof.begin("sample");
-  const now = performance.now(), r = cars.seat(remotes.sample(now), now).find((x) => x.id === id);
+  const now = performance.now(), r = seated(remotes.sample(now), now).find((x) => x.id === id);
   prof.end();
   if (r) muzzleLight(w, above(r.p, r.gv | 0, r.c ? EYE_CROUCH : EYE), r.yaw, r.pitch, false, frameOf(r.gv));
 }
@@ -2172,7 +2174,7 @@ function render(now, alpha, latch, dt = 0) {
     const zoom = arsenal.scoped && arsenal.weapon()?.scope;
     drawCrosshair(shotCone({ camYaw: yaw, camPitch: pitch, yaw: aimYaw, pitch: aimPitch, spread: shotSpread(), fov: zoom ? zoom.fov : BASE_FOV, h: canvas.clientHeight || innerHeight }), dt);
   } else if (map && observing()) {
-    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar, haze: camHaze } = observer.view(bodies(cars.seat(remotes.sample(now), now)), map, dt));
+    ({ eye, yaw, pitch, frame = null, follow: watched, first: watchFirst, far: camFar, haze: camHaze } = observer.view(bodies(seated(remotes.sample(now), now)), map, dt));
     if (TEST) specCamProbe(watched, watchFirst, eye, frame, now);
     drawCrosshair({ x: 0, y: 0, r: 0, reach: 0 }, dt); // first-person follow: their spread isn't ours to know; a resting crosshair
   } else {
@@ -2196,7 +2198,7 @@ function render(now, alpha, latch, dt = 0) {
   prof.end();
 
   prof.begin("remotes"); // remote players: positions interpolated by the network clock, animation from the sim
-  const sampled = cars.seat(remotes.sample(now, moverTime(now, alpha)), now); // riders of a mover (a ship's cabin): in its frame, where the mover is drawn (net.js frames); drivers in their cars' seats as drawn (cars.js)
+  const sampled = seated(remotes.sample(now, moverTime(now, alpha)), now); // riders of a mover (a ship's cabin): in its frame, where the mover is drawn (net.js frames); drivers in their cars' seats, riders in their boats' as drawn (cars.js, boats.js)
   if (TEST) testCtl.drawn = { t: moverTime(now, alpha), remotes: sampled }; // what was drawn, on which movers' clock (rideStart's watch)
   const players = alive(sampled).map((r) => {
     const fx = fxFor(r.id);

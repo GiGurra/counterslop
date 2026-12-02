@@ -14,10 +14,14 @@ import (
 
 // Boat is one boat as everyone sees it.
 type Boat struct {
-	ID     int      `json:"id" net:"cold"`
-	Pos    Vec3     `json:"p" net:"hot,mm"`
-	Yaw    Angle    `json:"y" net:"hot,angle"`
-	Vel    Vec3     `json:"v" net:"hot,mm"` // the client draws it ahead of the snapshot by this
+	ID  int   `json:"id" net:"cold"`
+	Pos Vec3  `json:"p" net:"hot,mm"`
+	Yaw Angle `json:"y" net:"hot,angle"`
+	Vel Vec3  `json:"v" net:"hot,mm"` // the client draws it ahead of the snapshot by this
+	// Seats: who sits in each seat (player id; 0: empty), BoatSeats long when
+	// anyone does (nil: nobody): the client seats remote riders in the boat
+	// as drawn (boats.js seat), as cars.js its drivers (tk_a2d0183b).
+	Seats  []int    `json:"s,omitempty" net:"hot"`
 	sim    sim.Boat `net:"-"`
 	start  sim.Boat `net:"-"` // as this tick started: what its deck's commands stand on (whoever's command ran first)
 	spawn  int      `net:"-"` // its start in Map.Boats
@@ -74,7 +78,24 @@ func (s *Server) tickBoats(dt float64) {
 	}
 	for _, b := range s.boats {
 		b.start = b.sim
+		b.Seats = s.boatSeats(b)
 	}
+}
+
+// boatSeats is who sits in each of b's seats (Boat.Seats; nil: nobody):
+// the living seated riders (not those standing on its deck).
+func (s *Server) boatSeats(b *Boat) []int {
+	var out []int
+	for _, p := range s.ordered() {
+		if p.ride != b.ID || p.seat < 0 || p.seat >= BoatSeats || p.Dead || p.body == nil {
+			continue
+		}
+		if out == nil {
+			out = make([]int, BoatSeats)
+		}
+		out[p.seat] = p.ID
+	}
+	return out
 }
 
 // boatsJSON is the boats for the snapshot ("boats":[...]; nothing on a map without).

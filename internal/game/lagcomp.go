@@ -28,6 +28,63 @@ type histFrame struct {
 	poses  map[int]PoseState
 	frames map[int]framePos // the riders of a mover: their frame and place in it (Player.Frame, Local)
 	cars   map[int]carPose  // the cars as sent (cars.go Car: what clients draw, interpolated: web/game/cars.js carAt)
+	boats  map[int]boatPose // the boats as sent (boats.go Boat; web/game/boats.js boatAt)
+}
+
+// boatPose is a boat's place, heading and seats as a snapshot sent them.
+type boatPose struct {
+	Pos   Vec3
+	Yaw   float64
+	Seats []int
+	// Reseat: per seat, its rider changed between the two snapshots it is
+	// rewound between (boats.js boatAt reseat): not placed.
+	Reseat []bool
+}
+
+// BoatsAt is every boat's pose at fractional tick t, between the two
+// snapshots around it as web/game/boats.js boatAt draws them (position
+// linearly, yaw the short way; farther apart than carTeleportSpeed per tick:
+// the later one; clamped to the oldest and newest). nil: none.
+func (h *History) BoatsAt(t float64) map[int]boatPose {
+	n := len(h.frames)
+	if n == 0 {
+		return nil
+	}
+	i := sort.Search(n, func(i int) bool { return float64(h.frames[i].tick) >= t })
+	a, b := h.frames[n-1], h.frames[n-1]
+	switch {
+	case i == 0:
+		a, b = h.frames[0], h.frames[0]
+	case i < n:
+		a, b = h.frames[i-1], h.frames[i]
+	}
+	k := 1.0
+	if b.tick > a.tick {
+		k = math.Max(0, math.Min(1, (t-float64(a.tick))/float64(b.tick-a.tick)))
+	}
+	out := make(map[int]boatPose, len(b.boats))
+	for id, pb := range b.boats {
+		pa, ok := a.boats[id]
+		g := float64(carTeleportSpeed * float64(max(b.tick-a.tick, 1)))
+		if !ok || dist2(pa.Pos, pb.Pos) > float64(g*g) {
+			out[id] = pb
+			continue
+		}
+		p := boatPose{Yaw: lerpAngle(pa.Yaw, pb.Yaw, k), Seats: pb.Seats}
+		for j := range 3 {
+			p.Pos[j] = pa.Pos[j] + float64((pb.Pos[j]-pa.Pos[j])*k)
+		}
+		for j, id := range pb.Seats {
+			if j >= len(pa.Seats) || pa.Seats[j] != id {
+				if p.Reseat == nil {
+					p.Reseat = make([]bool, len(pb.Seats))
+				}
+				p.Reseat[j] = true
+			}
+		}
+		out[id] = p
+	}
+	return out
 }
 
 // carPose is a car's place and heading as a snapshot sent it (what its box
@@ -296,6 +353,19 @@ func (s *Server) recordHistory() {
 		}
 		s.history.frames[len(s.history.frames)-1].cars = cars
 	}
+	if len(s.boats) > 0 { // the boats as this snapshot sends them (mm, Angle)
+		boats := make(map[int]boatPose, len(s.boats))
+		for _, b := range s.boats {
+			var p boatPose
+			for i := range 3 {
+				p.Pos[i] = math.Round(b.sim.Pos[i]*1000) / 1000
+			}
+			p.Yaw = math.Round(b.sim.Yaw*1e4) / 1e4
+			p.Seats = b.Seats
+			boats[b.ID] = p
+		}
+		s.history.frames[len(s.history.frames)-1].boats = boats
+	}
 }
 
 // rewindTick is the tick a shot is traced at: the shooter's view tick, no
@@ -328,9 +398,28 @@ func (s *Server) posesAt(vt, ft float64) map[int]PoseState {
 func (s *Server) shotPosesAt(vt, ft float64) map[int]PoseState {
 	out := s.posesAt(vt, ft)
 	if out != nil {
-		s.seatRewound(out, s.history.CarsAt(s.rewindTick(vt)))
+		t := s.rewindTick(vt)
+		s.seatRewound(out, s.history.CarsAt(t))
+		seatBoatRiders(out, s.history.BoatsAt(t))
 	}
 	return out
+}
+
+// seatBoatRiders puts each seated boat rider of poses in its seat of its
+// boat as rewound (boats), as the client draws a remote rider (boats.js
+// seat: SeatWorld of the boat as drawn); not while its seat changed between
+// the two snapshots (tk_a2d0183b).
+func seatBoatRiders(poses map[int]PoseState, boats map[int]boatPose) {
+	for _, bp := range boats {
+		for i, id := range bp.Seats {
+			ps, ok := poses[id]
+			if id == 0 || !ok || i < len(bp.Reseat) && bp.Reseat[i] {
+				continue
+			}
+			ps.Pos = Vec3(SeatWorld(&sim.Boat{Pos: sim.Vec3(bp.Pos), Yaw: bp.Yaw}, i))
+			poses[id] = ps
+		}
+	}
 }
 
 // seatRewound puts each driver of poses in the seat of its car as rewound
