@@ -464,15 +464,16 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   // The casings into a depth pass (r_casing_shadows, engine/instanced.js BIT_DEPTH_VS): one
   // instanced draw. v: the view's matrix, cull: [x, y, z, range] of a light (null: all).
   const bitDepthProg = program("bit-depth", BIT_DEPTH_VS, DEPTH_FS, { buffers: [{ stride: 12, attrs: { aPos: 0 } }, { stride: 32, step: "instance", attrs: { aA: 0, aB: 16 } }] });
-  const bitDepth = { draws: 0, casings: 0 };
+  const bitDepth = { draws: 0, casings: 0, ver: null }; // ver: the casters' ring version the depth draws were given
   // pull: the sun's [x, y, z, metres] or a point light's pointPull (instanced.js).
   function depthBits(pass, m, v, st, cull = null, pull = null) {
     if (!m?.bits?.count || !m.kinds) return;
+    bitDepth.ver = m.bits.version;
     bitDepthProg.set("uVP", v);
     bitDepthProg.set("uKDim", kindUniforms(m.kinds).dims);
     bitDepthProg.set("uCull", cull ?? [0, 0, 0, 0]);
     bitDepthProg.set("uPull", pull ?? [0, 0, 0, 0]);
-    if (draw(pass, bitDepthProg, st, { vbufs: [prismB.pos, ringBuffer(rings.bits, m.bits)], count: prismMesh.n, instances: m.bits.count })) { bitDepth.draws++; bitDepth.casings += m.bits.count; }
+    if (draw(pass, bitDepthProg, st, { vbufs: [prismB.pos, ringBuffer(rings.cast, m.bits)], count: prismMesh.n, instances: m.bits.count })) { bitDepth.draws++; bitDepth.casings += m.bits.count; }
   }
   function depthSolids(pass, solids, st) {
     for (const sd of solids) {
@@ -1179,7 +1180,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const decalCorners = buffer(new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]), VB);
   const prismMesh = prism();
   const prismB = { pos: buffer(prismMesh.pos, VB), nrm: buffer(prismMesh.nrm, VB) };
-  const rings = { decals: { buf: null, cap: 0, version: -1 }, bits: { buf: null, cap: 0, version: -1 } };
+  const rings = { decals: { buf: null, cap: 0, version: -1 }, bits: { buf: null, cap: 0, version: -1 }, cast: { buf: null, cap: 0, version: -1 } }; // cast: the casters' own (writeBuffer runs before the whole submit: drawing's and the shadows' rings in one buffer would race)
   const markStats = { decals: 0, bits: 0, draws: 0 };
   function ringBuffer(r, ring) {
     if (r.cap < ring.data.byteLength) {
@@ -1254,7 +1255,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     fl.update(f.dynNow, f.eye);
     prof.end();
     const cast = f.shadowMarks || f.marks, casings = opts.casingShadows && cast?.bits ? cast : null; // r_casing_shadows: into every shadow (shadowMarks: those within r_casing_shadow_dist / _max)
-    bitDepth.draws = bitDepth.casings = 0;
+    bitDepth.draws = bitDepth.casings = 0; bitDepth.ver = null;
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapB ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
     if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
@@ -1378,7 +1379,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       lateCompiles: [...lateCompiles],
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
-      marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
+      marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings, depthStale: bitDepth.ver !== null && rings.cast.version !== bitDepth.ver }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       ...(PT ? rtStatsOf() : {}),
       uniformKB: Math.round(arena.used / 1024), gpuErrors: [...errors], shaderErrors: progs.filter((p) => p.failed).map((p) => `${p.name}: ${p.failed}`), deviceLost: lost,

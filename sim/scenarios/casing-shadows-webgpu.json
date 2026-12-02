@@ -719,7 +719,12 @@
    "args": [
     {
      "casingCasters": 32,
-     "gfx.casingShadows": true
+     "gfx.casingShadows": true,
+     "gfx.casingDepthStale": false,
+     "gfx.casingDepthCasings": [
+      ">",
+      0
+     ]
     }
    ]
   },
@@ -751,7 +756,8 @@
      "casingCasters": [
       ">",
       0
-     ]
+     ],
+     "gfx.casingDepthStale": false
     }
    ]
   },

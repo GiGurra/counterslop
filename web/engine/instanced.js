@@ -267,12 +267,15 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
     inst(ib, 1, 4, 8, 0); inst(ib, 2, 4, 8, 4);
   });
   const mesh = prism();
-  const bits = batch((ib) => {
+  const prismBatch = () => batch((ib) => {
     buf(mesh.pos); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
     buf(mesh.nrm); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, ib);
     inst(ib, 2, 4, 8, 0); inst(ib, 3, 4, 8, 4);
   });
+  // cast: the shadow casters' own instances (r_casing_shadow_dist / _max: a subset of the
+  // drawn ones), so drawing and the shadows don't upload over each other every frame.
+  const bits = prismBatch(), cast = prismBatch();
   // Upload a ring's records when they changed (the whole valid range: slots 0..count).
   function upload(b, ring) {
     if (b.version === ring.version) return;
@@ -328,23 +331,24 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
   // pull: the sun's [x, y, z (toward it), metres], a point light's pointPull.
   // Leaves its program in use: the caller rebinds its own. Returns whether it drew.
   let depthProg = null;
-  const depth = { draws: 0, casings: 0 };
+  const depth = { draws: 0, casings: 0, ver: null };
   function drawDepth(m, vp, cull = null, pull = null) {
     if (!m?.bits?.count || !m.kinds) return false;
     if (!depthProg) depthProg = program(gl, BIT_DEPTH_VS, DEPTH_FS);
-    upload(bits, m.bits);
+    upload(cast, m.bits);
+    depth.ver = m.bits.version;
     gl.useProgram(depthProg);
     gl.uniformMatrix4fv(loc(gl, depthProg, "uVP"), false, vp);
     gl.uniform2fv(loc(gl, depthProg, "uKDim[0]"), kindUniforms(m.kinds).dims);
     gl.uniform4f(loc(gl, depthProg, "uCull"), cull?.[0] ?? 0, cull?.[1] ?? 0, cull?.[2] ?? 0, cull?.[3] ?? 0);
     gl.uniform4f(loc(gl, depthProg, "uPull"), pull?.[0] ?? 0, pull?.[1] ?? 0, pull?.[2] ?? 0, pull?.[3] ?? 0);
-    gl.bindVertexArray(bits.vao);
+    gl.bindVertexArray(cast.vao);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, mesh.n, m.bits.count);
     gl.bindVertexArray(null);
     depth.draws++; depth.casings += m.bits.count;
     return true;
   }
   // This frame's depth draws and the casings they drew (resetDepth at the frame's start).
-  const resetDepth = () => { depth.draws = depth.casings = 0; };
-  return { draw, drawDepth, resetDepth, stats: () => ({ ...stats, depthDraws: depth.draws, depthCasings: depth.casings }) };
+  const resetDepth = () => { depth.draws = depth.casings = 0; depth.ver = null; };
+  return { draw, drawDepth, resetDepth, stats: () => ({ ...stats, depthDraws: depth.draws, depthCasings: depth.casings, depthStale: depth.ver !== null && cast.version !== depth.ver }) };
 }

@@ -2129,7 +2129,7 @@ export function installTestApi(g) {
           dynShadows, dynShadowBudget, dynShadowRenders, dynShadowMapDraws, dynShadowSize, // their cube shadows: in use, budget, renders, map draws (all faces), texels per face
           dynFlood, dynLightsUnshadowed, // r_dynflood; without it, lights not drawn for want of a shadow slot
           beltSteps, // mover boxes (escalator treads) drawn (engine/movers.js)
-          casingShadows: !!casingShadows, casingDepthDraws: marks?.depthDraws ?? 0, casingDepthCasings: marks?.depthCasings ?? 0, lightShadowCasingRebakes: lightShadowCasingRebakes ?? 0, lightShadowMoverLamps: lightShadowMoverLamps ?? 0, lightShadowMoverRenders: lightShadowMoverRenders ?? 0, // r_casing_shadows: the casings' depth draws last frame (sun cascades, lamp tiles, muzzle cubes), lamps baked again for them; movers: lamps with one in range now (live every frame), their redraws so far
+          casingShadows: !!casingShadows, casingDepthDraws: marks?.depthDraws ?? 0, casingDepthCasings: marks?.depthCasings ?? 0, casingDepthStale: !!marks?.depthStale, lightShadowCasingRebakes: lightShadowCasingRebakes ?? 0, lightShadowMoverLamps: lightShadowMoverLamps ?? 0, lightShadowMoverRenders: lightShadowMoverRenders ?? 0, // r_casing_shadows: the casings' depth draws last frame (sun cascades, lamp tiles, muzzle cubes), lamps baked again for them; movers: lamps with one in range now (live every frame), their redraws so far
           mapLoadMs, mapLoading, // where the last map load's time went; still compiling (engine/gl.js)
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
