@@ -23,9 +23,11 @@ raw=$(mktemp)
 #     cover-ai-*.out (a statement counts as covered if any run covered it).
 long='^(TestAI|TestRideRealtime|TestBotRuns)'
 # The slowest of the rest (~2 min of the package's ~3 sequential: every sim/case
-# through the server, delta vs json, server vs client, spawn and site searches):
+# through the server, delta vs json, server vs client, spawn and site searches;
+# then the parallel per-map/per-track bot walks and drives and the car
+# prediction under timing faults, ~2 CPU-min, the tail of test's go test):
 # CI runs them as test-ai's third shard, beside test, to keep CI under 5 min.
-slow='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart)$'
+slow='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart|TestCarPredictionRealtime|TestBotsTakePickupsEveryTrack|TestBotsWalkFromEverySpawn|TestBotsRaceEveryTrack|TestBotsDriveEveryCar|TestDefuserReachesEveryPlant)$'
 gamepkg=github.com/gigurra/counterslop/internal/game
 part=${COVERAGE_PART:-all}
 # go test's own timeout (default 10 min) times internal/game out on a loaded box;
