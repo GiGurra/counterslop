@@ -29,6 +29,7 @@ const (
 	carSub       = 8    // sub-steps per step (fixed: Go and JS always take the same path)
 	carProbeFace = 0.5  // the least cosine between a wheel's probe and the face it finds
 	carProbeUp   = 0.5  // m: the wheel probes start this far over the wheel's travel
+	carNearSlack = 1.0  // m: carNear's box past the car's reach and its speed's travel in a step
 	carComY      = 0.4  // of the car's height: its centre of mass over its floor point (Pos)
 	carBump      = 10.0 // the bump stop past the travel: this many times the spring
 	carBoostA    = 70.0 // m/s²: a boost pad's push (Car.Pad: it lasts carPadTime after the pad)
@@ -165,9 +166,11 @@ func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 		c.Q = QuatYPR(c.Yaw, c.Pitch, c.Roll)
 	}
 	h := dt / carSub
+	w.carNear(sp, c, dt)
 	for range carSub {
 		w.stuntStep(sp, c, in, h)
 	}
+	w.clearNear()
 	carAngles(c)
 	_, up, _ := CarAxes(c)
 	c.YawVel = vDot(c.W, up)
@@ -175,6 +178,39 @@ func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 		c.Flip += dt
 	} else {
 		c.Flip = 0
+	}
+}
+
+// carNear sets the trees' near caches (spatial.SetNear) to a box round the
+// car that holds what its sub-steps ask for (its wheels' rays, its body's
+// points) unless it moves farther than at its speed plus carNearSlack in
+// the step: one walk of each tree a step, not one per ray and point
+// (tk_e0f5da32). Exact either way: a query outside the box walks the tree.
+func (w *World) carNear(sp *CarSpec, c *Car, dt float64) {
+	if w.BoxTree == nil && w.HullTree == nil {
+		return
+	}
+	// Every point a query reaches, from c.Pos in any orientation: within the
+	// sum of its offsets along the car's axes (each axis a unit vector).
+	lift := float64(math.Max(0, float64(sp.Size[2]/2)-float64(sp.Wheelbase/2)) * carApproach)
+	r := float64(sp.Size[0]/2) + float64(sp.Size[2]/2) + float64(sp.Wheelbase/2) + float64(sp.Track/2) + sp.Ride + sp.Size[1] + lift + sp.Travel + carProbeUp + carSag(sp)
+	r += float64(vLen(c.Vel)*dt) + carNearSlack
+	p := c.Pos
+	if w.BoxTree != nil {
+		w.BoxTree.SetNear(p[0]-r, p[1]-r, p[2]-r, p[0]+r, p[1]+r, p[2]+r)
+	}
+	if w.HullTree != nil {
+		w.HullTree.SetNear(p[0]-r, p[1]-r, p[2]-r, p[0]+r, p[1]+r, p[2]+r)
+	}
+}
+
+// clearNear drops the trees' near caches (carNear's).
+func (w *World) clearNear() {
+	if w.BoxTree != nil {
+		w.BoxTree.ClearNear()
+	}
+	if w.HullTree != nil {
+		w.HullTree.ClearNear()
 	}
 }
 

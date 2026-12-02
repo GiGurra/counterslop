@@ -175,3 +175,72 @@ func BenchmarkOverlap(b *testing.B) {
 		tr.Overlap(c, Vec3{c[0] + 1, c[1] + 2, c[2] + 1})
 	}
 }
+
+// The near cache changes no result: every Overlap and Ray query, inside its
+// box or out, gives the items (and their order) the walk gives without it
+// (tk_e0f5da32); a query inside actually takes the cached path.
+func TestNearIsTheWalk(t *testing.T) {
+	r := rand.New(rand.NewSource(7))
+	got := func(tr *Tree, n int) []int { return append([]int(nil), tr.Buf[:n]...) }
+	same := func(a, b []int) bool {
+		if len(a) != len(b) {
+			return false
+		}
+		for i := range a {
+			if a[i] != b[i] {
+				return false
+			}
+		}
+		return true
+	}
+	for _, n := range []int{0, 1, 5, 300, 2000} {
+		lo, hi := randItems(r, n)
+		plain, cached := Build(lo, hi), Build(lo, hi)
+		inside := 0
+		for round := 0; round < 40; round++ {
+			var c Vec3
+			for x := range 3 {
+				c[x] = r.Float64()*200 - 100
+			}
+			if round%4 == 0 {
+				c = Vec3{5, c[1], 5} // the stacked column
+			}
+			e := 2 + r.Float64()*15
+			cached.SetNear(c[0]-e, c[1]-e, c[2]-e, c[0]+e, c[1]+e, c[2]+e)
+			for q := 0; q < 60; q++ {
+				var a, b, o, d Vec3
+				s := e * 1.3 // some inside the cache's box, some across its edge
+				for x := range 3 {
+					m, h := c[x]+(r.Float64()*2-1)*s, r.Float64()*e*0.3
+					if q%5 == 0 {
+						h = 0
+					}
+					a[x], b[x] = m-h, m+h
+					o[x], d[x] = c[x]+(r.Float64()*2-1)*s, r.Float64()*2-1
+				}
+				if q%7 == 0 {
+					d = Vec3{0, -1, 0} // a wheel's ray, straight down
+				}
+				l := math.Sqrt(d[0]*d[0] + d[1]*d[1] + d[2]*d[2])
+				d = Vec3{d[0] / l, d[1] / l, d[2] / l}
+				maxT := r.Float64() * e
+				if cached.inNear(a[0], a[1], a[2], b[0], b[1], b[2]) {
+					inside++
+				}
+				if w, g := got(plain, plain.Overlap(a, b)), got(cached, cached.Overlap(a, b)); !same(w, g) {
+					t.Fatalf("n %d: Overlap %v..%v near %v: %v, the walk %v", n, a, b, cached.nearB, g, w)
+				}
+				if w, g := got(plain, plain.Ray(o, d, maxT)), got(cached, cached.Ray(o, d, maxT)); !same(w, g) {
+					t.Fatalf("n %d: Ray %v %v %v near %v: %v, the walk %v", n, o, d, maxT, cached.nearB, g, w)
+				}
+			}
+		}
+		cached.ClearNear()
+		if cached.inNear(0, 0, 0, 0, 0, 0) {
+			t.Fatal("ClearNear left the cache on")
+		}
+		if inside < 500 {
+			t.Fatalf("n %d: only %d queries inside the near box: the cached path untested", n, inside)
+		}
+	}
+}

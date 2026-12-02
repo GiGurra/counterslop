@@ -45,13 +45,49 @@ type Tree struct {
 	rmax                   float64
 	key                    []float64 // sortBy's, while building
 	nb, ib                 []float64 // the nodes' and the items' bounds flat (lo x y z, hi x y z: 6 each): the queries read these
+	// The near cache (SetNear): the items whose bounds meet the box
+	// nearB (lo x y z, hi x y z), ascending; a query inside that box filters
+	// them instead of walking the tree. nearOn: the cache is set.
+	near   []int
+	nearB  [6]float64
+	nearN  int
+	nearOn bool
+}
+
+// SetNear caches the items whose bounds meet the box l..h (within Margin):
+// until ClearNear (or the next SetNear), an Overlap, OverlapBox or Ray query
+// whose box (a ray: its segment's widened bounds) lies inside l..h takes its
+// items from them, the same items in the same order as the walk (an item
+// meeting a box inside l..h meets l..h), without the walk. For many small
+// queries in one place: a car's sub-steps, each asking for its wheels' rays
+// and its body's points (tk_e0f5da32). A query outside walks the tree.
+func (t *Tree) SetNear(lx, ly, lz, hx, hy, hz float64) {
+	n := t.sorted(t.OverlapBoxAny(lx, ly, lz, hx, hy, hz))
+	for len(t.near) < n {
+		t.near = append(t.near, 0)
+	}
+	for k := 0; k < n; k++ {
+		t.near[k] = t.Buf[k]
+	}
+	t.nearN = n
+	t.nearB = [6]float64{lx, ly, lz, hx, hy, hz}
+	t.nearOn = true
+}
+
+// ClearNear drops the near cache: every query walks the tree again.
+func (t *Tree) ClearNear() { t.nearOn = false }
+
+// inNear: the box l..h lies inside the near cache's.
+func (t *Tree) inNear(lx, ly, lz, hx, hy, hz float64) bool {
+	b := &t.nearB
+	return t.nearOn && lx >= b[0] && ly >= b[1] && lz >= b[2] && hx <= b[3] && hy <= b[4] && hz <= b[5]
 }
 
 // Build makes the tree over items with bounds lo[i]..hi[i] (len(lo) items).
 // Deterministic: the same bounds give the same tree.
 func Build(lo, hi []Vec3) *Tree {
 	n := len(lo)
-	t := &Tree{Lo: nil, Hi: nil, L: nil, R: nil, Start: nil, Count: nil, Items: make([]int, n), ILo: make([]Vec3, n), IHi: make([]Vec3, n), Buf: nil, stack: nil, ro: Vec3{0, 0, 0}, rd: Vec3{0, 0, 0}, rinv: Vec3{0, 0, 0}, rlo: Vec3{0, 0, 0}, rhi: Vec3{0, 0, 0}, rmax: 0, key: nil, nb: nil, ib: nil}
+	t := &Tree{Lo: nil, Hi: nil, L: nil, R: nil, Start: nil, Count: nil, Items: make([]int, n), ILo: make([]Vec3, n), IHi: make([]Vec3, n), Buf: nil, stack: nil, ro: Vec3{0, 0, 0}, rd: Vec3{0, 0, 0}, rinv: Vec3{0, 0, 0}, rlo: Vec3{0, 0, 0}, rhi: Vec3{0, 0, 0}, rmax: 0, key: nil, nb: nil, ib: nil, near: nil, nearB: [6]float64{0, 0, 0, 0, 0, 0}, nearN: 0, nearOn: false}
 	for i := range n {
 		t.Items[i] = i
 		t.ILo[i] = lo[i]
@@ -218,6 +254,15 @@ func touchesBox(b []float64, k int, lx, ly, lz, hx, hy, hz float64) bool {
 // OverlapBox is Overlap with the box's corners as numbers (no arrays: none
 // made in the generated JS per query).
 func (t *Tree) OverlapBox(lx, ly, lz, hx, hy, hz float64) int {
+	if t.inNear(lx, ly, lz, hx, hy, hz) { // the near cache's items, already ascending
+		n := 0
+		for k := 0; k < t.nearN; k++ {
+			if i := t.near[k]; touchesBox(t.ib, i, lx, ly, lz, hx, hy, hz) {
+				n = t.take(n, i)
+			}
+		}
+		return n
+	}
 	return t.sorted(t.OverlapBoxAny(lx, ly, lz, hx, hy, hz))
 }
 
@@ -253,6 +298,18 @@ func (t *Tree) OverlapBoxAny(lx, ly, lz, hx, hy, hz float64) int {
 // Ray puts the items whose bounds the segment o + s·d, s in [0, maxT], meets
 // (bounds widened by Margin) into Buf, ascending, and returns how many.
 func (t *Tree) Ray(o, d Vec3, maxT float64) int {
+	if t.nearOn && len(t.Lo) > 0 {
+		t.rayStart(&o, &d, maxT)
+		if t.inNear(t.rlo[0], t.rlo[1], t.rlo[2], t.rhi[0], t.rhi[1], t.rhi[2]) { // slab needs the segment's bounds to meet an item's: inside the cache's box
+			n := 0
+			for k := 0; k < t.nearN; k++ {
+				if i := t.near[k]; t.slab(t.ib, i) {
+					n = t.take(n, i)
+				}
+			}
+			return n
+		}
+	}
 	return t.sorted(t.RayAny(o, d, maxT))
 }
 
