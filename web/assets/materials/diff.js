@@ -8,7 +8,7 @@ export default {
     if (!s.top) return col * (0.8 + 0.2*aaPulse(s.uv.x*2.0, 0.5, 1.0)); // antialiased (aaStep & co, gen/glsl/patterns.js): MSAA leaves lines drawn inside a face jagged
     vec2 u = s.sz.x >= s.sz.y ? s.uv : s.uv.yx; // along the bridge, across it
     float line = floor(u.x / 0.6);
-    float h = hash(vec2(line, floor(s.world.y) + 3.0));
+    float h = hash(vec2(line, floor(faceIn(s.world, s.n).y) + 3.0));
     vec3 tint = h < 0.4 ? PAL_DIFF_DEL : (h < 0.8 ? PAL_DIFF_ADD : vec3(0.22, 0.23, 0.27));
     col = tint * (0.85 + 0.15*fbm(s.wuv*3.0));
     float gap = aaPulse(u.x / 0.6, 0.54, 1.0);               // the gap between lines

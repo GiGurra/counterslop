@@ -15,7 +15,7 @@ export default {
     col *= 0.97 + 0.03*fbm(s.wuv*4.0);
     col = mix(col, vec3(0.62, 0.66, 0.72), (1.0 - smoothstep(0.0, 0.03, abs(fract(a/2.0 + 0.5) - 0.5)*2.0)) * 0.6);
     float lanes = clamp(floor(w/2.5), 2.0, 3.0), lane = floor(c/w*lanes), lc = fract(c/w*lanes);
-    float seed = hash(vec2(lane, floor(s.world.x/7.0) + 13.0*floor(s.world.z/7.0)));
+    float seed = hash(vec2(lane, floor(faceIn(s.world, s.n).x/7.0) + 13.0*floor(faceIn(s.world, s.n).z/7.0)));
     vec3 bar = seed < 0.25 ? PAL_TOY_TEAL : seed < 0.5 ? PAL_TOY_PINK : seed < 0.75 ? PAL_TOY_YELLOW : PAL_NEON_CYAN;
     // bars: tasks of 3..9 m with 1 m gaps, each its own length
     float cell = floor(a/10.0), ca = fract(a/10.0)*10.0, len = 3.0 + 6.0*hash(vec2(cell, seed*31.0));

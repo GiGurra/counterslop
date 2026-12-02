@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gigurra/counterslop/internal/content"
+	"github.com/gigurra/counterslop/internal/content/maps"
 )
 
 // clearEnv unsets every COUNTERSLOP_* variable for the test (t.Setenv restores them).
@@ -164,6 +167,22 @@ func TestMapExportAndCheck(t *testing.T) {
 	var out strings.Builder
 	if err := checkMaps(&out, []string{filepath.Join(dir, "he_merge_heaven.json")}); err != nil || !strings.Contains(out.String(), "ok (he_merge_heaven") {
 		t.Fatalf("check: %v\n%s", err, out.String())
+	}
+	// Coplanar overlapping faces of two boxes: still ok, with a z-fighting warning naming them.
+	m := maps.Find("he_merge_hell")()
+	m.Name = "he_zfight"
+	m.Boxes = append(m.Boxes, content.B(500, 0, 500, 502, 1, 502, content.Concrete), content.B(501, 0, 501, 503, 1, 503, content.Metal))
+	b, err := maps.Export(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zf := filepath.Join(dir, "he_zfight.json")
+	if err := os.WriteFile(zf, b, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := checkMaps(&out, []string{zf}); err != nil || !strings.Contains(out.String(), "ok (he_zfight") || !strings.Contains(out.String(), "warning: z-fighting: boxes") {
+		t.Fatalf("check of coplanar boxes: %v\n%s", err, out.String())
 	}
 	out.Reset()
 	if err := checkMaps(&out, []string{filepath.Join(dir, "de_slop.json"), filepath.Join(dir, "nope.json")}); err == nil || !strings.Contains(out.String(), "built-in map's name") {

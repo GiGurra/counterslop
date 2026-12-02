@@ -121,6 +121,10 @@ func checkMaps(out io.Writer, files []string) error {
 			continue
 		}
 		fmt.Fprintf(out, "%s: ok (%s, %d boxes)\n", f, m.Name, len(m.Boxes))
+		// Coplanar overlapping faces flicker (z-fighting): a look to fix, not a refusal.
+		for _, z := range mapcheck.ZFights(m) {
+			fmt.Fprintf(out, "  warning: z-fighting: %s\n", z)
+		}
 	}
 	if bad > 0 {
 		return fmt.Errorf("%d of %d refused", bad, len(files))

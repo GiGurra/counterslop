@@ -75,6 +75,15 @@ float faceHash(vec3 world, vec3 n, vec2 uv, float salt){
   return hash(o.xz*0.37 + o.y*1.71 + salt);
 }
 
+// The fragment's world position nudged 1.3 mm into its box, for cells keyed on the world
+// position (hash(floor(faceIn(s.world, s.n).xz/5.0)): which stall, which deck). Faces sit
+// on round coordinates (a floor at y 8, a wall at x 20), so floor() of the raw position's
+// coordinate across the face (world.y on a top) lands on an integer, and the last bits
+// of the interpolation flip it between neighbouring pixels: a striped flicker that looks
+// like z-fighting. 1.3 mm in is off every cm grid and far above those bits.
+// (materials/planecells.test.mjs holds the materials to it.)
+vec3 faceIn(vec3 world, vec3 n){ return world - n*0.0013; }
+
 // Seven-segment glyph mask at p (cell 0..1 x 0..2), segments as bits a=1 b=2 c=4 d=8 e=16 f=32 g=64;
 // w = stroke half width. Returns the stroke coverage 0..1 (antialiased).
 float seg7(vec2 p, int m, float w){
