@@ -29,6 +29,10 @@ test("each team's buy zone is outlined at its spawns' floor", () => {
   for (const l of lines.filter((s) => s.team === "artisan")) assert.ok(Math.abs(at(l.m)[1] - 4.015) < 1e-6);
 });
 
+test("pads and lines take the scene's light: mostly lit, a modest emissive share", () => {
+  for (const m of spawnMarks(map)) assert.ok(m.emit > 0 && m.emit <= 0.35, `${m.kind} emit ${m.emit}`);
+});
+
 test("no map, unknown team: nothing", () => {
   assert.deepEqual(spawnMarks(null), []);
   assert.deepEqual(spawnMarks({ teamSpawns: { nobody: [[0, 0, 0]] } }), []);

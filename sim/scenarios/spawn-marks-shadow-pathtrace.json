@@ -1,0 +1,271 @@
+{
+ "description": "The team spawn pads and the buy-zone outline (assets/models/spawnmarks.js) take the scene's light: bob's shadow darkens the pad at de_slop's vibe spawn (-26, 0, 0) and the buy zone's east line (x -18), top-down, against the same views without him (a modest emissive share keeps them readable in the dark) (the ray tracer)",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "join": true
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_respawn 0; mp_freezetime 0; mp_warmup_end"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -20,
+      0,
+      -12
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_slop"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -29,
+      0,
+      8
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -26,
+      4,
+      0
+     ],
+     "yaw": 0,
+     "pitch": -1.5707
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "pad-sun",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.455,
+     0.42,
+     0.545,
+     0.58
+    ],
+    "name": "pad"
+   }
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -25.1,
+      0,
+      0.65
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 10
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "pad-shadow",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.455,
+     0.42,
+     0.545,
+     0.58
+    ],
+    "notAbove": "pad",
+    "tol": -0.05
+   }
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -29,
+      0,
+      8
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -18,
+      4,
+      6
+     ],
+     "yaw": 0,
+     "pitch": -1.5707
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "line-sun",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.488,
+     0.42,
+     0.498,
+     0.56
+    ],
+    "name": "line"
+   }
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -17.3,
+      0,
+      6.4
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 10
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "line-shadow",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.488,
+     0.42,
+     0.498,
+     0.56
+    ],
+    "notAbove": "line",
+    "tol": -0.15
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -21,
+      2.2,
+      4
+     ],
+     "yaw": -0.9,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "view",
+   "clients": [
+    "alice"
+   ]
+  }
+ ],
+ "renderer": "pathtrace"
+}
