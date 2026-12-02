@@ -2019,6 +2019,9 @@ export function installTestApi(g) {
       const hit = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > slack && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > slack;
       const bad = [];
       for (const c of controls) for (const p of pieces) if (hit(c.r, p.r)) bad.push(`${c.what} x ${p.what}`);
+      // Nor do the buttons overlap each other (a thumb on one would press the other).
+      const btns = controls.filter((c) => c.what.startsWith("tbtn"));
+      for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (hit(btns[i].r, btns[j].r)) bad.push(`${btns[i].what} x ${btns[j].what}`);
       // The HUD's own pieces placed around the controls don't overlap each other either (a text on
       // another text or on a box it isn't inside; the kill feed and the money's pop float by: not counted).
       const placed = pieces.filter((p) => !p.node.parentElement?.closest?.(".money-pop") && p.node.parentElement?.closest?.(".top-left, .top-mid, .bottom-left, .bottom-right, .car-badge, .garage-call, .race-standings, .race-next") || p.node.classList?.contains?.("radar"));

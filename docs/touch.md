@@ -69,6 +69,12 @@ Dedicated Button, CoD Mobile's Simple / Advanced):
   `Touch:+attack`), and FIRE still works.
 - `button`: only the FIRE button fires (as before).
 
+A **left FIRE** (`touch_fire_left`, off by default: Options → Controls → Touch,
+PUBG Mobile's layout): a second FIRE on the left edge under the radar, the
+left thumb's, while the right one aims; it aims too when dragged, as FIRE does.
+Off by default because it takes part of the stick's half: a thumb landing
+there to move would fire.
+
 The pad's only clock is `now()` (main.js: `performance.now`, the virtual clock
 in a lockstep scenario), read on a finger's down and up: no timers.
 
@@ -124,7 +130,7 @@ JS (`CarInputOf`: the move axes are throttle and steer, jump the handbrake).
   buttons. Sizes go by `--du` (1% of the short side, at most 5.5 px): a
   tablet's buttons are thumb-sized, its pedals and pads still grow with it.
   testapi `noTouchOverlap` asserts it: every touch control's box against
-  every visible HUD piece (each text run's own box, canvases, drawn boxes),
+  every visible HUD piece and every other button (each text run's own box, canvases, drawn boxes),
   and the HUD pieces placed around them against each other (the kill feed,
   the money's pop and a shout float by: not counted); touch-drive runs it at
   844x390, 667x375 and 1180x820, boarding and mid-race.
@@ -174,4 +180,6 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   Unit: touch.test.mjs (pedals, arrows, slider, tilt, `screenRoll` at 0, 90,
   180 and 270, the recalibration), controls.test.mjs (the analog steer).
 - Case `touch-console` covers the cvars. touch-controls: a drag then a touch only
-  looks, double-tap-hold fires and aims, `.touch-fire-mode` in Options.
+  looks, double-tap-hold fires and aims, `.touch-fire-mode` in Options; the
+  left FIRE fires while the right thumb aims, `noTouchOverlap` on foot at
+  844x390, 667x375 and 1180x820.

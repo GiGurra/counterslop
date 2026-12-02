@@ -8,6 +8,7 @@ import htm from "htm";
 import { menuWantsCursor } from "./cursor.js";
 import { SPECTATOR } from "../assets/teams.js";
 import { DRIVE } from "../engine/touch.js";
+import { settings } from "./settings.js";
 
 const html = htm.bind(h);
 
@@ -79,6 +80,8 @@ export function TouchControls({ s, pad, menu }) {
     knob.style.transform = `translate(${st.x - st.ox}px, ${st.y - st.oy}px)`;
   };
   useEffect(() => () => pad.reset(), []); // hidden (a menu opened): nothing stays held
+  const [fireLeft, setFireLeft] = useState(!!settings.get().touch_fire_left); // the left FIRE (touch_fire_left), from the console too
+  useEffect(() => settings.subscribe((v) => setFireLeft(!!v.touch_fire_left)), []);
   const ev = (f) => (e) => { e.preventDefault(); f(e); draw(); };
   const down = ev((e) => {
     try { e.currentTarget.setPointerCapture?.(e.pointerId); } catch { /* a pointer the browser doesn't know (a synthetic one) */ }
@@ -103,6 +106,7 @@ export function TouchControls({ s, pad, menu }) {
     </div>
     ${!spec && html`
       <${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire" label="FIRE" />
+      ${fireLeft && html`<${Btn} pad=${pad} cmd="+attack" aim=${true} cls="t-fire t-fire-left" label="FIRE" />`}
       <${Btn} pad=${pad} cmd="+jump" cls="t-jump" label="JUMP" />
       <${Btn} pad=${pad} cmd="+duck" mode="toggle" cls="t-duck" label="DUCK" on=${crouched} />
       <${Btn} pad=${pad} cmd="+zoom" cls="t-zoom" label="SCOPE" on=${!!s.scoped} />

@@ -736,6 +736,8 @@ export function mountHud(el, actions) {
           <select class="touch-fire-mode" value=${v.touch_fire_mode} onChange=${(e) => set("touch_fire_mode", e.target.value)}>
             <option value="tap">Tap anywhere (double tap and hold on the look side)</option><option value="button">FIRE button only</option>
           </select></div>
+        <label class="row check" data-k="touch_fire_left fire left button pubg"><input type="checkbox" class="touch-fire-left" checked=${!!v.touch_fire_left}
+          onChange=${(e) => set("touch_fire_left", e.target.checked)} /> Left FIRE button: the left thumb fires while the right one aims</label>
         <label class="row check" data-k="touch_gyro gyroscope motion"><input type="checkbox" class="touch-gyro" checked=${!!v.touch_gyro}
           onChange=${(e) => { set("touch_gyro", e.target.checked); if (e.target.checked) actions.askGyro?.(); }} /> Gyro aiming: turn the phone to aim (fine aim on top of the drag)</label>
         <div class="row" data-k="touch_steer steering car drive tilt slider arrows"><span>Steering (in a car)</span>

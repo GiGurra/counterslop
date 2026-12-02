@@ -953,17 +953,24 @@ canvas.garage-view:active { cursor: grabbing; }
 .touch-layer .tbtn.on { border-color: var(--slop); color: var(--slop); background: #1a2a12b0; }
 .touch-layer .tbtn:active { background: #f4f1e833; }
 .t-fire { width: calc(var(--u) * 24); height: calc(var(--u) * 24); right: calc(var(--u) * 5 + var(--sr)); bottom: calc(var(--u) * 10 + var(--sb)); border-color: #ff6b6b99 !important; font-size: calc(var(--u) * 4.4) !important; }
+/* The left FIRE (touch_fire_left): on the left edge under the radar, the left thumb's (PUBG's layout). */
+.t-fire.t-fire-left { width: calc(var(--u) * 17); height: calc(var(--u) * 17); right: auto; bottom: auto; left: calc(var(--u) * 3 + var(--sl));
+  top: calc(var(--u) * 5 + 96px + min(200px, 30vh) + var(--st)); font-size: calc(var(--u) * 3.6) !important; }
 .t-jump { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 4 + var(--sr)); bottom: calc(var(--u) * 37 + var(--sb)); }
 .t-duck { width: calc(var(--u) * 15); height: calc(var(--u) * 15); right: calc(var(--u) * 31 + var(--sr)); bottom: calc(var(--u) * 3 + var(--sb)); }
-.t-zoom { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 24 + var(--sr)); bottom: calc(var(--u) * 30 + var(--sb)); }
+.t-zoom { width: calc(var(--u) * 13); height: calc(var(--u) * 13); right: calc(var(--u) * 30 + var(--sr)); bottom: calc(var(--u) * 35 + var(--sb)); }
 .t-reload { width: calc(var(--u) * 12); height: calc(var(--u) * 12); right: calc(var(--u) * 48 + var(--sr)); bottom: calc(var(--u) * 6 + var(--sb)); }
 .t-use { width: calc(var(--u) * 12); height: calc(var(--u) * 12); right: calc(var(--u) * 40 + var(--sr)); bottom: calc(var(--u) * 22 + var(--sb)); }
 .t-sys { position: absolute; top: calc(var(--u) * 3 + var(--st)); right: calc(var(--u) * 3 + var(--sr)); display: flex; flex-direction: column; gap: calc(var(--u) * 2); }
 .t-sys .tbtn { position: static; width: calc(var(--u) * 10); height: calc(var(--u) * 10); border-radius: 22%; font-size: calc(var(--u) * 3); }
-.t-slots { position: absolute; bottom: calc(var(--u) * 3 + var(--sb)); left: 50%; transform: translateX(-62%); display: flex; gap: calc(var(--u) * 1.5); }
-.t-slots .tbtn { position: static; border-radius: calc(var(--u) * 2); padding: calc(var(--u) * 1.6) calc(var(--u) * 2.4); font-size: calc(var(--u) * 3); white-space: nowrap; opacity: 0.85; }
+/* The strip's unit stops growing at a phone's (--su): on a tablet it would run into R and DUCK. */
+.t-slots { --su: min(var(--u), 4.2px); position: absolute; bottom: calc(var(--su) * 3 + var(--sb)); left: 50%; transform: translateX(-62%); display: flex; gap: calc(var(--su) * 1.5); }
+.t-slots .tbtn { position: static; border-radius: calc(var(--su) * 2); padding: calc(var(--su) * 1.6) calc(var(--su) * 2.4); font-size: calc(var(--su) * 3); white-space: nowrap; opacity: 0.85; }
 .t-slots .tbtn b { color: #aaa; margin-right: 0.3em; }
 .t-slots .tbtn.cur { border-color: var(--slop); color: var(--slop); opacity: 1; }
+/* A small phone (667x375): the names cut shorter, so the strip clears the HP/armor and R. */
+@media (max-width: 760px) { .t-slots .tbtn { font-size: calc(var(--su) * 2.8); padding: calc(var(--su) * 1.6) calc(var(--su) * 2); }
+  .t-slots .tbtn > span { display: block; max-width: 10vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } }
 .t-stick { position: absolute; left: 0; top: 0; width: 0; height: 0; opacity: 0; pointer-events: none; }
 .t-stick.live { opacity: 1; }
 .t-stick::before, .t-knob { content: ""; position: absolute; border-radius: 50%; box-sizing: border-box; }
