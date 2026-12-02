@@ -138,12 +138,12 @@ func TestStepTreeIsScanDense(t *testing.T) {
 }
 
 // The read-only queries over the box tree answer as the scan over every box:
-// onWedge (a body's feet on a slope), roomFor (a box free of solids) and
-// carGround (the highest top under a point), on random points in packed
-// worlds of boxes and wedges, many exactly on a top or a slope.
+// onWedge (a body's feet on a slope) and roomFor (a box free of solids), on
+// random points in packed worlds of boxes and wedges, many exactly on a top
+// or a slope.
 func TestQueriesTreeIsScan(t *testing.T) {
 	r := rand.New(rand.NewSource(13))
-	hits := [3]int{}
+	hits := [2]int{}
 	for world := 0; world < 200; world++ {
 		var bs []content.Box
 		for range 60 {
@@ -181,19 +181,13 @@ func TestQueriesTreeIsScan(t *testing.T) {
 			} else if !a {
 				hits[1]++
 			}
-			hover := r.Intn(2) == 0
-			if a, s := wt.carGround(x, z, y, hover), ws.carGround(x, z, y, hover); math.Float64bits(a) != math.Float64bits(s) {
-				t.Fatalf("world %d carGround(%v, %v, %v): tree %v, scan %v", world, x, z, y, a, s)
-			} else if !math.IsInf(a, -1) {
-				hits[2]++
-			}
 		}
 	}
-	t.Logf("40000 queries each identical; on a slope %d, no room %d, ground found %d", hits[0], hits[1], hits[2])
+	t.Logf("queries each identical; on a slope %d, no room %d", hits[0], hits[1])
 }
 
-// Cars and boats over the box tree drive as over every box (carWalls,
-// boatDisc: each push asks the tree again where the disc went), in packed
+// Cars and boats over the box tree drive as over every box (the rigid car's
+// body points and wheels, boatDisc: each push asks the tree again where the disc went), in packed
 // worlds of boxes and wedges, every car type, throttle and steering
 // changing; a world without the tree beside each.
 func TestVehiclesTreeIsScan(t *testing.T) {

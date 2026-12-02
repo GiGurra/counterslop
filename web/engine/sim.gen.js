@@ -182,7 +182,6 @@ export const spaceSpeed = 6;
 const World_rayBoxes$r = [];
 const BoatHeading$r = [];
 const carControl$r = [];
-const World_carWalls$r = [];
 const sinCos$r = [];
 const CarAxes$r = [];
 const carSpring$r = [];
@@ -560,19 +559,19 @@ export function World_StepDeck(w, b, s, d, in_, dt) {
 }
 
 // NewCar is a car of type sp standing at pos facing yaw.
-// car.go:166
+// car.go:165
 export function NewCar(sp, pos, yaw) {
   return { pos: pos.slice(), vel: [0, 0, 0], yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: [0.5, 0.5, 0.5, 0.5], hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: [0, 0, 0, 0], w: [0, 0, 0], hold: 0, flip: 0, pad: 0, padV: 0 };
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
-// car.go:171
+// car.go:170
 export function CarSpeed(c) {
   return detmath.Hypot(c.vel[0], c.vel[2]);
 }
 
 // CarForward is the car's speed along its heading (m/s; < 0 reversing).
-// car.go:174
+// car.go:173
 export function CarForward(c) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -581,7 +580,7 @@ export function CarForward(c) {
 }
 
 // CarDiscs appends the car's three wall discs (as World.Cars takes them).
-// car.go:180
+// car.go:179
 export function CarDiscs(sp, c, out) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -598,7 +597,7 @@ export function CarDiscs(sp, c, out) {
 // StepCar moves car c of type sp by one step of dt with the driver's input:
 // the rigid model (carstunt.go) on every map (tk_8ad880cc; the classic
 // heightfield car below goes in the next slice).
-// car.go:194
+// car.go:193
 export function World_StepCar(w, sp, c, in_, dt) {
   World_stepCarStunt(w, sp, c, in_, dt);
 }
@@ -608,7 +607,7 @@ export function World_StepCar(w, sp, c, in_, dt) {
 // the engine and tyres make of it this step: the throttle, the top speed and
 // acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
 // whether it slips. Both car models (car.go, carstunt.go) drive with it.
-// car.go:203
+// car.go:202
 export function carControl(sp, c, in_, dt) {
   let thr = clampAbs(in_.throttle, 1);
   let st = clampAbs(in_.steer, 1);
@@ -653,455 +652,26 @@ export function carControl(sp, c, in_, dt) {
   }
 }
 
-// carDrive applies the steering, then the engine, the brakes and the grip.
-// The heading turns first and the velocity stays: the tyres' grip then takes
-// the sideways part away (turned into speed along the heading: it carves) or,
-// sliding, mostly lets it be (it drifts).
-// car.go:233
-export function World_carDrive(w, sp, c, in_, dt) {
-  const $1 = carControl(sp, c, in_, dt);
-  let thr = $1[0];
-  let top = $1[1];
-  let acc = $1[2];
-  let turnRate = $1[3];
-  let tyres = $1[4];
-  let slipping = $1[5];
-  let hover = sp.drive === DriveHover;
-  let grounded = c.onGround || hover && c.wet;
-  let slide = in_.handbrake && !hover;
-  let fwd = CarForward(c);
-  let turn = carTurn(sp, c, turnRate, fwd, top, grounded, slide);
-  c.yawVel += (turn - c.yawVel) * Math.min(1, sp.turnK * dt);
-  c.yaw += c.yawVel * dt;
-  const $2 = BoatHeading(c.yaw);
-  let hx = $2[0];
-  let hz = $2[1];
-  let rx = -hz;
-  let rz = hx;
-  fwd = c.vel[0] * hx + c.vel[2] * hz;
-  let lat = c.vel[0] * rx + c.vel[2] * rz;
-  if (grounded) {
-    let eng = 1;
-    if (c.wet && !hover) {
-      eng = carWaterEngine;
-    }
-    fwd = carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt);
-    fwd -= 10 /* CarGrav * 0.5 */ * detmath.Sin(c.pitch) * dt;
-    lat += 10 /* CarGrav * 0.5 */ * detmath.Sin(c.roll) * dt;
-    let g = sp.grip * (1 + CarTyreGrip * tyres);
-    if (in_.handbrake) {
-      g = sp.slideGrip;
-    }
-    if (slipping) {
-      g = g * carSlipGrip;
-    }
-    let nl = lat * Math.max(0, 1 - g * dt);
-    if (!slide && fwd > carCrawl) {
-      fwd = Math.min(Math.max(fwd, top), Math.sqrt(fwd * fwd + lat * lat - nl * nl));
-    }
-    lat = nl;
-    if (sp.thrust > 0 && !in_.handbrake) {
-      lat = towards(lat, 0, sp.thrust * dt);
-    }
-    if (c.wet && !hover) {
-      let k = Math.max(0, 1 - carWaterDrag * dt);
-      fwd *= k;
-      lat *= k;
-    }
-  } else {
-    let d = Math.max(0, 1 - carAirDrag * dt);
-    fwd *= d;
-    lat *= d;
+// CarSeatWorld is where the driver's feet are in car c of type sp: its seat
+// (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
+// car.go:230
+export function CarSeatWorld(sp, c) {
+  if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
+    return carSeatStunt(sp, c);
   }
-  c.vel[0] = fwd * hx + lat * rx;
-  c.vel[2] = fwd * hz + lat * rz;
-}
-
-// carTurn is the yaw rate the steering asks for (rad/s; right, Steer > 0,
-// turns right: yaw falls) at speed fwd along the heading.
-// car.go:286
-export function carTurn(sp, c, turnRate, fwd, top, grounded, slide) {
-  let tracks = sp.drive === DriveTracks;
-  let hover = sp.drive === DriveHover;
-  let turn = -(c.steer * turnRate * carAirTurn);
-  if (grounded) {
-    let k = 1;
-    if (!tracks && !hover) {
-      k = Math.min(1, Math.abs(fwd) / Math.max(0.1, sp.turnFull));
-      k *= 1 - 0.4 * Math.min(1, Math.abs(fwd) / top);
-    }
-    if (fwd < -0.5 /* -carCrawl */ && !hover) {
-      k = -k;
-    }
-    turn = -(c.steer * turnRate * k);
-    if (slide) {
-      turn *= 1.4;
-    }
-  }
-  return turn;
-}
-
-// carLong is the speed along the heading after the engine, the brakes and
-// coasting (eng: the engine's share, 1 on dry ground).
-// car.go:308
-export function carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt) {
-  $sw1: {
-    if (slide) {
-      fwd = towards(fwd, 0, sp.brake * 0.6 * dt);
-    } else if (thr > 0 && fwd < -0.5 /* -carCrawl */ && !hover) {
-      fwd = towards(fwd, 0, sp.brake * thr * dt);
-    } else if (thr < 0 && fwd > carCrawl && !hover) {
-      fwd = towards(fwd, 0, -sp.brake * thr * dt);
-    } else if (thr > 0) {
-      if (fwd < top) {
-        fwd = Math.min(top, fwd + acc * thr * eng * dt);
-      }
-    } else if (thr < 0) {
-      if (fwd > -sp.reverse) {
-        fwd = Math.max(-sp.reverse, fwd + acc * thr * eng * dt);
-      }
-    }
-  }
-  if (thr === 0) {
-    let roll = 1.5;
-    if (hover) {
-      roll = 0.8;
-    }
-    fwd = towards(fwd, 0, (sp.drag * Math.abs(fwd) + roll) * dt);
-  }
-  if (fwd > top) {
-    fwd = towards(fwd, top, sp.brake * 0.25 * dt);
-  }
-  return fwd;
-}
-
-// towards is v moved by up to d (>= 0) towards to.
-// car.go:339
-export function towards(v, to, d) {
-  if (v > to) {
-    return Math.max(to, v - d);
-  }
-  return Math.min(to, v + d);
-}
-
-// carMove moves the car by its velocity: the walls, then the ground under it
-// (on it, following it, or falling).
-// car.go:348
-export function World_carMove(w, sp, c, dt) {
-  let y0 = c.pos[1];
-  c.pos[0] += c.vel[0] * dt;
-  c.pos[2] += c.vel[2] * dt;
-  let wnx = 0;
-  let wnz = 0;
-  for (let $1 = 0; $1 < 2; $1++) {
-    const $2 = World_carWalls(w, sp, c);
-    let nx = $2[0];
-    let nz = $2[1];
-    wnx += nx;
-    wnz += nz;
-  }
-  Car_carScrape(c, wnx, wnz, dt);
-  let hover = sp.drive === DriveHover;
-  let wt = World_waterTop(w, c.pos[0], c.pos[1] + 0.05, c.pos[2]);
-  let wet = wt > -1e300 && wt > c.pos[1];
-  const $3 = BoatHeading(c.yaw);
-  let hx = $3[0];
-  let hz = $3[1];
-  let rx = -hz;
-  let rz = hx;
-  let fl = sp.wheelbase / 2;
-  let fr = sp.track / 2;
-  let g = [0, 0, 0, 0];
-  let top = c.pos[1] + carStepUp;
-  let sum = 0;
-  let cnt = 0;
-  for (let i = 0; i < 4; i++) {
-    let a = fl;
-    let s = -fr;
-    if (i === 1 || i === 3) {
-      s = fr;
-    }
-    if (i >= 2) {
-      a = -fl;
-    }
-    let x = c.pos[0] + hx * a + rx * s;
-    let z = c.pos[2] + hz * a + rz * s;
-    g[i] = World_carGround(w, x, z, top, hover);
-    if (g[i] > -1e300) {
-      sum += g[i];
-      cnt++;
-    }
-  }
-  let gy = -Infinity;
-  if (cnt > 0) {
-    gy = sum / cnt;
-  }
-  if (hover && wet) {
-    gy = Math.max(gy, wt);
-    wet = false;
-    c.wet = true;
-  } else {
-    c.wet = wet && !hover;
-  }
-  let snap = carSnapDown + CarSpeed(c) * dt * 0.9;
-  let fall = CarGrav;
-  if (c.wet) {
-    fall = 6 /* float64(CarGrav * carWaterGrav) */;
-  }
-  if (c.onGround && gy > -1e300 && c.pos[1] - gy <= snap) {
-    c.pos[1] = gy;
-    c.vel[1] = (gy - y0) / dt;
-  } else {
-    c.vel[1] -= fall * dt;
-    if (c.wet) {
-      c.vel[1] = Math.max(c.vel[1], -2 /* -carWaterSink */);
-    }
-    c.pos[1] += c.vel[1] * dt;
-    c.onGround = false;
-    if (gy > -1e300 && c.pos[1] <= gy) {
-      c.pos[1] = gy;
-      c.vel[1] = 0;
-      c.onGround = true;
-    }
-  }
-  let ok = [false, false, false, false];
-  for (let i$1 = 0; i$1 < 4; i$1++) {
-    ok[i$1] = g[i$1] > -1e300;
-    if (!ok[i$1]) {
-      g[i$1] = gy;
-    }
-  }
-  let pitch = 0;
-  let roll = 0;
-  c.contact = 0;
-  if (c.onGround) {
-    let dp = (g[0] + g[1] - (g[2] + g[3])) / 4;
-    let dr = (g[0] + g[2] - (g[1] + g[3])) / 4;
-    pitch = carAtan(dp * 2 / Math.max(0.1, sp.wheelbase));
-    roll = carAtan(dr * 2 / Math.max(0.1, sp.track));
-    for (let i$2 = 0; i$2 < 4; i$2++) {
-      let pl = gy + dp + dr;
-      if (i$2 === 1 || i$2 === 3) {
-        pl = gy + dp - dr;
-      }
-      if (i$2 >= 2) {
-        pl -= 2 * dp;
-      }
-      let res = g[i$2] - pl;
-      c.comp[i$2] = 0;
-      if (ok[i$2] && Math.abs(res) < sp.travel) {
-        c.contact = c.contact | 1 << i$2;
-        c.comp[i$2] = Math.max(0, Math.min(1, 0.5 + res / Math.max(0.01, sp.travel)));
-      }
-    }
-  } else {
-    c.comp = [0, 0, 0, 0];
-  }
-  let k = Math.min(1, carTilt * dt);
-  c.pitch += (pitch - c.pitch) * k;
-  c.roll += (roll - c.roll) * k;
-}
-
-// carGround is the highest solid top (a wedge: its slope) at x, z that is no
-// higher than top; the hover: water surfaces too. -Inf: none (off the edge).
-// car.go:459
-export function World_carGround(w, x, z, top, hover) {
-  let best = -Infinity;
-  if (w.boxTree != null) {
-    let n = spatial.Tree_OverlapBox(w.boxTree, x, -Infinity, z, x, top, z);
-    for (let k = 0; k < n; k++) {
-      best = groundOf(w.boxes[w.boxTree.buf[k]], x, z, top, best);
-    }
-  } else {
-    for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
-      best = groundOf(w.boxes[i], x, z, top, best);
-    }
-  }
-  if (hover) {
-    for (let i$1 = 0, $2 = w.water?.length ?? 0; i$1 < $2; i$1++) {
-      let b = w.water[i$1];
-      if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2] && b.max[1] <= top && b.max[1] > best) {
-        best = b.max[1];
-      }
-    }
-  }
-  return best;
-}
-
-// groundOf is best raised to box b's top at x, z (a wedge: its slope) when b
-// is over x, z and its top no higher than top.
-// car.go:484
-export function groundOf(b, x, z, top, best) {
-  if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2]) {
-    return best;
-  }
-  {
-    let t = TopAt(b, x, z);
-    if (t <= top && t > best) {
-      return t;
-    }
-  }
-  return best;
-}
-
-// carWalls pushes the car's discs out of the map's boxes that are walls to it
-// (their top over its ground by more than carStepUp) and out of the other
-// cars (World.Cars), taking away its speed into them.
-// car.go:497
-export function World_carWalls(w, sp, c) {
-  let wnx = 0;
-  let wnz = 0;
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
   let hz = $1[1];
-  let r = sp.size[0] / 2;
-  let off = Math.max(0, sp.size[2] / 2 - r);
-  let lo = c.pos[1] + carStepUp;
-  let hi = c.pos[1] + sp.size[1];
-  for (let j = -1; j <= 1; j++) {
-    let o = j * off;
-    let ox = hx * o;
-    let oz = hz * o;
-    boxWalk_start(w.walk, w.boxTree, (w.boxes?.length ?? 0), c.pos[0] + ox - r, lo, c.pos[2] + oz - r, c.pos[0] + ox + r, hi, c.pos[2] + oz + r);
-    for (let i = boxWalk_next(w.walk); i >= 0; i = boxWalk_next(w.walk)) {
-      let bx = w.boxes[i];
-      if (bx.max[1] <= lo || bx.min[1] >= hi) {
-        continue;
-      }
-      let cx = c.pos[0] + hx * o;
-      let cz = c.pos[2] + hz * o;
-      let px = Math.max(bx.min[0], Math.min(bx.max[0], cx));
-      let pz = Math.max(bx.min[2], Math.min(bx.max[2], cz));
-      if (TopAt(bx, px, pz) <= lo) {
-        continue;
-      }
-      let dx = cx - px;
-      let dz = cz - pz;
-      let d = detmath.Hypot(dx, dz);
-      if (d >= r) {
-        continue;
-      }
-      let nx = 0;
-      let nz = 0;
-      let push = 0;
-      if (d > 1e-9) {
-        nx = dx / d;
-        nz = dz / d;
-        push = r - d;
-      } else {
-        let e = [cx - bx.min[0], bx.max[0] - cx, cz - bx.min[2], bx.max[2] - cz];
-        let m = 0;
-        for (let k = 1; k < 4; k++) {
-          if (e[k] < e[m]) {
-            m = k;
-          }
-        }
-        let nn = [[-1, 0], [1, 0], [0, -1], [0, 1]];
-        nx = nn[m][0];
-        nz = nn[m][1];
-        push = e[m] + r;
-      }
-      Car_carPush(c, nx, nz, push);
-      wnx += nx;
-      wnz += nz;
-      boxWalk_ask(w.walk, w.boxTree, c.pos[0] + ox - r, lo, c.pos[2] + oz - r, c.pos[0] + ox + r, hi, c.pos[2] + oz + r);
-    }
-    for (let i$1 = 0, $2 = w.cars?.length ?? 0; i$1 < $2; i$1++) {
-      let q = w.cars[i$1];
-      if (q.y1 <= c.pos[1] || q.y0 >= hi) {
-        continue;
-      }
-      let cx$1 = c.pos[0] + hx * o;
-      let cz$1 = c.pos[2] + hz * o;
-      let dx$1 = cx$1 - q.x;
-      let dz$1 = cz$1 - q.z;
-      let d$1 = detmath.Hypot(dx$1, dz$1);
-      if (d$1 >= r + q.r) {
-        continue;
-      }
-      if (d$1 > 1e-9) {
-        Car_carPush(c, dx$1 / d$1, dz$1 / d$1, r + q.r - d$1);
-      } else {
-        Car_carPush(c, 1, 0, r + q.r);
-      }
-    }
-  }
-  {
-    const $3 = wnx;
-    const $4 = wnz;
-    World_carWalls$r[0] = $3;
-    World_carWalls$r[1] = $4;
-    return World_carWalls$r;
-  }
-}
-
-// carScrape turns a car nosed into a wall (wnx, wnz: the summed outward
-// normals of the walls it touched this step) along the wall at carWallAlign,
-// towards the side the driver steers (right: yaw falls); not steering, the
-// side it already points (head on: not at all).
-// car.go:566
-export function Car_carScrape(c, wnx, wnz, dt) {
-  let n = detmath.Hypot(wnx, wnz);
-  if (n < 1e-9) {
-    return;
-  }
-  let nx = wnx / n;
-  let nz = wnz / n;
-  const $1 = BoatHeading(c.yaw);
-  let hx = $1[0];
-  let hz = $1[1];
-  let hn = hx * nx + hz * nz;
-  if (hn > -0.05) {
-    return;
-  }
-  let tx = hx - hn * nx;
-  let tz = hz - hn * nz;
-  let tl = detmath.Hypot(tx, tz);
-  let dir = 0;
-  if (c.steer > 0.1) {
-    dir = -1;
-  } else if (c.steer < -0.1) {
-    dir = 1;
-  } else if (tl >= 0.05) {
-    const $2 = BoatHeading(c.yaw + 0.01);
-    let ax = $2[0];
-    let az = $2[1];
-    if (ax * tx + az * tz > hx * tx + hz * tz) {
-      dir = 1;
-    } else {
-      dir = -1;
-    }
-  }
-  if (dir === 0) {
-    return;
-  }
-  let ang = 1.5707963267948966 /* math.Pi / 2 */;
-  if (tl > 1e-9) {
-    ang = carAtan(-hn / tl);
-  }
-  c.yaw += dir * Math.min(carWallAlign * dt, ang);
-}
-
-// carPush moves the car by push along (nx, nz) and takes its speed into it away.
-// car.go:604
-export function Car_carPush(c, nx, nz, push) {
-  c.pos[0] += nx * push;
-  c.pos[2] += nz * push;
-  {
-    let vn = c.vel[0] * nx + c.vel[2] * nz;
-    if (vn < 0) {
-      c.vel[0] -= vn * nx;
-      c.vel[2] -= vn * nz;
-      if (vn < -3 /* -carImpact */) {
-        c.yawVel *= 0.5;
-      }
-    }
-  }
+  let x = sp.seat[0];
+  let y = sp.seat[1];
+  let z = sp.seat[2];
+  let lift = -(detmath.Sin(c.pitch) * z) - detmath.Sin(c.roll) * x;
+  return [c.pos[0] - hz * x - hx * z, c.pos[1] + y + lift, c.pos[2] + hx * x - hz * z];
 }
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
 // rational fit good to 1e-5 rad, folded for |x| > 1.
-// car.go:618
+// car.go:242
 export function carAtan(x) {
   if (x > 1) {
     return 1.5707963267948966 /* math.Pi / 2 */ - carAtan(1 / x);
@@ -1115,23 +685,6 @@ export function carAtan(x) {
   p = p * x2 - 0.3302995;
   p = p * x2 + 0.999866;
   return x * p;
-}
-
-// CarSeatWorld is where the driver's feet are in car c of type sp: its seat
-// (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
-// car.go:635
-export function CarSeatWorld(sp, c) {
-  if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
-    return carSeatStunt(sp, c);
-  }
-  const $1 = BoatHeading(c.yaw);
-  let hx = $1[0];
-  let hz = $1[1];
-  let x = sp.seat[0];
-  let y = sp.seat[1];
-  let z = sp.seat[2];
-  let lift = -(detmath.Sin(c.pitch) * z) - detmath.Sin(c.roll) * x;
-  return [c.pos[0] - hz * x - hx * z, c.pos[1] + y + lift, c.pos[2] + hx * x - hz * z];
 }
 
 // QuatYPR is the orientation of yaw (about the world's up), then pitch (about

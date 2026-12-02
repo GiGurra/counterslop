@@ -113,7 +113,7 @@ type World struct {
 	cur              []content.Box      // their boxes at its end: collided with like Boxes
 	peer             []content.Box      // the peers' hulls this body collides with in the current Step
 	ghost            []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
-	walk             boxWalk            // the static boxes near a car's or a boat's disc (carWalls, boatDisc)
+	walk             boxWalk            // the static boxes near a boat's disc (boatDisc)
 	sweepLo, sweepHi []Vec3             // MoverSweep of each mover (sweepMovers; a frame world shares its world's)
 	near             []int              // the static boxes near a body (nearBody: the walk's, apart from the tree's Buf)
 	// The walk over the solids near a body (itBegin, itNext).
