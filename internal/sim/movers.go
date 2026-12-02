@@ -184,18 +184,38 @@ func MoverSweep(m *content.Mover) (Vec3, Vec3) {
 	return lo, hi
 }
 
-// near: the mover's swept volume comes within moverReach of the body.
-func near(m *content.Mover, s *Body) bool {
-	lo, hi := MoverSweep(m)
+// sweepMovers keeps MoverSweep of each of the world's movers (it is the
+// map's data alone: worked out once, not for every body every sub-step; a
+// tenth-plus of a 47-mover map's tick).
+func (w *World) sweepMovers() {
+	w.sweepLo, w.sweepHi = make([]Vec3, len(w.Movers)), make([]Vec3, len(w.Movers))
+	for i := range w.Movers {
+		w.sweepLo[i], w.sweepHi[i] = MoverSweep(&w.Movers[i])
+	}
+}
+
+// sweep is MoverSweep of mover i: kept (sweepMovers), or worked out when the
+// world's movers aren't the ones it was kept for (a world made without
+// NewWorld).
+func (w *World) sweep(i int) (Vec3, Vec3) {
+	if len(w.sweepLo) == len(w.Movers) {
+		return w.sweepLo[i], w.sweepHi[i]
+	}
+	return MoverSweep(&w.Movers[i])
+}
+
+// nearMover: mover i's swept volume comes within moverReach of the body.
+func (w *World) nearMover(i int, s *Body) bool {
+	lo, hi := w.sweep(i)
 	r := R + moverReach
 	return s.Pos[0]+r > lo[0] && s.Pos[0]-r < hi[0] && s.Pos[1]+s.H+moverReach > lo[1] && s.Pos[1]-moverReach < hi[1] &&
 		s.Pos[2]+r > lo[2] && s.Pos[2]-r < hi[2]
 }
 
-// nearTurned: near for a body in a frame of its own, its feet at world p,
+// nearMoverTurned: nearMover for a body in a frame of its own, its feet at world p,
 // h tall along an axis that isn't y: a cube round its feet, h each way.
-func nearTurned(m *content.Mover, p Vec3, h float64) bool {
-	lo, hi := MoverSweep(m)
+func (w *World) nearMoverTurned(i int, p Vec3, h float64) bool {
+	lo, hi := w.sweep(i)
 	r := R + h + moverReach
 	return p[0]+r > lo[0] && p[0]-r < hi[0] && p[1]+r > lo[1] && p[1]-r < hi[1] && p[2]+r > lo[2] && p[2]-r < hi[2]
 }
@@ -204,7 +224,7 @@ func nearTurned(m *content.Mover, p Vec3, h float64) bool {
 // move what it stands on or bumps into).
 func (w *World) NearMovers(s *Body) bool {
 	for i := range w.Movers {
-		if near(&w.Movers[i], s) {
+		if w.nearMover(i, s) {
 			return true
 		}
 	}
@@ -248,7 +268,7 @@ func (w *World) movers(s *Body, t0, t1 float64) {
 	}
 	for i := range w.Movers {
 		m := &w.Movers[i]
-		if w.fg == GravDown && !near(m, s) || w.fg != GravDown && !nearTurned(m, wp, s.H) {
+		if w.fg == GravDown && !w.nearMover(i, s) || w.fg != GravDown && !w.nearMoverTurned(i, wp, s.H) {
 			continue
 		}
 		if m.Kind == content.MoverEscalator {

@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand"
 	"os"
+	"path/filepath"
 	"reflect"
 	"sort"
 	"testing"
@@ -284,4 +285,43 @@ func TestFrameTreeIsScan(t *testing.T) {
 		}
 	}
 	t.Logf("%d steps identical (%d after a wrap to another gravity)", steps, turned)
+}
+
+// The movers' sweeps kept by NewWorld (sweepMovers) are MoverSweep of every
+// mover of every map, bit for bit, and a gravity frame's world shares them.
+func TestKeptSweepsAreMoverSweep(t *testing.T) {
+	files, _ := filepath.Glob("../content/maps/testdata/*.json")
+	maps, movers := 0, 0
+	for _, f := range files {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m content.Map
+		if json.Unmarshal(raw, &m) != nil || len(m.Boxes) == 0 {
+			continue // not a map (a lap's samples)
+		}
+		maps++
+		w := NewWorld(&m)
+		if len(w.sweepLo) != len(m.Movers) {
+			t.Fatalf("%s: %d sweeps kept for %d movers", f, len(w.sweepLo), len(m.Movers))
+		}
+		for i := range m.Movers {
+			lo, hi := MoverSweep(&m.Movers[i])
+			klo, khi := w.sweep(i)
+			for a := range 3 {
+				if math.Float64bits(lo[a]) != math.Float64bits(klo[a]) || math.Float64bits(hi[a]) != math.Float64bits(khi[a]) {
+					t.Fatalf("%s mover %d: kept %v..%v, MoverSweep %v..%v", f, i, klo, khi, lo, hi)
+				}
+			}
+			movers++
+		}
+		if f := w.frame(GravNX); len(m.Movers) > 0 && (len(f.sweepLo) != len(m.Movers) || f.sweepLo[0] != w.sweepLo[0]) {
+			t.Fatalf("frame world doesn't share the sweeps")
+		}
+	}
+	if movers == 0 {
+		t.Fatal("no movers in the maps")
+	}
+	t.Logf("%d maps, %d movers: kept sweeps == MoverSweep", maps, movers)
 }

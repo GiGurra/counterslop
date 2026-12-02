@@ -95,26 +95,27 @@ type World struct {
 	Hulls  []road.Hull     // the map's roads compiled (internal/road)
 	Grid   *road.Grid      // the broadphase over Hulls (x, z cells: its rays, World.RayRoads)
 	// BoxTree, HullTree: BVHs over Boxes and Hulls (accel.go; nil: scan them all)
-	BoxTree  *spatial.Tree
-	HullTree *spatial.Tree
-	rlo, rhi Vec3               // a stunt car's body region this sub-step (carstunt.go stuntBody)
-	nearH    []int              // HullTree's items for it: [n, items...]
-	nearB    []int              // BoxTree's
-	T        float64            // the time the stepped command starts (the movers' clock), seconds
-	Move     MoveRules          // the movement rules in force (source.go)
-	Peers    []Peer             // the other solid players (peers.go), set per stepped body
-	Water    []content.Box      // water volumes (water.go)
-	Cars     []CarDisc          // the other cars' discs (car.go), set per stepped car
-	Zones    []content.GravZone // gravity zones (zones.go)
-	Launch   []content.Launcher // launch pads (zones.go)
-	jumpK    float64            // the jump-speed scale of the current sub-step's zone (zones.go)
-	st       float64            // the current sub-step's end on the movers' clock (zones.go: where carried zones are)
-	dyn      []solid            // the movers near the body in the current sub-step
-	cur      []content.Box      // their boxes at its end: collided with like Boxes
-	peer     []content.Box      // the peers' hulls this body collides with in the current Step
-	ghost    []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
-	walk     boxWalk            // the static boxes near a car's or a boat's disc (carWalls, boatDisc)
-	near     []int              // the static boxes near a body (nearBody: the walk's, apart from the tree's Buf)
+	BoxTree          *spatial.Tree
+	HullTree         *spatial.Tree
+	rlo, rhi         Vec3               // a stunt car's body region this sub-step (carstunt.go stuntBody)
+	nearH            []int              // HullTree's items for it: [n, items...]
+	nearB            []int              // BoxTree's
+	T                float64            // the time the stepped command starts (the movers' clock), seconds
+	Move             MoveRules          // the movement rules in force (source.go)
+	Peers            []Peer             // the other solid players (peers.go), set per stepped body
+	Water            []content.Box      // water volumes (water.go)
+	Cars             []CarDisc          // the other cars' discs (car.go), set per stepped car
+	Zones            []content.GravZone // gravity zones (zones.go)
+	Launch           []content.Launcher // launch pads (zones.go)
+	jumpK            float64            // the jump-speed scale of the current sub-step's zone (zones.go)
+	st               float64            // the current sub-step's end on the movers' clock (zones.go: where carried zones are)
+	dyn              []solid            // the movers near the body in the current sub-step
+	cur              []content.Box      // their boxes at its end: collided with like Boxes
+	peer             []content.Box      // the peers' hulls this body collides with in the current Step
+	ghost            []content.Box      // the peers' hulls it overlaps (not solid, but no moving deeper)
+	walk             boxWalk            // the static boxes near a car's or a boat's disc (carWalls, boatDisc)
+	sweepLo, sweepHi []Vec3             // MoverSweep of each mover (sweepMovers; a frame world shares its world's)
+	near             []int              // the static boxes near a body (nearBody: the walk's, apart from the tree's Buf)
 	// The walk over the solids near a body (itBegin, itNext).
 	itLast, itK, itN, itDyn int
 	itStatic                bool
@@ -136,6 +137,7 @@ func NewWorld(m *content.Map) *World {
 	hs := road.Compile(m.Roads)
 	w := &World{Boxes: m.Boxes, Movers: m.Movers, Hulls: hs, Grid: road.NewGrid(hs), T: 0, Move: MoveRules{Model: MoveClassic, AirAccel: 0, AutoBhop: false}, Peers: nil, Water: m.Water, Cars: nil, Zones: m.GravZones, Launch: m.Launchers, jumpK: 1, st: 0, dyn: nil, cur: nil, peer: nil, ghost: nil, riding: false, onRamp: false, frames: make([]*World, 6), keepCur: false, fg: GravDown, sup: nil, supM: nil, pushers: nil, pushed: nil} // frames: the slots shared by copies of the world (the server copies it per tick)
 	w.HullTree = hullTree(hs)
+	w.sweepMovers()
 	if len(m.Movers) > 0 {
 		var boxes []content.Box
 		for i := range m.Boxes {

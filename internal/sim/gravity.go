@@ -189,6 +189,7 @@ func (w *World) frame(g int) *World {
 		w.frames[g] = f
 	}
 	f.T, f.Move, f.Movers = w.T, w.Move, w.Movers
+	f.sweepLo, f.sweepHi = w.sweepLo, w.sweepHi // world-space, as its movers
 	f.cur = f.cur[:0]
 	f.Peers = f.Peers[:0]
 	for i := range w.Peers {
