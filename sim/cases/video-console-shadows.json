@@ -1,5 +1,5 @@
 {
-  "name": "Shadow cvars from the console: r_shadow_quality clamps to 0..3, r_light_shadows to 0..8, r_shadowmap_size sets and shows, r_shadow_cascades clamps to 1..4, r_shadow_filter takes grid (Options → Video has them); cl_showfps switches; back to the defaults at the end",
+  "name": "Shadow cvars from the console: r_shadow_quality clamps to 0..3, r_light_shadows to 0..8, r_shadowmap_size sets and shows, r_shadow_cascades clamps to 1..4, r_shadow_filter takes grid, r_shadow_aa takes moments (Options → Video has them); cl_showfps switches; back to the defaults at the end",
   "levels": ["e2e"],
   "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
   "script": [
@@ -13,8 +13,10 @@
     { "expect": { "alice": { "consoleText": { "contains": "\"r_shadow_cascades\" = \"4\"" } } } },
     { "n": 2, "alice": { "exec": "r_shadow_filter grid; r_shadow_filter" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"r_shadow_filter\" = \"grid\"" } } } },
+    { "n": 2, "alice": { "exec": "r_shadow_aa moments; r_shadow_aa" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"r_shadow_aa\" = \"moments\"" } } } },
     { "n": 2, "alice": { "exec": "cl_showfps 1; cl_showfps" } },
     { "expect": { "alice": { "consoleText": { "contains": "\"cl_showfps\" = \"1\"" } } } },
-    { "n": 1, "alice": { "exec": "r_shadow_quality 2; r_light_shadows 4; r_shadowmap_size 2048; r_shadow_cascades 2; r_shadow_filter tent; cl_showfps 0" } }
+    { "n": 1, "alice": { "exec": "r_shadow_quality 2; r_light_shadows 4; r_shadowmap_size 2048; r_shadow_cascades 2; r_shadow_filter tent; r_shadow_aa off; cl_showfps 0" } }
   ]
 }

@@ -1,0 +1,372 @@
+{
+ "description": "Sun shadow anti-aliasing (r_shadow_aa, Options -> Video 'Shadow anti-aliasing'; engine/shadowmoments.js, gen/glsl/shadow.js shMoments): de_slop's sun shadows with 3 cascades, a wall's edge from 3 m and a crate's and a wall's from 16-30 m, off (the tent filter) then moments (EVSM: each cascade's blurred exponential moments, one filtered tap) picked in the Options dropdown: each renders without shader or GPU errors, reports its mode, the shadow stays dark and the sunlit sand bright (no light bleeding, no acne). Lamps keep their own filter (moments are the sun's). WebGPU.",
+ "renderer": "webgpu",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 3"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      0,
+      0,
+      20
+     ],
+     "yaw": 0,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_aa off"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -11.2,
+      1.4,
+      9
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "off",
+     "renderer.shadowAA": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "near-off",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.36,
+     0.5,
+     0.42
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "near-off-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.7,
+     0.5,
+     0.8
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12,
+      5,
+      -21
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.17
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "off",
+     "renderer.shadowAA": 0,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "far-off",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.56,
+     0.58,
+     0.6,
+     0.6
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "far-off-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.8,
+     0.5,
+     0.9
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".shadow-aa",
+    "moments"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -11.2,
+      1.4,
+      9
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.5
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "moments",
+     "renderer.shadowAA": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "near-moments",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.36,
+     0.5,
+     0.42
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "near-moments-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.4,
+     0.7,
+     0.5,
+     0.8
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12,
+      5,
+      -21
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.17
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_shadow_aa": "moments",
+     "renderer.shadowAA": 1,
+     "renderer.shaderErrors.length": 0,
+     "renderer.gpuErrors.length": 0
+    }
+   ]
+  },
+  {
+   "snapshot": "far-moments",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.56,
+     0.58,
+     0.6,
+     0.6
+    ],
+    "max": 0.45,
+    "name": "shadow"
+   }
+  },
+  {
+   "snapshot": "far-moments-lit",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.8,
+     0.5,
+     0.9
+    ],
+    "min": 0.6,
+    "name": "sunlit"
+   }
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_aa off; r_shadow_cascades 2"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  }
+ ]
+}

@@ -2133,7 +2133,7 @@ export function installTestApi(g) {
           dynLightFrameMsMax, dynLightMaskHits, dynLightMaskSkips, dynLightUploads, // the bounded per-frame cost: worst frame, mask cache, uploads: lit now, added, dropped, add cost (flood + upload)
         }))(g.gfx.stats()),
         // which renderer runs (engine/renderer.js) and, on WebGPU, its draws, validation / shader errors, device loss
-        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight = 0, lampShadowProgram = false }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowTexelsCm, maxInFlight, lampShadowProgram, ...(rt ? { rt } : {}),
+        renderer: (({ backend = "webgl", draws, gpuErrors = [], shaderErrors = [], deviceLost = null, rt, shadowQuality, shadowCascades, shadowFilter, shadowAA = 0, shadowTexelsCm, maxInFlight = 0, lampShadowProgram = false }) => ({ backend, draws, gpuErrors, shaderErrors, deviceLost, shadowQuality, shadowCascades, shadowFilter, shadowAA, shadowTexelsCm, maxInFlight, lampShadowProgram, ...(rt ? { rt } : {}),
           // live switches (game/main.js swapRenderer): how many, the last one, the game canvases in the page (always 1)
           swaps: g.gfxSwap?.count ?? 0, swap: g.gfxSwap?.last ?? null, canvases: document.querySelectorAll("canvas#gl").length,
           // the loading indicator (game/rendererload.js): its view (null: none), the HUD's element text, a swap held (holdSwap)

@@ -211,6 +211,24 @@ shows `r_pt_antialias` there); `r_desynchronized` and `r_finish` are WebGL only;
 are the tracer's (their rows stay hidden on raster). Scenarios `options-renderer-webgl`,
 `-webgpu` (touch, a tap opens the why) and `-pathtrace` check every row (`uiRendererGates`).
 
+## Sun shadow anti-aliasing (`r_shadow_aa`)
+
+Options → Video "Shadow anti-aliasing", raster only (WebGL and WebGPU alike; the tracer traces
+its shadows), with sun shadows soft or softest (`r_shadow_quality` 2, 3). Default `off`: today's
+look, the filter `r_shadow_filter` picks. Scenarios `shadow-aa`, `shadow-aa-webgpu` pick each
+in the Options dropdown and check it renders (no shader or GPU errors, its mode reported, the
+shadow dark and the sunlit sand bright, near and at 30 m).
+
+| method | state |
+|---|---|
+| wide PCF from bilinear compare taps (Castaño) | already the default: `r_shadow_filter tent` (5x5 / 7x7 tents from 9 / 16 hardware-compared taps; near cascades widen it, `shTentWide`); lamps: `r_lamp_shadow_filter tent`. No new option |
+| fitting: texel-snapped, stable cascades | already in: `engine/shadowfit.js` sizes a cascade's square by its slice's bounding sphere (only fov and aspect change it, not where you look) and snaps its centre to whole texels, so edges don't swim. No option |
+| `moments`: EVSM | **an option.** After the sun's depth pass each cascade becomes four exponential moments (`exp(c x)`, its square, `-exp(-c x)`, its square; `x` the depth in [-1, 1], `c` 5.54: what fp16 holds squared), blurred by a separable Gaussian (3 texels each side on the whole map's layer, wider on the near ones like the tent, up to 8) into an RGBA16F array (`engine/shadowmoments.js`: WebGL fragment passes reading the depth through a sampler with compare off; WebGPU compute). `shMoments` (gen/glsl/shadow.js) samples them filtered, one tap, and takes the smaller Chebyshev bound, its low 30 % cut (light bleeding). Smooth edges at any sub-texel position. Costs a cascade-sized float target plus two full passes per cascade (2048², 3 cascades: 2 x 32 MB + 8 MB scratch). WebGL needs `EXT_color_buffer_float` (else the filter, a renderer limit notice). Weak spots: shadows over shadows can lighten a little where depths differ a lot (the cut hides most); the depth range is the whole map's (cascades share it), so contact shadows soften a few cm more than the tent's. Sun only: the lamp atlas keeps its filter (tiles would need their own blur and linear depth) |
+| screen-space blur of a shadow mask | not done: both renderers shade forward with no depth pre-pass or G-buffer, so a screen mask needs a pre-pass of every draw path (map, belts, roads, solids, instanced marks, the viewmodel) on both backends, then the visibility and blur passes and the lighting reading them: days, not hours |
+| rotated Poisson + temporal accumulation | not done: it needs the same screen-space shadow term (a history to accumulate needs one), plus reprojection; without the history a per-frame rotation only flickers |
+
+Combinations: none (the screen-space ones that would combine aren't there).
+
 ## Parity
 
 | | WebGPU |

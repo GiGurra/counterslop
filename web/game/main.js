@@ -2510,6 +2510,7 @@ settings.subscribe((s) => sfx.setVolume(s.volume));
 const gfxOptions = (s, gfxBackend) => ({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,
+  shadowAA: { off: 0, moments: 1 }[s.r_shadow_aa] ?? 0,
   // The driver's queue by default; 1 with late latch on WebGPU (engine/inflight.js).
   maxInFlight: maxInFlightFor(s.r_gpu_fence, gfxBackend, !!s.r_late_input, !!globalThis.__vclock), finish: !!s.r_finish,
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, lampShadowFilter: s.r_lamp_shadow_filter, dynShadows: s.r_dynlight_shadows,

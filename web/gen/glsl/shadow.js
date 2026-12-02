@@ -10,6 +10,8 @@
 //                 grid), 1 tent (Castaño's optimized PCF: a 5x5 / 7x7 tent from 9 / 16 bilinear
 //                 taps, smooth, no copies of a stepped edge), 2 disc (8 / 16 taps on a Vogel disc
 //                 turned per pixel: steps become fine noise)
+//   uShadowAA     r_shadow_aa: 0 off (the filter above), 1 moments: EVSM (uShadowMom: each cascade's
+//                 exponential moments, blurred: engine/shadowmoments.js), sampled filtered, one tap
 // Near cascades widen the tent and the disc to the whole map's penumbra in metres, as far as
 // their taps allow (shadowIn).
 // A point takes the first cascade whose square holds it, and fades into the next one over the
@@ -171,6 +173,26 @@ float shGrid(vec2 uv, float L, float z, int r, vec2 sz){
   }
   return sum / wsum;
 }
+#ifndef RT_SHADOWS
+// Exponential variance shadow maps (EVSM, r_shadow_aa moments): the cascade's depth warped to
+// [-1, 1] as exp(c x) and -exp(-c x), each with its square, blurred and filtered like a colour;
+// Chebyshev's bound of each, the smaller wins; the bound's low tail is cut (light bleeding).
+// c: what fp16 holds squared (engine/shadowmoments.js SHM_C, the same).
+uniform highp sampler2DArray uShadowMom; uniform int uShadowAA;
+#define SHM_C 5.54
+#define SHM_BLEED 0.3
+float shCheb(vec2 m, float t, float minV){
+  if (t <= m.x) return 1.0;
+  float v = max(m.y - m.x*m.x, minV), d = t - m.x;
+  return clamp((v / (v + d*d) - SHM_BLEED) / (1.0 - SHM_BLEED), 0.0, 1.0);
+}
+float shMoments(vec2 uv, float L, float z){
+  vec4 m = texture(uShadowMom, vec3(uv, L));
+  float x = clamp(2.0*z - 1.0, -1.0, 1.0), ep = exp(SHM_C * x), en = -exp(-SHM_C * x);
+  float sp = 4.0e-4 * SHM_C * ep, sn = 4.0e-4 * SHM_C * en; // the least variance: a surface's own texel
+  return min(shCheb(m.xy, ep, sp*sp), shCheb(m.zw, en, sn*sn));
+}
+#endif
 float shadowIn(int i, vec3 world, vec3 n, float ndl, int r){
   float tex = shTexel(i);
   // A near cascade's texels are smaller: the tent and the disc span more of them, so the
@@ -191,6 +213,9 @@ float shadowIn(int i, vec3 world, vec3 n, float ndl, int r){
   vec2 sz = vec2(textureSize(uShadowMap, 0).xy);
   float L = float(i);
   if (r == 0) return shTap(s.xy, L, s.z);
+#ifndef RT_SHADOWS
+  if (uShadowAA == 1) return shMoments(s.xy, L, s.z);
+#endif
   if (uShadowFilter == 1) {
     if (ks > 1.001) return shTentWide(s.xy, L, s.z, (r == 1 ? 2.5 : 3.5) * ks, sz);
     return shTent(s.xy, L, s.z, r, sz);

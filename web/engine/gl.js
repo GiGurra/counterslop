@@ -10,6 +10,7 @@ import { readCaps, gridFits } from "./glcaps.js";
 import { createInstanced, sunPull, pointPull } from "./instanced.js";
 import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
+import { MOM_H_FS, MOM_V_FS, momRadius, momWeights } from "./shadowmoments.js";
 import { drawnMoverParts, replacedByMover, moverCasters } from "./movers.js";
 import { splitCut, boxMesh, undersideHidden } from "./boxmesh.js";
 import { roadHulls, roadMesh, joinMesh } from "./roadmesh.js";
@@ -102,8 +103,9 @@ export function createRenderer(canvas, look, ctx = {}) {
   const ID = identity();
   // Texture units: 0 sun shadow map, 1 post source, 2-5 the light grid (lights.js),
   // 6 the lamp shadows' static atlas, 7 their view matrices, 8 the live (players) pool,
-  // 9 the dynamic lights' cell masks, 10 their cube shadows, 11 those shadows' matrices.
-  const UNITS = { uShadowMap: 0, uLightCells: 2, uLightList: 3, uLightData: 4, uSkyVis: 5, uLShadow: 6, uLSMat: 7, uLShadowDyn: 8, uDynMask: 9, uDynShadow: 10, uDynSMat: 11 };
+  // 9 the dynamic lights' cell masks, 10 their cube shadows, 11 those shadows' matrices,
+  // 12 the sun's moments (r_shadow_aa moments; a 1x1 dummy otherwise).
+  const UNITS = { uShadowMap: 0, uLightCells: 2, uLightList: 3, uLightData: 4, uSkyVis: 5, uLShadow: 6, uLSMat: 7, uLShadowDyn: 8, uDynMask: 9, uDynShadow: 10, uDynSMat: 11, uShadowMom: 12 };
   function samplers(p) {
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(loc(gl, p, name), unit);
@@ -154,7 +156,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, shadowAA: 0, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
@@ -364,6 +366,93 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 
+  // ---- the sun's moments (r_shadow_aa moments: engine/shadowmoments.js) ----
+  // An RGBA16F array like the depth map (a layer per cascade), a scratch layer for the
+  // horizontal pass; made on first use. Without EXT_color_buffer_float: none (the filter).
+  const mom = { tex: null, tmp: null, tmpFbo: null, fbos: [], size: 0, layers: 0, h: null, v: null, noCmp: null, dummy: null, on: false, ext: undefined };
+  function momDummy() {
+    if (!mom.dummy) {
+      mom.dummy = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, mom.dummy);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 1, 1, 1);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+    }
+    return mom.dummy;
+  }
+  function ensureMoments() {
+    if (mom.ext === undefined) mom.ext = !!gl.getExtension("EXT_color_buffer_float");
+    if (!mom.ext) { limit("r_shadow_aa moments: no EXT_color_buffer_float (float render targets): the filter instead"); return false; }
+    if (mom.size === sh.size && mom.layers === sh.layers) return true;
+    if (mom.tex) { gl.deleteTexture(mom.tex); gl.deleteTexture(mom.tmp); gl.deleteFramebuffer(mom.tmpFbo); for (const f of mom.fbos) gl.deleteFramebuffer(f); }
+    const tex = (target) => {
+      const t = gl.createTexture();
+      gl.bindTexture(target, t);
+      if (target === gl.TEXTURE_2D_ARRAY) gl.texStorage3D(target, 1, gl.RGBA16F, sh.size, sh.size, sh.layers);
+      else gl.texStorage2D(target, 1, gl.RGBA16F, sh.size, sh.size);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
+      gl.bindTexture(target, null);
+      return t;
+    };
+    mom.tex = tex(gl.TEXTURE_2D_ARRAY);
+    mom.tmp = tex(gl.TEXTURE_2D);
+    mom.tmpFbo = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mom.tmpFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, mom.tmp, 0);
+    mom.fbos = [];
+    for (let i = 0; i < sh.layers; i++) {
+      const fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, mom.tex, 0, i);
+      mom.fbos.push(fb);
+    }
+    glCheck("sun shadow moments");
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    if (!mom.h) {
+      mom.h = program(gl, SKY_VS, MOM_H_FS);
+      mom.v = program(gl, SKY_VS, MOM_V_FS);
+      mom.noCmp = gl.createSampler(); // the depth map read as numbers (its texture compares)
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_COMPARE_MODE, gl.NONE]]) gl.samplerParameteri(mom.noCmp, k, v);
+    }
+    mom.size = sh.size; mom.layers = sh.layers;
+    return true;
+  }
+  // After shadowPass: each cascade's moments, blurred (two passes a cascade).
+  function momentsPass() {
+    mom.on = ensureMoments();
+    if (!mom.on) return;
+    const texel = sh.cs.map((c) => c.texel);
+    gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.BLEND);
+    gl.viewport(0, 0, mom.size, mom.size);
+    gl.bindVertexArray(skyVao);
+    gl.activeTexture(gl.TEXTURE1);
+    sh.cs.forEach((c, i) => {
+      const r = momRadius(texel, i), w = momWeights(r);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mom.tmpFbo);
+      gl.useProgram(mom.h);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, sh.tex);
+      gl.bindSampler(1, mom.noCmp);
+      gl.uniform1i(loc(gl, mom.h, "uDepth"), 1);
+      gl.uniform1i(loc(gl, mom.h, "uLayer"), i);
+      gl.uniform1i(loc(gl, mom.h, "uR"), r);
+      gl.uniform1fv(loc(gl, mom.h, "uW[0]"), w);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindSampler(1, null);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, mom.fbos[i]);
+      gl.useProgram(mom.v);
+      gl.bindTexture(gl.TEXTURE_2D, mom.tmp);
+      gl.uniform1i(loc(gl, mom.v, "uSrc"), 1);
+      gl.uniform1i(loc(gl, mom.v, "uR"), r);
+      gl.uniform1fv(loc(gl, mom.v, "uW[0]"), w);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+    });
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.enable(gl.DEPTH_TEST);
+  }
+
   // ---- depth tiles (lamp shadows: engine/lightstate.js createLampShadows) ----
   const MAX_BLOBS = 8;
   let blobs = { n: 0, data: new Float32Array(MAX_BLOBS * 4) };
@@ -560,7 +649,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   function stats() {
     const q = mapVao ? opts.shadowQuality : 0;
     return {
-      shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
+      shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowAA: mom.on ? opts.shadowAA | 0 : 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris, lateCompiles: [...lateCompiles],
       drawn, aa: lastPlan.label, renderScale: lastPlan.scale, target: lastPlan.direct ? null : [tg.w, tg.h],
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
@@ -746,6 +835,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.uniform1i(loc(gl, p, "uShadowN"), u.n);
       gl.uniform1i(loc(gl, p, "uShadowFilter"), opts.shadowFilter | 0);
     }
+    gl.uniform1i(loc(gl, p, "uShadowAA"), q > 1 && mom.on ? opts.shadowAA | 0 : 0);
   }
 
   // drawSolids: the opaque ones, then the see-through ones (alpha < 1: a
@@ -826,6 +916,8 @@ export function createRenderer(canvas, look, ctx = {}) {
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapVao ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
     if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
+    mom.on = false;
+    if (mapVao && opts.shadowQuality > 1 && opts.shadowAA === 1) { pass("moments"); momentsPass(); passEnd(); }
     if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc); passEnd(); }
     pass("dynshadow"); dynShadowPass(solids, casings); passEnd();
     pass("setup");
@@ -834,6 +926,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     pickPrograms();
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, sh.tex); // uShadowMap = unit 0 (after the passes that bind textures)
+    gl.activeTexture(gl.TEXTURE12);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, mom.on ? mom.tex : momDummy());
+    gl.activeTexture(gl.TEXTURE0);
     lg.bind();
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, lsd.stat || lsd.dummy);
