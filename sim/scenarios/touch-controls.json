@@ -152,6 +152,8 @@
     {"wait": 100},
     {"step": 5},
     {"client": "alice", "call": "expectState", "args": [{"hud.ciBadge": ["has", "PLANTED · SITE B"], "touch.held": ""}]},
+    {"client": "alice", "call": "expectState", "args": [{"moneyPop": ["has", "planted"]}]},
+    {"client": "alice", "call": "noTouchOverlap"},
     {"client": "alice", "touchOn": ".t-menu"},
     {"step": 3},
     {"client": "alice", "call": "expectState", "args": [{"screen": "ingame", "touch.layer": false}]},

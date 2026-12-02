@@ -2023,8 +2023,8 @@ export function installTestApi(g) {
       const btns = controls.filter((c) => c.what.startsWith("tbtn"));
       for (let i = 0; i < btns.length; i++) for (let j = i + 1; j < btns.length; j++) if (hit(btns[i].r, btns[j].r)) bad.push(`${btns[i].what} x ${btns[j].what}`);
       // The HUD's own pieces placed around the controls don't overlap each other either (a text on
-      // another text or on a box it isn't inside; the kill feed and the money's pop float by: not counted).
-      const placed = pieces.filter((p) => !p.node.parentElement?.closest?.(".money-pop") && p.node.parentElement?.closest?.(".top-left, .top-mid, .bottom-left, .bottom-right, .car-badge, .garage-call, .race-standings, .race-next") || p.node.classList?.contains?.("radar"));
+      // another text or on a box it isn't inside; the kill feed floats by: not counted; the money's pop is a line of its own).
+      const placed = pieces.filter((p) => p.node.parentElement?.closest?.(".top-left, .top-mid, .bottom-left, .bottom-right, .car-badge, .garage-call, .race-standings, .race-next") || p.node.classList?.contains?.("radar"));
       const inside = (a, b) => b.node.contains(a.node) || a.node.contains(b.node);
       for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
         const a = placed[i], b = placed[j];
@@ -2216,6 +2216,7 @@ export function installTestApi(g) {
           selection: String(getSelection?.() ?? ""), contextMenu },
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
+        moneyPop: document.querySelector(".money-pop")?.textContent.replace(/\s+/g, " ").trim() ?? "", // the money line's pop (+$300 planted the Big Diff)
         touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"), tapFiring: g.touchPad.tapFiring(), edit: !!document.querySelector(".touch-layer.editing"), swap: document.querySelector(".t-swap")?.textContent.replace(/\s+/g, " ").trim() ?? "", outLocked: !!document.querySelector(".t-out.t-locked"), // OUT greyed: a race is on (cars.js carHud locked)
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), drive: g.hud.get().drive ?? null, steer: g.touchPad.axes()?.r ?? null, thumb: g.testCtl.thumbResult ?? null, // the drive layer's steer mode, its analog steer
           pedals: !!document.querySelector(".t-gas"), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)

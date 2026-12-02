@@ -371,7 +371,8 @@ canvas { display: block; width: 100vw; height: 100vh; cursor: crosshair; }
 
 /* money change popup under the money display */
 .money { position: relative; }
-.money-pop { position: absolute; left: 0; top: 100%; white-space: nowrap; font-size: 15px; color: #9cf59a; animation: moneypop 3s ease-out forwards; }
+/* Its own line under the money (the team line moves down while it shows): absolute, it drew over the team name. */
+.money-pop { display: block; white-space: nowrap; font-size: 15px; color: #9cf59a; animation: moneypop 3s ease-out forwards; }
 .money-pop.neg { color: #ff6b6b; }
 .money-pop span { font-size: 12px; opacity: 0.8; margin-left: 4px; }
 @keyframes moneypop { 0% { opacity: 0; transform: translateY(-4px); } 10% { opacity: 1; transform: none; } 75% { opacity: 1; } 100% { opacity: 0; } }
