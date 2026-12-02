@@ -79,10 +79,18 @@ What changes on the way:
 
 ### Frame
 
-Everything is drawn into an offscreen target (`rgba8unorm` + `depth24plus`, MSAA 4x when
-the AA mode asks for any MSAA: WebGPU has 1 or 4 samples), then the post pass (the GLSL
-`POST_FS`: plain copy or FXAA, upscaled for `r_render_scale` below 100, averaged down (4 taps) above it) puts it on the canvas. `r_aa
-auto` means MSAA 4x here. The sun shadow is a `depth32float` array (a layer per cascade, `r_shadow_cascades`;
+Everything is drawn into an offscreen target (the canvas's format, `rgba8unorm` for the ray
+tracer, + `depth24plus`, MSAA 4x when the AA mode asks for any MSAA: WebGPU has 1 or 4
+samples), then the post pass (the GLSL `POST_FS`: FXAA, upscaled for `r_render_scale` below
+100, averaged down (4 taps) above it) puts it on the canvas. A frame with nothing for it to
+do (no FXAA, render scale 100: `r_aa auto` among them) skips it: the main pass resolves its
+MSAA straight into the canvas (without MSAA, draws into it), as WebGL's canvas MSAA does.
+The offscreen passes store rows flipped (the translator's `flipY`, so GL's texture maths
+holds) and the post pass flips them back; a direct frame flips its view-projection's y (and
+the sky's up) instead, so the same pipelines draw upright. The viewmodel is drawn in the
+main pass too, in the depth range [0, 1/64] with the world's in [1/64, 1] (`VM_DEPTH`): in
+front with no depth clear, no second pass loading and storing the 4x MSAA target.
+`r_aa auto` means MSAA 4x here. The sun shadow is a `depth32float` array (a layer per cascade, `r_shadow_cascades`;
 `engine/shadowfit.js` fits them for both renderers; GLSL's `sampler2DArrayShadow` becomes
 `texture_depth_2d_array`) rendered first in the same command buffer, then (when the map has them) the lamp-shadow tiles and the muzzle
 lights' cube shadows. Lights are decided once, in `engine/lightstate.js`, which gl.js

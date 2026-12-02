@@ -41,6 +41,9 @@ import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_S
 const FOG_DEFAULT = 0.014;
 const WATER_FOG = [0.08, 0.3, 0.34];
 const COLOR = "rgba8unorm", DEPTH = "depth24plus", SHADOW = "depth32float";
+// A view-projection with clip y negated (column-major: the y row, elements 1, 5, 9, 13).
+const flipClipY = (m) => { const o = m.slice(); o[1] = -o[1]; o[5] = -o[5]; o[9] = -o[9]; o[13] = -o[13]; return o; };
+const VM_DEPTH = 1 / 64; // the viewmodel's share of the depth range (drawn in the scene pass)
 const ALIGN = 256; // minUniformBufferOffsetAlignment (the spec's maximum: always valid)
 const MAX_BLOBS = 8;
 const SOLID_DRAW = ["uModel", "uColor", "uEmit", "uAlpha", "uRtOvVis"];
@@ -74,6 +77,9 @@ export async function createGpuRenderer(canvas, look, ctx = {}) {
 
 function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   const PT = !!ctx.pathtrace, BACKEND = PT ? "pathtrace" : "webgpu";
+  // The scene's colour targets: the canvas's own format, so a plain frame resolves its MSAA
+  // straight into the canvas (no copy pass); the tracer writes its target as storage: COLOR.
+  const TARGET = PT ? COLOR : canvasFormat;
   const errors = []; // the first few validation errors (stats, tests)
   device.addEventListener?.("uncapturederror", (e) => {
     const m = e.error?.message || String(e.error);
@@ -626,9 +632,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function ensureTarget(w, h, samples) {
     if (tg.w === w && tg.h === h && tg.samples === samples) return;
     for (const t of [tg.color, tg.ms, tg.depth]) t?.destroy();
-    tg.color = device.createTexture({ size: [w, h], format: COLOR, usage: RA | TB | (PT ? GPUTextureUsage.STORAGE_BINDING : 0) });
+    tg.color = device.createTexture({ size: [w, h], format: TARGET, usage: RA | TB | (PT ? GPUTextureUsage.STORAGE_BINDING : 0) });
     tg.colorView = tg.color.createView();
-    tg.ms = samples ? device.createTexture({ size: [w, h], format: COLOR, usage: RA, sampleCount: samples }) : null;
+    tg.ms = samples ? device.createTexture({ size: [w, h], format: TARGET, usage: RA, sampleCount: samples }) : null;
     tg.msView = tg.ms?.createView() ?? null;
     tg.depth = device.createTexture({ size: [w, h], format: DEPTH, usage: RA, sampleCount: samples || 1 });
     tg.depthView = tg.depth.createView();
@@ -1281,20 +1287,33 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     ensureTarget(w, h, pl.samples);
     const fc = fogColor();
     const hasOverlay = !!f.overlay?.length;
-    const colorAtt = (load, last) => (pl.samples
-      ? { view: tg.msView, resolveTarget: last ? tg.colorView : undefined, loadOp: load ? "load" : "clear", storeOp: last ? "discard" : "store", clearValue: [fc[0], fc[1], fc[2], 1] }
-      : { view: tg.colorView, loadOp: load ? "load" : "clear", storeOp: "store", clearValue: [fc[0], fc[1], fc[2], 1] });
+    // direct: nothing for the post pass to do (no FXAA, no render scale): the scene resolves
+    // (or, without MSAA, draws) into the canvas itself, as WebGL's browser MSAA does. The
+    // offscreen passes store rows flipped (wgsl.js flipY) and the post pass flips them back;
+    // a direct frame flips its view-projection's y instead (and the sky's up), so the same
+    // pipelines draw upright. Nothing in the scene's shaders depends on which way y runs.
+    const direct = !PT && !pl.fxaa && w === canvas.width && h === canvas.height;
+    const outView = direct ? gctx.getCurrentTexture().createView() : tg.colorView;
+    const colorAtt = pl.samples
+      ? { view: tg.msView, resolveTarget: outView, loadOp: "clear", storeOp: "discard", clearValue: [fc[0], fc[1], fc[2], 1] }
+      : { view: outView, loadOp: "clear", storeOp: "store", clearValue: [fc[0], fc[1], fc[2], 1] };
     prof.end();
     if (PT) rtScene(f, pl, w, h, fc);
     else {
-    prof.begin("scene"); // the main pass: sky, world, marks, solids (one GPU time)
-    let pass = beginPass({ colorAttachments: [colorAtt(false, !hasOverlay)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+    prof.begin("scene"); // the main pass: sky, world, marks, solids, the viewmodel (one GPU time)
+    const cullVp = vp;
+    if (direct) vp = flipClipY(vp); // restored after the pass (culling and project() use the real one)
+    const pass = beginPass({ colorAttachments: [colorAtt], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+    // The viewmodel in the same pass (VM_DEPTH): the world's depth in [VM_DEPTH, 1], the
+    // viewmodel's in [0, VM_DEPTH], so it lands in front with no depth clear. A pass of its
+    // own (load + store of the 4x MSAA target) cost ~0.1-0.15 ms on a Vega iGPU (tk_eda34579).
+    if (hasOverlay) pass.setViewport(0, 0, w, h, VM_DEPTH, 1);
 
     prof.begin("sky");
     const st = mainState(pl.samples);
     common(skyProg, f.eye, f.time);
     const b = basis(f.yaw, f.pitch, f.frame);
-    skyProg.set("uFwd", b.fwd); skyProg.set("uRight", b.right); skyProg.set("uUp", b.up);
+    skyProg.set("uFwd", b.fwd); skyProg.set("uRight", b.right); skyProg.set("uUp", direct ? b.up.map((v) => -v) : b.up);
     const ty = Math.tan(fov / 2);
     skyProg.set("uTan", [ty * aspect, ty]);
     const fm = f.sky == null ? -1 : (look.skies ?? [""]).indexOf(f.sky);
@@ -1317,25 +1336,27 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     cur.solid.set("uVP", vp);
     drawSolids(pass, f.solids || [], st);
     prof.end();
-    pass.end();
-    prof.end(); // scene
     if (hasOverlay) {
-      prof.begin("viewmodel");
-      pass = beginPass({ colorAttachments: [colorAtt(true, true)], depthStencilAttachment: { view: tg.depthView, depthClearValue: 1, depthLoadOp: "clear", depthStoreOp: "discard" } });
+      prof.begin("viewmodel"); // CPU only: its GPU time is the scene's
+      pass.setViewport(0, 0, w, h, 0, VM_DEPTH);
       drawSolids(pass, f.overlay, st);
-      pass.end();
       prof.end();
     }
+    pass.end();
+    vp = cullVp;
+    prof.end(); // scene
     }
-    prof.begin("post");
-    const out = beginPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
-    postProg.set("uTexel", [1 / tg.w, 1 / tg.h]);
-    postProg.set("uFxaa", pl.fxaa ? 1 : 0);
-    postProg.set("uOutTexel", [1 / canvas.width, 1 / canvas.height]);
-    postProg.set("uDown", tg.w > canvas.width ? 1 : 0);
-    draw(out, postProg, { color: canvasFormat, samples: 1, depth: null }, { vbufs: [skyBuf], count: 3, res: { uSrc: tg.colorView } });
-    out.end();
-    prof.end();
+    if (PT || !direct) {
+      prof.begin("post");
+      const out = beginPass({ colorAttachments: [{ view: gctx.getCurrentTexture().createView(), loadOp: "clear", storeOp: "store", clearValue: [0, 0, 0, 1] }] });
+      postProg.set("uTexel", [1 / tg.w, 1 / tg.h]);
+      postProg.set("uFxaa", pl.fxaa ? 1 : 0);
+      postProg.set("uOutTexel", [1 / canvas.width, 1 / canvas.height]);
+      postProg.set("uDown", tg.w > canvas.width ? 1 : 0);
+      draw(out, postProg, { color: canvasFormat, samples: 1, depth: null }, { vbufs: [skyBuf], count: 3, res: { uSrc: tg.colorView } });
+      out.end();
+      prof.end();
+    }
     prof.begin("submit");
     device.queue.writeBuffer(arena.buf, 0, arena.data.buffer, 0, arena.used);
     const timedQ = timerResolve();
@@ -1354,7 +1375,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     });
     prof.end();
   }
-  const mainState = (samples) => ({ color: COLOR, samples: samples || 1, depth: DEPTH, depthWrite: true, depthCompare: "less" });
+  const mainState = (samples) => ({ color: TARGET, samples: samples || 1, depth: DEPTH, depthWrite: true, depthCompare: "less" });
 
   function project(p) {
     if (!vp) return null;
