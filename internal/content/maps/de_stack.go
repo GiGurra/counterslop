@@ -178,10 +178,12 @@ func garage(b *mapgen.Builder, y float64, ramp, stair mapgen.Rect) {
 	)
 	// Parking bays along the south and north walls, 3 m wide, some taken.
 	stripe := func(x, za, zb float64) { b.Add(c.B(x-0.06, y, za, x+0.06, y+0.02, zb, c.Hazard)) }
-	for x := -16.0; x <= x1; x += 3 {
+	// (none at the east wall, x1: the wall is the bay's line, and a stripe there
+	// would straddle the floor's edge under it: TestNoZFighting)
+	for x := -16.0; x < x1-0.1; x += 3 {
 		stripe(x, z0, z0+5)
 	}
-	for x := -22.0; x <= x1; x += 3 {
+	for x := -22.0; x < x1-0.1; x += 3 {
 		stripe(x, z1-5, z1)
 	}
 	b.Add(p.Car(-15.4, y, z0+0.5, false, 0)...)

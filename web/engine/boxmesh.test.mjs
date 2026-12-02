@@ -1,37 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { boxMesh, lowestFloor, wedge, splitCut } from "./boxmesh.js";
+import { readFileSync } from "node:fs";
+import { boxMesh, undersideHidden, wedge, splitCut } from "./boxmesh.js";
 
 // Downward faces built (4 vertices each).
 const undersides = (m) => { let n = 0; for (let i = 1; i < m.nrm.length; i += 3) if (m.nrm[i] < 0) n++; return n / 4; };
 
-test("undersides at the floor are skipped, a basement's ceiling is drawn", () => {
-  const slab = { min: [-10, -1, -10], max: [10, 0, 10], kind: "concrete" };
-  const crate = { min: [0, 0, 0], max: [1, 1, 1], kind: "crate" };
-  const ledge = { min: [0, 2, 0], max: [1, 2.4, 1], kind: "metal" };
-  const flat = [slab, crate, ledge];
-  assert.equal(lowestFloor(flat), 0);
-  assert.equal(undersides(boxMesh(flat, () => 0, lowestFloor(flat))), 1); // only the ledge
-  // A garage under the slab: its floor is the lowest, the slab is its ceiling.
-  const garage = { min: [-10, -5, -10], max: [10, -4, 10], kind: "concrete" };
-  const withGarage = [...flat, garage];
-  assert.equal(lowestFloor(withGarage), -4);
-  assert.equal(undersides(boxMesh(withGarage, () => 0, lowestFloor(withGarage))), 3); // slab, crate, ledge
-  assert.equal(undersides(boxMesh(flat, () => 0, -Infinity)), 3);
-});
+const CASES = JSON.parse(readFileSync(new URL("../../internal/content/mapcheck/testdata/undersides_cases.json", import.meta.url))).cases;
 
-test("a map seen from below (map.undersides: platforms over a void) builds every underside", () => {
-  const deck = { min: [-10, -2, -10], max: [10, 0, 10], kind: "lambda" };
-  const pad = { min: [0, 0, 0], max: [2, 0.06, 2], kind: "jumppad" };
-  assert.equal(lowestFloor([deck, pad], true), -Infinity);
-  assert.equal(undersides(boxMesh([deck, pad], () => 0, lowestFloor([deck, pad], true))), 2);
-  assert.equal(undersides(boxMesh([deck, pad], () => 0, lowestFloor([deck, pad]))), 0); // without: the deck's bottom is dropped
+test("an underside is built unless other boxes' tops cover it (the cases Go's mapcheck.UndersideHidden passes too)", () => {
+  for (const c of CASES) {
+    const hidden = undersideHidden(c.boxes);
+    assert.deepEqual(c.boxes.map((b, i) => (hidden(b) ? i : -1)).filter((i) => i >= 0), c.hidden, c.name);
+    assert.equal(undersides(boxMesh(c.boxes, () => 0, hidden)), c.boxes.length - c.hidden.length, `${c.name}: built`);
+  }
+  assert.equal(undersides(boxMesh(CASES[0].boxes, () => 0)), 3, "no predicate: every underside");
 });
 
 test("a wedge is 5 faces: the slope (its normal, uv along its length), the back, two triangles, the bottom", () => {
   for (const ramp of [1, 2, 3, 4]) {
     const b = { min: [0, 0, 0], max: [4, 3, 4], kind: "x", ramp };
-    const m = boxMesh([b], () => 0, -Infinity);
+    const m = boxMesh([b], () => 0);
     assert.equal(m.idx.length, 5 * 6, `ramp ${ramp}`);
     const w = wedge(b);
     // Every vertex is on or under the slope's plane (y <= its height there).

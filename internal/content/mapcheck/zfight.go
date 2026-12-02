@@ -17,13 +17,7 @@ import (
 func ZFights(m c.Map) []string {
 	const eps = 1e-6
 	var out []string
-	floor := 0.0 // the lowest box top: undersides at or below it are never drawn (boxMesh, lowestFloor)
-	for _, b := range m.Boxes {
-		floor = math.Min(floor, b.Max[1])
-	}
-	if m.Undersides {
-		floor = math.Inf(-1)
-	}
+	hidden := UndersideHidden(m.Boxes) // undersides resting on other boxes are never drawn (boxMesh)
 	for i, a := range m.Boxes {
 		for j := i + 1; j < len(m.Boxes); j++ {
 			b := m.Boxes[j]
@@ -42,8 +36,8 @@ func ZFights(m c.Map) []string {
 					if math.Abs(pa-pb) > eps {
 						continue
 					}
-					if ax == 1 && !hi && pa <= floor {
-						continue // undersides at the floor are never drawn (boxMesh)
+					if ax == 1 && !hi && (hidden[i] || hidden[j]) {
+						continue // one of them isn't drawn: no fight
 					}
 					side := map[bool]string{false: "min", true: "max"}[hi]
 					out = append(out, fmt.Sprintf("boxes %d %v-%v (%s) and %d %v-%v (%s): both %s %c faces at %g overlap %.2f x %.2f m",

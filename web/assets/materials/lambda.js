@@ -1,7 +1,7 @@
 // de_serverless's floating platforms (functions with no server under them):
 // dark slate panels in a 2 m grid, a neon edge strip round every top, a
 // faint orange lambda now and then in a panel; the sides ribbed, lit at the top;
-// the undersides (seen swinging under them on the hook: Map.Undersides) a
+// the undersides (seen swinging under them on the hook: drawn where nothing is under them, engine/boxmesh.js undersideHidden) a
 // structural frame: beams every 4 m with a diagonal brace in each bay, panel
 // seams, a small cyan light where the beams cross, the neon trim round the edge,
 // and a faint glow of their own so the void below doesn't leave them black.

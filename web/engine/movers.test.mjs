@@ -90,10 +90,10 @@ test("a moving box carries its texture origin: its faces are patterned in its ow
     for (let a = 0; a < 3; a++) assert.ok(near(b.min[a] - b.org[a], ship.min[a]), `t ${t} axis ${a}`);
   }
   assert.equal(drawnMoverParts([up], 0.3)[0].org, undefined); // escalator treads: the world's
-  const m = boxMesh(drawnMoverParts([ship], 2.5), () => 0, -Infinity);
+  const m = boxMesh(drawnMoverParts([ship], 2.5), () => 0);
   assert.equal(m.org.length, m.pos.length);
   for (let i = 0; i < m.org.length; i += 3) assert.deepEqual([...m.org.slice(i, i + 3)], [...new Float32Array(MoverOffset(ship, 2.5))]);
-  assert.ok(boxMesh([{ min: [0, 0, 0], max: [1, 1, 1], kind: "x" }], () => 0, -Infinity).org.every((v) => v === 0), "map boxes: no origin");
+  assert.ok(boxMesh([{ min: [0, 0, 0], max: [1, 1, 1], kind: "x" }], () => 0).org.every((v) => v === 0), "map boxes: no origin");
 });
 
 test("moverCasters: a unit-cube solid per drawn box, where the mover is at t (the shadows follow it)", () => {

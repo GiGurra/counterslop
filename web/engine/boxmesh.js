@@ -6,13 +6,43 @@
 // triangles (a quad with two corners together), the low end face goes.
 import { SlopeNormal } from "./sim.gen.js";
 
-// lowestFloor: the lowest top of any box (0 when there are none below ground);
-// -Infinity on a map seen from below (map.undersides: every underside is built).
-export function lowestFloor(boxes, undersides = false) {
-  if (undersides) return -Infinity;
-  let y = 0;
-  for (const b of boxes) y = Math.min(y, b.max[1]);
-  return y;
+// undersideHidden(boxes): a predicate b -> true when b's underside rests on the
+// tops of other boxes at exactly its height covering all of its footprint (a
+// crate on the floor, a wall on its slab): nobody can see it, so it isn't built.
+// Every other underside is: a platform over open space (a void the hook swings
+// you under), a ledge, a basement's ceiling, the ground slab itself (from above
+// the top hides it). A wedge's top is a slope: it covers nothing. The same rule
+// as internal/content/mapcheck/undersides.go (testdata/undersides_cases.json).
+export const TOP_KEY = 1e4; // tops within 0.1 mm are one height
+export function undersideHidden(boxes) {
+  const key = (y) => Math.round(y * TOP_KEY), tops = new Map();
+  for (const b of boxes) {
+    if (b.ramp > 0) continue; // a wedge: a slope for a top
+    const k = key(b.max[1]);
+    if (!tops.has(k)) tops.set(k, []);
+    tops.get(k).push(b);
+  }
+  return (b) => {
+    const list = tops.get(key(b.min[1]));
+    if (!list) return false;
+    const [x0, , z0] = b.min, [x1, , z1] = b.max;
+    const on = list.filter((o) => o !== b && o.max[0] > x0 && o.min[0] < x1 && o.max[2] > z0 && o.min[2] < z1);
+    return on.length > 0 && covers(on, x0, z0, x1, z1);
+  };
+}
+
+// covers: the union of the boxes' xz footprints holds the rectangle (x0, z0)-(x1, z1):
+// every cell of the grid their edges cut it into is inside one of them.
+function covers(on, x0, z0, x1, z1) {
+  const cut = (lo, hi, a) => [...new Set([lo, hi, ...on.flatMap((o) => [o.min[a], o.max[a]]).filter((v) => v > lo && v < hi)])].sort((p, q) => p - q);
+  const xs = cut(x0, x1, 0), zs = cut(z0, z1, 2);
+  for (let i = 0; i + 1 < xs.length; i++) {
+    for (let j = 0; j + 1 < zs.length; j++) {
+      const x = (xs[i] + xs[i + 1]) / 2, z = (zs[j] + zs[j + 1]) / 2;
+      if (!on.some((o) => o.min[0] < x && x < o.max[0] && o.min[2] < z && z < o.max[2])) return false;
+    }
+  }
+  return true;
 }
 
 const FACES = [
@@ -21,18 +51,17 @@ const FACES = [
   { n: [0, 0, 1], ax: 2, hi: 1, u: 0, v: 1 }, { n: [0, 0, -1], ax: 2, hi: 0, u: 0, v: 1 },
 ];
 
-// Undersides at or below the lowest floor (the lowest box top: y 0 on most
-// maps, a basement's floor where there is one) are never seen, so they aren't
-// built (floor: lowestFloor of the map; -Infinity builds every face).
+// hidden(b): b's underside isn't built (undersideHidden of the map: it rests on
+// other boxes' tops); none: every face is.
 // A box with an org ([x, y, z]: movers.js drawnMoverParts) gets it on each
 // vertex (out.org; zero for the others): the origin its materials' world
 // patterns are drawn from (gl.js aOrg).
-export function boxMesh(boxes, kindOf, floor) {
+export function boxMesh(boxes, kindOf, hidden = () => false) {
   const pos = [], nrm = [], face = [], kind = [], idx = [], org = [];
   for (const b of boxes) {
     const k = kindOf(b), w = wedge(b);
     for (const f of FACES) {
-      if (f.n[1] < 0 && b.min[1] <= floor) continue; // nobody sees under the floor
+      if (f.n[1] < 0 && hidden(b)) continue; // it rests on other boxes: nobody sees under it
       if (w && f.ax === w.ax && f.hi === (w.sg < 0 ? 1 : 0)) continue; // a wedge's low end: no face
       const base = pos.length / 3;
       const slope = w && f.n[1] > 0;

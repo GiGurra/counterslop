@@ -34,7 +34,7 @@ test("roadMesh: every hull face as a fan, unit normals on the face's side, uv wi
 });
 
 test("joinMesh: b's indices after a's vertices", () => {
-  const a = boxMesh([{ min: [0, 0, 0], max: [1, 1, 1], kind: "x" }], () => 0, -Infinity), b = roadMesh(roadHulls(stunt).slice(0, 2), () => 1);
+  const a = boxMesh([{ min: [0, 0, 0], max: [1, 1, 1], kind: "x" }], () => 0), b = roadMesh(roadHulls(stunt).slice(0, 2), () => 1);
   const j = joinMesh(a, b), na = a.pos.length / 3;
   assert.equal(j.pos.length, a.pos.length + b.pos.length);
   assert.equal(j.idx.length, a.idx.length + b.idx.length);

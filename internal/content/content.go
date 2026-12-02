@@ -157,11 +157,6 @@ type Map struct {
 	// tall interior out of its lamps' reach (lights fall off with the square
 	// of the distance) sets more (cq_moonshot's 12 m terminal).
 	Indoor float64 `json:"indoor,omitempty"`
-	// Undersides: every box's underside is drawn, also at and below the lowest
-	// floor (whose undersides a map otherwise drops: nobody sees under the
-	// floor). For a map seen from below: platforms over a void that the hook
-	// swings under (de_serverless, pk_happy_path).
-	Undersides bool `json:"undersides,omitempty"`
 	// Sky is the sky the client draws ("" the day sky, "space": stars, the
 	// Earth and the Moon; web/assets/sky.js).
 	Sky string `json:"sky,omitempty"`

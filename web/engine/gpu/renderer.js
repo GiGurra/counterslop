@@ -29,7 +29,7 @@ import { MAX_DYN_LIGHTS, MASK, LIST_W } from "../../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "../meshchunks.js";
 import { prof } from "../prof.js";
 import { drawnMoverParts, replacedByMover, moverCasters } from "../movers.js";
-import { splitCut, boxMesh, lowestFloor } from "../boxmesh.js";
+import { splitCut, boxMesh, undersideHidden } from "../boxmesh.js";
 import { roadHulls, roadMesh, joinMesh } from "../roadmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
 import { inWater } from "../gl.js";
@@ -431,7 +431,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   }
 
   const skyBuf = buffer(new Float32Array([-1, -1, 3, -1, -1, 3]), VB);
-  const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0, -Infinity);
+  const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0);
   const cubeB = { pos: buffer(cube.pos, VB), nrm: buffer(cube.nrm, VB), idx: buffer(cube.idx, IB), n: cube.idx.length };
 
   let roadTris = 0; // the map mesh's road triangles (roadmesh.js)
@@ -664,7 +664,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   }
 
   // ---- the map ----
-  const belts = { movers: [], floor: 0, steps: 0, bufs: null, caps: null, idx: null, idxCap: 0 };
+  const belts = { movers: [], hidden: undefined, steps: 0, bufs: null, caps: null, idx: null, idxCap: 0 };
   function beltBuffers(m) {
     const arrs = [m.pos, m.nrm, m.face, m.kind, m.org];
     if (!belts.bufs) { belts.bufs = []; belts.caps = []; }
@@ -686,7 +686,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   function drawBelts(pass, st, t, res) {
     if (!belts.movers.length) { belts.steps = 0; return; }
     const steps = drawnMoverParts(belts.movers, t);
-    const m = boxMesh(steps, (b) => kindIndex[b.kind] ?? -1, belts.floor);
+    const m = boxMesh(steps, (b) => kindIndex[b.kind] ?? -1, belts.hidden);
     if (!m.idx.length) { belts.steps = 0; return; }
     beltBuffers(m);
     draw(pass, mapProg, st, { vbufs: belts.bufs, ibuf: belts.idx, count: m.idx.length, res });
@@ -699,7 +699,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     loading = true; loadStart = t0;
     if (!preview) Object.assign(compiles, { gen: compiles.gen + 1, total: 0, done: 0 });
     const movers = preview ? [] : map.movers || [];
-    belts.floor = lowestFloor(map.boxes, !!map.undersides);
+    belts.hidden = undersideHidden(map.boxes); // the undersides that rest on other boxes (not built)
     waterVols = preview ? [] : map.water || [];
     const surfaces = waterVols.map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
     let solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;
@@ -711,9 +711,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const hulls = roadHulls(map); // previews too: a stunt track is its roads
     const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
     roadTris = rm.idx.length / 3;
-    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.hidden), rm);
     mapCutCount = lid.length ? under.idx.length : 0;
-    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
+    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.hidden)) : under;
     belts.movers = movers;
     if (PT && !preview) rtSetMap(map);
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);

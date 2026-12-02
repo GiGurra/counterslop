@@ -11,7 +11,7 @@ import { createInstanced, sunPull, pointPull } from "./instanced.js";
 import { prof } from "./prof.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "./shadowfit.js";
 import { drawnMoverParts, replacedByMover, moverCasters } from "./movers.js";
-import { splitCut, boxMesh, lowestFloor } from "./boxmesh.js";
+import { splitCut, boxMesh, undersideHidden } from "./boxmesh.js";
 import { roadHulls, roadMesh, joinMesh } from "./roadmesh.js";
 import { LIST_W, MAX_DYN_LIGHTS, MASK } from "../gen/glsl/lights.js";
 import { chunkMesh, chunkRanges } from "./meshchunks.js";
@@ -122,7 +122,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   gl.bindVertexArray(skyVao);
   attrib(gl, 0, 2, new Float32Array([-1, -1, 3, -1, -1, 3]));
 
-  const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0, -Infinity);
+  const cube = boxMesh([{ min: [-0.5, -0.5, -0.5], max: [0.5, 0.5, 0.5] }], () => 0);
   const cubeVao = gl.createVertexArray();
   gl.bindVertexArray(cubeVao);
   attrib(gl, 0, 3, cube.pos);
@@ -590,11 +590,11 @@ export function createRenderer(canvas, look, ctx = {}) {
   // rebuilt each frame from the movers at time t (our own command clock, so
   // what we stand on is what we see) and drawn with the map's program, so they
   // have their material, lights and shadows received like any map box.
-  const belts = { movers: [], vao: null, bufs: null, count: 0, steps: 0, floor: 0 };
+  const belts = { movers: [], vao: null, bufs: null, count: 0, steps: 0, hidden: undefined };
   function drawBelts(t) {
     if (!belts.movers.length) { belts.steps = 0; return; }
     const steps = drawnMoverParts(belts.movers, t);
-    const m = boxMesh(steps, (b) => kindIndex[b.kind] ?? -1, belts.floor);
+    const m = boxMesh(steps, (b) => kindIndex[b.kind] ?? -1, belts.hidden);
     if (!belts.vao) {
       belts.vao = gl.createVertexArray();
       gl.bindVertexArray(belts.vao);
@@ -621,7 +621,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     if (!preview) compiling = [];
     // The static treads the movers replace aren't drawn: the movers are (drawBelts).
     const movers = preview ? [] : map.movers || [];
-    belts.floor = lowestFloor(map.boxes, !!map.undersides);
+    belts.hidden = undersideHidden(map.boxes); // the undersides that rest on other boxes (not built)
     // Water volumes (map.water): a thin slab at each one's surface, drawn from above and below.
     waterVols = preview ? [] : map.water || [];
     const surfaces = waterVols.map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
@@ -638,9 +638,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     const hulls = roadHulls(map); // previews too: a stunt track is its roads
     const rm = roadMesh(hulls, (h) => kindOf({ kind: h.mat }));
     roadTris = rm.idx.length / 3;
-    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.floor), rm);
+    const under = joinMesh(boxMesh([...solids, ...surfaces], kindOf, belts.hidden), rm);
     mapCutCount = lid.length ? under.idx.length : 0;
-    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.floor)) : under;
+    const m = lid.length ? joinMesh(under, boxMesh(lid, kindOf, belts.hidden)) : under;
     belts.movers = movers;
     if (unknown.size) console.warn(`map uses unknown materials: ${[...unknown].join(", ")}`);
     usedKinds = preview ? new Set(Object.values(kindIndex)) : new Set([...map.boxes, ...surfaces, ...hulls.map((h) => ({ kind: h.mat })), ...movers.map((m) => ({ kind: m.mat }))].map((b) => kindIndex[b.kind]).filter((i) => i != null));

@@ -1,5 +1,5 @@
 {
- "description": "The platforms' undersides on a map seen from below (Map.Undersides: de_serverless, pk_happy_path, where the hook swings you under them): the lambda material's frame of beams, braces, seams and small lights, from under de_serverless's west spawn island, a bridge, site A, and pk_happy_path's start island; each probe is the underside: dark, its frame and lights (before: the bottoms at the lowest floor were culled and the deck's top showed through from below, lambdas, pads and all, much brighter), and not the void (WebGL)",
+ "description": "The platforms' undersides where nothing is under them (engine/boxmesh.js undersideHidden: an underside is built unless other boxes' tops cover it; de_serverless, pk_happy_path: the hook swings you under them): the lambda material's frame of beams, braces, seams and small lights, from under de_serverless's west spawn island, a bridge, site A, and pk_happy_path's start island; each probe is the underside: dark, its frame and lights (before: the bottoms at the lowest floor were culled and the deck's top showed through from below, lambdas, pads and all, much brighter), and not the void (WebGL)",
  "clients": [
   "alice"
  ],

@@ -16,13 +16,13 @@ test("chunkMesh: near a point, only the nearby boxes' triangles; big ones everyw
     { min: [1, 0, 1], max: [2, 1, 2], kind: "a" },        // near the light
     { min: [30, 0, 30], max: [31, 1, 31], kind: "a" },    // far
   ];
-  const m = boxMesh(boxes, () => 0, -Infinity);
+  const m = boxMesh(boxes, () => 0);
   const ch = chunkMesh(m.pos, m.idx, 4);
   assert.equal(ch.nx * ch.nz, ch.count.length);
   const near = tris(ch, chunkRanges(ch, [1.5, 1, 1.5], 6));
   const all = tris(ch, [0, ch.idx.length]);
   assert.equal(all.size, m.idx.length / 3, "every triangle is in some column");
-  const box = (b) => { const o = boxMesh([boxes[b]], () => 0, -Infinity), base = b * 24; return [...Array(o.idx.length / 3)].map((_, t) => [0, 1, 2].map((k) => o.idx[t * 3 + k] + base).join(",")); };
+  const box = (b) => { const o = boxMesh([boxes[b]], () => 0), base = b * 24; return [...Array(o.idx.length / 3)].map((_, t) => [0, 1, 2].map((k) => o.idx[t * 3 + k] + base).join(",")); };
   const reaches = (t) => { const v = t.split(",").map((i) => [m.pos[i * 3], m.pos[i * 3 + 2]]); return Math.min(...v.map((q) => q[0])) <= 7.5 && Math.max(...v.map((q) => q[0])) >= -4.5 && Math.min(...v.map((q) => q[1])) <= 7.5 && Math.max(...v.map((q) => q[1])) >= -4.5; };
   const floor = box(0).filter(reaches);
   assert.ok(floor.length >= 2);
@@ -37,7 +37,7 @@ test("chunkMesh: near a point, only the nearby boxes' triangles; big ones everyw
 test("chunkRanges: adjacent columns in a row merge into one draw", () => {
   const boxes = [];
   for (let x = 0; x < 40; x += 2) for (let z = 0; z < 40; z += 2) boxes.push({ min: [x, 0, z], max: [x + 1, 1, z + 1] });
-  const m = boxMesh(boxes, () => 0, -Infinity);
+  const m = boxMesh(boxes, () => 0);
   const ch = chunkMesh(m.pos, m.idx, 4);
   const r = chunkRanges(ch, [20, 0.5, 20], 7.5);
   assert.ok(r.length / 2 <= 5, `one range per row touched: ${r.length / 2}`);

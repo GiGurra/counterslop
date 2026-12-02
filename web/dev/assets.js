@@ -40,7 +40,7 @@ MATERIALS.forEach((m, i) => {
   labels.push({ text: m.name, p: [x, 2.4, -3] });
 });
 // A floating deck of de_serverless's lambda: its underside (the frame, braces and lights
-// drawn on Map.undersides maps, where the hook swings you under the platforms).
+// drawn wherever nothing is under a platform: the hook swings you under them).
 // ?target=-13,1.5,9&pitch=0.3&dist=6 looks up at it.
 boxes.push({ min: [-16, 3, 6], max: [-10, 3.4, 12], kind: "lambda" });
 labels.push({ text: "lambda underside", p: [-13, 3.8, 9] });
