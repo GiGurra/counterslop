@@ -510,7 +510,9 @@ func (w *World) carWalls(sp *CarSpec, c *Car) (float64, float64) {
 	lo, hi := c.Pos[1]+carStepUp, c.Pos[1]+sp.Size[1]
 	for j := -1; j <= 1; j++ {
 		o := float64(j) * off
-		for i := range w.Boxes {
+		ox, oz := float64(hx*o), float64(hz*o)
+		w.walk.start(w.BoxTree, len(w.Boxes), c.Pos[0]+ox-r, lo, c.Pos[2]+oz-r, c.Pos[0]+ox+r, hi, c.Pos[2]+oz+r) // the boxes near the disc (tk_70f1e58b)
+		for i := w.walk.next(); i >= 0; i = w.walk.next() {
 			bx := &w.Boxes[i]
 			if bx.Max[1] <= lo || bx.Min[1] >= hi {
 				continue
@@ -542,6 +544,7 @@ func (w *World) carWalls(sp *CarSpec, c *Car) (float64, float64) {
 			c.carPush(nx, nz, push)
 			wnx += nx
 			wnz += nz
+			w.walk.ask(w.BoxTree, c.Pos[0]+ox-r, lo, c.Pos[2]+oz-r, c.Pos[0]+ox+r, hi, c.Pos[2]+oz+r) // pushed: the later boxes near where it went
 		}
 		for i := range w.Cars {
 			q := &w.Cars[i]

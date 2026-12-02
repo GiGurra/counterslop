@@ -181,7 +181,15 @@ func (w *World) touchOut(s *Body, b *content.Box, slop float64) bool {
 	}
 	p := s.Pos
 	p[ax] = to
-	for i := range w.Boxes {
+	n, tree := len(w.Boxes), w.BoxTree != nil
+	if tree { // the boxes near it (tk_70f1e58b)
+		n = w.BoxTree.OverlapBox(p[0]-R, p[1], p[2]-R, p[0]+R, p[1]+s.H, p[2]+R)
+	}
+	for k := 0; k < n; k++ {
+		i := k
+		if tree {
+			i = w.BoxTree.Buf[k]
+		}
 		if w.overlaps(p[0], p[1], p[2], &w.Boxes[i], s.H) {
 			return false
 		}

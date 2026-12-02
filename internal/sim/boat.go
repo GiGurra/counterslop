@@ -94,7 +94,10 @@ func (w *World) StepBoat(b *Boat, in BoatInput, dt float64) {
 // it is in, and takes away its speed into them.
 func (w *World) boatDisc(b *Boat, hx, hz, off float64) {
 	lo, hi := b.Pos[1]-boatKeel, b.Pos[1]+boatTubes
-	for i := range w.Boxes {
+	r := BoatDisc
+	ox, oz := float64(hx*off), float64(hz*off)
+	w.walk.start(w.BoxTree, len(w.Boxes), b.Pos[0]+ox-r, lo, b.Pos[2]+oz-r, b.Pos[0]+ox+r, hi, b.Pos[2]+oz+r) // the boxes near the disc (tk_70f1e58b)
+	for i := w.walk.next(); i >= 0; i = w.walk.next() {
 		bx := &w.Boxes[i]
 		if bx.Max[1] <= lo || bx.Min[1] >= hi {
 			continue
@@ -127,6 +130,7 @@ func (w *World) boatDisc(b *Boat, hx, hz, off float64) {
 			b.Vel[2] -= float64(vn * nz)
 		}
 		b.YawVel *= 0.5
+		w.walk.ask(w.BoxTree, b.Pos[0]+ox-r, lo, b.Pos[2]+oz-r, b.Pos[0]+ox+r, hi, b.Pos[2]+oz+r) // pushed: the later boxes near where it went
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	"os"
 	"reflect"
+	"sort"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -188,4 +189,59 @@ func TestQueriesTreeIsScan(t *testing.T) {
 		}
 	}
 	t.Logf("40000 queries each identical; on a slope %d, no room %d, ground found %d", hits[0], hits[1], hits[2])
+}
+
+// Cars and boats over the box tree drive as over every box (carWalls,
+// boatDisc: each push asks the tree again where the disc went), in packed
+// worlds of boxes and wedges, every car type, throttle and steering
+// changing; a world without the tree beside each.
+func TestVehiclesTreeIsScan(t *testing.T) {
+	specs := carSpecs(t)
+	var ids []string
+	for id := range specs {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	r := rand.New(rand.NewSource(17))
+	pushes := 0
+	for world := 0; world < 120; world++ {
+		var bs []content.Box
+		bs = append(bs, content.Box{Min: Vec3{-40, -1, -40}, Max: Vec3{40, 0, 40}, Kind: content.Concrete})
+		for range 80 {
+			c := Vec3{(r.Float64() - 0.5) * 30, r.Float64() * 2, (r.Float64() - 0.5) * 30}
+			e := Vec3{0.2 + r.Float64()*2, 0.1 + r.Float64()*1.5, 0.2 + r.Float64()*2}
+			b := content.Box{Min: Vec3{c[0] - e[0], c[1] - e[1], c[2] - e[2]}, Max: Vec3{c[0] + e[0], c[1] + e[1], c[2] + e[2]}, Kind: content.Concrete}
+			if r.Intn(3) == 0 {
+				b.Ramp = 1 + r.Intn(4)
+			}
+			bs = append(bs, b)
+		}
+		m := content.Map{Boxes: bs, Water: []content.Box{{Min: Vec3{-40, -3, -40}, Max: Vec3{40, 0.4, 40}, Kind: content.Water}}}
+		wt, ws := NewWorld(&m), NewWorld(&m)
+		ws.BoxTree = nil
+		sp := specs[ids[world%len(ids)]]
+		p := Vec3{(r.Float64() - 0.5) * 20, 0.5, (r.Float64() - 0.5) * 20}
+		yaw := r.Float64() * 6.28
+		a, b := NewCar(sp, p, yaw), NewCar(sp, p, yaw)
+		ba, bb := &Boat{Pos: p, Yaw: yaw}, &Boat{Pos: p, Yaw: yaw}
+		for k := 0; k < 400; k++ {
+			in := CarInput{Throttle: math.Cos(float64(k) * 0.01), Steer: math.Sin(float64(k)*0.03 + float64(world)), Handbrake: k%90 > 80, Boost: k%70 > 60}
+			v0 := a.Vel
+			wt.StepCar(sp, a, in, 0.01)
+			ws.StepCar(sp, b, in, 0.01)
+			if !reflect.DeepEqual(a, b) {
+				t.Fatalf("world %d car %s step %d: tree %+v, scan %+v", world, sp.ID, k, *a, *b)
+			}
+			if a.Vel[0] != v0[0] && math.Abs(a.Vel[0]-v0[0]) > 1 {
+				pushes++
+			}
+			bi := BoatInput{F: math.Cos(float64(k) * 0.02), R: math.Sin(float64(k) * 0.05)}
+			wt.StepBoat(ba, bi, 0.01)
+			ws.StepBoat(bb, bi, 0.01)
+			if !reflect.DeepEqual(ba, bb) {
+				t.Fatalf("world %d boat step %d: tree %+v, scan %+v", world, k, *ba, *bb)
+			}
+		}
+	}
+	t.Logf("48000 car and boat steps identical (%d hard stops)", pushes)
 }

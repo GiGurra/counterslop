@@ -199,7 +199,15 @@ func (w *World) hookLand(s *Body, t float64) int {
 	p[a] = plane
 	var nb content.Box
 	HullBox(p, s.H, g, &nb)
-	for i := range w.Boxes {
+	n, tree := len(w.Boxes), w.BoxTree != nil
+	if tree { // the boxes near it (tk_70f1e58b)
+		n = w.BoxTree.OverlapBox(nb.Min[0], nb.Min[1], nb.Min[2], nb.Max[0], nb.Max[1], nb.Max[2])
+	}
+	for k := 0; k < n; k++ {
+		i := k
+		if tree {
+			i = w.BoxTree.Buf[k]
+		}
 		b := &w.Boxes[i]
 		if nb.Min[0]+eps < b.Max[0] && nb.Max[0]-eps > b.Min[0] && nb.Min[1]+eps < b.Max[1] && nb.Max[1]-eps > b.Min[1] &&
 			nb.Min[2]+eps < b.Max[2] && nb.Max[2]-eps > b.Min[2] {

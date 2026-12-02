@@ -50,3 +50,57 @@ func (w *World) rayBoxes(o, d Vec3, maxT float64) (float64, int, Vec3) {
 	}
 	return best, bi, FaceNormal(&w.Boxes[bi], bf, d)
 }
+
+// boxWalk walks the static boxes near something that moves as the walk
+// goes (a car's disc, a boat's: each box may push it), in index order as the
+// scan over them all would: ask (the tree's boxes near where it is now, all
+// of them when there is no tree), then next until -1; after a push, ask
+// again where it went (only the later boxes come up). Its own list, so the
+// checks inside may query the tree too.
+type boxWalk struct {
+	near       []int
+	n, k, last int
+	all        bool
+}
+
+// start begins a walk with the boxes near lo..hi (all of n without a tree).
+func (bw *boxWalk) start(t *spatial.Tree, n int, lx, ly, lz, hx, hy, hz float64) {
+	bw.last = -1
+	bw.all = t == nil
+	if bw.all {
+		bw.n, bw.k = n, 0
+		return
+	}
+	bw.ask(t, lx, ly, lz, hx, hy, hz)
+}
+
+// ask: the boxes near lo..hi from here on (a no-op without a tree).
+func (bw *boxWalk) ask(t *spatial.Tree, lx, ly, lz, hx, hy, hz float64) {
+	if bw.all {
+		return
+	}
+	n := t.OverlapBox(lx, ly, lz, hx, hy, hz)
+	for len(bw.near) < n {
+		bw.near = append(bw.near, 0)
+	}
+	for k := 0; k < n; k++ {
+		bw.near[k] = t.Buf[k]
+	}
+	bw.n, bw.k = n, 0
+}
+
+// next is the next box's index, -1 at the end.
+func (bw *boxWalk) next() int {
+	for bw.k < bw.n {
+		i := bw.k
+		if !bw.all {
+			i = bw.near[bw.k]
+		}
+		bw.k++
+		if i > bw.last {
+			bw.last = i
+			return i
+		}
+	}
+	return -1
+}

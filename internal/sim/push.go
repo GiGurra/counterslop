@@ -169,7 +169,22 @@ func (w *World) room(hb *content.Box, ax int, want, pd float64, self, depth int)
 	got := want
 	feet := Vec3{float64((hb.Min[0] + hb.Max[0]) * 0.5), hb.Min[1], float64((hb.Min[2] + hb.Max[2]) * 0.5)}
 	h := hb.Max[1] - hb.Min[1]
-	for i := range w.Boxes {
+	n, tree := len(w.Boxes), w.BoxTree != nil
+	if tree { // the boxes the hull swept by want may meet (tk_70f1e58b): the rest leave got as it is
+		var lo, hi Vec3
+		for a := range 3 {
+			lo[a], hi[a] = math.Min(hb.Min[a], feet[a]-R), math.Max(hb.Max[a], feet[a]+R)
+		}
+		lo[1], hi[1] = hb.Min[1], hb.Max[1]
+		lo[ax] += math.Min(0, want)
+		hi[ax] += math.Max(0, want)
+		n = w.BoxTree.OverlapBox(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2])
+	}
+	for k := 0; k < n; k++ {
+		i := k
+		if tree {
+			i = w.BoxTree.Buf[k]
+		}
 		b := &w.Boxes[i]
 		if IsWedge(b) {
 			if w.overlaps(feet[0], feet[1], feet[2], b, h) {
