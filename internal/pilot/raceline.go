@@ -16,6 +16,7 @@ const lineStep = 1.0
 const (
 	gapDrop    = 3.0
 	maxDescent = 0.5
+	kWindow    = 3 // frames each side the turn per metre is taken over
 )
 
 // FromRaceLine is the line of a track built from boxes (no roads): the
@@ -86,19 +87,30 @@ func FromRaceLine(m *c.Map) *Line {
 		s += fl
 	}
 	l.Length = s
+	// The turn per metre, over kWindow frames each side (a gate-to-gate line
+	// kinks: a car cuts the kink, it doesn't stop for it).
 	nf := len(l.F)
 	l.K = make([]float64, nf)
 	for i := range nf {
-		j := (i + 1) % nf
-		ds := l.F[j].S - l.F[i].S
-		if j == 0 {
-			ds = l.Length - l.F[i].S
+		a, b := l.F[(i+nf-kWindow)%nf], l.F[(i+kWindow)%nf]
+		ds := b.S - a.S
+		if ds < 0 {
+			ds += l.Length
 		}
 		if ds > 1e-6 {
-			l.K[i] = math.Abs(dot(l.F[j].F, l.F[i].R)) / ds
+			l.K[i] = math.Abs(math.Atan2(a.F[0]*b.F[2]-a.F[2]*b.F[0], a.F[0]*b.F[0]+a.F[2]*b.F[2])) / ds
 		}
 	}
 	return l
+}
+
+// FromMap is map m's line: along its roads (FromRoads), or on a map built of
+// boxes, its racing line (FromRaceLine).
+func FromMap(m *c.Map) *Line {
+	if len(m.Roads) > 0 {
+		return FromRoads(m.Roads)
+	}
+	return FromRaceLine(m)
 }
 
 // groundAt is the highest box top over x, z no higher than ceil (fallback:

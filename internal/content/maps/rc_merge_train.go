@@ -57,11 +57,16 @@ func RcMergeTrain() c.Map {
 
 	// The west hairpin (x -142..-130, z -6..6): banked, berms west and north.
 	k.deck(-142, -hw, -130, hw, 0)
-	b.Add(prefabs.Ramp(-148, -12, -142, hw, 0, 2, c.RampNX, c.Diff), prefabs.Ramp(-142, -12, -130, -hw, 0, 2, c.RampNZ, c.Diff))
+	b.Add(prefabs.Ramp(-148, -12, -142, hw, 0, kitBerm, c.RampNX, c.Diff), prefabs.Ramp(-142, -12, -130, -hw, 0, kitBerm, c.RampNZ, c.Diff))
+	k.bermWall(-148-rt, -12-rt, -148, hw+rt)  // their top edges
+	k.bermWall(-148, -12-rt, -130, -12)       //
+	k.bermWall(-148, hw, -142-rt, hw+rt)      // and their ends (to the legs' rails)
+	k.bermWall(-130, -12-rt, -130+rt, -hw-rt) //
 	// The west leg (x -142..-130), south: 26 m out of the hairpin to straighten up, the jump's
 	// ramp (z 32..44), the gap (44..52), the landing.
 	k.deck(-142, hw, -130, 32, 0)
 	b.Add(prefabs.Ramp(-142, 32, -130, 44, 0, ramp, c.RampPZ, c.Metal))
+	k.rampRails(c.RampPZ, 32, 44, -142-rt, -142, -130, -130+rt, ramp)
 	k.deck(-142, 52, -130, 86, 0) // and the south-west corner (z 74..86)
 	k.railZ(hw, 44, -142, -1, 0)
 	k.railZ(hw+rt, 44, -130, 1, 0)
@@ -76,6 +81,10 @@ func RcMergeTrain() c.Map {
 	k.railX(-60, -20, 74, -1, 0)
 	k.railX(-142, -100, 86, 1, 0)
 	k.railX(-100, -60, 80+bh, 1, 0)
+	k.railZ(74, 80-bh-rt, -100, 1, 0) // the bridge's ends: where the road steps in
+	k.railZ(80+bh+rt, 86, -100, 1, 0)
+	k.railZ(74, 80-bh-rt, -60, -1, 0)
+	k.railZ(80+bh+rt, 86, -60, -1, 0)
 	k.railX(-60, -8+rt, 86, 1, 0)
 	// The middle leg (x -20..-8), north: flat to z 36, down a ramp into a trench to the
 	// underpass (z -12..12, 6 m down, under the start straight), up again at z -36, flat on.
@@ -93,7 +102,11 @@ func RcMergeTrain() c.Map {
 	k.railZ(-90+rt, -36, -8, 1, 0)
 	// The north-west corner (x -20..-8, z -102..-90): banked, berms north and west.
 	k.deck(-20, -102, -8, -90, 0)
-	b.Add(prefabs.Ramp(-20, -108, -8, -102, 0, 2, c.RampNZ, c.Diff), prefabs.Ramp(-26, -108, -20, -90, 0, 2, c.RampNX, c.Diff))
+	b.Add(prefabs.Ramp(-20, -108, -8, -102, 0, kitBerm, c.RampNZ, c.Diff), prefabs.Ramp(-26, -108, -20, -90, 0, kitBerm, c.RampNX, c.Diff))
+	k.bermWall(-26-rt, -108-rt, -8+rt, -108) // their top edges
+	k.bermWall(-26-rt, -108, -26, -90+rt)    //
+	k.bermWall(-8, -108, -8+rt, -102-rt)     // and their ends
+	k.bermWall(-26, -90, -20-rt, -90+rt)     //
 	// The merge leg (z -102..-90), east: from x 30 to 70 the road splits round a 3 m slot of
 	// void into two lanes (z -102..-97.5 and -94.5..-90), merging again.
 	k.deck(-8, -102, 30, -90, 0)
@@ -102,12 +115,18 @@ func RcMergeTrain() c.Map {
 	k.deck(70, -102, 130, -90, 0)
 	k.railX(-8, 130, -102, -1, 0)
 	k.railX(-8, 130-rt, -90, 1, 0)
-	k.railX(31, 69, -97.5, 1, 0)
-	k.railX(31, 69, -94.5, -1, 0)
+	k.railX(30, 70, -97.5, 1, 0) // the slot's rails, the whole way
+	k.railX(30, 70, -94.5, -1, 0)
+	k.railZ(-97.5, -94.5, 30, -1, 0) // and its ends closed (where the lanes split and merge)
+	k.railZ(-97.5, -94.5, 70, 1, 0)
 	// The north-east corner (x 130..142): banked, berms north and east; the east leg south.
 	k.deck(130, -102, 142, -90, 0)
-	b.Add(prefabs.Ramp(130, -108, 142, -102, 0, 2, c.RampNZ, c.Diff), prefabs.Ramp(142, -108, 148, -90, 0, 2, c.RampPX, c.Diff))
-	k.deck(130, -90, 142, hw, 0) // and the last corner (z -6..6)
+	b.Add(prefabs.Ramp(130, -108, 142, -102, 0, kitBerm, c.RampNZ, c.Diff), prefabs.Ramp(142, -108, 148, -90, 0, kitBerm, c.RampPX, c.Diff))
+	k.bermWall(130-rt, -108-rt, 148+rt, -108) // their top edges
+	k.bermWall(148, -108, 148+rt, -90+rt)     //
+	k.bermWall(130-rt, -108, 130, -102-rt)    // and their ends
+	k.bermWall(142+rt, -90, 148, -90+rt)      //
+	k.deck(130, -90, 142, hw, 0)              // and the last corner (z -6..6)
 	k.railZ(-90, hw, 142, 1, 0)
 	k.railZ(-90, -hw-rt, 130, -1, 0)
 
@@ -143,8 +162,8 @@ func RcMergeTrain() c.Map {
 	k.sign(149.5, 2, -101, 149.75, -91, c.ChevronR)
 	k.sign(131, 0, 7.5, 141, 7.75, c.ChevronR)
 	k.sign(20, 0, -104.75, 30, -104.5, c.ConflictSign)
-	k.sign(-30, 0, 8, -20, 8.25, c.ConflictSign)
-	k.sign(-8, 0, 8, 2, 8.25, c.ConflictSign)
+	k.sign(-30, 0, 8, -20-rt, 8.25, c.ConflictSign) // (up to the trench's walls)
+	k.sign(-8+rt, 0, 8, 2, 8.25, c.ConflictSign)
 
 	// The bots' racing line, from the grid: wide into a corner, the apex, out wide;
 	// the merge in the south lane.

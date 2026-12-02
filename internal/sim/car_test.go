@@ -89,7 +89,7 @@ func TestCarTopSpeed(t *testing.T) {
 		w, sp, c := kartCar(t, typ, Vec3{-80, 0, 22}, east)
 		carSteps(w, sp, c, CarInput{Throttle: 1}, 400)
 		f := CarForward(c)
-		if f < sp.TopSpeed-0.1 || f > sp.TopSpeed+1e-9 || math.Abs(c.Vel[2]) > 1e-6 || c.Pos[1] != 0 || !c.OnGround {
+		if f < sp.TopSpeed-0.1 || f > sp.TopSpeed+1e-9 || math.Abs(c.Vel[2]) > 1e-6 || math.Abs(c.Pos[2]-22) > 1e-6 || math.Abs(c.Pos[1]) > 0.01 || !c.OnGround { // dead straight; on its springs
 			t.Fatalf("%s: %v m/s (top %v), vel %v pos %v", typ, f, sp.TopSpeed, c.Vel, c.Pos)
 		}
 		at := c.Pos[0]
@@ -109,7 +109,7 @@ func TestCarTurning(t *testing.T) {
 	w, sp, c := kartCar(t, "buggy", Vec3{-80, 0, 24}, east)
 	carSteps(w, sp, c, CarInput{Throttle: 1}, 100)
 	carSteps(w, sp, c, CarInput{Throttle: 1, Steer: 1}, 50)
-	if c.Yaw > east-0.5 {
+	if c.Yaw > east-0.4 {
 		t.Fatalf("steering right: yaw %v", c.Yaw)
 	}
 	hx, hz := BoatHeading(c.Yaw)
@@ -119,13 +119,13 @@ func TestCarTurning(t *testing.T) {
 	for _, typ := range []string{"buggy", "racecar"} {
 		w, sp, c := kartCar(t, typ, Vec3{-80, 0, 24}, east)
 		carSteps(w, sp, c, CarInput{Steer: 1}, 100)
-		if c.Yaw != east {
+		if math.Abs(c.Yaw-east) > 1e-9 {
 			t.Fatalf("%s turned standing: %v", typ, c.Yaw)
 		}
 	}
 	w, sp, c = kartCar(t, "tank", Vec3{-80, 0, 24}, east)
-	carSteps(w, sp, c, CarInput{Steer: -1}, 100) // left: yaw rises
-	if c.Yaw < east+1 || CarSpeed(c) > 1e-9 || math.Abs(c.Pos[0]+80) > 1e-9 {
+	carSteps(w, sp, c, CarInput{Steer: -1}, 100)                                                              // left: yaw rises
+	if c.Yaw < east+1 || CarSpeed(c) > 0.05 || math.Abs(c.Pos[0]+80) > 0.01 || math.Abs(c.Pos[2]-24) > 0.01 { // on the spot
 		t.Fatalf("tank pivot: yaw %v speed %v pos %v", c.Yaw, CarSpeed(c), c.Pos)
 	}
 }
@@ -158,7 +158,7 @@ func TestCarWater(t *testing.T) {
 			minY, minV = math.Min(minY, c.Pos[1]), math.Min(minV, CarSpeed(c))
 		}
 	}
-	if c.Pos[0] > -20 || minY < -0.4-1e-9 || minV < 15 {
+	if c.Pos[0] > -20 || minY < -0.6 || minV < 15 { // (the cushion dips dropping onto the water)
 		t.Fatalf("hovercraft over the water: at %v, lowest %v, slowest %v m/s", c.Pos, minY, minV)
 	}
 	w, sp, c = kartCar(t, "buggy", Vec3{40, 0, -35}, math.Pi/2)
@@ -192,12 +192,13 @@ func TestCarRampJump(t *testing.T) {
 }
 
 // The east end's bank tilts the car: heading -z round it (the island on its
-// left), the outside on its right is higher: it leans into the turn.
+// left), the outside on its right is higher: it leans into the turn, settled
+// on its springs at the bank's own angle (put down level, it rocks first).
 func TestCarBankedTurn(t *testing.T) {
 	w, sp, c := kartCar(t, "racecar", Vec3{80, 1.78, 30}, 0) // facing -z on the bank (x 72..90 rises 4 m)
 	c.Pos[1] = 4 * (80.0 - 72) / 18
-	carSteps(w, sp, c, CarInput{Throttle: 1}, 30)
-	if c.Roll > -0.1 || !c.OnGround || c.Contact != 15 {
+	carSteps(w, sp, c, CarInput{Throttle: 1}, 100)
+	if bank := -math.Atan(4.0 / 18); math.Abs(c.Roll-bank) > 0.03 || !c.OnGround || c.Contact != 15 {
 		t.Fatalf("on the bank: roll %v ground %v contact %b pos %v", c.Roll, c.OnGround, c.Contact, c.Pos)
 	}
 }
@@ -379,8 +380,9 @@ func TestCarBoost(t *testing.T) {
 }
 
 // Slip (spikes, oil): the tyres lose their grip and the steering wobbles: a
-// slipping car in a turn slides far more sideways than a gripping one and
-// strays off a straight line; it wears off. The hovercraft never slips.
+// slipping car can't make the turn (its travel turns far less than a
+// gripping one's: it ploughs on) and strays off a straight line; it wears
+// off. The hovercraft never slips.
 func TestCarSlip(t *testing.T) {
 	run := func(typ string, slip float64, steer float64) *Car {
 		w, sp, c := kartCar(t, typ, Vec3{-85, 0, 24}, east)
@@ -389,14 +391,13 @@ func TestCarSlip(t *testing.T) {
 		carSteps(w, sp, c, CarInput{Throttle: 1, Steer: steer}, 40)
 		return c
 	}
-	lat := func(c *Car) float64 {
-		hx, hz := BoatHeading(c.Yaw)
-		return math.Abs(c.Vel[0]*-hz + c.Vel[2]*hx)
+	turned := func(c *Car) float64 { // how far its travel turned from east (+x)
+		return math.Abs(math.Atan2(c.Vel[2], c.Vel[0]))
 	}
 	for _, typ := range []string{"buggy", "racecar", "tank"} {
 		grip, slip := run(typ, 0, 1), run(typ, 2, 1)
-		if lat(slip) < 3*lat(grip)+1 {
-			t.Fatalf("%s: sideways %v gripping, %v slipping", typ, lat(grip), lat(slip))
+		if turned(slip) > turned(grip)/3 {
+			t.Fatalf("%s: travel turned %v gripping, %v slipping", typ, turned(grip), turned(slip))
 		}
 		if st := run(typ, 2, 0); math.Abs(st.Yaw-east) < 0.02 {
 			t.Fatalf("%s: slipping straight on, the steering didn't wobble (yaw %v)", typ, st.Yaw)
@@ -472,26 +473,34 @@ func TestBodyAgainstACar(t *testing.T) {
 
 // Pressed against a wall or guardrail, steering away gets you off it: the
 // contact must not keep killing the turn (operator report: "glued to the
-// guardrail" in the buggy, twice). Every car type, both ways along the wall.
+// guardrail" in the buggy, twice). Every car type, both ways along the wall:
+// sliding along it (23° to it) it steers off; driven into it nose first (23°
+// off head on: it squares up to the wall and stops, as a car does) it
+// reverses off.
 func TestCarSteersOffAWall(t *testing.T) {
 	for _, typ := range []string{"buggy", "racecar", "tank", "hovercraft"} {
-		for _, yaw := range []float64{0.4, -0.4} {
-			w, sp, c := kartCar(t, typ, Vec3{0, 0, 30}, yaw)
-			carSteps(w, sp, c, CarInput{Throttle: 1}, 250) // into the island's north face (z 18) and sliding along it
-			// Where it touches: its discs against the face at z 18.
+		for _, tc := range []struct {
+			yaw, thr float64
+			steer    []float64
+		}{
+			{math.Pi/2 - 0.4, 1, []float64{-1, 1}}, {-(math.Pi/2 - 0.4), 1, []float64{-1, 1}}, // along it: steer away
+			{0.4, -1, []float64{0}}, {-0.4, -1, []float64{0}}, // nose in: back off
+		} {
+			w, sp, c := kartCar(t, typ, Vec3{0, 0, 30}, tc.yaw) // yaw 0 faces -z: the island's north face (z 18) head on
+			carSteps(w, sp, c, CarInput{Throttle: 1}, 250)
 			wall := c.Pos[2]
-			if wall > 18+float64(sp.Size[2]/2) {
-				t.Fatalf("%s yaw %v: never reached the wall: %v", typ, yaw, c.Pos)
+			if reach := float64(float64(sp.Size[2]/2)*math.Abs(math.Cos(c.Yaw))) + float64(float64(sp.Size[0]/2)*math.Abs(math.Sin(c.Yaw))); wall > 18+reach+0.25 { // its box's extent towards the face (sliding along it, a bounce off it)
+				t.Fatalf("%s yaw %.2f: never reached the wall: %v", typ, tc.yaw, c.Pos)
 			}
 			best := 0.0
-			for _, steer := range []float64{-1, 1} {
-				w2, _, c2 := kartCar(t, typ, Vec3{0, 0, 30}, yaw)
+			for _, steer := range tc.steer {
+				w2, _, c2 := kartCar(t, typ, Vec3{0, 0, 30}, tc.yaw)
 				*c2 = *c
-				carSteps(w2, sp, c2, CarInput{Throttle: 1, Steer: steer}, 200)
+				carSteps(w2, sp, c2, CarInput{Throttle: tc.thr, Steer: steer}, 200)
 				best = math.Max(best, c2.Pos[2]-wall)
 			}
 			if best < 2 {
-				t.Fatalf("%s yaw %v: steering away for 2 s left it %.2f m off the wall (glued)", typ, yaw, best)
+				t.Fatalf("%s yaw %.2f: %v for 2 s left it %.2f m off the wall (glued)", typ, tc.yaw, tc.thr, best)
 			}
 		}
 	}

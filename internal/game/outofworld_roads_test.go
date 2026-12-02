@@ -66,19 +66,17 @@ func TestCarHungIsAWreck(t *testing.T) {
 		name    string
 		contact int
 		v       float64
-		rigid   bool
 		want    bool
 	}{
-		{"hung on two wheels", 6, 0, true, true},
-		{"on its wheels", 15, 0, true, false},
-		{"moving", 6, 2, true, false},
-		{"a map without roads", 6, 0, false, false},
+		{"hung on two wheels", 6, 0, true},
+		{"on its wheels", 15, 0, false},
+		{"moving", 6, 2, false},
 	} {
 		c.hung = 0
 		got := false
 		for k := 0; k < int(carHungWreck*SimHz)+2 && !got; k++ {
 			hang(tc.contact, tc.v)
-			if got = s.carHung(c, tc.rigid, dt); got && float64(k+1)*dt < carHungWreck-1e-9 {
+			if got = s.carHung(c, dt); got && float64(k+1)*dt < carHungWreck-1e-9 {
 				t.Errorf("%s: a wreck after %.2f s", tc.name, float64(k+1)*dt)
 			}
 		}
@@ -115,7 +113,7 @@ func TestCarHungOutOfARaceIsRighted(t *testing.T) {
 		got := false
 		for k := 0; k < int(carHungWreck*SimHz)+2 && !got; k++ {
 			c.sim.Contact, c.sim.Vel = 6, sim.Vec3{}
-			got = s.carHung(c, true, dt)
+			got = s.carHung(c, dt)
 		}
 		if got != trying {
 			t.Fatalf("hung out of a race, its driver trying to drive %v: dealt with %v", trying, got)

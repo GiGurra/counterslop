@@ -277,23 +277,23 @@ type Server struct {
 	sidesSwapped bool
 	warmupEnd    bool // admin mp_warmup_end: start the match on the next tick
 
-	dmgLedger  roundLedger // this round's hits and kills (mvp.go)
-	aiRaceLine *raceLine   // the map's racing line, sampled (ai_race.go raceLineOf)
-	aiRoadLine *pilot.Line // on stunt roads: their line (ai_race.go aiRoad)
-	aiRoadKey  string
-	aiPeace    bool                        // tests: racing bots drive and never fire (ai_race.go)
-	aiIntel    map[string]aiIntel          // per team: the latest enemy a bot saw (ai_defend.go)
-	aiEntrance map[string]Vec3             // "map/site": where the attackers' route enters it
-	aiHold     map[string]Vec3             // "map/site": where its defenders stand
-	aiSpots    map[string][]Vec3           // "map/site": its defenders' hold spots (ai_defmix.go)
-	aiForward  map[string][2]Vec3          // "map/site": a forward spot and where it looks (ai_defmix.go)
-	aiDefense  aiDefPlan                   // the defenders' plan this round (ai_defmix.go)
-	aiAttDist  map[string]map[Vec3]float64 // per map: the attackers' walk to each nav node
-	aiGPUWatch map[string]Vec3             // per map and GPU spot: where its guard looks (ai_gpudrop.go)
-	aiPosts    map[string][]Vec3           // per map and GPU spot: the staff's forward posts (ai_gpudrop.go)
-	gridCache  map[gridKey]gridResult      // last legs off the nav graph (ai_grid.go)
-	plantCheck plantCheck                  // the last plant spot's defusable answer (plant_reach.go)
-	aiAttack   struct {                    // the attackers' site this round (pickSite)
+	dmgLedger   roundLedger // this round's hits and kills (mvp.go)
+	aiRaceLine  *raceLine   // the map's racing line, sampled (ai_race.go raceLineOf)
+	aiPilotLine *pilot.Line // the map's line the race bots drive (ai_race.go aiRace: pilot.FromMap)
+	aiPilotKey  string
+	aiPeace     bool                        // tests: racing bots drive and never fire (ai_race.go)
+	aiIntel     map[string]aiIntel          // per team: the latest enemy a bot saw (ai_defend.go)
+	aiEntrance  map[string]Vec3             // "map/site": where the attackers' route enters it
+	aiHold      map[string]Vec3             // "map/site": where its defenders stand
+	aiSpots     map[string][]Vec3           // "map/site": its defenders' hold spots (ai_defmix.go)
+	aiForward   map[string][2]Vec3          // "map/site": a forward spot and where it looks (ai_defmix.go)
+	aiDefense   aiDefPlan                   // the defenders' plan this round (ai_defmix.go)
+	aiAttDist   map[string]map[Vec3]float64 // per map: the attackers' walk to each nav node
+	aiGPUWatch  map[string]Vec3             // per map and GPU spot: where its guard looks (ai_gpudrop.go)
+	aiPosts     map[string][]Vec3           // per map and GPU spot: the staff's forward posts (ai_gpudrop.go)
+	gridCache   map[gridKey]gridResult      // last legs off the nav graph (ai_grid.go)
+	plantCheck  plantCheck                  // the last plant spot's defusable answer (plant_reach.go)
+	aiAttack    struct {                    // the attackers' site this round (pickSite)
 		round int
 		site  string
 	}

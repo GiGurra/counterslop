@@ -555,6 +555,11 @@ func (s *Server) stepGear(g *carGear, dt float64) bool {
 				if c.sim.YawVel < 0 {
 					dir = -1
 				}
+				// about the car's own up (the rigid car's yaw rate is W·up)
+				_, up, _ := sim.CarAxes(&c.sim)
+				for i := range 3 {
+					c.sim.W[i] += dir * it.Spin * up[i]
+				}
 				c.sim.YawVel += dir * it.Spin
 			}
 			if by != nil && by.car != c.ID {

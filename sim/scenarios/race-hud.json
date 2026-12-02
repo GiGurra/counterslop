@@ -1,5 +1,5 @@
 {
- "description": "The race mode's HUD on lab_race (race.go, web/ui/race.js): alice and bob on the grid with the countdown, GO!, the top bar (lap, position, the race clock), the standings and the next gate while racing (chase camera, bob in first person), then alice steers off the north edge: WRECKED with the countdown to her return, and back on the start line's respawn spot; the race caller says the grid (start, three, two, one, GO) and alice's wreck",
+ "description": "The race mode's HUD on lab_race (race.go, web/ui/race.js): alice and bob on the grid with the countdown, GO!, the top bar (lap, position, the race clock), the standings and the next gate while racing (chase camera, bob in first person), then alice turns left and drives straight off the north edge (its middle: the ends are walled): WRECKED with the countdown to her return, and back on the start line's respawn spot; the race caller says the grid (start, three, two, one, GO) and alice's wreck",
  "clients": [
   "alice",
   "bob"
@@ -161,7 +161,7 @@
    "call": "resetGaitAmp"
   },
   {
-   "step": 90
+   "step": 50
   },
   {
    "client": "alice",
@@ -203,6 +203,18 @@
     [
      "KeyW",
      "KeyA"
+    ]
+   ]
+  },
+  {
+   "step": 70
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
     ]
    ]
   },

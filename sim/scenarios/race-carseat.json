@@ -23,7 +23,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "changelevel rc_ci_pipeline; weapon_spread 0"
+    "changelevel rc_ci_pipeline"
    ]
   },
   {
@@ -43,7 +43,7 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "mp_warmup_time 0; mp_round_restart_delay 30; mp_race_laps 2; mp_respawn 0; bot_difficulty 3; bot_add_artisan; bot_add_vibe; bot_add_artisan"
+    "rcon weapon_spread 0; mp_warmup_time 0; mp_round_restart_delay 30; mp_race_laps 2; mp_respawn 0; bot_difficulty 3; bot_add_artisan; bot_add_vibe; bot_add_artisan"
    ]
   },
   {

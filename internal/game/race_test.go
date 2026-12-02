@@ -134,7 +134,7 @@ func TestRacePositions(t *testing.T) {
 	}
 }
 
-// Off the plate's edge into the void: the driver dies, and is back 3 s later
+// Off the plate into the void (over its barrier: as if launched over it): the driver dies, and is back 3 s later
 // in their car, repaired, on the last gate they passed, the lap kept.
 func TestRaceWreckRespawnAtTheLastGate(t *testing.T) {
 	s, v, _, now := raceServer(t, "2")
@@ -144,7 +144,7 @@ func TestRaceWreckRespawnAtTheLastGate(t *testing.T) {
 	putAt(s, v, [3]float64{-50, 0, 12}) // through the west end: CP 2
 	ticks(s, 1, now, nil)
 	c := s.carByID(v.car)
-	c.sim = *sim.NewCar(c.spec, sim.Vec3{-55, 0, 20}, math.Pi) // facing +z, 4 m from the north edge
+	c.sim = *sim.NewCar(c.spec, sim.Vec3{-55, 0, 27}, math.Pi) // facing +z, past the north barrier, over the void
 	c.sim.HP = 40
 	c.sync()
 	died := 0

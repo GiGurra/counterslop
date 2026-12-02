@@ -1,5 +1,5 @@
 {
- "name": "Two drivers bump (internal/game cars.go carDiscsAt): on lab_kart alice (Intern Buggy, car 1) and bob (Senior Racecar, car 2) drive east side by side 3 m apart; alice steers into bob and leans on him, both flat out. Each driver's car is pushed off the other's discs, never through them (no rubber banding); in the real client (e2e) each collides with the other car as drawn at its command's view tick, the server too, so the prediction stays in sync every tick through the contact (go and js collide with where the other car is now, e2e with where it was drawn 3 ticks back: the outcomes differ a little, the bounds hold both)",
+ "name": "Two drivers bump (internal/game cars.go carDiscsAt): on lab_kart alice (Intern Buggy, car 1) and bob (Senior Racecar, car 2) drive east side by side 3 m apart (20 m behind the grid: clear of the jump ramp), bob a car length back; alice steers into bob and leans on him, both flat out: bob is pushed aside and keeps his speed (the cars' discs against each other: a little bounce, no rub). In e2e alice, leaning on bob as drawn 3 ticks back, slows: the discs carry no velocity yet (tk_e7ee5411), so her bounds are loose.",
  "levels": [
   "go",
   "js",
@@ -10,7 +10,7 @@
   "alice": {
    "team": "vibe",
    "pos": [
-    -60,
+    -80,
     0,
     22
    ],
@@ -19,7 +19,7 @@
    "car": 1,
    "carAt": {
     "pos": [
-     -60,
+     -80,
      0,
      24
     ],
@@ -29,7 +29,7 @@
   "bob": {
    "team": "artisan",
    "pos": [
-    -63,
+    -84,
     0,
     25
    ],
@@ -38,7 +38,7 @@
    "car": 2,
    "carAt": {
     "pos": [
-     -63,
+     -84,
      0,
      27
     ],
@@ -61,7 +61,7 @@
    }
   },
   {
-   "n": 150,
+   "n": 120,
    "alice": {
     "f": 1
    },
@@ -117,27 +117,34 @@
     "alice": {
      "carPos": [
       {
-       "min": -17,
-       "max": -13.6
+       "min": -50,
+       "max": -35
       },
       null,
       {
-       "min": 25.5,
-       "max": 27
+       "min": 24.5,
+       "max": 28.2
       }
      ]
     },
     "bob": {
      "carPos": [
       {
-       "min": -7.5,
-       "max": -6.1
+       "min": -42,
+       "max": -33
       },
       null,
       {
-       "min": 27.0,
-       "max": 27.2
+       "min": 27.6,
+       "max": 31
       }
+     ],
+     "carVel": [
+      {
+       "min": 24
+      },
+      null,
+      null
      ]
     }
    }

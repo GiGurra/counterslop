@@ -60,19 +60,28 @@ func RcHotfixHighway() c.Map {
 	// The west corner (x -172..-160): banked, berms west and north; the west leg south with
 	// the narrow bridge (z 40..76); the south-west corner (z 110..122).
 	k.deck(-172, -hw, -160, 40, 0)
-	b.Add(prefabs.Ramp(-178, -12, -172, hw, 0, 2, c.RampNX, c.Highway), prefabs.Ramp(-172, -12, -160, -hw, 0, 2, c.RampNZ, c.Highway))
+	b.Add(prefabs.Ramp(-178, -12, -172, hw, 0, kitBerm, c.RampNX, c.Highway), prefabs.Ramp(-172, -12, -160, -hw, 0, kitBerm, c.RampNZ, c.Highway))
+	k.bermWall(-178-rt, -12-rt, -178, hw+rt)  // their top edges
+	k.bermWall(-178, -12-rt, -160, -12)       //
+	k.bermWall(-178, hw, -172-rt, hw+rt)      // and their ends (to the legs' rails)
+	k.bermWall(-160, -12-rt, -160+rt, -hw-rt) //
 	k.deck(-166-bh, 40, -166+bh, 76, 0)
 	k.deck(-172, 76, -160, 122, 0)
 	k.railZ(hw, 40, -172, -1, 0)
 	k.railZ(hw+rt, 40, -160, 1, 0)
 	k.railZ(40, 76, -166-bh, -1, 0)
 	k.railZ(40, 76, -166+bh, 1, 0)
+	k.railX(-172, -166-bh-rt, 40, 1, 0) // the bridge's ends: where the road steps in
+	k.railX(-166+bh+rt, -160, 40, 1, 0)
+	k.railX(-172, -166-bh-rt, 76, -1, 0)
+	k.railX(-166+bh+rt, -160, 76, -1, 0)
 	k.railZ(76, 122, -172, -1, 0)
 	k.railZ(76, 110-rt, -160, 1, 0)
 	// The south leg (z 110..122), east: the jump's ramp (x -120..-108), the gap (to -100), the
 	// landing; the south-east corner (x -40..-28).
 	k.deck(-160, 110, -120, 122, 0)
 	b.Add(prefabs.Ramp(-120, 110, -108, 122, 0, ramp, c.RampPX, c.Metal))
+	k.rampRails(c.RampPX, -120, -108, 110-rt, 110, 122, 122+rt, ramp)
 	k.deck(-100, 110, -28, 122, 0)
 	k.railX(-160, -108, 110, -1, 0)
 	k.railX(-100, -40, 110, -1, 0)
@@ -90,13 +99,18 @@ func RcHotfixHighway() c.Map {
 		b.Add(c.B(x[0], fly, -20, x[1], fly+kitRail, 20, c.Concrete))
 		b.Add(c.W(x[0], kitRail, 20, x[1], fly+kitRail, 56, c.Concrete, c.RampNZ))
 		b.Add(c.W(x[0], kitRail, -56, x[1], fly+kitRail, -20, c.Concrete, c.RampPZ))
+		b.Add(c.B(x[0], 0, 20, x[1], kitRail, 56, c.Concrete), c.B(x[0], 0, -56, x[1], kitRail, -20, c.Concrete)) // under them, down to the deck (no gap at the ramps' feet)
 	}
 	k.deck(-40, -100, -28, -56, 0)
 	k.railZ(-100, -56, -40, -1, 0)
 	k.railZ(-100+rt, -56, -28, 1, 0)
 	// The north-west corner (x -40..-28, z -112..-100): banked, berms north and west.
 	k.deck(-40, -112, -28, -100, 0)
-	b.Add(prefabs.Ramp(-40, -118, -28, -112, 0, 2, c.RampNZ, c.Highway), prefabs.Ramp(-46, -118, -40, -100, 0, 2, c.RampNX, c.Highway))
+	b.Add(prefabs.Ramp(-40, -118, -28, -112, 0, kitBerm, c.RampNZ, c.Highway), prefabs.Ramp(-46, -118, -40, -100, 0, kitBerm, c.RampNX, c.Highway))
+	k.bermWall(-46-rt, -118-rt, -28+rt, -118) // their top edges
+	k.bermWall(-46-rt, -118, -46, -100+rt)    //
+	k.bermWall(-28, -118, -28+rt, -112-rt)    // and their ends
+	k.bermWall(-46, -100, -40-rt, -100+rt)    //
 	// The road works (z -112..-100): at x 20..32 the highway turns north round the closed block
 	// (up x 20..32 to z -162, east along z -162..-150, down x 80..92) and on east from x 92.
 	// The shortcut: straight on from x 32, a narrow ramp (to x 44), a 9 m gap, a narrow landing.
@@ -106,6 +120,7 @@ func RcHotfixHighway() c.Map {
 	k.deck(80, -150, 92, -100, 0)
 	k.deck(92, -112, 172, -100, 0) // and the north-east corner (x 160..172)
 	b.Add(prefabs.Ramp(32, -106-bh, 44, -106+bh, 0, ramp, c.RampPX, c.Metal))
+	k.rampRails(c.RampPX, 32+rt, 44, -106-bh-rt, -106-bh, -106+bh, -106+bh+rt, ramp)
 	k.deck(53, -106-bh, 80, -106+bh, 0)
 	k.railX(-28, 20-rt, -112, -1, 0)
 	k.railX(-28, 32, -100, 1, 0)
@@ -126,7 +141,11 @@ func RcHotfixHighway() c.Map {
 	k.railX(80, 160-rt, -100, 1, 0)
 	k.railX(92+rt, 160, -112, -1, 0)
 	// The north-east corner: banked, berms north and east; the east leg south to the last corner.
-	b.Add(prefabs.Ramp(160, -118, 172, -112, 0, 2, c.RampNZ, c.Highway), prefabs.Ramp(172, -118, 178, -100, 0, 2, c.RampPX, c.Highway))
+	b.Add(prefabs.Ramp(160, -118, 172, -112, 0, kitBerm, c.RampNZ, c.Highway), prefabs.Ramp(172, -118, 178, -100, 0, kitBerm, c.RampPX, c.Highway))
+	k.bermWall(160-rt, -118-rt, 178+rt, -118) // their top edges
+	k.bermWall(178, -118, 178+rt, -100+rt)    //
+	k.bermWall(160-rt, -118, 160, -112-rt)    // and their ends
+	k.bermWall(172+rt, -100, 178, -100+rt)    //
 	k.deck(160, -100, 172, hw, 0)
 	k.railZ(-100, hw, 172, 1, 0)
 	k.railZ(-100, -hw-rt, 160, -1, 0)

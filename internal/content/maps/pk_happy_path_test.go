@@ -327,6 +327,9 @@ func TestHappyPathRuns(t *testing.T) {
 			want := math.Atan2(-15, car.Pos[2])
 			e := math.Remainder(want-car.Yaw, 2*math.Pi)
 			in := sim.CarInput{Throttle: 1, Steer: math.Max(-1, math.Min(1, -e*2))}
+			if car.Contact == 0 && !car.OnGround { // in the air: off the throttle (it pitches the car: air control)
+				in.Throttle = 0
+			}
 			if passed {
 				in = sim.CarInput{Throttle: -1}
 			}

@@ -11,7 +11,7 @@
   { "n": 2, "bob": { "tap": ["use"] } },
   { "expect": { "bob": { "car": 1, "crouched": true } } },
   { "n": 110, "bob": { "f": 1 } },
-  { "expect": { "bob": { "car": 1, "carPos": [{ "min": -55 }, 0, 24], "carVel": [{ "min": 10 }, 0, null] } } },
+  { "expect": { "bob": { "car": 1, "carPos": [{ "min": -55 }, { "min": -0.1, "max": 0.1 }, 24], "carVel": [{ "min": 10 }, { "min": -0.3, "max": 0.3 }, null] } } },
   { "n": 2, "bob": { "tap": ["use"] } },
   { "expect": { "bob": { "car": null, "crouched": false, "onGround": false } } },
   { "n": 100 },

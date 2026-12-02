@@ -294,7 +294,7 @@ func (s *Server) tickCars(dt float64) {
 		if c.sim.Flip >= sim.CarFlipWreck && c.sim.HP > 0 { // on its roof or side (the stunt model)
 			s.carFlipped(c)
 		}
-		if s.carHung(c, len(w.Hulls) > 0, dt) {
+		if s.carHung(c, dt) {
 			s.carUnstick(c)
 		}
 		c.sync()
@@ -421,15 +421,15 @@ func (s *Server) carUnstick(c *Car) {
 // a rail, wedged on a curb) before it is a wreck, as one on its roof is.
 const carHungWreck = 3.0
 
-// carHung: car c, driven on a map with roads (rigid bodies), has sat still (under 0.5
+// carHung: car c, driven (every car is a rigid body, tk_8ad880cc), has sat still (under 0.5
 // m/s) with a wheel off the ground for carHungWreck seconds (carUnstick: a racer's is a
 // wreck, its driver back on the last gate, race.go; out of a race, only while its driver
 // tries to drive it (a car parked on a curb stays), it is righted). The rigid cars can come to rest
 // on a rail on two wheels (a bump into it at speed), where neither the bots'
 // back-off nor a player can free them; nothing else wrecks them (not on their
 // roof). Callers hold s.mu.
-func (s *Server) carHung(c *Car, roads bool, dt float64) bool {
-	if !roads || c.Driver == 0 || (!s.raceMode() && !c.trying) || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || CarSpeedOf(&c.sim) > 0.5 { // its own speed (up a loop's side too)
+func (s *Server) carHung(c *Car, dt float64) bool {
+	if c.Driver == 0 || (!s.raceMode() && !c.trying) || c.sim.HP <= 0 || s.frozen() || c.sim.Contact == 15 || CarSpeedOf(&c.sim) > 0.5 { // its own speed (up a loop's side too)
 		c.hung = 0
 		return false
 	}

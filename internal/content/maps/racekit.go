@@ -7,7 +7,7 @@ import (
 
 // raceKit builds a floating-roads race track (Slop n Roll Racing,
 // docs/racing.md) out of axis-aligned pieces: roads (decks 1 m thick, the
-// surface at y), low rails along their edges, pillars down into the void,
+// surface at y), rails along their edges as high as a car, pillars down into the void,
 // gate arches with a banner, corner signs. The look is the track's own:
 // its materials.
 type raceKit struct {
@@ -17,7 +17,7 @@ type raceKit struct {
 }
 
 const (
-	kitRail = 0.7 // rail height: over a car's step (0.6), under its roof
+	kitRail = 1.6 // rail height: the tallest car's (the tank); a car pushed onto a rail at a hairpin can't go over it into the void (mapcheck EdgeProblems, tk_8ad880cc)
 	kitRT   = 0.4 // rail thickness
 )
 
@@ -40,6 +40,30 @@ func (k *raceKit) railZ(z0, z1, x, side, y float64) {
 	} else {
 		k.b.Add(c.B(x, y, z0, x+kitRT, y+kitRail, z1, k.rail))
 	}
+}
+
+// kitBerm: a banked corner's berms' top over the deck (prefabs.Ramp to 2 m).
+const kitBerm = 2.0
+
+// wall: a barrier from the deck (y 0) up to top over x0..x1, z0..z1: a
+// banked corner's berms walled along their top edge and their open ends, a
+// kitRail over the berm (mapcheck EdgeProblems: a car rides up a berm).
+func (k *raceKit) wall(x0, z0, x1, z1, top float64) { k.b.Add(c.B(x0, 0, z0, x1, top, z1, k.rail)) }
+
+// bermWall: wall up to a kitRail over a berm's top.
+func (k *raceKit) bermWall(x0, z0, x1, z1 float64) { k.wall(x0, z0, x1, z1, kitBerm+kitRail) }
+
+// rampRails: a jump's ramp (rising to h along dir: c.RampPZ or c.RampPX over
+// lo..hi) gets its rails' slope on top of the flat rails beside it, a
+// kitRail over the ramp the whole way (a car on the ramp is over a flat rail).
+// The rails beside it are at across a and b (their outer faces: the rail's
+// thickness inward from each, as railX/railZ put them).
+func (k *raceKit) rampRails(dir int, lo, hi, a0, a1, b0, b1, h float64) {
+	if dir == c.RampPZ {
+		k.b.Add(c.W(a0, kitRail, lo, a1, h+kitRail, hi, k.rail, dir), c.W(b0, kitRail, lo, b1, h+kitRail, hi, k.rail, dir))
+		return
+	}
+	k.b.Add(c.W(lo, kitRail, a0, hi, h+kitRail, a1, k.rail, dir), c.W(lo, kitRail, b0, hi, h+kitRail, b1, k.rail, dir))
 }
 
 // pillar: a 2 m square pillar from far down up to top, under (x, z).

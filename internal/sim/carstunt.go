@@ -42,15 +42,23 @@ const (
 	carSlideMu   = 0.35 // the rear tyres' grip with the handbrake on (of their Mu)
 	carHandLock  = 0.6  // the handbrake's braking (of the brakes)
 	carCoast     = 0.5  // m/s²: rolling resistance
-	carFade      = 0.35 // of the top speed: the engine's push fades out over the last of it (its power)
-	carAirPitchA = 6.0  // rad/s²: air control (the wheels' spin: throttle nose up, brake down)
-	carAirYawA   = 2.0  // rad/s²: the steering in the air
-	carAirRollA  = 5.0  // rad/s²: the steering with the handbrake held
-	carAirRate   = 2.5  // rad/s: air control pushes no faster than this
-	carHoverYaw  = 6.0  // per second: the hover's (and an airborne car's) yaw follows the steering
-	carFlipUp    = 0.3  // up's height: under it the car lies on its roof or side
-	carFlipSpeed = 3.0  // m/s: ... and stopped (a car on a loop's ceiling at speed isn't)
-	CarFlipWreck = 1.5  // s on its roof or side, stopped: wrecked
+	carPivotV    = 2.0  // m/s: under this, a tank steered off the throttle pivots on its tracks
+	carFade      = 0.2  // of the top speed: the engine's push fades out over the last of it (its power)
+	// carLongGrip: a tyre's grip along it over its grip across (the friction
+	// ellipse, stuntStep): the least that puts cars.json's Accel, Brake and
+	// boost down on the flat (racecar and tank within 2 %; 1.5 left the
+	// racecar's boost at 85 %). The buggy stays 7 % short whatever it is: its
+	// soft springs squat it nose-up under power and push back along its up
+	// (tk_8ad880cc).
+	carLongGrip  = 1.75
+	carAirPitchA = 6.0 // rad/s²: air control (the wheels' spin: throttle nose up, brake down)
+	carAirYawA   = 2.0 // rad/s²: the steering in the air
+	carAirRollA  = 5.0 // rad/s²: the steering with the handbrake held
+	carAirRate   = 2.5 // rad/s: air control pushes no faster than this
+	carHoverYaw  = 6.0 // per second: the hover's (and an airborne car's) yaw follows the steering
+	carFlipUp    = 0.3 // up's height: under it the car lies on its roof or side
+	carFlipSpeed = 3.0 // m/s: ... and stopped (a car on a loop's ceiling at speed isn't)
+	CarFlipWreck = 1.5 // s on its roof or side, stopped: wrecked
 )
 
 // QuatYPR is the orientation of yaw (about the world's up), then pitch (about
@@ -397,17 +405,45 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		}
 	}
 	sd, cd := sinCos(delta)
-	driven := 2.0
-	if tracks {
-		driven = 4
-	}
+	// The engine shared by the driven wheels on the ground, the brakes and the
+	// rolling by the wheels on the ground (the handbrake by the rear ones),
+	// each by its load (as a brake balance does: a wheel lifting under a bump
+	// or unloading under braking doesn't keep a share it can't put down):
+	// together what cars.json says, however many touch.
+	dLoad, rLoad := 0.0, 0.0
 	for i := range 4 {
+		if wh[i].on && (i >= 2 || tracks) {
+			dLoad += wh[i].load
+		}
+		if wh[i].on && i >= 2 {
+			rLoad += wh[i].load
+		}
+	}
+	// An axle at a time: both its wheels work out their push from the same
+	// state, then both apply (one after the other, the right wheel would
+	// react to the left's: a pull to one side under power). Each takes its
+	// part of the slip to cancel (both on the ground: half each).
+	var imp [4]Vec3
+	for i := range 4 {
+		if i == 2 { // the front axle's pushes, before the rear works out its own
+			for j := range 2 {
+				if wh[j].on && !hover {
+					b.impulse(c, wh[j].r, imp[j])
+				}
+			}
+		}
 		if !wh[i].on || hover {
 			continue
 		}
+		pair := 1.0
+		if wh[i^1].on {
+			pair = 2
+		}
 		rear := i >= 2
+		pivot := tracks && thr == 0 && c.Steer != 0 && math.Abs(vf) < carPivotV // the tracks driven opposite ways, skidding sideways
 		d := fw
-		if !rear {
+		if pivot {
+		} else if !rear {
 			d = vAdd(vScale(fw, cd), rt, sd)
 		} else if tracks {
 			d = vAdd(vScale(fw, cd), rt, -sd)
@@ -422,22 +458,26 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		st := vCross(ft, n)
 		vp := vAdd(c.Vel, vCross(c.W, wh[i].r), 1)
 		vl, vs := vDot(vp, ft), vDot(vp, st)
-		ml, ms := b.meff(wh[i].r, ft), b.meff(wh[i].r, st)
+		ml, ms := b.meff(wh[i].r, ft)/pair, b.meff(wh[i].r, st)/pair
 		js := -float64(vs * ms)
 		jl := 0.0
 		pushes := rear || tracks
 		lim := 0.0 // the most the brakes or the rolling take (both ways, never past a stop)
 		switch {
+		case pivot: // towards a yaw at its turn rate
+			wt := vDot(vCross(vScale(up, -float64(c.Steer*turnRate)), wh[i].r), ft)
+			piv := float64(float64(float64(mu*wh[i].load)*carLongGrip) * h) // up to the track's grip (the ellipse below)
+			jl = math.Max(-piv, math.Min(piv, float64((wt-vl)*ml)))
 		case in.Handbrake && rear:
-			lim = float64(float64(float64(b.m*sp.Brake)*carHandLock) * h / 2)
+			lim = float64(float64(float64(b.m*sp.Brake)*carHandLock)*h) * share(wh[i].load, rLoad)
 		case thr > 0 && vf < -carCrawl, thr < 0 && vf > carCrawl:
-			lim = float64(float64(float64(b.m*sp.Brake)*math.Abs(thr)) * h / 4)
+			lim = float64(float64(float64(b.m*sp.Brake)*math.Abs(thr))*h) * share(wh[i].load, load)
 		case thr > 0 && vl < top && pushes: // the engine, fading out as the wheel rolls at the top speed
-			jl = float64(float64(float64(b.m*acc)*thr)*float64(clamp01((top-vl)/float64(top*carFade))*h)) / driven
+			jl = float64(float64(float64(b.m*acc)*thr)*float64(clamp01((top-vl)/float64(top*carFade))*h)) * share(wh[i].load, dLoad)
 		case thr < 0 && -vl < sp.Reverse && pushes:
-			jl = -float64(float64(float64(b.m*acc)*-thr)*float64(clamp01((sp.Reverse+vl)/float64(sp.Reverse*carFade))*h)) / driven
+			jl = -float64(float64(float64(b.m*acc)*-thr)*float64(clamp01((sp.Reverse+vl)/float64(sp.Reverse*carFade))*h)) * share(wh[i].load, dLoad)
 		case thr == 0, thr > 0 && vl >= top, thr < 0 && -vl >= sp.Reverse: // rolling (and the drag past the top speed)
-			lim = float64(float64(b.m*float64(float64(sp.Drag*math.Abs(vf))+carCoast)) * h / 4)
+			lim = float64(float64(b.m*float64(float64(sp.Drag*math.Abs(vf))+carCoast))*h) * share(wh[i].load, load)
 		}
 		if lim > 0 {
 			jl = math.Max(-lim, math.Min(lim, -float64(vl*ml)))
@@ -446,10 +486,25 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if in.Handbrake && rear {
 			cap = float64(cap * carSlideMu)
 		}
-		if mag := math.Sqrt(float64(jl*jl) + float64(js*js)); mag > cap {
-			jl, js = float64(jl*cap)/mag, float64(js*cap)/mag
+		// The friction ellipse: along the wheel it grips carLongGrip times as
+		// hard as across it (the engine, the brakes and a boost get through as
+		// cars.json says on the flat; cornering is the grip's own).
+		capL, capS := float64(cap*carLongGrip), cap
+		if pivot { // the tracks skid sideways
+			capS = float64(cap * carSlideMu)
 		}
-		b.impulse(c, wh[i].r, vAdd(vScale(ft, jl), st, js))
+		if pivot { // a skid: the sideways rub and the drive along each to its own
+			jl, js = math.Max(-capL, math.Min(capL, jl)), math.Max(-capS, math.Min(capS, js))
+		} else if e := float64(float64(jl/capL)*float64(jl/capL)) + float64(float64(js/capS)*float64(js/capS)); e > 1 && cap > 0 {
+			r := math.Sqrt(e)
+			jl, js = jl/r, js/r
+		}
+		imp[i] = vAdd(vScale(ft, jl), st, js)
+	}
+	for j := 2; j < 4; j++ { // the rear axle's
+		if wh[j].on && !hover {
+			b.impulse(c, wh[j].r, imp[j])
+		}
 	}
 	if hover && cnt > 0 { // the fans push it along, the side thrusters against the slide, the rudder turns it
 		hv := vAdd(fw, up, -vDot(up, fw))
@@ -461,8 +516,12 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 			ja = -float64(float64(float64(b.m*sp.Brake)*-thr) * h)
 		case thr < 0 && -vf < sp.Reverse:
 			ja = -float64(float64(float64(b.m*acc)*-thr) * float64(clamp01((sp.Reverse+vf)/float64(sp.Reverse*carFade))*h))
-		default:
-			ja = -float64(float64(float64(b.m*float64(sp.Drag*vf))) * h)
+		default: // the drag and the skirt's rub (as the wheels' rolling: to a stop, never past it)
+			rub := carCoast
+			if vf < 0 {
+				rub = -carCoast
+			}
+			ja = -math.Max(-math.Abs(float64(vf*b.m)), math.Min(math.Abs(float64(vf*b.m)), float64(float64(b.m*float64(float64(sp.Drag*vf)+rub))*h)))
 		}
 		c.Vel = vAdd(c.Vel, hv, ja/b.m)
 		vs := vDot(c.Vel, rt)
@@ -488,6 +547,15 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	_, up2, _ := CarAxes(c)
 	c.Pos = vAdd(com, up2, -comY)
 	w.stuntBody(sp, c)
+}
+
+// share is a wheel's part (its load l of the total) of what its axles
+// share; none when none carries any load (no grip to put it down either).
+func share(l, total float64) float64 {
+	if total <= 0 {
+		return 0
+	}
+	return l / total
 }
 
 // carAirCap is air control's angular acceleration a while the turn rate w
@@ -574,21 +642,51 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 		pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
 		w.bodyHulls(c, &b, &pt, comY)
 		w.bodyBoxes(c, &b, &pt, comY)
+	}
+	w.stuntCars(sp, c, &b, comY)
+}
+
+// stuntCars bounces car c off the other cars (World.Cars, their discs): its
+// own three discs (CarDiscs: the nose and tail too, which the body's points
+// would slip past between two round discs) against theirs, as the classic
+// car did. Pushed out and the speed into them taken away with a little
+// bounce, no rub: the discs carry no speed (two cars leaning on each other
+// at speed would brake each other as if one stood still; tk_e7ee5411).
+func (w *World) stuntCars(sp *CarSpec, c *Car, b *carRigid, comY float64) {
+	if len(w.Cars) == 0 {
+		return
+	}
+	_, _, fw := CarAxes(c)
+	fl := math.Sqrt(float64(fw[0]*fw[0]) + float64(fw[2]*fw[2]))
+	if fl < 1e-6 { // nose straight up or down: no length on the ground
+		return
+	}
+	hx, hz := fw[0]/fl, fw[2]/fl
+	r := float64(sp.Size[0] / 2)
+	off := math.Max(0, float64(sp.Size[2]/2)-r)
+	for k := -1; k <= 1; k++ {
+		o := float64(k) * off
 		for i := range w.Cars {
 			q := &w.Cars[i]
-			if pt[1] <= q.Y0 || pt[1] >= q.Y1 {
+			y0, y1 := c.Pos[1], c.Pos[1]+sp.Size[1]
+			if y1 <= q.Y0 || y0 >= q.Y1 {
 				continue
 			}
-			dx, dz := pt[0]-q.X, pt[2]-q.Z
+			cx, cz := c.Pos[0]+float64(hx*o), c.Pos[2]+float64(hz*o)
+			dx, dz := cx-q.X, cz-q.Z
 			d := math.Sqrt(float64(dx*dx) + float64(dz*dz))
-			if d >= q.R {
+			if d >= r+q.R {
 				continue
 			}
+			n := Vec3{1, 0, 0}
 			if d > 1e-9 {
-				pt = c.stuntHit(&b, pt, Vec3{dx / d, 0, dz / d}, q.R-d, comY)
-			} else {
-				pt = c.stuntHit(&b, pt, Vec3{1, 0, 0}, q.R, comY)
+				n = Vec3{dx / d, 0, dz / d}
 			}
+			// At our disc's edge towards theirs, at our centre of mass's
+			// height: a push from the side, not a lever that rolls the car
+			// up onto the other.
+			pt := Vec3{cx - float64(n[0]*r), c.Pos[1] + comY, cz - float64(n[2]*r)}
+			c.stuntHitWith(b, pt, n, r+q.R-d, comY, carRestit, 0)
 		}
 	}
 }
@@ -698,6 +796,11 @@ func (c *Car) bodyBox(b *carRigid, bx *content.Box, pt Vec3, comY float64) (Vec3
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
 func (c *Car) stuntHit(b *carRigid, p0, n Vec3, push, comY float64) Vec3 {
+	return c.stuntHitWith(b, p0, n, push, comY, carRestit, carBodyMu)
+}
+
+// stuntHitWith is stuntHit with its bounce (restit) and its rub (mu).
+func (c *Car) stuntHitWith(b *carRigid, p0, n Vec3, push, comY, restit, mu float64) Vec3 {
 	c.Pos = vAdd(c.Pos, n, push)
 	p := vAdd(p0, n, push)
 	_, up, _ := CarAxes(c)
@@ -708,13 +811,13 @@ func (c *Car) stuntHit(b *carRigid, p0, n Vec3, push, comY float64) Vec3 {
 	if vn >= 0 {
 		return p
 	}
-	j := -float64(float64(1+carRestit)*vn) * b.meff(r, n)
+	j := -float64(float64(1+restit)*vn) * b.meff(r, n)
 	b.impulse(c, r, vScale(n, j))
 	vp = vAdd(c.Vel, vCross(c.W, r), 1)
 	vt := vAdd(vp, n, -vDot(vp, n))
-	if l := vLen(vt); l > 1e-9 {
+	if l := vLen(vt); l > 1e-9 && mu > 0 {
 		t := vScale(vt, 1/l)
-		jt := math.Min(float64(carBodyMu*j), float64(l*b.meff(r, t)))
+		jt := math.Min(float64(mu*j), float64(l*b.meff(r, t)))
 		b.impulse(c, r, vScale(t, -jt))
 	}
 	return p

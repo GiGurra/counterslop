@@ -1,19 +1,22 @@
 package game
 
 import (
-	"github.com/gigurra/counterslop/internal/pilot"
 	"math"
 
 	"github.com/gigurra/counterslop/internal/content"
+	"github.com/gigurra/counterslop/internal/pilot"
+	"github.com/gigurra/counterslop/internal/road"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
 // Bots that race (race mode, docs/racing.md phase 5). A racing bot drives
-// the map's racing line (content.Map.RaceLine: a spline through hand-placed
-// points; without one, through the gates) with the same commands a player's
-// keys make: it steers for a point ahead on the line (further ahead the
-// faster it goes), plans its speed from the curves ahead (a curve allows the
-// speed the car's turn rate can follow, braking for it in time), boosts on
+// with the pilot (internal/pilot), the one driver for every track
+// (tk_8ad880cc): the map's line (pilot.FromMap: along its roads, or its
+// racing line content.Map.RaceLine, without one through the gates) with the
+// same commands a player's keys make: it steers for a point ahead on the line
+// (further ahead the faster it goes; through a pickup worth it just off the
+// line), plans its speed from the curves ahead (what the car's grip and turn
+// rate allow, braking for them in time; flat out into a stunt), boosts on
 // straights, fires its front item at a car in its sights, drops its rear item
 // on a car close behind and shoots its gun at enemies near it. Stuck (on a
 // rail, nose in a wall) it backs off; a wreck puts it back on the line at the
@@ -22,12 +25,14 @@ import (
 
 // aiRace is the bot's driving state (aiBrain.race).
 type aiRace struct {
-	key   string // the line it tracks progress on (raceLine.key)
-	i     int    // its place on the line: the index of the nearest point
-	stuck int    // ticks it has been barely moving with the throttle on
-	back  int    // ticks left backing off (stuck)
+	key   string  // the line it tracks progress on (raceLine.key)
+	i     int     // its place on the line: the index of the nearest point
+	stuck int     // ticks it has been barely moving with the throttle on
+	back  int     // ticks left backing off (stuck)
+	wayS  float64 // its place along the line raceNoWayTicks ago
+	noWay int     // ticks since
 	steer float64
-	pl    pilot.Pilot // on stunt roads: its pilot (internal/pilot) and the line it is on
+	pl    pilot.Pilot // its pilot (internal/pilot) and the line it drives
 	plKey string
 }
 
@@ -49,28 +54,16 @@ const (
 	raceStuckSpeed = 1.5  // m/s: under this with the throttle on, it is stuck
 	raceStuckTicks = SimHz * 3 / 2
 	raceBackTicks  = SimHz * 6 / 5
-	raceSteerK     = 2.6 // steering per radian of heading error
+	raceNoWayDist  = 5.0       // m along the line: on its way
+	raceNoWayTicks = SimHz * 6 // ticks without that: it resets (carreset)
 	raceFrontRange = 60.0
 	raceRearRange  = 22.0
 	raceGunRange   = 25.0
 	raceGunErr     = 3.0  // a driving bot's aim error: this many times its skill's standing one
-	raceSlideMax   = 0.22 // rad between the nose and the velocity: sliding
 	raceJumpLook   = 30.0 // m ahead a ramp up counts as a jump coming
 	raceJumpRise   = 1.0  // m the line climbs within raceJumpLook: a jump's ramp
-	raceJumpSpeed  = 0.85 // the share of top speed a bot takes a jump at
 	raceGunGrace   = 5.0  // s after GO before a bot shoots (no massacre on the grid)
 )
-
-// raceCornerMargin: the share of the car's full turn rate a bot plans corners
-// with, per drive (a hover slides, so it takes them slower).
-var raceCornerMargin = map[string]float64{"wheels": 0.55, "tracks": 0.6, "hover": 0.5}
-
-// raceGripAccel: the sideways acceleration (m/s²) a bot plans corners with,
-// per unit of the car's grip (sideways speed taken away a second): a car
-// that slides (the hovercraft, grip 1.2) carries its speed out of a corner
-// however fast its nose comes round, so its grip, not its turn rate, sets
-// how fast it can take one.
-const raceGripAccel = 8.0
 
 // raceSkill: the share of its top speed a bot drives at, by difficulty.
 var raceSkill = [4]float64{0.8, 0.88, 0.95, 1}
@@ -198,69 +191,26 @@ func (s *Server) aiRace(p *Player) Cmd {
 		b.race.stuck, b.race.back = 0, 0
 		return c // on the grid (the countdown holds the cars), or not racing
 	}
-	if len(s.Map.Roads) > 0 {
-		return s.aiRoad(p, car, c)
-	}
 	sc := &car.sim
 	pos := Vec3(sc.Pos)
 	rs := &b.race
 	rs.i = l.place(pos, rs.i, rs.key == l.key)
 	rs.key = l.key
+	key := s.Map.Name + "|" + itoa(len(s.Map.Roads)) + "|" + itoa(len(s.Map.RaceLine))
+	if s.aiPilotLine == nil || s.aiPilotKey != key {
+		s.aiPilotLine, s.aiPilotKey = pilot.FromMap(&s.Map), key
+	}
+	if rs.plKey != key {
+		rs.pl, rs.plKey = pilot.Pilot{L: s.aiPilotLine}, key
+	}
+	rs.pl.L = s.aiPilotLine
 	hx, hz := sim.BoatHeading(sc.Yaw)
-	v := sc.Vel[0]*hx + sc.Vel[2]*hz // ahead
-	speed := math.Abs(v)
-	sp := car.spec
-
-	// Steering: for a point ahead on the line, further at speed.
-	t := l.pts[l.ahead(rs.i, 4+0.45*speed)]
-	if q, ok := s.raceDetour(p, car, l, rs.i, pos, hx, hz); ok {
-		t = q // a pickup worth it, just off the line ahead: through it
-	}
-	want := math.Atan2(-(t[0] - pos[0]), -(t[2] - pos[2]))
-	errYaw := angleDiff(want, sc.Yaw) // > 0: the line is to the left (yaw grows turning left)
-	steer := math.Max(-1, math.Min(1, -errYaw*raceSteerK))
-
-	// Speed: what the curves ahead allow, braking in time for them.
-	margin := raceCornerMargin[sp.Drive]
-	if margin == 0 {
-		margin = 0.5
-	}
-	top := sp.TopSpeed * raceSkill[s.aiDifficulty()]
-	brake := sp.Brake * 0.6
-	horizon := speed*speed/(2*brake) + 12
-	vt := top
-	for j, d := rs.i, 0.0; d < horizon; {
-		if k := l.k[j]; k > 1e-4 {
-			lim := math.Min(sp.TurnRate*margin/k, math.Sqrt(sp.Grip*raceGripAccel/k))
-			vt = math.Min(vt, math.Sqrt(lim*lim+2*brake*d))
-		}
-		n := (j + 1) % len(l.pts)
-		d += xzDist(l.pts[j], l.pts[n])
-		j = n
-		if j == rs.i {
-			break
-		}
-	}
-	vt = math.Max(vt, 4)        // never stop for a curve
-	if math.Abs(errYaw) > 1.2 { // facing well off the line: slow, turn
-		vt = math.Min(vt, 6)
-	}
-	if l.climbs(rs.i, raceJumpLook) { // a jump ahead (the line climbs a ramp): its speed, whatever else
-		vt = math.Max(vt, top*raceJumpSpeed)
-	} else if speed > 8 && math.Abs(angleDiff(math.Atan2(-sc.Vel[0], -sc.Vel[2]), sc.Yaw)) > raceSlideMax {
-		// Sliding (the nose well off where it is going, a hovercraft out of a
-		// corner): off the throttle and braking until the slide settles.
-		vt = math.Min(vt, speed-2)
-	}
-	thr := 0.0
-	switch {
-	case v < vt-0.5:
-		thr = 1
-	case v > vt+1:
-		thr = -1
-	default:
-		thr = 0.3
-	}
+	q, ok := s.raceDetour(p, car, l, rs.i, pos, hx, hz) // a pickup worth it, just off the line ahead: through it
+	rs.pl.Via, rs.pl.ViaOn = road.Vec3(q), ok
+	top := car.spec.TopSpeed * raceSkill[s.aiDifficulty()]
+	in, vt := rs.pl.Input(car.spec, sc, top)
+	thr, steer := in.Throttle, in.Steer
+	speed := CarSpeedOf(sc) // its own (up a loop's side the ground-plane speed is near 0: not stuck)
 
 	// Stuck: barely moving with the throttle on: back off, steering the other way.
 	if rs.back > 0 {
@@ -273,47 +223,23 @@ func (s *Server) aiRace(p *Player) Cmd {
 	} else {
 		rs.stuck = 0
 	}
+	// Under raceNoWayDist on along the line in raceNoWayTicks (off the track
+	// behind a curb, rocking against it; spun into a slip road; crawling
+	// along a wall on its tail): the reset a player has (carreset: back on
+	// the last gate).
+	if rs.noWay++; rs.noWay >= raceNoWayTicks {
+		sNow := rs.pl.L.F[rs.pl.I].S
+		if d := sNow - rs.wayS; d >= 0 && d < raceNoWayDist && s.carReset(p) {
+			rs.back, rs.stuck = 0, 0
+		}
+		rs.wayS, rs.noWay = sNow, 0
+	}
 	c.F, c.R = thr, steer
 
 	// Boost on a straight: at full throttle with nothing to brake for in the next 50 m.
-	if sc.Boost > 0 && thr == 1 && rs.back == 0 && speed > 8 && vt >= top-0.5 && math.Abs(errYaw) < 0.15 && s.lineStraight(l, rs.i, 50) {
+	if sc.Boost > 0 && thr == 1 && rs.back == 0 && speed > 8 && vt >= top-0.5 && math.Abs(steer) < 0.4 && s.lineStraight(l, rs.i, 50) {
 		c.B |= BtnBoost
 	}
-	if !s.aiPeace {
-		s.aiRaceItems(p, car, &c)
-		s.aiRaceGun(p, car, &c)
-	}
-	return c
-}
-
-// aiRoad drives a race on stunt roads: the pilot (internal/pilot: Stanley
-// steering in the road's frame, braking for the flat corners, flat out into
-// every stunt) at its skill's share of top speed; stuck, it backs off as on
-// any track; items and guns as on any track.
-func (s *Server) aiRoad(p *Player, car *Car, c Cmd) Cmd {
-	rs := &p.ai.race
-	key := s.Map.Name + "|" + itoa(len(s.Map.Roads))
-	if s.aiRoadLine == nil || s.aiRoadKey != key {
-		s.aiRoadLine, s.aiRoadKey = pilot.FromRoads(s.Map.Roads), key
-	}
-	if rs.plKey != key {
-		rs.pl, rs.plKey = pilot.Pilot{L: s.aiRoadLine}, key
-	}
-	rs.pl.L = s.aiRoadLine
-	in, _ := rs.pl.Input(car.spec, &car.sim, car.spec.TopSpeed*raceSkill[s.aiDifficulty()])
-	thr, steer := in.Throttle, in.Steer
-	speed := CarSpeedOf(&car.sim) // its own (up a loop's side the ground-plane speed is near 0: not stuck)
-	if rs.back > 0 {
-		rs.back--
-		thr, steer = -1, -rs.steer
-	} else if thr > 0 && speed < raceStuckSpeed {
-		if rs.stuck++; rs.stuck > raceStuckTicks {
-			rs.stuck, rs.back, rs.steer = 0, raceBackTicks, steer
-		}
-	} else {
-		rs.stuck = 0
-	}
-	c.F, c.R = thr, steer
 	if !s.aiPeace {
 		s.aiRaceItems(p, car, &c)
 		s.aiRaceGun(p, car, &c)

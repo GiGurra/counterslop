@@ -75,6 +75,9 @@ func (d *stuntDriver) input(c *Car) CarInput {
 	if (d.cap > 0 && vLen(c.Vel) > d.cap) || (d.liftS > 0 && f.S >= d.liftS) {
 		in.Throttle = 0
 	}
+	if c.Contact == 0 && !c.OnGround { // in the air: hands off (the throttle pitches a stunt car: air control)
+		in.Throttle = 0
+	}
 	return in
 }
 
@@ -110,9 +113,13 @@ func stuntRun(t *testing.T, w *World, m content.Map, typ string, cap, liftS, sec
 func TestStuntFlatDrive(t *testing.T) {
 	w, m := stuntWorld(t)
 	for _, typ := range carTypes {
+		lifted := 0 // steps with a wheel off: the soft buggy squats under full power, lifting its front wheels for a moment
 		c := stuntRun(t, w, m, typ, 0, 0, 5, func(c *Car) {
-			if _, up, _ := CarAxes(c); c.Contact != 15 || up[1] < 0.99 || math.Abs(c.Pos[1]-maps.StuntDeck) > 0.15 { // on its springs: sag and squat
-				t.Fatalf("%s left the deck: %+v", typ, c)
+			if c.Contact != 15 {
+				lifted++
+			}
+			if _, up, _ := CarAxes(c); c.Contact&12 != 12 || lifted > 5 || up[1] < 0.99 || math.Abs(c.Pos[1]-maps.StuntDeck) > 0.15 { // on its springs: sag and squat
+				t.Fatalf("%s left the deck (%d steps a wheel off): %+v", typ, lifted, c)
 			}
 		}, "roll")
 		sp := carSpecs(t)[typ]

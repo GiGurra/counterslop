@@ -12,7 +12,8 @@ import { segmentBlocked } from "./tags.js";
 import { CVARS, settings as cvars, rendererGate } from "../ui/settings.js";
 import { INTERP_DELAY } from "../engine/net.js";
 import { stateMismatches } from "./expectstate.js";
-import { MoverOffset, BoatHeading } from "../engine/sim.gen.js";
+import { MoverOffset, BoatHeading, QRot } from "../engine/sim.gen.js";
+import { CarQOf, CarBoxRay } from "./shared.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 import { statusText } from "../engine/loop.js";
 import { probeWebGL, probeWebGPU } from "../engine/hashprobe.js";
@@ -884,16 +885,20 @@ export function installTestApi(g) {
     // our shot hurt it (carhit). Near the back: a car traced where it is now rather
     // than where we saw it has driven on from under the aim.
     async shootPassingCar({ minSpeed = 10, back = 0.25, abreast = 1.5, range = 40, ms = 8000 } = {}) {
-      const me = g.me, pick = () => {
+      const me = g.me, pick = () => { // a car driven at speed (not a wreck rolling on, nor one with a Code Freeze: the bots shoot each other, pick things up)
         const now = performance.now(), eye = [me.pos[0], me.pos[1] + me.eyeH, me.pos[2]];
         let best = null;
-        for (const c of g.cars.drawnAt(now)) {
+        const drawn = g.cars.drawnAt(now);
+        for (const c of drawn) {
           const spec = carSpec(c.k), d = Math.hypot(c.p[0] - eye[0], c.p[2] - eye[2]), [hx, hz] = BoatHeading(c.y);
-          if (c.id === me.car || !c.d || !spec || Math.hypot(c.v[0], c.v[2]) < minSpeed || d > range || (best && d >= best.d)) continue;
+          if (c.id === me.car || !c.d || c.hp <= 0 || c.sh || !spec || Math.hypot(c.v[0], c.v[2]) < minSpeed || d > range || (best && d >= best.d)) continue;
           if (Math.abs((eye[0] - c.p[0]) * hx + (eye[2] - c.p[2]) * hz) > abreast) continue;
-          const aft = spec.size[2] / 2 - back, at = [c.p[0] - hx * aft, c.p[1] + spec.size[1] * 0.45, c.p[2] - hz * aft];
+          // Its back, 0.45 of its height up, in the car's own frame (a rigid car bumped in the pack is tilted).
+          const aft = spec.size[2] / 2 - back, off = QRot(CarQOf(c.q || [0, 0, 0, 0], c.y, c.pt || 0, c.rl || 0), [0, spec.size[1] * 0.45, aft]), at = [c.p[0] + off[0], c.p[1] + off[1], c.p[2] + off[2]];
           const v = at.map((x, i) => x - eye[i]), n = Math.hypot(...v), hit = g.phys.raycast(eye, v.map((x) => x / n), n, g.moverClock().t ?? 0);
           if (hit && hit.t < n - 0.5) continue; // a wall (a barrier) in the way
+          const dir = v.map((x) => x / n), inWay = (o) => o.id !== c.id && carSpec(o.k) && CarBoxRay(carSpec(o.k).size, o.p, o.y, o.pt || 0, o.rl || 0, o.q || [0, 0, 0, 0], eye, dir) < n - 0.5;
+          if (drawn.some(inWay)) continue; // another car (a wreck) in the way: the bullet stops in it
           best = { d, c, at, eye, v };
         }
         return best;
@@ -903,6 +908,7 @@ export function installTestApi(g) {
       if (!best) throw new Error("shootPassingCar: no car came past at speed, in sight");
       me.yaw = Math.atan2(-best.v[0], -best.v[2]); me.pitch = Math.atan2(best.v[1], Math.hypot(best.v[0], best.v[2]));
       g.snapView();
+      api.step(1, TICK_MS / 1000); // a frame drawn with this aim first: the shot carries the view on screen (ShotView)
       const id = best.c.id, ammo = g.hud.get().ammo;
       g.testCtl.lastCarHit = null;
       g.arsenal.noSpread = true;

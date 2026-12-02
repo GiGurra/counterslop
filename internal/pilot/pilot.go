@@ -37,12 +37,28 @@ type Line struct {
 const (
 	// StuntRunIn: m before a stunt where the pilot stops braking.
 	StuntRunIn = 80.0
-	// GripAccel: the sideways acceleration (m/s²) a car of grip 1 holds round a flat corner.
-	GripAccel = 8.0
-	// TurnMargin: the share of a car's turn rate a corner may ask of it.
-	TurnMargin = 0.55
 	window     = 60 // frames searched ahead of the last place (and 10 behind)
 )
+
+// What the pilot plans with (tk_8ad880cc, measured against the old bots'
+// laps on every box track and the stunt map's): the share of a car's tyre
+// grip (Mu·g) it asks of a flat corner (GripShare; a hovercraft's skirt and
+// side thrusters: HoverShare, it slides), the share of its turn rate
+// (TurnMargin) and of its brakes (BrakeShare); it steers at a point Lead +
+// LeadPerSpeed·v m ahead on the line, PursuitK of steering a radian off it.
+const (
+	GripShare    = 0.7
+	HoverShare   = 0.6
+	TurnMargin   = 0.8
+	BrakeShare   = 0.8
+	Lead         = 4.0
+	LeadPerSpeed = 0.4
+	PursuitK     = 2.6
+)
+
+// leadTwistSin: the sine of the most the road may twist or pitch out of its
+// plane here to the point the pilot steers at (10°).
+var leadTwistSin = math.Sin(10 * math.Pi / 180)
 
 // Stunt kinds: pieces a car must take at speed.
 var stuntKinds = map[string]bool{"loop": true, "kicker": true, "wall": true, "roll": true}
@@ -156,11 +172,27 @@ func (l *Line) Place(pos sim.Vec3, from int, known bool) int {
 	return bi
 }
 
+// cornerGrip is the sideways acceleration (m/s²) the pilot asks of car type
+// sp round a flat corner: a share of its tyres' grip (Mu, the rigid model's,
+// against the car's weight); the hovercraft's side thrusters (Thrust: they
+// hold as much as the cushion's load) on its little skirt grip.
+func cornerGrip(sp *sim.CarSpec) float64 {
+	g := sp.Mu * sim.CarGrav
+	if sp.Drive == sim.DriveHover {
+		return (g + sp.Thrust) * HoverShare
+	}
+	return g * GripShare
+}
+
 // Pilot is the driving state of one car on a line.
 type Pilot struct {
 	L     *Line
 	I     int  // its place
 	Known bool // I was found before
+	// Via, when ViaOn: a point to steer through instead of the line's (a
+	// pickup just off it); the caller sets it each step.
+	Via   road.Vec3
+	ViaOn bool
 }
 
 // airAhead: how far ahead (s) the pilot looks for the slope it lands on.
@@ -180,19 +212,39 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 	rt, _, fw := sim.CarAxes(c)
 	v := math.Sqrt(sq(c.Vel[0]) + sq(c.Vel[1]) + sq(c.Vel[2]))
 	head := math.Atan2(dot(road.Vec3(fw), f.R), dot(road.Vec3(fw), f.F))
-	d := road.Vec3{c.Pos[0] - f.P[0], c.Pos[1] - f.P[1], c.Pos[2] - f.P[2]}
-	lat := dot(d, f.R)
-	ang := -(head + math.Atan(0.8*lat/math.Max(5, v)))
-	nx := l.F[p.next(p.I)]
-	ds := math.Max(0.1, nx.S-f.S)
-	turn := -dot(nx.F, f.R) / ds * v
-	rate := sp.TurnRate * (1 - 0.4*math.Min(1, v/sp.TopSpeed))
-	in := sim.CarInput{Throttle: 1, Steer: math.Max(-1, math.Min(1, ang*2-turn/rate))}
+	// Steering: at a point ahead on the line (it cuts a kink, as a driver
+	// does), measured in the road's own plane here (right and forward: on a
+	// banked wall the car's right is nearly up, and a point only higher or
+	// lower ahead is no turn).
+	// Lead at least; further only as far as the road stays within 10° of
+	// this plane: its bank (its right turning into its up: on a wall ride's
+	// entry a point far ahead is down the bank, and cutting to it lifts two
+	// wheels) and its pitch (its forward turning into its up: in a loop a
+	// point far ahead is round the curve, beside or behind the car in this
+	// plane). A turn within the plane (a hairpin) is cut, as a driver does.
+	// A hovercraft has no wheels to lift and slides: it looks the whole way.
+	wheels := sp.Drive != sim.DriveHover
+	j := p.I
+	for k, walked := 0, 0.0; k < len(l.F) && walked < Lead+LeadPerSpeed*v; k++ { // across a closed line's start too
+		n := p.next(j)
+		if n == j || wheels && walked >= Lead && (math.Abs(dot(l.F[n].R, f.U)) > leadTwistSin || math.Abs(dot(l.F[n].F, f.U)) > leadTwistSin) {
+			break
+		}
+		walked += l.step(j, n)
+		j = n
+	}
+	q := l.F[j].P
+	if p.ViaOn {
+		q = p.Via
+	}
+	d := road.Vec3{q[0] - c.Pos[0], q[1] - c.Pos[1], q[2] - c.Pos[2]}
+	a := math.Remainder(math.Atan2(dot(d, f.R), dot(d, f.F))-head, 2*math.Pi) // > 0: to the right of the nose
+	in := sim.CarInput{Throttle: 1, Steer: math.Max(-1, math.Min(1, PursuitK*a))}
 	if top <= 0 {
 		top = sp.TopSpeed
 	}
 	// The flat corners ahead, braking in time; not on a stunt's run-in.
-	brake := sp.Brake * 0.6
+	brake := sp.Brake * BrakeShare
 	vt := top
 	if l.Floor[p.I] == 0 && !l.Stunt[p.I] {
 		horizon := v*v/(2*brake) + 12
@@ -201,14 +253,14 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 				break // the stunt's run-in from here on: no braking for it
 			}
 			if k := l.K[j]; k > 1e-4 {
-				lim := math.Min(sp.TurnRate*TurnMargin/k, math.Sqrt(sp.Grip*GripAccel/k))
+				lim := math.Min(sp.TurnRate*TurnMargin/k, math.Sqrt(cornerGrip(sp)/k))
 				vt = math.Min(vt, math.Sqrt(lim*lim+2*brake*dd))
 			}
 			n := p.next(j)
 			if n == j || n == p.I {
 				break
 			}
-			dd += math.Max(0, l.F[n].S-l.F[j].S)
+			dd += l.step(j, n)
 			j = n
 		}
 		vt = math.Max(vt, 6)
@@ -244,6 +296,16 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 		in.Throttle = 0.3
 	}
 	return in, vt
+}
+
+// step is how far frame n (the one after j) is along the line from j: the
+// gap in S, or round a closed line's end, the straight way across.
+func (l *Line) step(j, n int) float64 {
+	if d := l.F[n].S - l.F[j].S; d >= 0 {
+		return d
+	}
+	a, b := l.F[j].P, l.F[n].P
+	return math.Sqrt(sq(b[0]-a[0]) + sq(b[1]-a[1]) + sq(b[2]-a[2]))
 }
 
 // next is the frame after i (the first again on a closed line; i at the end of an open one).

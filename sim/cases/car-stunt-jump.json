@@ -11,6 +11,6 @@
   { "n": 798, "alice": { "f": 1 } },
   { "expect": { "alice": { "carGround": false, "carPos": [170, { "min": 9 }, null] } } },
   { "n": 225, "alice": { "f": 1 } },
-  { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 164, "max": 176 }, { "min": 3.8, "max": 4.1 }, { "max": -95 }] } } }
+  { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 164, "max": 178 }, { "min": 3.8, "max": 4.3 }, { "max": -95 }] } } }
  ]
 }

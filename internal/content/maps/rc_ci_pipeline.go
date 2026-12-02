@@ -25,8 +25,8 @@ import (
 //     down the east leg, and a right-hander west onto the start straight.
 //
 // Every road is 12 m wide (the bridge 7) at y 0 (the flyover's deck 7 m up),
-// edged with low rails (0.7 m: they stop a car that runs along them, a jump
-// or a bad line goes over them). Off the track is the void: a pit, a wreck.
+// edged with rails as high as a car (kitRail: a car pushed onto one can't
+// go over it). Off the track (off a jump gone wrong) is the void: a pit, a wreck.
 // Six gates: the start/finish line, the west leg, the narrow bridge, the
 // flyover, the north leg, the east leg; a wreck comes back on the last one
 // passed.
@@ -59,11 +59,16 @@ func RcCiPipeline() c.Map {
 	b.PitLane(20, -1, -13, 52, 4, -hw-kitRT)
 	// The west hairpin's pad (x -92..-80, z -6..6): banked, the berms rising 2 m outward on the west and north.
 	road(-92, -hw, -80, hw)
-	b.Add(prefabs.Ramp(-98, -12, -92, hw, 0, 2, c.RampNX, c.Tarmac), prefabs.Ramp(-92, -12, -80, -hw, 0, 2, c.RampNZ, c.Tarmac))
+	b.Add(prefabs.Ramp(-98, -12, -92, hw, 0, kitBerm, c.RampNX, c.Tarmac), prefabs.Ramp(-92, -12, -80, -hw, 0, kitBerm, c.RampNZ, c.Tarmac))
+	k.bermWall(-98-kitRT, -12-kitRT, -98, hw+kitRT)  // their top edges
+	k.bermWall(-98, -12-kitRT, -80, -12)             //
+	k.bermWall(-98, hw, -92-kitRT, hw+kitRT)         // and their ends (to the legs' rails)
+	k.bermWall(-80, -12-kitRT, -80+kitRT, -hw-kitRT) //
 	// The west leg (x -92..-80), south: flat, the jump's ramp (z 30..44, up to 2.2 m), the gap (z 44..52), the
 	// landing and 40 m to brake for the corner.
 	road(-92, hw, -80, 30)
 	b.Add(prefabs.Ramp(-92, 30, -80, 44, 0, ramp, c.RampPZ, c.Metal))
+	k.rampRails(c.RampPZ, 30, 44, -92-kitRT, -92, -80, -80+kitRT, ramp)
 	road(-92, 52, -80, 92)
 	railZ(hw, 44, -92, -1, 0)
 	railZ(hw+kitRT, 44, -80, 1, 0)
@@ -79,6 +84,10 @@ func RcCiPipeline() c.Map {
 	railX(-30, -6, 80, -1, 0)
 	railX(-92, -60, 92, 1, 0)
 	railX(-60, -30, 86+bh, 1, 0)
+	railZ(80, 86-bh-kitRT, -60, 1, 0) // the bridge's ends: where the road steps in
+	railZ(86+bh+kitRT, 92, -60, 1, 0)
+	railZ(80, 86-bh-kitRT, -30, -1, 0)
+	railZ(86+bh+kitRT, 92, -30, -1, 0)
 	railX(-30, 6, 92, 1, 0)
 	// The south-east corner (x -6..6, z 80..92) and the flyover leg (x -6..6), north: flat to z 50,
 	// up a ramp to the deck at 7 m (z 16), the deck over the start straight (to z -16), down to z -50, flat on.
@@ -93,6 +102,7 @@ func RcCiPipeline() c.Map {
 		b.Add(c.B(x[0], fly, -16, x[1], fly+kitRail, 16, c.Curb))
 		b.Add(c.W(x[0], kitRail, 16, x[1], fly+kitRail, 50, c.Curb, c.RampNZ))
 		b.Add(c.W(x[0], kitRail, -50, x[1], fly+kitRail, -16, c.Curb, c.RampPZ))
+		b.Add(c.B(x[0], 0, 16, x[1], kitRail, 50, c.Curb), c.B(x[0], 0, -50, x[1], kitRail, -16, c.Curb)) // under them, down to the deck (no gap at the ramps' feet)
 	}
 	railZ(-92, -50, -hw, -1, 0)
 	railZ(-80+kitRT, -50, hw, 1, 0)
@@ -101,7 +111,11 @@ func RcCiPipeline() c.Map {
 	road(hw, -92, 80, -80)
 	railX(hw, 80, -80, 1, 0)
 	road(80, -92, 92, -80)
-	b.Add(prefabs.Ramp(80, -98, 92, -92, 0, 2, c.RampNZ, c.Tarmac), prefabs.Ramp(92, -98, 98, -80, 0, 2, c.RampPX, c.Tarmac))
+	b.Add(prefabs.Ramp(80, -98, 92, -92, 0, kitBerm, c.RampNZ, c.Tarmac), prefabs.Ramp(92, -98, 98, -80, 0, kitBerm, c.RampPX, c.Tarmac))
+	k.bermWall(80-kitRT, -98-kitRT, 98+kitRT, -98) // their top edges
+	k.bermWall(98, -98, 98+kitRT, -80+kitRT)       //
+	k.bermWall(80-kitRT, -98, 80, -92-kitRT)       // and their ends
+	k.bermWall(92+kitRT, -80, 98, -80+kitRT)       //
 	railX(hw, 80, -92, -1, 0)
 	// The east leg (x 80..92), south, to the last corner (z -6..6) onto the start straight.
 	road(80, -80, 92, hw)

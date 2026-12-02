@@ -1,5 +1,5 @@
 {
- "name": "Stunt model (lab_stunt, rigid-body cars: docs/stunt-racing.md): alice in the Intern Buggy (car 1) at the loop lane's start holds W: up to speed on the run-up, round the 9 m loop (upside down on its ceiling, still on the road, 15 m up) and out on the run-out 20 m to the side; the driver's client predicts the car (its orientation too) in sync every tick",
+ "name": "Stunt model (lab_stunt, rigid-body cars: docs/stunt-racing.md): alice in the Intern Buggy (car 1) at the loop lane's start holds W: up to speed on the run-up, round the 9 m loop (upside down on its ceiling, still on the road, 15 m up) and out onto the run-out 20 m to the side (checked as it lands on it: holding W alone, never steering, the helix leaves it off the middle and it runs off the short run-out's side later); the driver's client predicts the car (its orientation too) in sync every tick",
  "levels": ["go", "js", "e2e"],
  "map": "lab_stunt",
  "players": {
@@ -10,7 +10,7 @@
   { "expect": { "alice": { "car": 1, "carGround": true } } },
   { "n": 873, "alice": { "f": 1 } },
   { "expect": { "alice": { "carGround": true, "carPos": [null, { "min": 14 }, null] } } },
-  { "n": 275, "alice": { "f": 1 } },
-  { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 300 }, { "min": 0.55, "max": 0.65 }, { "max": -10 }] } } }
+  { "n": 95, "alice": { "f": 1 } },
+  { "expect": { "alice": { "carGround": true, "carPos": [{ "min": 300 }, { "min": 0.55, "max": 0.7 }, { "max": -5 }] } } }
  ]
 }

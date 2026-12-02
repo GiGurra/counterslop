@@ -4,7 +4,7 @@
     {
       "id": "buggy", "name": "Intern Buggy", "tier": 1, "price": 0, "drive": "wheels",
       "mass": 600, "topSpeed": 24, "reverse": 8, "accel": 15, "brake": 30, "drag": 0.2,
-      "grip": 18, "slideGrip": 1.5, "turnRate": 2.6, "downforce": 0, "mu": 1.1, "freq": 1.9, "damping": 0.45, "turnFull": 6, "turnK": 10,
+      "grip": 18, "slideGrip": 1.5, "turnRate": 2.6, "downforce": 0, "mu": 1.25, "freq": 1.9, "damping": 0.45, "turnFull": 6, "turnK": 10,
       "hp": 100, "size": [1.7, 1.2, 3.0], "wheelbase": 2.0, "track": 1.5, "ride": 0.45, "travel": 0.35,
       "seat": [0, 0.35, 0.25], "front": "linter_beam", "rear": "breaking_changes"
     },

@@ -6,6 +6,7 @@ import (
 
 	"github.com/gigurra/counterslop/internal/content"
 	"github.com/gigurra/counterslop/internal/content/maps"
+	"github.com/gigurra/counterslop/internal/pilot"
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
@@ -194,7 +195,7 @@ func TestLeaveAndDropInCarFrame(t *testing.T) {
 // tk_3102fae6: a race bot sees a rival ahead along its car's real nose (and
 // behind its real tail) in a loop: the cone and the 3 m band are the car's
 // own (its floor plane), not the world's ground plane. The rival is on the
-// loop a quarter second ahead of (behind) the car.
+// loop 4 m of path ahead of (behind) the car.
 func TestRaceRivalInCarFrame(t *testing.T) {
 	s := authServer(t)
 	s.Test = true
@@ -209,10 +210,7 @@ func TestRaceRivalInCarFrame(t *testing.T) {
 	pa := &Player{ID: 1}
 	s.round.Racers = []racerState{{ID: 1, Car: a.ID}, {ID: 2, Car: b.ID}}
 	var path []sim.Car
-	for range 1400 {
-		w.StepCar(a.spec, &a.sim, sim.CarInput{Throttle: 1}, 0.01)
-		path = append(path, a.sim)
-	}
+	loopDrive(&m, w, a.spec, &a.sim, 1400, func(c *sim.Car) { path = append(path, *c) })
 	checked := 0
 	for i := 25; i+25 < len(path); i += 10 {
 		_, up, fw := sim.CarAxes(&path[i])
@@ -220,7 +218,12 @@ func TestRaceRivalInCarFrame(t *testing.T) {
 			continue
 		}
 		a.sim = path[i]
-		for _, k := range []int{25, -25} { // ahead, behind
+		for _, sgn := range []int{1, -1} { // ahead, behind
+			k := 0
+			for walked := 0.0; walked < 4 && i+k+sgn >= 0 && i+k+sgn < len(path); k += sgn {
+				p0, p1 := path[i+k].Pos, path[i+k+sgn].Pos
+				walked += math.Sqrt((p1[0]-p0[0])*(p1[0]-p0[0]) + (p1[1]-p0[1])*(p1[1]-p0[1]) + (p1[2]-p0[2])*(p1[2]-p0[2]))
+			}
 			b.sim = path[i+k]
 			dir := Vec3(fw)
 			if k < 0 {
@@ -237,6 +240,19 @@ func TestRaceRivalInCarFrame(t *testing.T) {
 	}
 }
 
+// loopDrive drives car c round lab_stunt's loop lane (its first road) n
+// steps flat out, steered along the road by the pilot (the loop is a helix:
+// it comes out beside its entry, so a car must steer to stay on it), calling
+// each after every step.
+func loopDrive(m *content.Map, w *sim.World, sp *sim.CarSpec, c *sim.Car, n int, each func(c *sim.Car)) {
+	pl := &pilot.Pilot{L: pilot.FromRoads(m.Roads[:1])}
+	for range n {
+		in, _ := pl.Input(sp, c, 0)
+		w.StepCar(sp, c, sim.CarInput{Throttle: 1, Steer: in.Steer}, 0.01)
+		each(c)
+	}
+}
+
 // tk_3102fae6: a stunt car's speed and its speed along its nose are the
 // car's own through a loop (every type): up a loop's side the ground-plane
 // speed is near 0 while the car goes on at speed (the speedo, the wheels'
@@ -248,8 +264,7 @@ func TestCarSpeedInCarFrame(t *testing.T) {
 	for _, sp := range CarTypes {
 		c := sim.NewCar(sp, sim.Vec3(lane.Pos), lane.Yaw)
 		bad, flatMin, ownMin := 0, math.Inf(1), math.Inf(1)
-		for range 1400 {
-			w.StepCar(sp, c, sim.CarInput{Throttle: 1}, 0.01)
+		loopDrive(&m, w, sp, c, 1400, func(c *sim.Car) {
 			_, up, fw := sim.CarAxes(c)
 			if up[1] < 0.3 && up[1] > -0.3 { // up a loop's side
 				flatMin, ownMin = math.Min(flatMin, sim.CarSpeed(c)), math.Min(ownMin, CarSpeedOf(c))
@@ -259,7 +274,7 @@ func TestCarSpeedInCarFrame(t *testing.T) {
 			if math.Abs(CarSpeedOf(c)-v) > 1e-9 || math.Abs(CarFwdSpeed(c)-along) > 1e-9 {
 				bad++
 			}
-		}
+		})
 		if bad > 0 {
 			t.Errorf("%s: the speed off the car's own %d of 1400 steps", sp.ID, bad)
 		}

@@ -203,14 +203,14 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         if (own && own.id === c.id) {
           const o = own.car, q = CarQOf(o.q || NO_Q, o.yaw || 0, o.pitch || 0, o.roll || 0); // its frame (tk_3102fae6)
           fire({ spec, pos: o.pos, yaw: o.yaw, hp: o.hp, maxHP: c.mhp, id: c.id, q });
-          drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, speed: Math.hypot(o.vel[0], o.vel[2]) });
+          drawnCars.push({ id: c.id, k: c.k, d: c.d, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, q: o.q || NO_Q, speed: Math.hypot(o.vel[0], o.vel[2]) });
           stepCarAnim(a, { spec, fwd: own.fwd, yawVel: o.yawVel, steer: o.steer, vel: o.vel, yaw: o.yaw, fx: own.fx | 0 }, dt);
           return withShield(c, o.pos, spec, time, padded(c.id, own.fx | 0, o.pos, o.yaw, withDamage(carParts({ spec, pos: o.pos, yaw: o.yaw, pitch: o.pitch, roll: o.roll, steer: o.steer, fwd: own.fwd, comp: o.comp, contact: o.contact, time, id: c.id, anim: a, aim }),
             { spec, pos: o.pos, yaw: o.yaw, vel: o.vel, hp: o.hp, maxHP: c.mhp, time, id: c.id }), q), q);
         }
         const q = CarQOf(c.q || NO_Q, c.y || 0, c.pt || 0, c.rl || 0); // its frame as drawn (tk_3102fae6)
         fire({ spec, pos: c.p, yaw: c.y, hp: c.hp, maxHP: c.mhp, id: c.id, q });
-        drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, speed: Math.hypot(c.v[0], c.v[2]) });
+        drawnCars.push({ id: c.id, k: c.k, d: c.boarding ? 0 : c.d, pos: c.p, yaw: c.y, pitch: c.pt || 0, roll: c.rl || 0, q: c.q || NO_Q, speed: Math.hypot(c.v[0], c.v[2]) });
         stepCarAnim(a, { spec, fwd: c.f, yawVel: c.yv || 0, steer: c.st, vel: c.v, yaw: c.y, fx: c.fx | 0 }, dt);
         return withShield(c, c.p, spec, time, padded(c.id, c.fx | 0, c.p, c.y, withDamage(carParts({ spec, pos: c.p, yaw: c.y, pitch: c.pt, roll: c.rl, steer: c.st, fwd: c.f, comp: c.wz, contact: c.wc, time, id: c.id, anim: a, aim }),
           { spec, pos: c.p, yaw: c.y, vel: c.v, hp: c.hp, maxHP: c.mhp, time, id: c.id }), q), q);

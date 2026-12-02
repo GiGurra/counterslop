@@ -187,7 +187,7 @@ func Problems(m c.Map, weapon func(string) bool) []string {
 		if len(out) > 0 || m.OnFoot { // a parkour race is run on foot: no cars to reach
 			return out
 		}
-		return CarWalkProblems(m)
+		return append(EdgeProblems(m), CarWalkProblems(m)...)
 	}
 	if len(m.Nav) == 0 { // none in the file: the server builds one at load (internal/game autoNav); walk that
 		m.Nav = navgen.Build(&m)

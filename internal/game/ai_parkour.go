@@ -252,6 +252,9 @@ func (s *Server) pkDrive(p *Player, c *Cmd, to [3]float64) bool {
 	}
 	e := angleDiff(want, yaw)
 	c.Yaw, c.F, c.R = p.body.Yaw, 1, math.Max(-1, math.Min(1, -2*e))
+	if car := s.carByID(p.car); car != nil && car.sim.Contact == 0 { // in the air: off the throttle (in the air it pitches the nose up: air control)
+		c.F = 0
+	}
 	return false
 }
 
