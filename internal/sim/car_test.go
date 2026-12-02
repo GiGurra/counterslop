@@ -532,3 +532,37 @@ func TestHovercraftSteersOnItsThrusters(t *testing.T) {
 		t.Fatalf("handbrake: %.0f deg, want less than %.0f (the thrusters off)", slide, hover)
 	}
 }
+
+// A car alongside another going the same speed, their discs overlapping on
+// the diagonal (a lean in a pack): they are pushed apart but neither brakes
+// the other: contact on their relative velocity (the other car's discs carry
+// its velocity: CarDisc VX, VZ). Static discs read the lean as driving into
+// the other car at full speed (tk_e7ee5411: two cars at 25 m/s stopped each
+// other in car-bump).
+func TestCarLeansOnAMovingCar(t *testing.T) {
+	w, sp, c := kartCar(t, "buggy", Vec3{-80, 0, 24}, east)
+	carSteps(w, sp, c, CarInput{}, 100) // settled on its springs
+	const v = 20.0
+	run := func(beside bool) Car {
+		cc := *c
+		cc.Vel = Vec3{v, 0, 0}
+		other := NewCar(sp, Vec3{cc.Pos[0] + 1.2, cc.Pos[1], cc.Pos[2] + sp.Size[0] - 0.15}, east)
+		other.Vel = Vec3{v, 0, 0}
+		for range 30 {
+			if beside {
+				w.Cars = CarDiscs(sp, other, nil)
+			}
+			w.StepCar(sp, &cc, CarInput{}, 0.01)
+			w.Cars = nil
+			other.Pos[0] += v * 0.01
+		}
+		return cc
+	}
+	alone, leaned := run(false), run(true)
+	if d := alone.Vel[0] - leaned.Vel[0]; math.Abs(d) > 0.2 {
+		t.Errorf("a car alongside at the same speed braked it by %.2f m/s (alone %.2f, leaning %.2f)", d, alone.Vel[0], leaned.Vel[0])
+	}
+	if leaned.Pos[2] > alone.Pos[2]-0.05 {
+		t.Errorf("not pushed off the other car: z %.3f leaning, %.3f alone", leaned.Pos[2], alone.Pos[2])
+	}
+}

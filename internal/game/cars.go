@@ -253,7 +253,7 @@ func (s *Server) carDiscsAt(skip *Car, vt float64) []sim.CarDisc {
 			continue
 		}
 		if p, ok := poses[c.ID]; ok {
-			out = sim.CarDiscs(c.spec, &sim.Car{Pos: sim.Vec3(p.Pos), Yaw: p.Yaw}, out)
+			out = sim.CarDiscs(c.spec, &sim.Car{Pos: sim.Vec3(p.Pos), Vel: sim.Vec3(p.Vel), Yaw: p.Yaw}, out)
 		} else {
 			out = sim.CarDiscs(c.spec, &c.sim, out) // not in the history yet: where it is
 		}

@@ -2,6 +2,7 @@ package game
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"testing"
 	"time"
@@ -272,4 +273,44 @@ func TestPickupWorth(t *testing.T) {
 	if car.cs.fn != 0 || fn == 0 {
 		t.Fatalf("pickupWorth changed the charges: %d (full %d)", car.cs.fn, fn)
 	}
+}
+
+// A bot doesn't detour for a pickup with a wall in the way: on rc_merge_train
+// the hotfix sits on the merge's north lane (50, -92.25), and from the south
+// side of the approach (5.4, -96.6) the straight line to it clips the walled
+// west end of the slot between the lanes (x 30, z -97.5..-94.5): the bot drove
+// into that corner and stalled there. From the north lane it goes.
+func TestBotDetourNotThroughAWall(t *testing.T) {
+	botRace(t, "rc_merge_train", 1, "1", 0, func(s *Server, bots []*Player) {
+		p := bots[0]
+		car := s.carByID(p.car)
+		if car == nil {
+			t.Fatal("no car")
+		}
+		car.sim.HP = car.MaxHP / 2 // a repair is worth it
+		s.round.Phase = PhaseLive  // raceDetour doesn't look at it; climbs/ahead use the line
+		l := s.raceLineOf()
+		hot := -1
+		for i, pu := range s.round.Pickups {
+			if pu.Kind == c.PickupHotfix {
+				hot = i
+			}
+		}
+		if hot < 0 {
+			t.Fatal("no hotfix on rc_merge_train")
+		}
+		for _, tc := range []struct {
+			from Vec3
+			want bool
+		}{{Vec3{5.4, 0, -96.6}, false}, {Vec3{20, 0, -92.4}, true}} {
+			to := Vec3(s.round.Pickups[hot].Pos)
+			dx, dz := to[0]-tc.from[0], to[2]-tc.from[2]
+			d := math.Hypot(dx, dz)
+			i := l.place(tc.from, 0, false)
+			q, ok := s.raceDetour(p, car, l, i, tc.from, dx/d, dz/d)
+			if ok != tc.want || ok && xzDist(q, to) > 1e-9 {
+				t.Errorf("from %v towards the hotfix: detour %v %v, want %v", tc.from, q, ok, tc.want)
+			}
+		}
+	})
 }

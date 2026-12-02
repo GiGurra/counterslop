@@ -19,7 +19,7 @@ import { BTN } from "../engine/cmd.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
 import { CarQOf, CarSpeedOf } from "./shared.gen.js";
 
-const NO_Q = [0, 0, 0, 0];
+const NO_Q = [0, 0, 0, 0], NO_V = [0, 0, 0];
 import { poseFrames, rayModel } from "../gen/boxmodel.js";
 import { PLAYER } from "../assets/models/player.js";
 import { EXTRAP_MS } from "../engine/net.js";
@@ -153,7 +153,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
     // what our predicted car bumps into (= server carDiscs; null: none).
     discs(skipId = 0) {
       let out = null;
-      for (const c of live) { const sp = carSpec(c.k); if (sp && c.id !== skipId) out = CarDiscs(sp, { pos: c.p, yaw: c.y }, out); }
+      for (const c of live) { const sp = carSpec(c.k); if (sp && c.id !== skipId) out = CarDiscs(sp, { pos: c.p, yaw: c.y, vel: c.v || NO_V }, out); }
       return out;
     },
     // The other cars' discs (all but skipId) as drawn at server tick vt
@@ -167,7 +167,7 @@ export function createCars({ engine = null, spatial = null, sfx = {}, clock = nu
         const sp = carSpec(c.k);
         if (!sp || c.id === skipId) continue;
         const d = carAt(hist.get(c.id) || [{ tick: vt, c }], vt, tickHz);
-        out = CarDiscs(sp, { pos: d.p, yaw: d.y }, out);
+        out = CarDiscs(sp, { pos: d.p, yaw: d.y, vel: d.v || NO_V }, out); // its velocity lerped as the server's History.CarsAt (contact on relative velocity)
       }
       return out;
     },

@@ -88,6 +88,17 @@ test("createCars: on the remotes' clock, the other cars' discs, ours drawn where
   assert.equal(cars.discs(), null);
 });
 
+test("discs and discsAt carry each car's velocity (contact on relative velocity), lerped at vt as the server's History.CarsAt", () => {
+  const cars = createCars({ clock: () => 0 });
+  cars.ingest([snapCar(1, "buggy", [0, 0, 0], { v: [10, 0, 0] }), snapCar(2, "tank", [10, 0, 0])], 1000, 100);
+  cars.ingest([snapCar(1, "buggy", [0.15, 0, 0], { v: [20, 0, 4] }), snapCar(2, "tank", [10, 0, 0])], 1030, 103);
+  const at = cars.discsAt(101.5, 2);
+  assert.equal(at.length, 3);
+  for (const d of at) { assert.equal(d.vx, 15); assert.equal(d.vz, 2); } // 10 + (20 - 10) * 0.5 (internal/game TestCarsAtCarriesVelocity: the same numbers)
+  for (const d of cars.discs(2)) { assert.equal(d.vx, 20); assert.equal(d.vz, 4); } // the newest snapshot's
+  for (const d of cars.discs(1)) { assert.equal(d.vx, 0); assert.equal(d.vz, 0); } // a car standing (no v: still)
+});
+
 test("carAt: the pose between two snapshots (yaw the short way, the suspension per wheel), the newer's fields; a teleport snaps; a driver getting in or out is boarding", () => {
   const a = snapCar(1, "buggy", [0, 0, 0], { y: Math.PI - 0.1, st: -1, wz: 0x00000000, hp: 50 });
   const b = snapCar(1, "buggy", [0.6, 0.3, 0], { y: -Math.PI + 0.1, st: 1, wz: 0xffffffff, hp: 40 });

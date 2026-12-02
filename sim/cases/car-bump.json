@@ -1,5 +1,5 @@
 {
- "name": "Two drivers bump (internal/game cars.go carDiscsAt): on lab_kart alice (Intern Buggy, car 1) and bob (Senior Racecar, car 2) drive east side by side 3 m apart (20 m behind the grid: clear of the jump ramp), bob a car length back; alice steers into bob and leans on him, both flat out: bob is pushed aside and keeps his speed (the cars' discs against each other: a little bounce, no rub). In e2e alice, leaning on bob as drawn 3 ticks back, slows: the discs carry no velocity yet (tk_e7ee5411), so her bounds are loose.",
+ "name": "Two drivers bump (internal/game cars.go carDiscsAt): on lab_kart alice (Intern Buggy, car 1) and bob (Senior Racecar, car 2) drive east side by side 3 m apart (20 m behind the grid: clear of the jump ramp), bob a car length back; alice steers into bob and leans on him, both flat out: bob is pushed aside and keeps his speed (the cars' discs against each other: a little bounce, no rub). The contact is on their relative velocity (the discs carry the other car's velocity, tk_e7ee5411): side by side at speed, neither brakes the other. Alice keeps leaning (r 0.3), so the two curve north together, bob's speed turned, not lost (|v| ~23.6 m/s on the server and in prediction, 25 in e2e; alice 20-23: before, leaning on bob drawn 3 ticks back stopped her at 9.7).",
  "levels": [
   "go",
   "js",
@@ -117,31 +117,38 @@
     "alice": {
      "carPos": [
       {
-       "min": -50,
-       "max": -35
+       "min": -45,
+       "max": -36
       },
       null,
       {
        "min": 24.5,
-       "max": 28.2
+       "max": 32
       }
+     ],
+     "carVel": [
+      {
+       "min": 19
+      },
+      null,
+      null
      ]
     },
     "bob": {
      "carPos": [
       {
-       "min": -42,
-       "max": -33
+       "min": -41,
+       "max": -35
       },
       null,
       {
-       "min": 27.6,
-       "max": 31
+       "min": 27.2,
+       "max": 34
       }
      ],
      "carVel": [
       {
-       "min": 24
+       "min": 23
       },
       null,
       null

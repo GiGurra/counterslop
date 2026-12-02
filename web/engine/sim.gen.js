@@ -154,7 +154,7 @@ export const spaceSpeed = 6;
 
 /** @typedef {{throttle: number, steer: number, handbrake: boolean, boost: boolean}} CarInput */
 
-/** @typedef {{x: number, z: number, r: number, y0: number, y1: number}} CarDisc */
+/** @typedef {{x: number, z: number, r: number, y0: number, y1: number, vx: number, vz: number}} CarDisc */
 
 /** @typedef {{m: number, ix: number, iy: number, iz: number, q: number[]}} carRigid */
 
@@ -559,19 +559,19 @@ export function World_StepDeck(w, b, s, d, in_, dt) {
 }
 
 // NewCar is a car of type sp standing at pos facing yaw.
-// car.go:165
+// car.go:170
 export function NewCar(sp, pos, yaw) {
   return { pos: pos.slice(), vel: [0, 0, 0], yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: [0.5, 0.5, 0.5, 0.5], hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: [0, 0, 0, 0], w: [0, 0, 0], hold: 0, flip: 0, pad: 0, padV: 0 };
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
-// car.go:170
+// car.go:175
 export function CarSpeed(c) {
   return detmath.Hypot(c.vel[0], c.vel[2]);
 }
 
 // CarForward is the car's speed along its heading (m/s; < 0 reversing).
-// car.go:173
+// car.go:178
 export function CarForward(c) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -580,7 +580,7 @@ export function CarForward(c) {
 }
 
 // CarDiscs appends the car's three wall discs (as World.Cars takes them).
-// car.go:179
+// car.go:184
 export function CarDiscs(sp, c, out) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -589,7 +589,7 @@ export function CarDiscs(sp, c, out) {
   let off = Math.max(0, sp.size[2] / 2 - r);
   for (let i = -1; i <= 1; i++) {
     let o = i * off;
-    (out ??= []).push({ x: c.pos[0] + hx * o, z: c.pos[2] + hz * o, r: r, y0: c.pos[1], y1: c.pos[1] + sp.size[1] });
+    (out ??= []).push({ x: c.pos[0] + hx * o, z: c.pos[2] + hz * o, r: r, y0: c.pos[1], y1: c.pos[1] + sp.size[1], vx: c.vel[0], vz: c.vel[2] });
   }
   return out;
 }
@@ -597,7 +597,7 @@ export function CarDiscs(sp, c, out) {
 // StepCar moves car c of type sp by one step of dt with the driver's input:
 // the rigid model (carstunt.go) on every map (tk_8ad880cc; the classic
 // heightfield car below goes in the next slice).
-// car.go:193
+// car.go:198
 export function World_StepCar(w, sp, c, in_, dt) {
   World_stepCarStunt(w, sp, c, in_, dt);
 }
@@ -607,7 +607,7 @@ export function World_StepCar(w, sp, c, in_, dt) {
 // the engine and tyres make of it this step: the throttle, the top speed and
 // acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
 // whether it slips. Both car models (car.go, carstunt.go) drive with it.
-// car.go:202
+// car.go:207
 export function carControl(sp, c, in_, dt) {
   let thr = clampAbs(in_.throttle, 1);
   let st = clampAbs(in_.steer, 1);
@@ -654,7 +654,7 @@ export function carControl(sp, c, in_, dt) {
 
 // CarSeatWorld is where the driver's feet are in car c of type sp: its seat
 // (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
-// car.go:230
+// car.go:235
 export function CarSeatWorld(sp, c) {
   if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
     return carSeatStunt(sp, c);
@@ -671,7 +671,7 @@ export function CarSeatWorld(sp, c) {
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
 // rational fit good to 1e-5 rad, folded for |x| > 1.
-// car.go:242
+// car.go:247
 export function carAtan(x) {
   if (x > 1) {
     return 1.5707963267948966 /* math.Pi / 2 */ - carAtan(1 / x);
@@ -1450,7 +1450,7 @@ export function World_stuntCars(w, sp, c, b, comY) {
         n = [dx / d, 0, dz / d];
       }
       let pt = [cx - n[0] * r, c.pos[1] + comY, cz - n[2] * r];
-      Car_stuntHitWith(c, b, pt, n, r + q.r - d, comY, carRestit, 0);
+      Car_stuntHitWith(c, b, pt, n, r + q.r - d, comY, carRestit, 0, [q.vx, 0, q.vz]);
     }
   }
 }
@@ -1624,12 +1624,14 @@ export function Car_bodyBox(c, b, bx, pt, comY) {
 // the moved point.
 // carstunt.go:798
 export function Car_stuntHit(c, b, p0, n, push, comY) {
-  return Car_stuntHitWith(c, b, p0, n, push, comY, carRestit, carBodyMu);
+  return Car_stuntHitWith(c, b, p0, n, push, comY, carRestit, carBodyMu, [0, 0, 0]);
 }
 
-// stuntHitWith is stuntHit with its bounce (restit) and its rub (mu).
-// carstunt.go:803
-export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu) {
+// stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
+// velocity of what it hit (ov: another car's; zero: the map), the contact
+// taken on the relative velocity.
+// carstunt.go:805
+export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu, ov) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
   const $1 = CarAxes(c);
@@ -1638,14 +1640,14 @@ export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu) {
   $1[2];
   let com = vAdd(c.pos, up, comY);
   let r = [p[0] - com[0], p[1] - com[1], p[2] - com[2]];
-  let vp = vAdd(c.vel, vCross(c.w, r), 1);
+  let vp = vAdd(vAdd(c.vel, vCross(c.w, r), 1), ov, -1);
   let vn = vDot(vp, n);
   if (vn >= 0) {
     return p;
   }
   let j = -((1 + restit) * vn) * carRigid_meff(b, r, n);
   carRigid_impulse(b, c, r, vScale(n, j));
-  vp = vAdd(c.vel, vCross(c.w, r), 1);
+  vp = vAdd(vAdd(c.vel, vCross(c.w, r), 1), ov, -1);
   let vt = vAdd(vp, n, -vDot(vp, n));
   {
     let l = vLen(vt);
@@ -1661,7 +1663,7 @@ export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:829
+// carstunt.go:831
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1709,7 +1711,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:854
+// carstunt.go:856
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];
@@ -5326,6 +5328,8 @@ export function CarDisc_fromJSON(v) {
     r: v.r ?? 0,
     y0: v.y0 ?? 0,
     y1: v.y1 ?? 0,
+    vx: v.vx ?? 0,
+    vz: v.vz ?? 0,
   };
 }
 

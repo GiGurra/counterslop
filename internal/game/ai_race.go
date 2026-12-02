@@ -448,10 +448,11 @@ func (s *Server) aiRaceBuy(p *Player) {
 // Power-ups (pickups.go): how far ahead a bot looks for one, how far off its
 // line it goes for one, and how wide either side of its nose.
 const (
-	raceDetourNear = 6.0  // closer than this it is under the car (or missed)
-	raceDetourFar  = 45.0 // further: later
-	raceDetourOff  = 7.0  // from the line, across
-	raceDetourCone = 0.45 // rad either side of the heading
+	raceDetourNear  = 6.0  // closer than this it is under the car (or missed)
+	raceDetourFar   = 45.0 // further: later
+	raceDetourOff   = 7.0  // from the line, across
+	raceDetourCone  = 0.45 // rad either side of the heading
+	raceDetourClear = 0.3  // m beside the car's sides the way to it is clear of walls
 )
 
 // raceDetour: a pickup up ahead (within raceDetourFar, near the line, in front
@@ -478,6 +479,9 @@ func (s *Server) raceDetour(p *Player, car *Car, l *raceLine, i int, pos Vec3, h
 		}
 		if q := l.pts[l.ahead(i, along)]; xzDist(q, pu.Pos) > raceDetourOff {
 			continue // off the line: not this way
+		}
+		if !s.segmentClear(pos, pu.Pos, float64(car.spec.Size[0]/2)+raceDetourClear) {
+			continue // a wall in the way (the pilot steers straight at it: rc_merge_train's slot end stalled bots); later, from clear of it
 		}
 		best, bestD = pu.Pos, d
 	}

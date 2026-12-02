@@ -175,7 +175,7 @@ func carPredictionRealtime(t *testing.T, mapName string, link rideLink, race boo
 				at := seen.CarsAt(c.VT)
 				for _, id := range order() {
 					if q, ok := at[id]; ok {
-						cl.discs = sim.CarDiscs(specOf[id], &sim.Car{Pos: sim.Vec3(q.Pos), Yaw: q.Yaw}, cl.discs)
+						cl.discs = sim.CarDiscs(specOf[id], &sim.Car{Pos: sim.Vec3(q.Pos), Vel: sim.Vec3(q.Vel), Yaw: q.Yaw}, cl.discs)
 					}
 				}
 			}
@@ -213,7 +213,7 @@ func carPredictionRealtime(t *testing.T, mapName string, link rideLink, race boo
 			for _, o := range s.cars {
 				if o.ID != p.car && !o.parked {
 					r := func(v, k float64) float64 { return math.Round(v*k) / k }
-					cars[o.ID] = carPose{Pos: Vec3{r(o.sim.Pos[0], 1e3), r(o.sim.Pos[1], 1e3), r(o.sim.Pos[2], 1e3)}, Yaw: r(o.sim.Yaw, 1e4)}
+					cars[o.ID] = carPose{Pos: Vec3{r(o.sim.Pos[0], 1e3), r(o.sim.Pos[1], 1e3), r(o.sim.Pos[2], 1e3)}, Vel: Vec3{r(o.sim.Vel[0], 1e3), r(o.sim.Vel[1], 1e3), r(o.sim.Vel[2], 1e3)}, Yaw: r(o.sim.Yaw, 1e4)}
 				}
 			}
 			inflight = append(inflight, snap{at: tick + lag, ack: p.ackSeq, ce: &wire, tick: s.tick, cars: cars, freeze: s.frozen(), dead: p.Dead || p.car == 0})

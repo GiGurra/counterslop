@@ -108,7 +108,7 @@ export function runCase(c, map, dt = 0.01) {
     (map.cars || []).forEach((sp, i) => {
       const id = i + 1, d = names.find((o) => ps[o].me.car === id), spec = carSpec(sp.type);
       if (!spec || (d && d === n)) return;
-      out = CarDiscs(spec, d ? ps[d].me.carState : { pos: sp.pos, yaw: sp.yaw }, out);
+      out = CarDiscs(spec, d ? ps[d].me.carState : { pos: sp.pos, yaw: sp.yaw, vel: [0, 0, 0] }, out);
     });
     return out;
   };

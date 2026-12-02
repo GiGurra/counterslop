@@ -158,6 +158,42 @@ func TestCarsAtCarriesOrientation(t *testing.T) {
 	}
 }
 
+// tk_e7ee5411: the rewound cars carry their velocity as sent (mm), lerped as
+// cars.js carAt does (web/game/cars.test.mjs: the same numbers), and the
+// discs a command bumps into carry it (contact on relative velocity).
+func TestCarsAtCarriesVelocity(t *testing.T) {
+	var h History
+	h.Record(100, nil)
+	h.frames[0].cars = map[int]carPose{1: {Pos: Vec3{0, 0, 0}, Vel: Vec3{10, 0, 0}}}
+	h.Record(103, nil)
+	h.frames[1].cars = map[int]carPose{1: {Pos: Vec3{0.15, 0, 0}, Vel: Vec3{20, 0, 4}}}
+	if v := h.CarsAt(101.5)[1].Vel; v != (Vec3{15, 0, 2}) {
+		t.Fatalf("rewound velocity %v, want [15 0 2]", v)
+	}
+	s := authServer(t)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.changeLevelHow("lab_race", false) {
+		t.Fatal("no lab_race")
+	}
+	if len(s.cars) < 2 {
+		t.Fatalf("lab_race: %d cars", len(s.cars))
+	}
+	a, b := s.cars[0], s.cars[1]
+	b.sim.Vel = sim.Vec3{12.3456, 0, -1.0004}
+	s.tick++
+	s.recordHistory()
+	got := false
+	for _, d := range s.carDiscsAt(a, float64(s.tick)) {
+		if d.VX == 12.346 && d.VZ == -1 { // as sent: mm
+			got = true
+		}
+	}
+	if !got {
+		t.Fatalf("the other car's discs at the view tick carry no velocity: %+v", s.carDiscsAt(a, float64(s.tick)))
+	}
+}
+
 // tk_3102fae6: getting out and the rear drop are placed in the car's frame:
 // through lab_stunt's loop (every type) the driver gets out over the seat
 // just past the roof along the car's up (upside down: under the car, inside

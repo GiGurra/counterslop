@@ -686,7 +686,7 @@ func (w *World) stuntCars(sp *CarSpec, c *Car, b *carRigid, comY float64) {
 			// height: a push from the side, not a lever that rolls the car
 			// up onto the other.
 			pt := Vec3{cx - float64(n[0]*r), c.Pos[1] + comY, cz - float64(n[2]*r)}
-			c.stuntHitWith(b, pt, n, r+q.R-d, comY, carRestit, 0)
+			c.stuntHitWith(b, pt, n, r+q.R-d, comY, carRestit, 0, Vec3{q.VX, 0, q.VZ}) // on their relative velocity: alongside at speed, a lean, no braking
 		}
 	}
 }
@@ -796,24 +796,26 @@ func (c *Car) bodyBox(b *carRigid, bx *content.Box, pt Vec3, comY float64) (Vec3
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
 func (c *Car) stuntHit(b *carRigid, p0, n Vec3, push, comY float64) Vec3 {
-	return c.stuntHitWith(b, p0, n, push, comY, carRestit, carBodyMu)
+	return c.stuntHitWith(b, p0, n, push, comY, carRestit, carBodyMu, Vec3{})
 }
 
-// stuntHitWith is stuntHit with its bounce (restit) and its rub (mu).
-func (c *Car) stuntHitWith(b *carRigid, p0, n Vec3, push, comY, restit, mu float64) Vec3 {
+// stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
+// velocity of what it hit (ov: another car's; zero: the map), the contact
+// taken on the relative velocity.
+func (c *Car) stuntHitWith(b *carRigid, p0, n Vec3, push, comY, restit, mu float64, ov Vec3) Vec3 {
 	c.Pos = vAdd(c.Pos, n, push)
 	p := vAdd(p0, n, push)
 	_, up, _ := CarAxes(c)
 	com := vAdd(c.Pos, up, comY)
 	r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
-	vp := vAdd(c.Vel, vCross(c.W, r), 1)
+	vp := vAdd(vAdd(c.Vel, vCross(c.W, r), 1), ov, -1) // relative to what it hit (ov: a car's velocity; the map: still)
 	vn := vDot(vp, n)
 	if vn >= 0 {
 		return p
 	}
 	j := -float64(float64(1+restit)*vn) * b.meff(r, n)
 	b.impulse(c, r, vScale(n, j))
-	vp = vAdd(c.Vel, vCross(c.W, r), 1)
+	vp = vAdd(vAdd(c.Vel, vCross(c.W, r), 1), ov, -1)
 	vt := vAdd(vp, n, -vDot(vp, n))
 	if l := vLen(vt); l > 1e-9 && mu > 0 {
 		t := vScale(vt, 1/l)

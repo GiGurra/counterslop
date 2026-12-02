@@ -159,6 +159,11 @@ type CarDisc struct {
 	R  float64 `json:"r"`
 	Y0 float64 `json:"y0"`
 	Y1 float64 `json:"y1"`
+	// VX, VZ: the car's velocity across the ground (a rigid car meets
+	// another on their relative velocity: two cars side by side at speed
+	// lean on each other without braking; tk_e7ee5411).
+	VX float64 `json:"vx"`
+	VZ float64 `json:"vz"`
 }
 
 // NewCar is a car of type sp standing at pos facing yaw.
@@ -182,7 +187,7 @@ func CarDiscs(sp *CarSpec, c *Car, out []CarDisc) []CarDisc {
 	off := math.Max(0, float64(sp.Size[2]/2)-r)
 	for i := -1; i <= 1; i++ {
 		o := float64(i) * off
-		out = append(out, CarDisc{X: c.Pos[0] + float64(hx*o), Z: c.Pos[2] + float64(hz*o), R: r, Y0: c.Pos[1], Y1: c.Pos[1] + sp.Size[1]})
+		out = append(out, CarDisc{X: c.Pos[0] + float64(hx*o), Z: c.Pos[2] + float64(hz*o), R: r, Y0: c.Pos[1], Y1: c.Pos[1] + sp.Size[1], VX: c.Vel[0], VZ: c.Vel[2]})
 	}
 	return out
 }

@@ -32,6 +32,7 @@ type histFrame struct {
 // is traced at: carcombat.go carBox).
 type carPose struct {
 	Pos              Vec3
+	Vel              Vec3 // as sent (mm): the other cars' discs carry it (sim.CarDisc VX, VZ), lerped as cars.js carAt
 	Yaw, Pitch, Roll float64
 	Q                [4]float64 // a stunt car's orientation (zero: none; CarQOf)
 }
@@ -180,6 +181,7 @@ func (h *History) CarsAt(t float64) map[int]carPose {
 		p := carPose{Yaw: lerpAngle(ca.Yaw, cb.Yaw, k), Pitch: lerpAngle(ca.Pitch, cb.Pitch, k), Roll: lerpAngle(ca.Roll, cb.Roll, k), Q: cb.Q} // q: the later one's (as cars.js carAt draws it)
 		for j := range 3 {
 			p.Pos[j] = ca.Pos[j] + float64((cb.Pos[j]-ca.Pos[j])*k)
+			p.Vel[j] = ca.Vel[j] + float64((cb.Vel[j]-ca.Vel[j])*k)
 		}
 		out[id] = p
 	}
@@ -274,6 +276,7 @@ func (s *Server) recordHistory() {
 			var p carPose
 			for i := range 3 {
 				p.Pos[i] = math.Round(c.sim.Pos[i]*1000) / 1000
+				p.Vel[i] = math.Round(c.sim.Vel[i]*1000) / 1000
 			}
 			p.Yaw = math.Round(c.sim.Yaw*1e4) / 1e4 // as sent (Angle): the client lerps the same bits (cars.js carAt)
 			p.Pitch, p.Roll = math.Round(c.sim.Pitch*1e4)/1e4, math.Round(c.sim.Roll*1e4)/1e4

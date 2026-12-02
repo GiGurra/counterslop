@@ -280,7 +280,7 @@ func (s *Server) addGear(g *carGear) {
 
 // carPoseOf is car c's pose now (carBoxAt).
 func carPoseOf(c *Car) carPose {
-	return carPose{Pos: Vec3(c.sim.Pos), Yaw: c.sim.Yaw, Pitch: c.sim.Pitch, Roll: c.sim.Roll, Q: c.sim.Q}
+	return carPose{Pos: Vec3(c.sim.Pos), Vel: Vec3(c.sim.Vel), Yaw: c.sim.Yaw, Pitch: c.sim.Pitch, Roll: c.sim.Roll, Q: c.sim.Q}
 }
 
 // carBox is car c's oriented box: centre, half sizes (right, up, ahead), axes.
