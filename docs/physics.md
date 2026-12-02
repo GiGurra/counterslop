@@ -494,10 +494,13 @@ a quay or a ship's hull under thrust, and slides along one at an angle.
 
 **The server** steps every boat nobody drove each tick with no input (it
 drifts to a stop) and sends them in every full snapshot (`"boats"`: id, `p`
-mm, `y` angle, `v` mm; `snapMsg.Boats`, both codecs, replays). The client
-draws them (`web/game/boats.js`, model `web/assets/models/boat.js`: grey
-tubes, a pink "SERIES A" stripe, a lime outboard) run ahead by their velocity
-from the last snapshot, bobbing. Its floor is solid to bodies (the deck,
+mm, `y` angle, `v` mm, `s` the rider id per seat; `snapMsg.Boats`, both
+codecs, replays). The client draws them (`web/game/boats.js`, model
+`web/assets/models/boat.js`: grey tubes, a pink "SERIES A" stripe, a lime
+outboard) on the remote players' clock, between the snapshots around the tick
+drawn as the cars, bobbing, each remote rider in its seat of the boat as drawn
+(`boats.seat`; shots rewind the riders into the boats as rewound:
+`History.BoatsAt`, tk_a2d0183b). Its floor is solid to bodies (the deck,
 below); no cover from bullets (v1: it is mostly air). MCP debugger:
 `boat_set` (move one, list them).
 
