@@ -405,7 +405,8 @@ level) and costs memory where they don't (de_stack, gs_megabyte). On the CPU twi
 are within ±25% of SAH's (a DDA step costs about two node tests).
 
 On the GPU (`perf-profile-pathtrace-accel`: the spawn view, 960×540 at 50%, trace (GPU) ms,
-medians of 3 interleaved rounds of 6 frames; SwiftShader on a shared machine, load ~8–15: read
+medians of 3 interleaved rounds of 6 frames, measured when the scenario ran 3 rounds; it now runs
+one, for the nightly's time (tk_45809c54); SwiftShader on a shared machine, load ~8–15: read
 the ratios; the operator's RTX 5080 numbers belong here too):
 
 | map | sah | median | lbvh | grid | grid2 |
