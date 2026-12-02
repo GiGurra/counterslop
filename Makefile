@@ -45,10 +45,13 @@ SHOTS ?= -no-shots
 J ?= 4
 # The server's snapshot codec (--net-codec): CI runs the smoke set on each.
 NET_CODEC ?= delta
+# SKIP_GPU=1: leave out the WebGPU and ray-traced scenarios (CI's delta-codec shards: the json ones
+# run them, the codec doesn't change what they draw; the nightly runs them on both).
+SKIP_GPU ?=
 
 # The CI subset of sim scenarios (headless Chrome). SHARD=1/4 runs a quarter of them.
 sim-smoke:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(SKIP_GPU),-skip-gpu) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
 
 sim-throttled:
 	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 $(if $(SHARD),-shard $(SHARD)) $(SMOKE_THROTTLED)

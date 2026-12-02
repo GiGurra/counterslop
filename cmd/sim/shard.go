@@ -23,6 +23,16 @@ const defaultScenarioSecs = 30.0
 // one shard, 300+ s against 150-260; tk_da7702b6).
 const gpuShardWeight = 3.7
 
+// gpuScenario: scenario name in dir draws with WebGPU or the ray tracer
+// (its renderer webgpu or pathtrace).
+func gpuScenario(dir, name string) bool {
+	var sc struct {
+		Renderer string `json:"renderer"`
+	}
+	b, err := os.ReadFile(filepath.Join(dir, name+".json"))
+	return err == nil && json.Unmarshal(b, &sc) == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace")
+}
+
 // weighScenarios is secs for the split: each of names' seconds (the default
 // if it has none), times gpuShardWeight for a scenario in dir whose renderer
 // is webgpu or pathtrace.
@@ -33,10 +43,7 @@ func weighScenarios(dir string, names []string, secs map[string]float64) map[str
 		if !ok || d <= 0 {
 			d = defaultScenarioSecs
 		}
-		var sc struct {
-			Renderer string `json:"renderer"`
-		}
-		if b, err := os.ReadFile(filepath.Join(dir, s+".json")); err == nil && json.Unmarshal(b, &sc) == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace") {
+		if gpuScenario(dir, s) {
 			d *= gpuShardWeight
 		}
 		w[s] = d

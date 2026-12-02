@@ -197,6 +197,7 @@ var (
 	matrixOut   = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
 	caseOut     = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
 	gpuMode     = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
+	skipGPU     = flag.Bool("skip-gpu", false, "leave out the scenarios drawn with WebGPU or the ray tracer (renderer webgpu/pathtrace): the gate's delta-codec shards (the json shards run them; the codec doesn't change what they draw)")
 	casesMerge  = flag.Bool("cases-merge", false, "check the action registry over the -case-results files given as args (every e2e case must be in exactly one), as a whole -cases run does at its end")
 )
 
@@ -219,6 +220,9 @@ func main() {
 	}
 	if flag.NArg() > 0 {
 		names = flag.Args()
+	}
+	if *skipGPU && !*cases {
+		names = slices.DeleteFunc(names, func(n string) bool { return gpuScenario(*dir, n) })
 	}
 	if *shard != "" { // "i/n": shard i of n (1-based) by sim/timings.json, for parallel CI jobs (shard.go)
 		var i, n int

@@ -258,7 +258,10 @@ jobs:
         if: inputs.scope != 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} # the scenario list lives in the Makefile
+        # The delta shards leave out the WebGPU and ray-traced scenarios (SKIP_GPU): the json
+        # shards run them, the delta cases check the codec, the nightly runs them on delta too.
+        # Each weighs 3.7x a WebGL one in a shard's wall time (shard.go), the most for the least.
+        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} SKIP_GPU=${{ matrix.codec == 'delta' && '1' || '' }} # the scenario list lives in the Makefile
       - name: every scenario (shard ${{ matrix.shard }}), delta codec
         if: inputs.scope == 'full' && matrix.codec == 'delta'
         env:
