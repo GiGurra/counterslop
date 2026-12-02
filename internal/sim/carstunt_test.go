@@ -427,3 +427,55 @@ func TestCarStuntParityWithJS(t *testing.T) {
 		}
 	}
 }
+
+// The rigid model in the water (tk_8ad880cc: one car model, the classic
+// car's water rules): a wheeled car or the tank driven off a quay into a
+// basin is wet, slows, and sinks no faster than carWaterSink; the hover
+// floats over the same water, dry, at the quay's height, and drives on.
+func TestRigidCarInWater(t *testing.T) {
+	m := content.Map{
+		Boxes: []content.Box{
+			{Min: Vec3{-40, -1, -20}, Max: Vec3{0, 0, 20}, Kind: content.Concrete},  // the quay
+			{Min: Vec3{0, -6, -20}, Max: Vec3{60, -5, 20}, Kind: content.Concrete},  // the basin's floor
+			{Min: Vec3{60, -6, -20}, Max: Vec3{400, 0, 20}, Kind: content.Concrete}, // the far quay
+		},
+		Water: []content.Box{{Min: Vec3{0, -5, -20}, Max: Vec3{60, -0.2, 20}, Kind: content.Water}},
+	}
+	w := NewWorld(&m)
+	specs := carSpecs(t)
+	for _, typ := range []string{"buggy", "tank", "hovercraft"} {
+		sp := specs[typ]
+		c := NewCar(sp, Vec3{-20, 0, 0}, east)
+		in := CarInput{Throttle: 1}
+		wet, sunk, lowOver := false, false, 1.0 // lowOver: the lowest it was over the water
+		for k := 0; k < 600; k++ {
+			v0 := c.Vel[1]
+			w.stepCarStunt(sp, c, in, 0.01)
+			if c.Wet {
+				wet = true
+				if c.Vel[1] < -carWaterSink-1e-9 {
+					t.Fatalf("%s sinks at %.2f m/s (from %.2f)", typ, c.Vel[1], v0)
+				}
+			}
+			if c.Pos[1] < -1.5 {
+				sunk = true
+			}
+			if c.Pos[0] > 5 && c.Pos[0] < 55 {
+				lowOver = math.Min(lowOver, c.Pos[1])
+			}
+		}
+		t.Logf("%s after 6 s: x %.1f, y %.2f, wet %v; lowest over the water %.2f", typ, c.Pos[0], c.Pos[1], c.Wet, lowOver)
+		if sp.Drive == DriveHover {
+			if wet || sunk || lowOver < -0.6 || c.Pos[0] < 60 {
+				t.Fatalf("the hover went into the water (wet %v, sunk %v, lowest %.2f, x %.1f): it should float over it", wet, sunk, lowOver, c.Pos[0])
+			}
+			continue
+		}
+		if !wet || !sunk {
+			t.Fatalf("%s: wet %v, sunk %v: it should go into the water", typ, wet, sunk)
+		}
+		if c.Pos[0] > 40 {
+			t.Fatalf("%s crossed the water to x %.1f: the water should hold it back", typ, c.Pos[0])
+		}
+	}
+}

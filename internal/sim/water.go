@@ -46,6 +46,31 @@ func (w *World) waterTop(x, y, z float64) float64 {
 	return top
 }
 
+// waterRay is where the segment o + t·d, t in [0, maxT], going down, meets a
+// water surface from above (the hover's cushion over the water, carstunt.go);
+// ok false: none.
+func (w *World) waterRay(o, d Vec3, maxT float64) (float64, bool) {
+	best, ok := maxT, false
+	if d[1] >= 0 {
+		return best, false
+	}
+	for i := range w.Water {
+		b := &w.Water[i]
+		if o[1] < b.Max[1] {
+			continue // under its surface already
+		}
+		t := (b.Max[1] - o[1]) / d[1]
+		if t > best {
+			continue
+		}
+		x, z := o[0]+float64(d[0]*t), o[2]+float64(d[2]*t)
+		if x >= b.Min[0] && x <= b.Max[0] && z >= b.Min[2] && z <= b.Max[2] {
+			best, ok = t, true
+		}
+	}
+	return best, ok
+}
+
 // WaterLevel is how deep body s is in the water (0..3, above).
 func (w *World) WaterLevel(s *Body) int {
 	if len(w.Water) == 0 {

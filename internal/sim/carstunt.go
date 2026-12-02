@@ -269,8 +269,21 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	reach := top0 + sag
 	down := vScale(up, -1)
 	fl, fr := float64(sp.Wheelbase/2), float64(sp.Track/2)
+	// In the water (the classic car's rules, tk_8ad880cc): the wheels or tracks
+	// in it drive at a share of the engine and drag, it sinks slowly (its
+	// gravity a share); the hover floats on it (its cushion over the surface).
+	wt := w.waterTop(c.Pos[0], c.Pos[1]+0.05, c.Pos[2])
+	wet := !hover && wt > -1e300 && wt > c.Pos[1]
+	c.Wet = wet
+	if wet {
+		acc = float64(acc * carWaterEngine)
+	}
 	// Gravity, aero drag and downforce.
-	force := Vec3{0, -float64(CarGrav * b.m), 0}
+	grav := CarGrav
+	if wet {
+		grav = float64(CarGrav * carWaterGrav)
+	}
+	force := Vec3{0, -float64(grav * b.m), 0}
 	v2 := vDot(c.Vel, c.Vel)
 	force = vAdd(force, up, -float64(float64(b.m*sp.Downforce)*v2))
 	torque := Vec3{0, 0, 0}
@@ -291,6 +304,11 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top0)
 		c.Comp[i] = 0
 		t, n, _, bst, ok := w.stuntRay(o, down, reach)
+		if hover && len(w.Water) > 0 { // the cushion holds over water as over ground
+			if tw, on := w.waterRay(o, down, reach); on && (!ok || tw < t) {
+				t, n, bst, ok = tw, Vec3{0, 1, 0}, 0, true
+			}
+		}
 		// A face nearly along the car's up (a road's end, a box's side, seen
 		// from a wheel just past an edge) is no ground.
 		if !ok || vDot(n, up) < carProbeFace {
@@ -458,6 +476,11 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
 		wy := vDot(c.W, up)
 		c.W = vAdd(c.W, up, float64(float64(-float64(c.Steer*turnRate)-wy)*math.Min(1, carHoverYaw*h)))
+	}
+	if wet { // the water's drag (across the ground: the classic car's), a slow sink
+		kw := math.Max(0, 1-float64(carWaterDrag*h))
+		c.Vel[0], c.Vel[2] = float64(c.Vel[0]*kw), float64(c.Vel[2]*kw)
+		c.Vel[1] = math.Max(c.Vel[1], -carWaterSink)
 	}
 	// The move.
 	com = vAdd(com, c.Vel, h)

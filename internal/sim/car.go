@@ -36,16 +36,18 @@ import (
 // StepUp over it is ground, not wall (curbs, ramps). The other cars are the
 // same discs (World.Cars, set per stepped car): pushed out of them.
 const (
-	CarGrav      = 20.0 // m/s²: a car falls (a bit lighter than a player's 22: longer jumps)
-	carStepUp    = 0.6  // m: a box or wedge top this far over the car's ground is driven onto
-	carSnapDown  = 0.08 // m: on the ground it follows the ground down this far per step, plus the speed's share
-	carCrawl     = 0.5  // m/s: slower than this counts as stopped (brake vs reverse)
-	carAirTurn   = 0.25 // of the turn rate in the air
-	carAirDrag   = 0.02 // per second, in the air
-	carTilt      = 8.0  // per second: the drawn tilt follows the ground
-	carWaterDrag = 2.5  // per second: wheels or tracks in water
-	carWaterGrav = 0.3  // of gravity, sinking in water
-	carSteerK    = 8.0  // per second: the steering follows the input
+	CarGrav        = 20.0 // m/s²: a car falls (a bit lighter than a player's 22: longer jumps)
+	carStepUp      = 0.6  // m: a box or wedge top this far over the car's ground is driven onto
+	carSnapDown    = 0.08 // m: on the ground it follows the ground down this far per step, plus the speed's share
+	carCrawl       = 0.5  // m/s: slower than this counts as stopped (brake vs reverse)
+	carAirTurn     = 0.25 // of the turn rate in the air
+	carAirDrag     = 0.02 // per second, in the air
+	carTilt        = 8.0  // per second: the drawn tilt follows the ground
+	carWaterDrag   = 2.5  // per second: wheels or tracks in water
+	carWaterGrav   = 0.3  // of gravity, sinking in water
+	carWaterEngine = 0.3  // of the engine, wheels or tracks in water
+	carWaterSink   = 2.0  // m/s: the fastest it sinks
+	carSteerK      = 8.0  // per second: the steering follows the input
 	// A wall scrape: nosed into a wall the car turns along it at this rate
 	// (rad/s), towards the side it steers (else the side it points), so it
 	// slides off instead of sticking; only an impact faster than carImpact
@@ -254,7 +256,7 @@ func (w *World) carDrive(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	if grounded {
 		eng := 1.0
 		if c.Wet && !hover {
-			eng = 0.3
+			eng = carWaterEngine
 		}
 		fwd = carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt)
 		// The slope pulls it down (it rolls back off a ramp; a banked turn holds it in).
@@ -412,7 +414,7 @@ func (w *World) carMove(sp *CarSpec, c *Car, dt float64) {
 	} else {
 		c.Vel[1] -= float64(fall * dt)
 		if c.Wet {
-			c.Vel[1] = math.Max(c.Vel[1], -2)
+			c.Vel[1] = math.Max(c.Vel[1], -carWaterSink)
 		}
 		c.Pos[1] += float64(c.Vel[1] * dt)
 		c.OnGround = false

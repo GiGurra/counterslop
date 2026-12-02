@@ -26,6 +26,8 @@ export const carAirDrag = 0.02;
 export const carTilt = 8;
 export const carWaterDrag = 2.5;
 export const carWaterGrav = 0.3;
+export const carWaterEngine = 0.3;
+export const carWaterSink = 2;
 export const carSteerK = 8;
 export const carWallAlign = 3;
 export const carImpact = 3;
@@ -193,6 +195,7 @@ const World_RayRoads$r = [];
 const MoverSweep$r = [];
 const World_sweep$r = [];
 const sweepHit$r = [];
+const World_waterRay$r = [];
 const rampAxis$r = [];
 const RaySolid$r = [];
 const Ray$r = [];
@@ -555,19 +558,19 @@ export function World_StepDeck(w, b, s, d, in_, dt) {
 }
 
 // NewCar is a car of type sp standing at pos facing yaw.
-// car.go:164
+// car.go:166
 export function NewCar(sp, pos, yaw) {
   return { pos: pos.slice(), vel: [0, 0, 0], yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: [0.5, 0.5, 0.5, 0.5], hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: [0, 0, 0, 0], w: [0, 0, 0], hold: 0, flip: 0, pad: 0, padV: 0 };
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
-// car.go:169
+// car.go:171
 export function CarSpeed(c) {
   return detmath.Hypot(c.vel[0], c.vel[2]);
 }
 
 // CarForward is the car's speed along its heading (m/s; < 0 reversing).
-// car.go:172
+// car.go:174
 export function CarForward(c) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -576,7 +579,7 @@ export function CarForward(c) {
 }
 
 // CarDiscs appends the car's three wall discs (as World.Cars takes them).
-// car.go:178
+// car.go:180
 export function CarDiscs(sp, c, out) {
   const $1 = BoatHeading(c.yaw);
   let hx = $1[0];
@@ -591,7 +594,7 @@ export function CarDiscs(sp, c, out) {
 }
 
 // StepCar moves car c of type sp by one step of dt with the driver's input.
-// car.go:190
+// car.go:192
 export function World_StepCar(w, sp, c, in_, dt) {
   if ((w.hulls?.length ?? 0) > 0) {
     World_stepCarStunt(w, sp, c, in_, dt);
@@ -613,7 +616,7 @@ export function World_StepCar(w, sp, c, in_, dt) {
 // the engine and tyres make of it this step: the throttle, the top speed and
 // acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
 // whether it slips. Both car models (car.go, carstunt.go) drive with it.
-// car.go:211
+// car.go:213
 export function carControl(sp, c, in_, dt) {
   let thr = clampAbs(in_.throttle, 1);
   let st = clampAbs(in_.steer, 1);
@@ -662,7 +665,7 @@ export function carControl(sp, c, in_, dt) {
 // The heading turns first and the velocity stays: the tyres' grip then takes
 // the sideways part away (turned into speed along the heading: it carves) or,
 // sliding, mostly lets it be (it drifts).
-// car.go:241
+// car.go:243
 export function World_carDrive(w, sp, c, in_, dt) {
   const $1 = carControl(sp, c, in_, dt);
   let thr = $1[0];
@@ -688,7 +691,7 @@ export function World_carDrive(w, sp, c, in_, dt) {
   if (grounded) {
     let eng = 1;
     if (c.wet && !hover) {
-      eng = 0.3;
+      eng = carWaterEngine;
     }
     fwd = carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt);
     fwd -= 10 /* CarGrav * 0.5 */ * detmath.Sin(c.pitch) * dt;
@@ -724,7 +727,7 @@ export function World_carDrive(w, sp, c, in_, dt) {
 
 // carTurn is the yaw rate the steering asks for (rad/s; right, Steer > 0,
 // turns right: yaw falls) at speed fwd along the heading.
-// car.go:294
+// car.go:296
 export function carTurn(sp, c, turnRate, fwd, top, grounded, slide) {
   let tracks = sp.drive === DriveTracks;
   let hover = sp.drive === DriveHover;
@@ -748,7 +751,7 @@ export function carTurn(sp, c, turnRate, fwd, top, grounded, slide) {
 
 // carLong is the speed along the heading after the engine, the brakes and
 // coasting (eng: the engine's share, 1 on dry ground).
-// car.go:316
+// car.go:318
 export function carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt) {
   $sw1: {
     if (slide) {
@@ -781,7 +784,7 @@ export function carLong(sp, fwd, thr, top, acc, eng, slide, hover, dt) {
 }
 
 // towards is v moved by up to d (>= 0) towards to.
-// car.go:347
+// car.go:349
 export function towards(v, to, d) {
   if (v > to) {
     return Math.max(to, v - d);
@@ -791,7 +794,7 @@ export function towards(v, to, d) {
 
 // carMove moves the car by its velocity: the walls, then the ground under it
 // (on it, following it, or falling).
-// car.go:356
+// car.go:358
 export function World_carMove(w, sp, c, dt) {
   let y0 = c.pos[1];
   c.pos[0] += c.vel[0] * dt;
@@ -859,7 +862,7 @@ export function World_carMove(w, sp, c, dt) {
   } else {
     c.vel[1] -= fall * dt;
     if (c.wet) {
-      c.vel[1] = Math.max(c.vel[1], -2);
+      c.vel[1] = Math.max(c.vel[1], -2 /* -carWaterSink */);
     }
     c.pos[1] += c.vel[1] * dt;
     c.onGround = false;
@@ -909,7 +912,7 @@ export function World_carMove(w, sp, c, dt) {
 
 // carGround is the highest solid top (a wedge: its slope) at x, z that is no
 // higher than top; the hover: water surfaces too. -Inf: none (off the edge).
-// car.go:467
+// car.go:469
 export function World_carGround(w, x, z, top, hover) {
   let best = -Infinity;
   if (w.boxTree != null) {
@@ -935,7 +938,7 @@ export function World_carGround(w, x, z, top, hover) {
 
 // groundOf is best raised to box b's top at x, z (a wedge: its slope) when b
 // is over x, z and its top no higher than top.
-// car.go:492
+// car.go:494
 export function groundOf(b, x, z, top, best) {
   if (x < b.min[0] || x > b.max[0] || z < b.min[2] || z > b.max[2]) {
     return best;
@@ -952,7 +955,7 @@ export function groundOf(b, x, z, top, best) {
 // carWalls pushes the car's discs out of the map's boxes that are walls to it
 // (their top over its ground by more than carStepUp) and out of the other
 // cars (World.Cars), taking away its speed into them.
-// car.go:505
+// car.go:507
 export function World_carWalls(w, sp, c) {
   let wnx = 0;
   let wnz = 0;
@@ -1044,7 +1047,7 @@ export function World_carWalls(w, sp, c) {
 // normals of the walls it touched this step) along the wall at carWallAlign,
 // towards the side the driver steers (right: yaw falls); not steering, the
 // side it already points (head on: not at all).
-// car.go:574
+// car.go:576
 export function Car_carScrape(c, wnx, wnz, dt) {
   let n = detmath.Hypot(wnx, wnz);
   if (n < 1e-9) {
@@ -1088,7 +1091,7 @@ export function Car_carScrape(c, wnx, wnz, dt) {
 }
 
 // carPush moves the car by push along (nx, nz) and takes its speed into it away.
-// car.go:612
+// car.go:614
 export function Car_carPush(c, nx, nz, push) {
   c.pos[0] += nx * push;
   c.pos[2] += nz * push;
@@ -1106,7 +1109,7 @@ export function Car_carPush(c, nx, nz, push) {
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
 // rational fit good to 1e-5 rad, folded for |x| > 1.
-// car.go:626
+// car.go:628
 export function carAtan(x) {
   if (x > 1) {
     return 1.5707963267948966 /* math.Pi / 2 */ - carAtan(1 / x);
@@ -1124,7 +1127,7 @@ export function carAtan(x) {
 
 // CarSeatWorld is where the driver's feet are in car c of type sp: its seat
 // (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
-// car.go:643
+// car.go:645
 export function CarSeatWorld(sp, c) {
   if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
     return carSeatStunt(sp, c);
@@ -1410,7 +1413,17 @@ export function World_stuntStep(w, sp, c, in_, h) {
   let down = vScale(up, -1);
   let fl = sp.wheelbase / 2;
   let fr = sp.track / 2;
-  let force = [0, -(CarGrav * b.m), 0];
+  let wt = World_waterTop(w, c.pos[0], c.pos[1] + 0.05, c.pos[2]);
+  let wet = !hover && wt > -1e300 && wt > c.pos[1];
+  c.wet = wet;
+  if (wet) {
+    acc = acc * carWaterEngine;
+  }
+  let grav = CarGrav;
+  if (wet) {
+    grav = 6 /* float64(CarGrav * carWaterGrav) */;
+  }
+  let force = [0, -(grav * b.m), 0];
   let v2 = vDot(c.vel, c.vel);
   force = vAdd(force, up, -(b.m * sp.downforce * v2));
   let torque = [0, 0, 0];
@@ -1437,6 +1450,19 @@ export function World_stuntStep(w, sp, c, in_, h) {
     $4[2];
     let bst = $4[3];
     let ok = $4[4];
+    if (hover && (w.water?.length ?? 0) > 0) {
+      {
+        const $5 = World_waterRay(w, o, down, reach);
+        let tw = $5[0];
+        let on = $5[1];
+        if (on && (!ok || tw < t)) {
+          t = tw;
+          n = [0, 1, 0];
+          bst = 0;
+          ok = true;
+        }
+      }
+    }
     if (!ok || vDot(n, up) < carProbeFace) {
       continue;
     }
@@ -1522,9 +1548,9 @@ export function World_stuntStep(w, sp, c, in_, h) {
       delta = delta * 0.5;
     }
   }
-  const $5 = sinCos(delta);
-  let sd = $5[0];
-  let cd = $5[1];
+  const $6 = sinCos(delta);
+  let sd = $6[0];
+  let cd = $6[1];
   let driven = 2;
   if (tracks) {
     driven = 4;
@@ -1560,7 +1586,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
     let jl = 0;
     let pushes = rear || tracks;
     let lim = 0;
-    $sw6: {
+    $sw7: {
       if (in_.handbrake && rear) {
         lim = b.m * sp.brake * carHandLock * h / 2;
       } else if (thr > 0 && vf$1 < -0.5 /* -carCrawl */ || thr < 0 && vf$1 > carCrawl) {
@@ -1583,10 +1609,10 @@ export function World_stuntStep(w, sp, c, in_, h) {
     {
       let mag = Math.sqrt(jl * jl + js * js);
       if (mag > cap) {
-        const $7 = jl * cap / mag;
-        const $8 = js * cap / mag;
-        jl = $7;
-        js = $8;
+        const $8 = jl * cap / mag;
+        const $9 = js * cap / mag;
+        jl = $8;
+        js = $9;
       }
     }
     carRigid_impulse(b, c, wh[i$1].r, vAdd(vScale(ft, jl), st, js));
@@ -1594,7 +1620,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
   if (hover && cnt > 0) {
     let hv = vAdd(fw, up, -vDot(up, fw));
     let ja = 0;
-    $sw9: {
+    $sw10: {
       if (thr > 0 && vf$1 < top) {
         ja = b.m * acc * thr * (clamp01((top - vf$1) / (top * carFade)) * h);
       } else if (thr < 0 && vf$1 > carCrawl) {
@@ -1615,19 +1641,27 @@ export function World_stuntStep(w, sp, c, in_, h) {
     let wy$1 = vDot(c.w, up);
     c.w = vAdd(c.w, up, (-(c.steer * turnRate) - wy$1) * Math.min(1, carHoverYaw * h));
   }
+  if (wet) {
+    let kw = Math.max(0, 1 - carWaterDrag * h);
+    const $11 = c.vel[0] * kw;
+    const $12 = c.vel[2] * kw;
+    c.vel[0] = $11;
+    c.vel[2] = $12;
+    c.vel[1] = Math.max(c.vel[1], -2 /* -carWaterSink */);
+  }
   com = vAdd(com, c.vel, h);
   c.q = qTurn(c.q, c.w, h);
-  const $10 = CarAxes(c);
-  $10[0];
-  let up2 = $10[1];
-  $10[2];
+  const $13 = CarAxes(c);
+  $13[0];
+  let up2 = $13[1];
+  $13[2];
   c.pos = vAdd(com, up2, -comY);
   World_stuntBody(w, sp, c);
 }
 
 // carAirCap is air control's angular acceleration a while the turn rate w
 // about its axis is short of carAirRate that way (0 past it).
-// carstunt.go:472
+// carstunt.go:495
 export function carAirCap(a, w) {
   if (a > 0 && w >= carAirRate || a < 0 && w <= -2.5 /* -carAirRate */) {
     return 0;
@@ -1635,7 +1669,7 @@ export function carAirCap(a, w) {
   return a;
 }
 
-// carstunt.go:479
+// carstunt.go:502
 export function clamp01(x) {
   return Math.max(0, Math.min(1, x));
 }
@@ -1644,7 +1678,7 @@ export function clamp01(x) {
 // direction) meets within maxT: the distance, its surface's normal, the
 // road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
-// carstunt.go:485
+// carstunt.go:508
 export function World_stuntRay(w, o, d, maxT) {
   const $1 = World_rayBoxes(w, o, d, maxT);
   let t = $1[0];
@@ -1731,7 +1765,7 @@ export function World_stuntRay(w, o, d, maxT) {
 // crest). Each point
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
-// carstunt.go:528
+// carstunt.go:551
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
   const $1 = CarAxes(c);
@@ -1790,7 +1824,7 @@ export function World_stuntBody(w, sp, c) {
 // order; it is the moved point. Each push moves the point, so the hulls are
 // asked for again where it went: the later ones only, of the road grid's
 // cell it began in (the hulls and the order of the scan over that cell).
-// carstunt.go:577
+// carstunt.go:600
 export function World_bodyHulls(w, c, b, pt, comY) {
   if (w.hullTree == null) {
     return;
@@ -1827,7 +1861,7 @@ export function World_bodyHulls(w, c, b, pt, comY) {
 
 // bodyHull pushes pt out of hull hh if it is inside (through the face it is
 // least deep under): the point, and whether it was inside.
-// carstunt.go:607
+// carstunt.go:630
 export function Car_bodyHull(c, b, hh, pt, comY) {
   if (!road.InBounds(hh, pt, pt)) {
     {
@@ -1875,7 +1909,7 @@ export function Car_bodyHull(c, b, hh, pt, comY) {
 
 // bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
 // its nearest face: boxDist). *pt is moved in place.
-// carstunt.go:631
+// carstunt.go:654
 export function World_bodyBoxes(w, c, b, pt, comY) {
   if (w.boxTree == null) {
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
@@ -1915,7 +1949,7 @@ export function World_bodyBoxes(w, c, b, pt, comY) {
   }
 }
 
-// carstunt.go:663
+// carstunt.go:686
 export function Car_bodyBox(c, b, bx, pt, comY) {
   if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
     {
@@ -1953,7 +1987,7 @@ export function Car_bodyBox(c, b, bx, pt, comY) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:677
+// carstunt.go:700
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1986,7 +2020,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:703
+// carstunt.go:726
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -2034,7 +2068,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:728
+// carstunt.go:751
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];
@@ -4929,8 +4963,49 @@ export function World_waterTop(w, x, y, z) {
   return top;
 }
 
+// waterRay is where the segment o + t·d, t in [0, maxT], going down, meets a
+// water surface from above (the hover's cushion over the water, carstunt.go);
+// ok false: none.
+// water.go:52
+export function World_waterRay(w, o, d, maxT) {
+  let best = maxT;
+  let ok = false;
+  if (d[1] >= 0) {
+    {
+      const $1 = best;
+      const $2 = false;
+      World_waterRay$r[0] = $1;
+      World_waterRay$r[1] = $2;
+      return World_waterRay$r;
+    }
+  }
+  for (let i = 0, $3 = w.water?.length ?? 0; i < $3; i++) {
+    let b = w.water[i];
+    if (o[1] < b.max[1]) {
+      continue;
+    }
+    let t = (b.max[1] - o[1]) / d[1];
+    if (t > best) {
+      continue;
+    }
+    let x = o[0] + d[0] * t;
+    let z = o[2] + d[2] * t;
+    if (x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2]) {
+      best = t;
+      ok = true;
+    }
+  }
+  {
+    const $4 = best;
+    const $5 = ok;
+    World_waterRay$r[0] = $4;
+    World_waterRay$r[1] = $5;
+    return World_waterRay$r;
+  }
+}
+
 // WaterLevel is how deep body s is in the water (0..3, above).
-// water.go:50
+// water.go:75
 export function World_WaterLevel(w, s) {
   if ((w.water?.length ?? 0) === 0) {
     return 0;
@@ -4954,7 +5029,7 @@ export function World_WaterLevel(w, s) {
 }
 
 // swim is one sub-step of swimming (level 2 or 3).
-// water.go:72
+// water.go:97
 export function World_swim(w, s, in_, lvl, dt, ev) {
   let sy = detmath.Sin(s.yaw);
   let cy = detmath.Cos(s.yaw);
