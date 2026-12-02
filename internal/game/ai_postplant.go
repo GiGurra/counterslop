@@ -248,8 +248,8 @@ func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 }
 
 // assignRetake (tk_e0cdabbc): the living defender bots' ways in (an index
-// into the stages for each by id), one each, from where they stand: the
-// longest walk to a stage as short as it can be (then the total). A defender
+// into the stages for each by id): by rank, or, when that sends one on a
+// walk over aiRankWalk, one each from where they stand: the longest walk to a stage as short as it can be (then the total). A defender
 // left without one (more defenders than ways in, or no walk to any) waits for
 // the rest by the Big Diff (aiWaitForRetake) and goes in with them. By rank
 // from the defenders' spawn instead (as before), on de_hackathon (sites 100 m
@@ -258,6 +258,8 @@ func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 // apart (23 lost retakes in 20 seeds, 3 on de_cloudfarm or de_standup), and
 // of 51 retakes lost with two or more defenders, 43 never came within 12 m.
 // Callers hold s.mu.
+const aiRankWalk = 60.0 // metres: a way in by rank further than this to walk, and they take the nearest ones instead
+
 func (s *Server) assignRetake(st []Vec3) map[int]int {
 	var defs []*Player
 	for _, q := range s.ordered() {
@@ -277,6 +279,20 @@ func (s *Server) assignRetake(st []Vec3) map[int]int {
 			}
 			walk[i][j] = pathLen(q.Pos, path)
 		}
+	}
+	// By rank (as before: the k-th living defender the k-th way in, round
+	// again past the last) unless one of those walks is a long one: then
+	// from where they stand. Always from where they stand made the retakes
+	// too strong where they already held (de_cloudfarm attackers 46% -> 34%,
+	// de_pipeline 50% -> 41%, 20 seeds).
+	rank, long := map[int]int{}, false
+	for i, q := range defs {
+		j := i % len(st)
+		rank[q.ID] = j
+		long = long || walk[i][j] > aiRankWalk
+	}
+	if !long {
+		return rank
 	}
 	// Every way to give the defenders distinct stages (a few of each: brute force).
 	best, bestMax, bestSum := map[int]int{}, inf, inf

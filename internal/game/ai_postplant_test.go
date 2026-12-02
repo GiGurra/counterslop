@@ -124,11 +124,12 @@ func TestDefendersSplitTheRetake(t *testing.T) {
 	}
 }
 
-// Ways in from where the defenders stand (tk_e0cdabbc): two defender bots,
-// each by a different one of B's stages, take the stage next to them, not
-// the ones their rank from the spawn's order gives (which crossed them over
-// the site: de_hackathon's rotating defenders walked across the map to a
-// stage and the split went in on its timer, apart).
+// Ways in from where the defenders stand (tk_e0cdabbc): two defender bots by
+// two of B's stages, the first by id at the far one (its rank's way in a
+// walk over aiRankWalk away), take the stages next to them, not the ones
+// their rank gives (de_hackathon's rotating defenders walked across the map
+// to a stage and the split went in on its timer, apart). Short walks keep
+// the rank (TestDefendersSplitTheRetake).
 func TestRetakeTakesTheNearestWayIn(t *testing.T) {
 	s := authServer(t)
 	s.Map = maps.All["de_slop"]()
@@ -142,10 +143,10 @@ func TestRetakeTakesTheNearestWayIn(t *testing.T) {
 	s.round.Bomb = bombState{State: BombPlanted, Pos: s.mustSite("B")}
 	s.round.endsAt = s.now.Add(secs(1000))
 	st := s.retakeStages()
-	if len(st) < 2 {
+	if len(st) < 3 {
 		t.Fatalf("B's stages: %v", st)
 	}
-	// The first by id stands by the second stage, the second by the first
+	// The first by id stands by the third stage, the second by the first
 	// (3 m further out from the Big Diff: not on it yet).
 	b := s.round.Bomb.Pos
 	out := func(at Vec3) Vec3 {
@@ -156,14 +157,14 @@ func TestRetakeTakesTheNearestWayIn(t *testing.T) {
 	for _, c := range []struct {
 		d  *Player
 		at Vec3
-	}{{d1, out(st[1])}, {d2, out(st[0])}} {
+	}{{d1, out(st[2])}, {d2, out(st[0])}} {
 		c.d.ai.round, c.d.ai.site = 1, "B"
 		c.d.Dead, c.d.HP = false, maxHP
 		put(s, c.d, c.at)
 	}
 	for i, d := range []*Player{d1, d2} {
 		stage, _, ok := s.retakeStage(d)
-		want := st[1-i]
+		want := st[[]int{2, 0}[i]]
 		if !ok || math.Hypot(stage[0]-want[0], stage[2]-want[2]) > 0.5 {
 			t.Fatalf("defender %d at %s: stage %s (ok %v), want the one it stands at, %s (stages %v)", d.ID, v3(d.Pos), v3(stage), ok, v3(want), st)
 		}
