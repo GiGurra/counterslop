@@ -709,6 +709,7 @@ export function World_carMovers(w, sp, c, t0, t1) {
       World_addMover(w, i, t0, t1);
     }
   }
+  World_carFrame(w, sp, c, t0, t1);
   if ((w.dyn?.length ?? 0) === 0) {
     return;
   }
@@ -765,8 +766,42 @@ export function World_carMovers(w, sp, c, t0, t1) {
   }
 }
 
+// carFrame moves car c with the ship whose cabin (a gravity zone carried by
+// a mover) holds its centre of mass over the sub-step t0 -> t1, in the air as
+// on the floor, and takes the movers' solids of the sub-step (w.dyn)
+// relative to it: the cabin is its frame, as a passenger's (frames.go carry).
+// carmovers.go:77
+export function World_carFrame(w, sp, c, t0, t1) {
+  if (w.fg !== GravDown || (w.zones?.length ?? 0) === 0) {
+    return;
+  }
+  let f = carrierAt(w.movers, w.zones, c.pos, 2 * (sp.size[1] * carComY), t0);
+  if (f === 0) {
+    return;
+  }
+  let m = w.movers[f - 1];
+  let o0 = MoverOffset(m, t0);
+  let o1 = MoverOffset(m, t1);
+  let d = [o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]];
+  c.pos = vAdd(c.pos, d, 1);
+  for (let i = 0, $1 = w.dyn?.length ?? 0; i < $1; i++) {
+    let x = w.dyn[i];
+    for (let a = 0; a < 3; a++) {
+      let r = x.d[a] - d[a];
+      if (Math.abs(r) < 1e-9) {
+        r = 0;
+      }
+      x.d[a] = r;
+      const $2 = x.b1.min[a] - r;
+      const $3 = x.b1.max[a] - r;
+      x.b0.min[a] = $2;
+      x.b0.max[a] = $3;
+    }
+  }
+}
+
 // rayStatic: the map's nearest hit along the ray within maxT (maxT: none).
-// carmovers.go:73
+// carmovers.go:103
 export function World_rayStatic(w, o, d, maxT) {
   const $1 = World_stuntRayMap(w, o, d, maxT);
   let t = $1[0];
@@ -787,7 +822,7 @@ export function World_rayStatic(w, o, d, maxT) {
 
 // rayMovers: the movers' boxes (w.cur) nearest hit along the ray within
 // maxT, its face's normal; false: none.
-// carmovers.go:80
+// carmovers.go:110
 export function World_rayMovers(w, o, d, maxT) {
   let best = maxT;
   let bn = [0, 0, 0];
@@ -819,7 +854,7 @@ export function World_rayMovers(w, o, d, maxT) {
 // bodyMovers pushes the body's point pt out of the movers' boxes (w.cur),
 // the contact taken on the car's speed relative to the box's (its travel in
 // the sub-step over h).
-// carmovers.go:93
+// carmovers.go:123
 export function World_bodyMovers(w, c, b, pt, comY, h) {
   let k = 0;
   for (let i = 0, $1 = w.dyn?.length ?? 0; i < $1; i++) {
@@ -848,7 +883,7 @@ export function World_bodyMovers(w, c, b, pt, comY, h) {
 }
 
 // inBox: p is inside b by more than e on every side.
-// carmovers.go:119
+// carmovers.go:149
 export function inBox(b, p, e) {
   return p[0] > b.min[0] + e && p[0] < b.max[0] - e && p[1] > b.min[1] + e && p[1] < b.max[1] - e && p[2] > b.min[2] + e && p[2] < b.max[2] - e;
 }

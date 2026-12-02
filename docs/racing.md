@@ -111,8 +111,10 @@ game, different maps", `TestMapRulesNoPerMapTuning`).
   (a lift, a sled, an escalator, as a body riding it). A box moving into the
   body pushes its points out on its velocity, before the map's boxes do: it
   shoves the car up to a wall, never into it; where the wall held it, the box
-  slides through the car (crushes it, as a body). Not yet: a ship's cabin
-  (a frame carrying its zones) carries a car only by its floor.
+  slides through the car (crushes it, as a body). A ship's cabin (a gravity
+  zone carried by a mover) is a car's frame as a passenger's: a car whose
+  centre of mass is in it moves with it, in the air as on its floor
+  (`carFrame`, = frames.go `carry`).
 - Gravity zones: a car falls by the zone holding its centre of mass (the
   Moon, a cabin's, space's 0), times the environment's (`sv_gravity`); the
   springs' sag stays the environment's (no jump in ride height at a zone's

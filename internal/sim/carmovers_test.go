@@ -73,3 +73,31 @@ func TestCarPushedByAMoverNotThroughAWall(t *testing.T) {
 		t.Fatalf("the block didn't push the car: at %v", c.Pos)
 	}
 }
+
+// A car in a moving ship's cabin (a gravity zone carried by the mover) rides
+// it as a passenger does, in the air as on the floor: carried by the cabin's
+// travel, not left behind for its walls to run into (frames.go carry;
+// tk_bae47ca7).
+func TestCarRidesACabin(t *testing.T) {
+	sp := carSpecs(t)["buggy"]
+	m := &content.Map{Name: "cabin",
+		Movers:    []content.Mover{{Kind: content.MoverSlide, Min: [3]float64{-6, -0.5, -6}, Max: [3]float64{6, 0, 6}, Move: [3]float64{12, 0, 0}, Period: 8}},
+		GravZones: []content.GravZone{{Name: "cabin", Min: [3]float64{-6, 0, -6}, Max: [3]float64{6, 5, 6}, G: 1, Mover: 1}}}
+	c := NewCar(sp, Vec3{0, 2, 0}, 0) // 2 m over the floor: falling
+	c.Q = QuatYPR(0, 0, 0)
+	o := 0.0
+	landed := false
+	carOnMovers(t, m, c, sp, 3, func(k int) {
+		o = MoverOffset(&m.Movers[0], float64(k+1)*0.01)[0]
+		landed = landed || c.OnGround
+		if c.OnGround {
+			return
+		}
+		if math.Abs(c.Pos[0]-o) > 1e-6 {
+			t.Fatalf("tick %d, in the air: car at x %.4f, the cabin moved %.4f", k, c.Pos[0], o)
+		}
+	})
+	if o < 3 || !landed || math.Abs(c.Pos[0]-o) > 0.05 || math.Abs(c.Pos[2]) > 0.05 {
+		t.Fatalf("landed %v; after 3 s the car at %v, the cabin moved %.3f", landed, c.Pos, o)
+	}
+}

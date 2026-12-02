@@ -30,6 +30,7 @@ func (w *World) carMovers(sp *CarSpec, c *Car, t0, t1 float64) {
 			w.addMover(i, t0, t1)
 		}
 	}
+	w.carFrame(sp, c, t0, t1)
 	if len(w.dyn) == 0 {
 		return
 	}
@@ -65,6 +66,35 @@ func (w *World) carMovers(sp *CarSpec, c *Car, t0, t1 float64) {
 	for i := range w.dyn {
 		if w.dyn[i].On1 {
 			w.cur = append(w.cur, w.dyn[i].B1)
+		}
+	}
+}
+
+// carFrame moves car c with the ship whose cabin (a gravity zone carried by
+// a mover) holds its centre of mass over the sub-step t0 -> t1, in the air as
+// on the floor, and takes the movers' solids of the sub-step (w.dyn)
+// relative to it: the cabin is its frame, as a passenger's (frames.go carry).
+func (w *World) carFrame(sp *CarSpec, c *Car, t0, t1 float64) {
+	if w.fg != GravDown || len(w.Zones) == 0 {
+		return
+	}
+	f := carrierAt(w.Movers, w.Zones, c.Pos, float64(2*float64(sp.Size[1]*carComY)), t0)
+	if f == 0 {
+		return
+	}
+	m := &w.Movers[f-1]
+	o0, o1 := MoverOffset(m, t0), MoverOffset(m, t1)
+	d := Vec3{o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]}
+	c.Pos = vAdd(c.Pos, d, 1)
+	for i := range w.dyn {
+		x := &w.dyn[i]
+		for a := range 3 {
+			r := x.D[a] - d[a] // its travel in the frame
+			if math.Abs(r) < 1e-9 {
+				r = 0 // the cabin's own boxes: still in it (rounding aside)
+			}
+			x.D[a] = r
+			x.B0.Min[a], x.B0.Max[a] = x.B1.Min[a]-r, x.B1.Max[a]-r
 		}
 	}
 }
