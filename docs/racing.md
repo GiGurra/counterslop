@@ -62,41 +62,56 @@ the client passes the same objects to the generated sim; its keys are the
 fields' JS names). Each has its tier, price, drive type, mass, top speed
 (buggy 24, racecar 25.5, tank 27, hovercraft 28.5 m/s: strictly rising in
 small steps, `TestCarTiers`), reverse, accel, brake, drag, grip and handbrake
-grip, turn rate, car HP, size (the hitbox and the walls' discs), wheelbase and
-track (the ground probes), ride height and suspension travel (drawn), the
-driver's seat, and its built-in front weapon and rear item (ids for phase 3:
+grip, turn rate, `mu` (the tyres' grip over the load), downforce, car HP, size
+(the body box: the hitbox, the map contacts, the discs other cars meet),
+wheelbase and track (where the wheels are), ride height, suspension travel,
+spring rate (`freq`) and damping, the driver's seat, and its built-in front weapon and rear item (ids for phase 3:
 buggy `linter_beam` + `breaking_changes` spikes, racecar `hotfix_missiles` +
 `spaghetti_code` oil, tank `rollback_rockets` + `tech_debt` mines, hovercraft
 `synergy_orbs` + `sticky_tech_debt` sticky proximity mines).
 
-`World.StepCar(spec, car, input, dt)` is arcade physics, deterministic and
-generated to the client like the rest of internal/sim (`TestCarParityWithJS`:
-the same bits in JS over seeded runs of every type around lab_kart):
+`World.StepCar(spec, car, input, dt)` is the one car model, on every map (the
+rigid body: internal/sim carstunt.go, docs/stunt-racing.md "The rigid-body car";
+until tk_8ad880cc box tracks ran a separate 2.5D heightfield car, now gone). It is
+deterministic and generated to the client like the rest of internal/sim
+(`TestCarParityWithJS`: the same bits in JS over seeded runs of every type around
+lab_kart). A box track's floor drives exactly like a road's deck
+(`TestCarSameOnBoxAndRoad`), and a map changes nothing about a car: it supplies
+data only (boxes, roads, water, boost pads, the cars it allows; CLAUDE.md "one
+game, different maps", `TestMapRulesNoPerMapTuning`).
 
-- State `Car`: pos (the footprint's centre on the ground), vel, yaw, yaw rate,
-  pitch and roll (from the ground under it), steer (smoothed), on the ground,
-  per-wheel contact bits and suspension compression (drawn), HP, wet.
+- State `Car`: pos (the footprint's centre at the wheels' contact), vel, the
+  orientation `Q` and angular velocity `W` (yaw, pitch and roll derived from
+  `Q` for the HUD, the bots and the wire), steer (smoothed), per-wheel contact
+  bits and suspension compression, HP, wet, boost, `Flip`.
 - Input `CarInput`: throttle, steer, handbrake.
-- Steering first: the heading turns, the velocity stays; then the grip takes
-  the sideways part away (gripping it turns into speed along the heading: it
-  carves; the handbrake swaps grip for slide grip and brakes: it drifts).
-  Wheels don't turn standing and turn less at speed; tracks turn at any speed
-  and pivot on the spot; the hover's turn rate follows slowly and it barely
-  grips.
-- Ground: the highest top (a wedge's slope) no more than 0.6 m over the car
-  under each corner; the car sits at their mean and tilts to them. Following it
-  up a ramp gives the climb rate as vertical speed, so off a ramp's end it
-  flies (gravity 20 m/s²) and lands. The slope pulls it back down (a banked
-  turn holds it in). Over nothing it falls.
-- Water: wheels and tracks in it bog down (30% engine, heavy drag, sink onto the
-  bed); to the hover, water is ground: it floats over it.
-- Walls: three discs along its length from 0.6 m over its ground to its height
-  against the map's boxes (pushed out, the speed into them removed); the other
-  cars' discs (`World.Cars`) the same.
+- Wheels: four rays along the car's down, each a spring and damper whose force
+  is that wheel's load. The tyres push in the contact's plane, the drive and
+  brakes along the wheel and the grip across it, within a friction ellipse
+  (`Mu` x the load, `carLongGrip` x as much along as across); an axle's two
+  wheels work out their push from the same state. Wheels don't turn standing
+  and turn less at speed; tracks pivot on the spot (standing, steering, no
+  throttle: driven opposite ways); the hovercraft rides a cushion, coasts to a
+  stop and barely grips.
+- Air: full gravity (20 m/s²), drag, capped torques: throttle/brake pitch,
+  steering yaws, with the handbrake it rolls. Lying on its roof or side,
+  stopped, `Flip` counts and the server wrecks (a race) or rights it.
+- Water: wheels and tracks in it bog down (engine share, heavy drag, a slow
+  sink); to the hover, water is ground: it floats over it.
+- Body: the car's box touches the map's boxes and roads by twelve points
+  (corners and long edges' middles), each pushed out with an impulse (a little
+  bounce, some rub). Other cars: three discs along its length against theirs
+  (`World.Cars`, `CarDiscs`), on their relative velocity (each disc carries its
+  car's velocity: side by side at speed they lean, nobody brakes; tk_e7ee5411),
+  a little bounce, no rub.
+- Not yet: cars aren't carried by movers and don't feel gravity zones
+  (tk_bae47ca7).
 
 Tests: `internal/sim/car_test.go` (tiers, top speed and coasting to a stop per
 type, turning, the tank's pivot, the handbrake slide, water, the ramp jump, the
-banked turn, a wall, off the edge, another car, JS parity).
+banked turn, a wall, off the edge, another car standing and alongside, JS
+parity), `carstunt*_test.go` (the stunts' minimum speeds, flat driving),
+`carmapindep_test.go` (a box floor and a road deck alike).
 
 **lab_kart** (`changelevel lab_kart`): a loop round a low island (driven with
 the island on your left: +x along the north straight), a ramp ending in a 2.2 m

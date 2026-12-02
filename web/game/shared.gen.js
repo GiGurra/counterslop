@@ -212,8 +212,8 @@ export function CarFwdSpeed(c) {
   return c.vel[0] * f[0] + c.vel[1] * f[1] + c.vel[2] * f[2];
 }
 
-// CarSpeedOf is car c's speed (m/s): a stunt car's in 3D (up a loop's side
-// too), a classic car's on the ground (sim.CarSpeed).
+// CarSpeedOf is car c's speed (m/s): in 3D (up a loop's side too); a car
+// not stepped yet (Q zero) on the ground (sim.CarSpeed).
 // car_shared.go:98
 export function CarSpeedOf(c) {
   if (c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0) {
@@ -320,8 +320,8 @@ export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
   return best;
 }
 
-// CarQOf is a car's orientation from its state as sent: q (a stunt car's), or,
-// without one (zero), built from its yaw, pitch and roll (a classic car's): every
+// CarQOf is a car's orientation from its state as sent: q, or, without one
+// (zero: a car not stepped yet), built from its yaw, pitch and roll: every
 // car's frame from one quaternion (tk_3102fae6).
 // car_shared.go:175
 export function CarQOf(q, yaw, pitch, roll) {

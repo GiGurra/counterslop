@@ -1585,7 +1585,7 @@ function specCamProbe(t, first, eye, frame, now) {
 // The chase camera's frame in a stunt car (carcam.js stuntFrame: turned with the car
 // through a loop or a roll; null: level) and its state between frames.
 let chaseFrame = null;
-// seatQ: the stunt car orientation our seated body turns with (null: on foot, a classic car).
+// seatQ: the car orientation our seated body turns with (null: on foot, a car not stepped yet).
 const seatQ = (b) => { const q = b && b.car && !b.dead && b.carState?.q; return q && (q[0] || q[1] || q[2] || q[3]) ? q : null; };
 let padKick = 0; // 0..1: a boost pad's FOV kick, eased (render)
 let padWas = false, padHitAt = -Infinity, padFxLevel = 0; // our car's pad push last frame; its start (flashClock s); the screen overlay's opacity

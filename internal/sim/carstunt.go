@@ -8,8 +8,8 @@ import (
 	"github.com/gigurra/counterslop/internal/road"
 )
 
-// The stunt car model (docs/stunt-racing.md "The rigid-body car"): on a map
-// with roads (World.Hulls) a car is a rigid body: position, velocity,
+// The car model (docs/stunt-racing.md "The rigid-body car"; on every map since
+// tk_8ad880cc, docs/racing.md): a car is a rigid body: position, velocity,
 // orientation (Car.Q) and angular velocity (Car.W, world frame), its mass and
 // a box's inertia (cars.json). Four wheels are rays along the car's own down:
 // each a spring and damper (freq, damping per type) whose force, along the
@@ -18,8 +18,8 @@ import (
 // it), together never more than Mu times that load (a friction circle): in a
 // loop the load is centripetal and the car holds; slow on a wall the load
 // fades and it slides. Full gravity always, aero drag and (the racecar) a
-// little downforce. The body is three spheres along its length, bouncing off
-// roads, boxes and the other cars by impulses. Nothing puts the car onto the
+// little downforce. The body touches roads and boxes by twelve points and
+// the other cars by three discs (on their relative velocity), by impulses. Nothing puts the car onto the
 // road: it stays on because the springs and the tyres push it there. In the
 // air, capped torques (a game rule in a physical form): the throttle and the
 // brake spin the wheels (a reaction pitch), the steering yaws, with the
@@ -159,7 +159,7 @@ func carAtan2(y, x float64) float64 {
 	return 0
 }
 
-// stepCarStunt is StepCar on a map with roads: carSub sub-steps of the rigid body.
+// stepCarStunt is StepCar (every map): carSub sub-steps of the rigid body.
 func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 {
 		c.Q = QuatYPR(c.Yaw, c.Pitch, c.Roll)
@@ -277,7 +277,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	reach := top0 + sag
 	down := vScale(up, -1)
 	fl, fr := float64(sp.Wheelbase/2), float64(sp.Track/2)
-	// In the water (the classic car's rules, tk_8ad880cc): the wheels or tracks
+	// In the water (the rules the heightfield car had, kept: tk_8ad880cc): the wheels or tracks
 	// in it drive at a share of the engine and drag, it sinks slowly (its
 	// gravity a share); the hover floats on it (its cushion over the surface).
 	wt := w.waterTop(c.Pos[0], c.Pos[1]+0.05, c.Pos[2])
@@ -536,7 +536,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		wy := vDot(c.W, up)
 		c.W = vAdd(c.W, up, float64(float64(-float64(c.Steer*turnRate)-wy)*math.Min(1, carHoverYaw*h)))
 	}
-	if wet { // the water's drag (across the ground: the classic car's), a slow sink
+	if wet { // the water's drag (across the ground, as the heightfield car had it), a slow sink
 		kw := math.Max(0, 1-float64(carWaterDrag*h))
 		c.Vel[0], c.Vel[2] = float64(c.Vel[0]*kw), float64(c.Vel[2]*kw)
 		c.Vel[1] = math.Max(c.Vel[1], -carWaterSink)

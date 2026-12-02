@@ -7,6 +7,12 @@ wedges and the car is a 2.5D heightfield car (docs/racing.md, internal/sim car.g
 it can't be upside down, can't drive on a wall and can't follow a road that isn't
 over its own footprint. This note is the plan for the engine work and the map.
 
+**Status (tk_8ad880cc):** one car model now, the rigid body of section 2, on every
+map: box tracks and road maps alike (a box floor drives exactly like a road's deck:
+`TestCarSameOnBoxAndRoad`). The heightfield car is deleted. Where this note speaks of
+"the classic car" or "two models" it is history: what was planned and built on the
+way.
+
 **Original design.** Inspired by the arcade stunt-racer genre in general, nothing
 more: the track, the piece set, its names and its look are ours (the motherboard /
 dev-parody world of the other rc_ maps). No recreation of any existing game's
@@ -112,10 +118,11 @@ map's roads in Go and through the generated JS and compares the bits.
 
 ## 2. The car on any surface (P2)
 
-### Two car models, chosen by the map
+### Two car models, chosen by the map (history: now one)
 
-(Built: a map with roads runs the stunt model, the rigid body of P6a; one without, the
-classic car. The plan below, as written before it:)
+(Built first: a map with roads ran the stunt model, the rigid body of P6a; one
+without, the classic car. Since tk_8ad880cc every map runs the rigid body and the
+classic car is gone. The plan below, as written before it:)
 
 The stunt model is a new step function, `World.StepCarStunt`, selected by a map rule
 (`Map.Rules["car_model"] = "stunt"`, set by any map with roads). The existing tracks
@@ -170,11 +177,12 @@ up), so every placement helper keeps its meaning on flat ground.
 5. **Body collision.** The body is three spheres along its length (radius half the
    width, centred at mid-height in the body frame). Against a hull: the signed
    distance to its planes (the largest `n·c − d`, conservative near edges), pushed out
-   along that plane's normal and the velocity into it removed, as `carPush` does with
-   discs today; a hull top face under the wheels is ground, not wall (the spheres sit
+   along that plane's normal and the velocity into it removed, as the classic car's
+   disc push did; a hull top face under the wheels is ground, not wall (the spheres sit
    above it by the ride height). Against boxes the same with the box's six planes;
-   other cars are spheres against spheres in 3D. The wall-scrape turn (`carScrape`)
-   works in the surface's plane.
+   other cars are spheres against spheres in 3D. The classic car's wall-scrape turn
+   works in the surface's plane. (Built differently: the body touches the map by
+   twelve points, other cars by discs on their relative velocity; docs/racing.md.)
 6. **Air.** No adhesion, full gravity, light drag. **Air control**: throttle/brake
    pitch the nose (`AirPitch` rad/s²), steering yaws, steering with the handbrake
    held rolls (`AirRoll`); `W` is damped so a released key settles. Enough to level
@@ -306,7 +314,7 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 | client rays (chase cam, sparks, sound occlusion) | `physics.js` | 2 | the generated ray |
 | the driver's hit box | `toPartFrame`, `CarSeatWorld`, `PoseState.Q` | 2 | the seat turned by `Q`, and the body with it: the pose carries the car's `Q` (`Server.poseOf`, lag-comp history; the client: `cars.js seat`, the chase camera's own body) and turns into its frame, the aim (world yaw/pitch, as ever) taken in it (`PoseAim`); drawn the same way (`gen/boxmodel.js`), so the driver is hit where drawn, upside down included (scenario `stunt-seat`) |
 | the driver's eye, the chase aim | `SeatEye`, `carcam.js chaseAim`, `CarNose` | 2 | the seated eye (shots, grenades, item aim, the aim's convergence) is up the car's up, not the world's (upside down it was under the deck); the chase aim converges from the camera as drawn (pulled out of the roads) and takes the camera's own direction for a point less than 4 m ahead of the eye (never backwards: the head drawn with it); the front weapon fires from the nose turned by `Q` (tk_9875cfbf) |
-| everything placed on a car | `CarQOf`/`CarQ`, `CarToWorld`, `CarBoxRay`, `CarFwdSpeed`, `CarSpeedOf` (car_shared.go) | 2 | one frame for every car on every map: a stunt car's `q`, a classic car's built from yaw, pitch and roll (as drawn: rotY rotX rotZ(-roll)); a level car without `q` keeps the yaw-only bits. Users: the hit box (shots, rams, gear, lag-comp `carPose` with pitch/roll/q), getting out (`CarLeave`), the rear drop, the race bots' sights and stuck check, the rocket's launch speed, the speedo and wheel spin, and the client's shield rings, pad lights/sparks and fire light (tk_3102fae6) |
+| everything placed on a car | `CarQOf`/`CarQ`, `CarToWorld`, `CarBoxRay`, `CarFwdSpeed`, `CarSpeedOf` (car_shared.go) | 2 | one frame for every car on every map: its `q`, or, without one, built from yaw, pitch and roll (as drawn: rotY rotX rotZ(-roll)); a level car without `q` keeps the yaw-only bits. Users: the hit box (shots, rams, gear, lag-comp `carPose` with pitch/roll/q), getting out (`CarLeave`), the rear drop, the race bots' sights and stuck check, the rocket's launch speed, the speedo and wheel spin, and the client's shield rings, pad lights/sparks and fire light (tk_3102fae6) |
 | raster, shadows, light grid | `boxmesh.js` + `hullmesh.js`, `lights.js` | 3 | above |
 | tracer | `bvh.js`, `grid.js`, `gpu/raytrace.js` | 3 | hull records |
 | radar | `web/ui` radar | 3 | deck footprints by height |
@@ -336,6 +344,7 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
 
 1. **Two models** (classic for the existing tracks, stunt for road maps) vs moving
    every track to the stunt model now. Proposed: two, migrate later on purpose.
+   Decided later: one, every map on the rigid body (tk_8ad880cc).
 2. **Thresholds**: the table's numbers are starting points; is "every tier can do every
    stunt on the line" the rule, or should the tank (heavy) struggle in the wall ride?
 3. **Wreck on a roof landing** vs auto-righting always. Proposed: wreck (it's a stunt
@@ -383,14 +392,16 @@ these formulas, so the bots and the HUD (a "SPEED!" chevron colour) know it.
   section's top is two triangles tilted along the road by the roll rate times their
   width; full width that was a 39° step the body hit.
 - `Hull.K`: the deck's curvature along the road per hull, for `Car.Hold`.
-- The stunt model is chosen by the map having roads (`len(World.Hulls) > 0`), no rule.
+- The stunt model was chosen by the map having roads (`len(World.Hulls) > 0`), no
+  rule; since tk_8ad880cc it runs on every map.
 
 ## P2a: the car on roads (internal/sim carstunt.go)
 
 - `Car` gains `Q` (orientation), `W` (air turn rates), `Hold`, `Flip`; `CarSpec` gains
   `downforce` (0.03 /m) and `mu` (1) in cars.json. The classic drive was split into
-  `carControl`, `carTurn`, `carLong` (same arithmetic: every classic trace identical) and
-  the stunt model drives with them in the surface's plane.
+  `carControl` (the input, top speed, turn rate) and the classic car's own turn and
+  speed steps, which went with it (tk_8ad880cc); the stunt model drives from
+  `carControl` in the surface's plane.
 - Probes, `Hold = g·N_y + Downforce·v² + K·v²` (attached while ≥ 0), the velocity turned
   into the road's plane keeping its speed while attached, the normal part taken on a
   landing; grip and the engine's push both capped by `Mu·Hold` (the engine can't push
@@ -428,13 +439,14 @@ bank change snapped its up, and nothing about a stunt was physics. The rigid bod
 replaced it map by map (a `Map.CarModel` switch while the stunts were rebuilt for it:
 lab_stunt, then rc_infinite_loop, rc_merge_train and rc_hotfix_highway); with every map
 on it the glued model (`carglue.go`) and the switch are gone: every map with roads runs
-the rigid body, every map without the classic car (untouched).
+the rigid body, every map without the classic car (untouched), until tk_8ad880cc put
+those on the rigid body too and deleted the classic car.
 
 - State (sim `Car`, replicated exact in the driver's self-snapshot and predicted from
   the same generated code): position, velocity, orientation `Q` (a quaternion: it can
   be upside down), angular velocity `W` (world frame), the wheels' contacts (`Contact`
   bits) and compression (`Comp`), `Hold` (what holds it to the road: the summed normal
-  load per mass, m/s²), `Flip`, plus the classic car's fields (HP, boost, upgrades).
+  load per mass, m/s²), `Flip`, plus HP, boost and the upgrades.
 - A box-inertia body (`inertia` scale in cars.json) stepped in 8 fixed sub-steps per
   tick (semi-implicit Euler, gyroscopic term). Gravity is 20 m/s² straight down,
   everywhere: no sticking.
@@ -514,7 +526,7 @@ the rigid body, every map without the classic car (untouched).
   exactly their old force on the flat. A flat 22 m/s² held it on the 80° wall at 8 m/s
   (more than g·sin 80°): a trick, not physics. Now it needs speed there like the
   others, and on the spiral (28 m radius) it lifts to 26 m/s: its grip, about 1.25
-  times its load, is short of its 28.5 (the classic model is untouched).
+  times its load, is short of its 28.5 (the classic model, since deleted, was untouched).
 - **Bank transitions**: the spiral's bank (now 20°) and climb ease in and out over
   25 m: over 10 m, at 25 m/s the deck rolled out from under the tank and threw it.
 - **The barrel roll, rebuilt** (`prefabs.RoadCorkscrew(r, al, e)`): the old corkscrew's
@@ -638,7 +650,7 @@ the table above:
   wedge's slope); a rise up to a step is taken from the ground; anything steeper pushes
   it off along the normal (a loop's climb stops you where it passes 45°). Walking down a
   road it is kept on it (the ramp snap). A road's side is 0.6 m (+ curb): jump onto it.
-  A world without roads never looks (classic maps: same bits; simdiff).
+  A world without roads never looks (maps without roads: same bits; simdiff).
 - Lines: `World.RayRoads` (a 2D DDA over the hull grid, `road.Grid.Ray`, so a long ray
   tests only the cells it crosses). Shots stop at a road (`WallRoad` cuts the wallbang
   trace there: never shot through; the client's predicted shot the same), car items'

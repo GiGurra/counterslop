@@ -193,8 +193,7 @@ func CarDiscs(sp *CarSpec, c *Car, out []CarDisc) []CarDisc {
 }
 
 // StepCar moves car c of type sp by one step of dt with the driver's input:
-// the rigid model (carstunt.go) on every map (tk_8ad880cc; the classic
-// heightfield car below goes in the next slice).
+// the rigid model (carstunt.go) on every map (tk_8ad880cc).
 func (w *World) StepCar(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	w.stepCarStunt(sp, c, in, dt)
 }

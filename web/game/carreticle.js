@@ -13,7 +13,7 @@ const NO_Q = [0, 0, 0, 0];
 // Returns null (no shot), or {o, d, t, at, hit: "car" | "world" | null (nothing in range)}.
 export function carAim(spec, car, item, shot, others = [], self = 0, sizeOf = () => null) {
   if (!spec || !car || !item || !(item.range > 0) || item.kind === "ram") return null;
-  const [o, d] = CarNose(spec, car.q ? car : { ...car, q: NO_Q }); // a car without q (a classic car's state) has none
+  const [o, d] = CarNose(spec, car.q ? car : { ...car, q: NO_Q }); // a car without q (not stepped yet) has none
   let t = shot(o, d, item.range), hit = t < item.range ? "world" : null;
   for (const c of others) {
     const size = c.id !== self && sizeOf(c.k);

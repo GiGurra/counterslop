@@ -93,8 +93,8 @@ func CarFwdSpeed(c *sim.Car) float64 {
 	return float64(c.Vel[0]*f[0]) + float64(c.Vel[1]*f[1]) + float64(c.Vel[2]*f[2])
 }
 
-// CarSpeedOf is car c's speed (m/s): a stunt car's in 3D (up a loop's side
-// too), a classic car's on the ground (sim.CarSpeed).
+// CarSpeedOf is car c's speed (m/s): in 3D (up a loop's side too); a car
+// not stepped yet (Q zero) on the ground (sim.CarSpeed).
 func CarSpeedOf(c *sim.Car) float64 {
 	if c.Q[0] == 0 && c.Q[1] == 0 && c.Q[2] == 0 && c.Q[3] == 0 {
 		return sim.CarSpeed(c)
@@ -169,8 +169,8 @@ func CarShotWorld(w *sim.World, boxes []content.Box, lo, hi [3]float64, o, d Vec
 	return best
 }
 
-// CarQOf is a car's orientation from its state as sent: q (a stunt car's), or,
-// without one (zero), built from its yaw, pitch and roll (a classic car's): every
+// CarQOf is a car's orientation from its state as sent: q, or, without one
+// (zero: a car not stepped yet), built from its yaw, pitch and roll: every
 // car's frame from one quaternion (tk_3102fae6).
 func CarQOf(q [4]float64, yaw, pitch, roll float64) [4]float64 {
 	if q[0] != 0 || q[1] != 0 || q[2] != 0 || q[3] != 0 {

@@ -208,8 +208,8 @@ type PoseState struct {
 	Gait       *Gait   // the walk cycle (gait_shared.go); nil: the still pose
 	T          float64 // seconds of server time the pose is at (idle sway, flail)
 	Grav       int     // the gravity the player stands in (sim.Grav*: the gravity boots): the pose turns with it
-	// Q is the orientation of the seat the body sits in: a stunt car's (sim.Car.Q;
-	// zero: none, a classic car's seat too). The pose turns with it, and Yaw and
+	// Q is the orientation of the seat the body sits in: its car's (sim.Car.Q;
+	// zero: none, on foot or in a car not stepped yet). The pose turns with it, and Yaw and
 	// Pitch (the world aim, as ever) are taken in its frame (PoseAim): upside down
 	// over a loop's top the driver is upside down with the car, facing its way.
 	Q [4]float64

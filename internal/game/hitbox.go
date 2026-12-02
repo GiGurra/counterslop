@@ -78,7 +78,7 @@ func (s *Server) poseOf(p *Player, t float64) PoseState {
 	st := PoseState{Pos: p.Pos, Yaw: p.Yaw, Pitch: p.Pitch, Crouch: p.Crouch, Team: p.Team, ID: p.ID, Gait: &g, T: t, Grav: p.Grav}
 	if p.car != 0 && !p.Dead {
 		if c := s.carByID(p.car); c != nil {
-			st.Q = c.sim.Q // zero in a classic car: as on foot
+			st.Q = c.sim.Q // zero in a car not stepped yet: as on foot
 		}
 	}
 	return st

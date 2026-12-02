@@ -296,7 +296,7 @@ func TestHitTurnedWithGravity(t *testing.T) {
 // A driver seated in a stunt car turns with it (PoseState.Q): upside down at
 // a loop's top the head is under the seat, on the loop's wall (nose up) it is
 // out along the car's up; the aim is taken in the car's frame. Unturned
-// (Q zero, a classic car) the pose is the world's as ever.
+// (Q zero: on foot, or a car not stepped yet) the pose is the world's as ever.
 func TestSeatedPoseTurnsWithCar(t *testing.T) {
 	headAt := func(st PoseState) Vec3 { // the head part's world centre
 		parts := PlayerModel.PartsFor(st)

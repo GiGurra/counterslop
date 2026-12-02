@@ -595,9 +595,8 @@ export function CarDiscs(sp, c, out) {
 }
 
 // StepCar moves car c of type sp by one step of dt with the driver's input:
-// the rigid model (carstunt.go) on every map (tk_8ad880cc; the classic
-// heightfield car below goes in the next slice).
-// car.go:198
+// the rigid model (carstunt.go) on every map (tk_8ad880cc).
+// car.go:197
 export function World_StepCar(w, sp, c, in_, dt) {
   World_stepCarStunt(w, sp, c, in_, dt);
 }
@@ -607,7 +606,7 @@ export function World_StepCar(w, sp, c, in_, dt) {
 // the engine and tyres make of it this step: the throttle, the top speed and
 // acceleration (boost, engine upgrades), the turn rate and the tyre tier, and
 // whether it slips. Both car models (car.go, carstunt.go) drive with it.
-// car.go:207
+// car.go:206
 export function carControl(sp, c, in_, dt) {
   let thr = clampAbs(in_.throttle, 1);
   let st = clampAbs(in_.steer, 1);
@@ -654,7 +653,7 @@ export function carControl(sp, c, in_, dt) {
 
 // CarSeatWorld is where the driver's feet are in car c of type sp: its seat
 // (x right, y up, z aft) turned by its heading, raised and lowered by its tilt.
-// car.go:235
+// car.go:234
 export function CarSeatWorld(sp, c) {
   if (c.q[0] !== 0 || c.q[1] !== 0 || c.q[2] !== 0 || c.q[3] !== 0) {
     return carSeatStunt(sp, c);
@@ -671,7 +670,7 @@ export function CarSeatWorld(sp, c) {
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
 // rational fit good to 1e-5 rad, folded for |x| > 1.
-// car.go:247
+// car.go:246
 export function carAtan(x) {
   if (x > 1) {
     return 1.5707963267948966 /* math.Pi / 2 */ - carAtan(1 / x);
@@ -817,7 +816,7 @@ export function carAtan2(y, x) {
   return 0;
 }
 
-// stepCarStunt is StepCar on a map with roads: carSub sub-steps of the rigid body.
+// stepCarStunt is StepCar (every map): carSub sub-steps of the rigid body.
 // carstunt.go:163
 export function World_stepCarStunt(w, sp, c, in_, dt) {
   if (c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0) {

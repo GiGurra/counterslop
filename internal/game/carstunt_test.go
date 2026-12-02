@@ -10,7 +10,7 @@ import (
 	"github.com/gigurra/counterslop/internal/sim"
 )
 
-// On a map with roads (lab_stunt) the cars run the stunt model: their
+// On lab_stunt (as on every map: tk_8ad880cc) the cars are rigid bodies: their
 // orientation goes out in every snapshot (q), exact in the driver's (cb.q);
 // a car on its roof is put back on its wheels, in a race with a driver it is
 // a wreck.
