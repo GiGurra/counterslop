@@ -1,5 +1,5 @@
 {
- "description": "Audio survives every restart path: after a reload that auto-rejoins the match (version update / renderer restart) one click anywhere starts audio; a server reconnect leaves it running; with snd_prerender 1 (opt-in) the one-shots render once audio runs",
+ "description": "Audio survives every restart path: after a reload that auto-rejoins the match (version update / renderer restart) one click anywhere starts audio; a server reconnect leaves it running; audio starting renders nothing (one-shots render on first use: snd_cache)",
  "realtime": true,
  "clients": [
   "alice"
@@ -10,13 +10,6 @@
   },
   {
    "wait": 300
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
-    "snd_prerender 1"
-   ]
   },
   {
    "click": [
@@ -38,16 +31,12 @@
   },
   {
    "client": "alice",
-   "call": "waitState",
+   "call": "expectState",
    "args": [
     {
      "oneShots.pending": 0,
-     "oneShots.rendered": [
-      ">",
-      80
-     ]
-    },
-    30000
+     "oneShots.rendered": 0
+    }
    ]
   },
   {

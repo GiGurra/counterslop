@@ -791,7 +791,7 @@ export function mountHud(el, actions) {
             onInput=${(e) => set("music_volume", e.target.value)} />
           <span class="num">${Math.round(v.music_volume * 100)}%</span></div>
         ${check("snd_hrtf", "3D sound (HRTF): front / behind / above / below, best with headphones; off = plain stereo", "snd-hrtf")}
-        ${check("snd_prerender", "Pre-rendered sound effects (experimental): rendered once when audio starts; off = synthesised as they play", "snd-prerender")}
+        ${check("snd_cache", "Cache sound effects: synthesised the first time, then played from a render of it; off = synthesised every time", "snd-cache")}
         ${check("cl_announcer", "Announcer voice (SlopVox kill streaks)")}
         ${check("cl_music", "Music (buy time, warmup, match end, MVP; never during live rounds)", "music-toggle")}
         ${check("cl_captions", "Captions: announcer lines as big text, taunts as subtitles")}`)}

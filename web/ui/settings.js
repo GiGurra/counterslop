@@ -124,7 +124,7 @@ export const CVARS = {
   cl_carcam_follow: { def: "auto", enum: ["auto", "on", "off"], help: "driving a car: the view (and the aim) turns to the car's heading; a look (drag, mouse) holds it, a second after the last it springs back; auto = on with the touch controls, off with the mouse (it aims)" },
   cl_showhitboxes: { def: 0, bool: true, help: "draw every player's server hitboxes (head/body/legs) as wireframes" },
   volume: { def: 0.5, min: 0, max: 1, help: "master volume" },
-  snd_prerender: { def: 0, bool: true, help: "1: play sound effects from buffers rendered when audio starts (less work per sound; the first seconds synthesise while it renders); 0: synthesise each sound as it plays (the default)" },
+  snd_cache: { def: 1, bool: true, help: "1: a sound effect is synthesised as it plays the first time and rendered once in the background, later plays use that (less work per sound); 0: synthesise every play" },
   snd_hrtf: { def: 1, bool: true, help: "3D sound (HRTF): hear whether a sound is in front, behind, above or below you (0: plain stereo left/right); walls muffle either way" },
   cl_announcer: { def: 1, bool: true, help: "SlopVox kill-streak announcer on/off" },
   cl_captions: { def: 1, bool: true, help: "show announcer lines as centre text and taunts as subtitles" },

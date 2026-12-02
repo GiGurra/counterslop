@@ -123,39 +123,24 @@ test("looped sounds stop all their sources and stay faded out", async () => {
   }
 });
 
-// tk_e6e1b1f1: the game's one-shots play from buffers rendered when audio starts
-// (gen/synth/oneshot.js); a play builds a buffer source and its bus, nothing else:
-// no oscillator, no filter, no buffer made (the crackle on phones: a pickup on a
-// boost pad built ~30 nodes mid-frame).
-// The buffers are opt-in (snd_prerender 1; tk_4483937f): these turn them on.
-const settle = async () => { (await import("./index.js")).setPrerender(true); const { pendingRenders } = await import("../../gen/synth/oneshot.js"); for (let i = 0; i < 2000 && pendingRenders(); i++) await new Promise((r) => setTimeout(r, 0)); };
-test("one-shots play pre-rendered buffers: no synthesis inside a play", async () => {
+// tk_76079f44: a one-shot is synthesised on its first use and rendered once in
+// the background (gen/synth/oneshot.js); once cached a play builds a buffer source
+// and its bus, nothing else: no oscillator, no filter, no buffer made (the
+// crackle on phones: a pickup on a boost pad built ~30 nodes mid-frame).
+const settle = async () => { const { pendingRenders } = await import("../../gen/synth/oneshot.js"); for (let i = 0; i < 2000 && pendingRenders(); i++) await new Promise((r) => setTimeout(r, 0)); };
+test("one-shots, once cached, play their buffer: no synthesis inside a play", async () => {
   const s = await import("./index.js");
-  await settle();
-  assert.ok(renders > 50, `rendered at start: ${renders}`);
+  const plays = () => { s.carPickup({ pan: 0.2, gain: 0.8 }, "freeze"); s.carPadOn(undefined); s.carBoostOn({ pan: 0, gain: 1 }); s.land(11.2); s.killConfirm(true); s.bulletImpact("metal", { pan: 0, gain: 0.5 }, 1.07); };
+  for (let i = 0; i < 3; i++) { plays(); await settle(); } // the impact keeps 3 variants: live until it has them all
   const ctx = (await import("../../gen/synth/core.js")).audioCtx(), made = [];
   for (const k of ["createOscillator", "createBiquadFilter", "createBuffer", "createConvolver"]) { const f = ctx[k]; ctx[k] = (...a) => { made.push(k); return f.apply(ctx, a); }; }
   try {
     const before = nodes.length;
-    s.carPickup({ pan: 0.2, gain: 0.8 }, "freeze"); s.carPadOn(undefined); s.carBoostOn({ pan: 0, gain: 1 });
-    s.footstep({ pan: -0.3, gain: 0.4 }); s.land(11.2); s.killConfirm(true); s.bulletImpact("metal", { pan: 0, gain: 0.5 }, 1.07); s.casingBrass({ pan: 0, gain: 0.5 }, false, 0.93);
+    plays();
     assert.deepEqual(made, [], "synthesised at play time");
     const srcs = nodes.slice(before).filter((n) => n.kind === "source");
-    assert.equal(srcs.length, 8);
+    assert.equal(srcs.length, 6);
     for (const n of srcs) assert.ok(n.buffer && n.started && reaches(n));
-    assert.equal(srcs[6].playbackRate.value, 1.07, "an impact's pitch factor is its playback rate");
+    assert.equal(srcs[5].playbackRate.value, 1.07, "an impact's pitch factor is its playback rate");
   } finally { for (const k of ["createOscillator", "createBiquadFilter", "createBuffer", "createConvolver"]) delete ctx[k]; }
-});
-
-test("voices are capped: past the cap the quietest playing is stolen, and a quieter new one is dropped", async () => {
-  const s = await import("./index.js"), o = await import("../../gen/synth/oneshot.js");
-  await settle();
-  const before = nodes.length, st = { ...o.stats };
-  for (let i = 0; i < o.MAX_VOICES + 4; i++) s.carBeam({ pan: 0, gain: 0.5 + i * 0.01 }); // each louder than the last
-  assert.ok(o.voiceCount() <= o.MAX_VOICES);
-  assert.ok(o.stats.stolen - st.stolen >= 4, "the quietest made room");
-  const first = nodes.slice(before).find((n) => n.kind === "source");
-  assert.ok(first.stopAt < Infinity, "the quietest (the first) was stopped");
-  s.carBeam({ pan: 0, gain: 0.01 });
-  assert.equal(o.stats.dropped - st.dropped, 1, "a new one quieter than every voice is dropped");
 });

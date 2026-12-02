@@ -1,9 +1,8 @@
 // Every game sound, by name. Recipes live next to this file; primitives in gen/synth.
-// The game plays one-shots from buffers rendered when audio starts (gen/synth/oneshot.js:
-// no synthesis at play time); CATALOG (the gallery) plays the recipes themselves.
+// The game's one-shots are synthesised on first use and cached for later plays
+// (gen/synth/oneshot.js, snd_cache); CATALOG (the gallery) plays the recipes themselves.
 import { initAudio as initCore } from "../../gen/synth/core.js";
-import { oneShot, warmAll, setPrerender as setPre } from "../../gen/synth/oneshot.js";
-import { audioCtx, setLimiter } from "../../gen/synth/core.js";
+import { oneShot, setCaching } from "../../gen/synth/oneshot.js";
 export { setVolume, audioState } from "../../gen/synth/core.js";
 import * as movement from "./movement.js";
 import { outboard } from "./boat.js";
@@ -28,13 +27,9 @@ const { nadeThrow, nadeBounce, heBlast, flashBang, flashRing, smokePop, fireBurs
 const { impactStone, impactMetal, impactWood, impactGlass, impactDirt, impactCardboard, casingBrass, casingShell } = impacts;
 const { gpuGrab, gpuRestock, gpuSecure, paChime, PA_CHIME_SECONDS, escalatorHum, scannerBeep } = store;
 
-// Starts (or resumes) audio and, with snd_prerender on, the first time renders the one-shots.
-let warmed = false, prerenderOn = false;
-const warm = () => { if (!warmed && audioCtx()) { warmed = true; warmAll(); } };
-export function initAudio() { initCore(); if (prerenderOn) warm(); }
-// snd_prerender: one-shots from buffers rendered once audio runs (off: synthesised at play time, the default).
-export const prerendering = () => prerenderOn;
-export function setPrerender(on) { prerenderOn = !!on; setPre(prerenderOn); setLimiter(prerenderOn); if (prerenderOn) warm(); }
+export { initCore as initAudio };
+// snd_cache: one-shots cached on first use (1, the default) or synthesised every play (0).
+export { setCaching };
 
 // Keys for the arguments that shape a sound (oneshot.js). A pitch factor p plays
 // the buffer at that rate; a speed or a duration rounds (presentation only).
@@ -42,34 +37,34 @@ const q = (v, step) => Math.round(v / step) * step;
 const asIs = (rest) => ({ key: JSON.stringify(rest), args: rest, rate: 1 });
 const byFirst = (dflt, f = (v) => v) => (rest) => { const v = f(rest[0] ?? dflt); return { key: String(v), args: [v], rate: 1 }; };
 const pitched = (rest) => ({ key: "", args: [], rate: rest[0] ?? 1 }); // (sp, p)
-const speedK = byFirst(8, (v) => q(Math.min(15, Math.max(0, v)), 3)), SPEEDS = [0, 3, 6, 9, 12, 15].map((v) => [v]); // every key: rendered at start
+const speedK = byFirst(8, (v) => q(Math.min(15, Math.max(0, v)), 3));
 const S = (fn, o) => oneShot(fn, o);
 const M = (fn, o) => oneShot(fn, { sp: -1, ...o }); // to the master: no spatial argument
 
 export const W = {
-  footstep: S(footstep, { variants: 4 }), jump: M(jump), launch: S(launch), land: M(land, { key: speedK, warm: SPEEDS }),
-  splash: M(splash, { key: speedK, warm: SPEEDS }), hookFire: S(hookFire), hookMiss: S(hookMiss), hookRelease: S(hookRelease), gravFlip: S(gravFlip),
-  carBeam: S(carBeam), carRocket: S(carRocket, { key: byFirst(false, Boolean), warm: [[false], [true]] }), carOrb: S(carOrb),
-  carDrop: S(carDrop, { key: byFirst("mine"), warm: [["mine"], ["spikes"], ["oil"]] }), carBoom: S(carBoom), carWreck: S(carWreck), carRam: S(carRam),
+  footstep: S(footstep, { variants: 4 }), jump: M(jump), launch: S(launch), land: M(land, { key: speedK }),
+  splash: M(splash, { key: speedK }), hookFire: S(hookFire), hookMiss: S(hookMiss), hookRelease: S(hookRelease), gravFlip: S(gravFlip),
+  carBeam: S(carBeam), carRocket: S(carRocket, { key: byFirst(false, Boolean) }), carOrb: S(carOrb),
+  carDrop: S(carDrop, { key: byFirst("mine") }), carBoom: S(carBoom), carWreck: S(carWreck), carRam: S(carRam),
   segfault: S(segfault, { seconds: 2 }),
   carSkid: S(carSkid), carBoostOn: S(carBoostOn), carPadOn: S(carPadOn, { seconds: 3 }), carPit: S(carPit),
-  carPickup: S(carPickup, { key: byFirst("bonus"), warm: ["bonus", "hotfix", "reorg", "caffeine", "freeze", "flag"].map((k) => [k]) }),
-  pew: S(pew, { variants: 3 }), click: M(click), reload: M(reload, { key: byFirst(1.6, (v) => q(v, 0.05)), warm: [] }), bonk: M(bonk),
+  carPickup: S(carPickup, { key: byFirst("bonus") }),
+  pew: S(pew, { variants: 3 }), click: M(click), reload: M(reload, { key: byFirst(1.6, (v) => q(v, 0.05)) }), bonk: M(bonk),
   stubShot: S(stubShot), promptShot: S(promptShot), linterShot: S(linterShot), reviewShot: S(reviewShot), keyboardSwing: S(keyboardSwing), deploy: M(deploy),
-  boltCycle: M(boltCycle, { key: byFirst(1.1, (v) => q(v, 0.05)), warm: [] }), duckShot: S(duckShot), hotfixShot: S(hotfixShot),
+  boltCycle: M(boltCycle, { key: byFirst(1.1, (v) => q(v, 0.05)) }), duckShot: S(duckShot), hotfixShot: S(hotfixShot),
   autocompleteShot: S(autocompleteShot), copypasteShot: S(copypasteShot), tokenShot: S(tokenShot), contextShot: S(contextShot),
   honk: M(honk), hurtFlesh: M(hurtFlesh, { variants: 3 }), hurtArmor: M(hurtArmor, { variants: 3 }), heartbeat: M(heartbeat),
-  hitBody: M(hitBody), hitHead: M(hitHead), hitArmor: M(hitArmor), killConfirm: M(killConfirm, { key: byFirst(false, Boolean), warm: [[false], [true]] }),
-  plantClick: S(plantClick), ciBeep: S(ciBeep, { key: byFirst(0, (v) => q(v, 0.1)), warm: [[0]] }), revertTick: S(revertTick), reverted: M(reverted, { seconds: 3 }),
-  mergeBoom: S(mergeBoom, { seconds: 3 }), roundEnd: M(roundEnd, { key: byFirst(true, Boolean), warm: [[true], [false]], seconds: 3 }),
+  hitBody: M(hitBody), hitHead: M(hitHead), hitArmor: M(hitArmor), killConfirm: M(killConfirm, { key: byFirst(false, Boolean) }),
+  plantClick: S(plantClick), ciBeep: S(ciBeep, { key: byFirst(0, (v) => q(v, 0.1)) }), revertTick: S(revertTick), reverted: M(reverted, { seconds: 3 }),
+  mergeBoom: S(mergeBoom, { seconds: 3 }), roundEnd: M(roundEnd, { key: byFirst(true, Boolean), seconds: 3 }),
   nadeThrow: S(nadeThrow), nadeBounce: S(nadeBounce, { variants: 3 }), heBlast: S(heBlast, { seconds: 3 }), flashBang: S(flashBang, { seconds: 3 }),
-  flashRing: M(flashRing, { key: byFirst(3, (v) => q(v, 0.25)), warm: [], seconds: 4 }), smokePop: S(smokePop, { seconds: 3 }), fireBurst: S(fireBurst),
+  flashRing: M(flashRing, { key: byFirst(3, (v) => q(v, 0.25)), seconds: 4 }), smokePop: S(smokePop, { seconds: 3 }), fireBurst: S(fireBurst),
   fireCrackle: S(fireCrackle, { variants: 3 }), fireOut: S(fireOut),
-  impactStone: S(impactStone, { key: pitched, variants: 3 }), impactMetal: S(impactMetal, { variants: 3, key: (r) => ({ key: String(r[1] ?? "r"), args: r[1] === undefined ? [] : [1, r[1]], rate: r[0] ?? 1 }), warm: [[], [1, false], [1, true]] }),
+  impactStone: S(impactStone, { key: pitched, variants: 3 }), impactMetal: S(impactMetal, { variants: 3, key: (r) => ({ key: String(r[1] ?? "r"), args: r[1] === undefined ? [] : [1, r[1]], rate: r[0] ?? 1 }) }),
   impactWood: S(impactWood, { key: pitched, variants: 3 }), impactGlass: S(impactGlass, { key: pitched, variants: 3 }), impactDirt: S(impactDirt, { key: pitched, variants: 3 }),
   impactCardboard: S(impactCardboard, { key: pitched, variants: 3 }),
-  casingBrass: S(casingBrass, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }), warm: [[true], [false]] }),
-  casingShell: S(casingShell, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }), warm: [[true], [false]] }),
+  casingBrass: S(casingBrass, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }) }),
+  casingShell: S(casingShell, { variants: 3, key: (r) => ({ key: String(r[0] ?? true), args: [r[0] ?? true], rate: r[1] ?? 1 }) }),
   gpuGrab: S(gpuGrab), gpuRestock: S(gpuRestock), gpuSecure: S(gpuSecure), paChime: S(paChime, { seconds: 3 }), scannerBeep: S(scannerBeep),
 };
 const IMPACT = { stone: W.impactStone, metal: W.impactMetal, wood: W.impactWood, glass: W.impactGlass, dirt: W.impactDirt, cardboard: W.impactCardboard };

@@ -2563,8 +2563,8 @@ function latencyReadout() {
 }
 sfx.setVolume(settings.get().volume);
 settings.subscribe((s) => sfx.setVolume(s.volume));
-sfx.setPrerender(!!settings.get().snd_prerender);
-settings.subscribe((s) => sfx.setPrerender(!!s.snd_prerender)); // snd_prerender: one-shots from buffers (opt-in; tk_4483937f)
+sfx.setCaching(!!settings.get().snd_cache);
+settings.subscribe((s) => sfx.setCaching(!!s.snd_cache)); // snd_cache: one-shots cached on first use (tk_76079f44)
 const gfxOptions = (s, gfxBackend) => ({
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,

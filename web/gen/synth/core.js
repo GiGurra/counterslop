@@ -3,26 +3,16 @@
 let ctx = null, out = null, noiseBuf = null, volume = 0.5, rendering = false;
 
 // The master bus after the volume: the compressor, then (limit) a soft-clip
-// limiter: linear to 0.7, a smooth knee up to 0.97 and never past it, so stacked
-// layers bend instead of clipping. The live context has it only with snd_prerender
-// 1 (setLimiter; tk_4483937f: by default the chain is the old one, volume ->
-// compressor -> out); an offline render (masterPeak) asks for it.
+// limiter: linear to 0.7, a smooth knee up to 0.97 and never past it. The live
+// context has the old chain, volume -> compressor -> out (tk_4483937f,
+// tk_76079f44: the default sounds as before ed59f0f); an offline render through
+// the master (masterPeak, scenario audio-peak) may ask for the limiter.
 export function masterChain(c, vol, limit = true) {
-  const g = c.createGain(), comp = c.createDynamicsCompressor(), lim = c.createWaveShaper ? c.createWaveShaper() : null;
+  const g = c.createGain(), comp = c.createDynamicsCompressor(), lim = limit && c.createWaveShaper ? c.createWaveShaper() : null;
   g.gain.value = vol;
   g.connect(comp);
-  g.comp = comp; g.lim = lim; g.dest = c.destination;
-  if (lim) { lim.curve = softClipCurve(); lim.oversample = "2x"; }
-  if (lim && limit) comp.connect(lim).connect(c.destination); else comp.connect(c.destination);
+  if (lim) { lim.curve = softClipCurve(); lim.oversample = "2x"; comp.connect(lim).connect(c.destination); } else comp.connect(c.destination);
   return g;
-}
-let limiting = false;
-// The live master's limiter on or off (snd_prerender: the buffers' path has it).
-export function setLimiter(on) {
-  limiting = !!on;
-  if (!out?.comp || !out.lim) return;
-  out.comp.disconnect(); out.lim.disconnect();
-  if (limiting) out.comp.connect(out.lim).connect(out.dest); else out.comp.connect(out.dest);
 }
 export const LIMIT = 0.97;
 export function softClipCurve(n = 2049) {
@@ -43,7 +33,7 @@ export function softClipCurve(n = 2049) {
 export function initAudio() {
   if (ctx) { ctx.resume(); return; }
   ctx = new AudioContext();
-  out = masterChain(ctx, volume, limiting);
+  out = masterChain(ctx, volume, false);
   noiseBuf = makeNoise(ctx);
 }
 function makeNoise(c) {

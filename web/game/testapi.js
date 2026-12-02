@@ -3,7 +3,7 @@
 // it never exists in prod. Every call returns plain JSON; expect*/rateCheck
 // throw on failure, which fails the scenario.
 import { nums } from "../engine/nums.js";
-import { stats as oneShotStats, pendingRenders, voiceCount } from "../gen/synth/oneshot.js";
+import { stats as oneShotStats, pendingRenders, cacheBytes } from "../gen/synth/oneshot.js";
 import { mulberry32 } from "../gen/rng.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { overview } from "./observer.js";
@@ -1107,16 +1107,17 @@ export function installTestApi(g) {
     },
     // tk_4483937f: every shot fired from here on is heard: one fire sound (its
     // recipe's plays, gen/synth/oneshot.js) per shot the arsenal fired.
-    markFireSounds() { gate.fireMark = { shots: g.testCtl.shots, plays: { ...oneShotStats.plays } }; return gate.fireMark; },
-    expectFireSounds(recipe, minShots = 1) {
+    // cached: all of them from the cache (snd_cache: rendered after its first use).
+    markFireSounds() { gate.fireMark = { shots: g.testCtl.shots, plays: { ...oneShotStats.plays }, cached: { ...oneShotStats.cachedBy } }; return gate.fireMark; },
+    expectFireSounds(recipe, minShots = 1, cached = false) {
       const m = gate.fireMark;
       if (!m) throw new Error("expectFireSounds: markFireSounds first");
-      const shots = g.testCtl.shots - m.shots, heard = (oneShotStats.plays[recipe] || 0) - (m.plays[recipe] || 0);
-      if (shots < minShots || heard !== shots) throw new Error(`expectFireSounds: ${shots} shots (want >= ${minShots}), ${heard} ${recipe} sounds heard (audio ${g.audioState?.()})`);
-      return { shots, heard };
+      const shots = g.testCtl.shots - m.shots, heard = (oneShotStats.plays[recipe] || 0) - (m.plays[recipe] || 0), fromCache = (oneShotStats.cachedBy[recipe] || 0) - (m.cached[recipe] || 0);
+      if (shots < minShots || heard !== shots || (cached && fromCache !== shots)) throw new Error(`expectFireSounds: ${shots} shots (want >= ${minShots}), ${heard} ${recipe} sounds heard, ${fromCache} from the cache${cached ? " (want all)" : ""} (audio ${g.audioState?.()})`);
+      return { shots, heard, fromCache };
     },
     // tk_4483937f: a set of every kind of sound, played as the game plays it, under the
-    // page's own audio settings (snd_prerender): each one runs its recipe once (no drop,
+    // page's own audio settings (snd_cache): each one runs its recipe once (no drop,
     // no second copy), starts on time (its first source within 50 ms of currentTime,
     // none scheduled more than 15 ms in the past: building a graph on a 6x
     // throttled page takes a few ms after its recipe read the time), and its
@@ -1160,7 +1161,7 @@ export function installTestApi(g) {
         check("car engine loop", () => s.carEngine({ pan: 0, gain: 0.45, rev: 0.5, boost: 0 }, "buggy"))?.stop();
         check("announcer", () => voice.say(line));
       } finally { protos.forEach((p, i) => { p.start = start0[i]; }); }
-      const peakOf = async (f, secs = 3) => { const b = await core.renderOffline(f, secs, { master: 1, limit: s.prerendering() }); let p = 0; const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); return Math.round(p * 1000) / 1000; };
+      const peakOf = async (f, secs = 3) => { const b = await core.renderOffline(f, secs, { master: 1, limit: false }); let p = 0; const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i])); return Math.round(p * 1000) / 1000; };
       const levels = [...oneShots.map(([name, w, ...args]) => [name, () => w(...args)]), ["three prompt shots at once", () => { for (let i = 0; i < 3; i++) FIRE_SOUND.prompt(sp); }]];
       for (const [name, play] of levels) {
         const peak = await peakOf(play);
@@ -2268,7 +2269,7 @@ export function installTestApi(g) {
         driveSummary: g.testCtl.driveSummary ?? null, // ... and their totals
         sfxPeak: g.testCtl.sfxPeak ?? null, // sfxPeak's last measure
         lateCompiles: g.gfx?.stats?.().lateCompiles ?? null, // WebGPU: pipelines made mid-game (a frame waits on the driver: a spike)
-        oneShots: { ...oneShotStats, pending: pendingRenders(), voices: voiceCount() }, // gen/synth/oneshot.js: buffered/live plays, renders, voices
+        oneShots: { ...oneShotStats, pending: pendingRenders(), cacheBytes: cacheBytes() }, // gen/synth/oneshot.js: cached/live plays, renders (by recipe, max in flight), the cache's bytes
         carAim: g.testCtl.carAim ?? null, // the car front weapon's aim reticle (main.js updateCarReticle): {at, t, hit, item, screen, rayOff, elOff, px}
         chaseCam: g.testCtl.chaseCam ?? { frames: 0, bad: 0 }, // our own chase camera in a car: frames drawn, and those its eye was in or behind a road from the car (cumulative)
         specCam: g.testCtl.specCam ?? null, // the spectators' chase camera on a driver (main.js specCamProbe): {on, up, eye, frames, bad: frames its eye was in or behind a road}

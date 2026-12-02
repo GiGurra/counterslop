@@ -1,0 +1,12 @@
+{
+  "name": "snd_cache from the console (Options -> Audio has the same toggle; tk_76079f44): 1 by default (a sound synthesised on first use and rendered once, later plays from that), 0 synthesises every play, and back",
+  "levels": ["e2e"],
+  "players": { "alice": { "pos": [-26, 0, 0], "yaw": 1.57 } },
+  "script": [
+    { "n": 2, "alice": { "exec": "snd_cache" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"snd_cache\" = \"1\"" } } } },
+    { "n": 2, "alice": { "exec": "snd_cache 0; snd_cache" } },
+    { "expect": { "alice": { "consoleText": { "contains": "\"snd_cache\" = \"0\"" } } } },
+    { "n": 2, "alice": { "exec": "snd_cache 1" } }
+  ]
+}

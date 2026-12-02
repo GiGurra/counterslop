@@ -245,11 +245,28 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
 Audio starts with the first gesture; on a phone a touch only counts as one at
 its end, so `touchend`, `pointerup` and `click` start (resume) it as well as
 `touchstart` (the first tap's start alone left the context suspended). Every
-device gets the default ("interactive") latency and the sounds are synthesised
-as they play, the master bus volume -> compressor (tk_4483937f: ed59f0f's
-"playback" latency on touch scheduled envelopes at a stale currentTime: a
-phone's first shots silent, then garbled). `snd_prerender 1` (Options → Audio)
-is the opt-in: one-shots from buffers rendered when audio starts, a 24-voice
-cap and a soft-clip limiter (gen/synth/oneshot.js). Scenario `touch-fire-sounds`
-(realtime, touch, 6x throttled in CI): one fire sound per shot from the first,
-and testapi `soundCheck` over every kind of sound in both modes.
+device gets the default ("interactive") latency and the old master bus, volume
+-> compressor (tk_4483937f: ed59f0f's "playback" latency on touch scheduled
+envelopes at a stale currentTime: a phone's first shots silent, then garbled).
+
+One-shots are cached on first use (`snd_cache 1`, the default; Options → Audio;
+tk_76079f44, gen/synth/oneshot.js): a sound's first play is synthesised as it
+plays (on time, as before) and asks for one render of it into an
+OfflineAudioContext; later plays are one buffer source (no 10-30 nodes built
+mid-frame). Renders run strictly one at a time, each in an idle slot: several
+first uses at once keep playing live until their turn. Nothing renders that
+hasn't been played (no warm-up at audio start or map load). `snd_cache 0`
+synthesises every play. Trade-offs of the cache: a recipe with randomness keeps
+`variants` renders (3 for shots, impacts, casings, hurt; 4 footsteps) and plays
+live until it has them all, then picks one (less variety than live: the same 3-4
+takes); a pitch factor (impacts, casings) is the buffer's playback rate (its
+length changes with the pitch, as a tape's); a continuous argument is rounded to
+a key (a landing's speed to 3 m/s, a reload's length to 0.05 s); no voice cap.
+Every one-shot cached (all keys and variants, 138 renders) is 8.9 MB at 44.1 kHz
+(mono float32, trailing silence trimmed); a match uses a fraction of it (testapi
+state `oneShots.cacheBytes`, by recipe `oneShots.bytes`).
+
+Scenario `touch-fire-sounds` (realtime, touch, 6x throttled in CI): audio
+starting renders nothing, one fire sound per shot from the first (synthesised),
+the Prompt renders once, the next mag all from the cache, testapi `soundCheck`
+over every kind of sound in both modes. Unit: assets/sounds/phone.test.mjs.
