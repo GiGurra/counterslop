@@ -83,3 +83,43 @@ func TestShardWeighsGPUScenarios(t *testing.T) {
 		}
 	}
 }
+
+// The split's timings maintain themselves (tk_da7702b6): a run's shards
+// read the latest main run's measured times (CI's cache) over the committed
+// sim/timings.json; no cache file: the committed ones alone.
+func TestTimingsForCacheOverCommitted(t *testing.T) {
+	dir := t.TempDir()
+	committed, cache := filepath.Join(dir, "timings.json"), filepath.Join(dir, "cache.json")
+	if err := os.WriteFile(committed, []byte(`{"a": 10, "b": 20}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	secs, src := timingsFor(committed, cache)
+	if secs["a"] != 10 || secs["b"] != 20 || src != committed {
+		t.Fatalf("no cache: %v from %s", secs, src)
+	}
+	if err := os.WriteFile(cache, []byte(`{"b": 35, "c": 5}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	secs, src = timingsFor(committed, cache)
+	if secs["a"] != 10 || secs["b"] != 35 || secs["c"] != 5 || src != cache+" over "+committed {
+		t.Fatalf("cache: %v from %s", secs, src)
+	}
+}
+
+// The ci job's merge: each scenario this run timed is the mean of the last
+// timings and this run's (one run's swing ~30%), a new one this run's alone,
+// one this run didn't time (nightly only) kept. A scenario in two shards'
+// parts, or an expected one in none, is a problem (a split that wasn't the
+// same in every shard).
+func TestMergeTimings(t *testing.T) {
+	prev := map[string]float64{"a": 10, "b": 20, "night": 100}
+	parts := []map[string]float64{{"a": 20}, {"b": 10, "new": 7}}
+	got, problems := mergeTimings(prev, parts, []string{"a", "b", "new"})
+	if len(problems) != 0 || got["a"] != 15 || got["b"] != 15 || got["new"] != 7 || got["night"] != 100 || len(got) != 4 {
+		t.Fatalf("merge: %v %v", got, problems)
+	}
+	_, problems = mergeTimings(prev, []map[string]float64{{"a": 1}, {"a": 2}}, []string{"a", "b"})
+	if len(problems) != 2 {
+		t.Fatalf("a twice and b in none: %v", problems)
+	}
+}

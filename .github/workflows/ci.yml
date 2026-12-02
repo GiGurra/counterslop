@@ -187,16 +187,28 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # The split's seconds per scenario: the latest main run's (the ci job merges
+      # and caches them) over sim/timings.json, so new and changed scenarios
+      # rebalance by themselves. Main's runs are serialised and only a main
+      # push's ci job saves, so every shard of a run restores the same file (the
+      # ci job checks each scenario ran in exactly one shard). Each shard logs
+      # its split and where its timings came from.
+      - uses: actions/cache/restore@v4
+        if: inputs.scope != 'full'
+        with:
+          path: sim-timings.json
+          key: sim-timings-${{ github.run_id }}
+          restore-keys: sim-timings-
       - name: sim smoke
         if: inputs.scope != 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} # the scenario list lives in the Makefile
+        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} TIMINGS=sim-timings.json # the scenario list lives in the Makefile
       - name: sim smoke, delta codec
         if: inputs.scope != 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: make sim-smoke-delta SHARD=${{ matrix.shard }} # writes to out/delta
+        run: make sim-smoke-delta SHARD=${{ matrix.shard }} TIMINGS=sim-timings.json # writes to out/delta
       - name: every scenario (shard ${{ matrix.shard }}), delta codec
         if: inputs.scope == 'full' && matrix.codec == 'delta'
         env:
@@ -320,6 +332,33 @@ jobs:
             ran=1; echo "== $c"; ./simbin -cases-merge cases-$c-*.json || exit 1
           done
           [ $ran = 1 ] || { echo "no cases results"; exit 1; }
+      # The next run's split: every sim shard's measured seconds (json smoke) merged
+      # with the last ones (each scenario's mean: one run swings ~30%), saved for
+      # the next run's sim jobs (main pushes only). Fails if a scenario ran in
+      # two shards or in none (the shards' splits differed).
+      - uses: actions/cache/restore@v4
+        if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
+        with:
+          path: sim-timings.json
+          key: sim-timings-${{ github.run_id }}
+          restore-keys: sim-timings-
+      - uses: actions/download-artifact@v4
+        if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
+        with:
+          pattern: snapshots-*
+          path: shots
+      - name: sim timings for the next run's split
+        if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
+        run: |
+          chmod +x simbin
+          prev=; [ -f sim-timings.json ] && prev="-timings-cache sim-timings.json"
+          ./simbin -timings-merge sim-timings-next.json $prev -expect "$(make -s smoke-list)" shots/*/snapshots/timings.json
+          mv sim-timings-next.json sim-timings.json
+      - uses: actions/cache/save@v4
+        if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
+        with:
+          path: sim-timings.json
+          key: sim-timings-${{ github.run_id }}-${{ github.run_attempt }}
       - name: every job passed
         if: always()
         run: |

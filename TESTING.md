@@ -16,7 +16,7 @@ coverage), test-ai (internal/game's long bot and realtime tests, `^(TestAI|TestR
 tests, `$slowA`/`$slowB` in scripts/coverage.sh, which test skips, in two halves `AI_SHARD` a and b: in one run with the rest the
 package passed go test's 10 minute timeout), cases (lockstep e2e on the delta codec in three shards, `-cases -shard i/n` balanced
 by `sim/case-timings.json`, each writing its part with `-case-results`), sim (the smoke scenarios on the json codec in four
-shards, `-no-shots`, balanced by `sim/timings.json` with WebGPU/ray-traced ones weighed 4.3x, then each shard's quarter of
+shards, `-no-shots`, balanced by the latest main run's measured times over `sim/timings.json` (the ci job merges and caches them: `-timings-merge`; each shard reads them with `-timings-cache` and logs its split), WebGPU/ray-traced ones weighed 4.3x, then each shard's quarter of
 `SMOKE_DELTA` on delta), sim-throttled (the short timing-sensitive scenarios at 6x CPU, and the behaviour diff in the summary)
 and ci (the gate: every job passed, internal/game's coverage floor over test's and test-ai's profiles, `COVERAGE_PART=merge`,
 and the action registry over every cases part, `-cases-merge`; locally `make coverage` runs everything at once). The

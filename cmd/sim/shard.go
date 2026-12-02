@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -10,8 +11,10 @@ import (
 // Sharding the scenarios for parallel CI jobs by how long each takes, so the
 // shards finish together (round-robin put name-tags, rounds and teams, ~2 min
 // each, wherever they fell). sim/timings.json holds seconds per scenario as
-// measured in CI (refresh it from a run's out/snapshots/timings.json); a
-// scenario without a timing counts as defaultScenarioSecs.
+// measured in CI; CI lays the latest main run's measured times over it
+// (-timings-cache: the ci job merges every shard's and caches them,
+// -timings-merge), so the split keeps itself balanced as scenarios come and
+// change. A scenario without a timing counts as defaultScenarioSecs.
 
 const defaultScenarioSecs = 30.0
 
@@ -98,6 +101,69 @@ func shardOf(names []string, i, n int, secs map[string]float64) []string {
 		}
 	}
 	return mine
+}
+
+// timingsFor is the split's seconds per scenario: the committed file's, with
+// cache's over them (CI: the latest main run's measured times, which the ci
+// job merges and caches: the split keeps itself balanced as scenarios are
+// added and change; tk_da7702b6), and where they came from (for the log).
+// No cache file: the committed ones alone.
+func timingsFor(committed, cache string) (map[string]float64, string) {
+	secs := loadTimings(committed)
+	if cache == "" {
+		return secs, committed
+	}
+	if _, err := os.Stat(cache); err != nil {
+		return secs, committed
+	}
+	for k, v := range loadTimings(cache) {
+		secs[k] = v
+	}
+	return secs, cache + " over " + committed
+}
+
+// mergeTimings is the next run's timings: prev with this run's shards'
+// parts over it, each scenario they timed the mean of its last time and
+// this run's (one run's swing ~30%: a mean keeps the split from chasing it),
+// a new one this run's alone; one they didn't time is kept. problems: a
+// scenario in two parts or an expected one in none (the shards' splits
+// differed).
+func mergeTimings(prev map[string]float64, parts []map[string]float64, expect []string) (map[string]float64, []string) {
+	out := map[string]float64{}
+	for k, v := range prev {
+		out[k] = v
+	}
+	seen := map[string]int{}
+	for _, p := range parts {
+		for k, v := range p {
+			seen[k]++
+			if old, ok := prev[k]; ok && old > 0 {
+				v = (old + v) / 2
+			}
+			out[k] = float64(int(v*10+0.5)) / 10
+		}
+	}
+	var problems []string
+	for _, k := range sortedKeys(seen) {
+		if seen[k] > 1 {
+			problems = append(problems, fmt.Sprintf("%s ran in %d shards", k, seen[k]))
+		}
+	}
+	for _, k := range expect {
+		if seen[k] == 0 {
+			problems = append(problems, k+" ran in no shard")
+		}
+	}
+	return out, problems
+}
+
+func sortedKeys(m map[string]int) []string {
+	ks := make([]string, 0, len(m))
+	for k := range m {
+		ks = append(ks, k)
+	}
+	sort.Strings(ks)
+	return ks
 }
 
 // writeTimings saves this run's seconds per scenario (merged into what the

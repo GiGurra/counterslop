@@ -180,24 +180,27 @@ var (
 	diff     = flag.Bool("diff", false, "compare snapshots with golden images and report differences")
 	realtime = flag.Bool("realtime", false, "run every scenario on wall time (no lockstep), as before")
 	// A lockstep run must play the same on a slow machine: -cpu-throttle 6 proves it (CI runs the smoke set so).
-	cpuThrottle = flag.Float64("cpu-throttle", 1, "slow every page's CPU down this many times (Chrome Emulation.setCPUThrottlingRate)")
-	advisory    = flag.Bool("diff-advisory", false, "with -diff: list differing scenarios (job summary) without failing them")
-	update      = flag.Bool("update-golden", false, "copy this run's snapshots into the golden directory")
-	list        = flag.Bool("list", false, "list scenarios and exit")
-	width       = flag.Int("width", 1280, "viewport width")
-	height      = flag.Int("height", 720, "viewport height")
-	tolerant    = flag.Float64("tolerance", 0.01, "max fraction of differing pixels for -diff")
-	cases       = flag.Bool("cases", false, "run sim/cases in lockstep end to end instead of the scenarios (args: case names)")
-	casesDir    = flag.String("cases-dir", "sim/cases", "case directory for -cases")
-	shard       = flag.String("shard", "", "run only shard i/n of the scenarios (e.g. 1/2)")
-	jobs        = flag.Int("j", 4, "parallel workers (each: its own server and browser); realtime scenarios still run one at a time")
-	slowStep    = flag.Duration("slow-step", 2*time.Second, "log every scenario step that takes longer than this (wall time)")
-	noShots     = flag.Bool("no-shots", false, "snapshot steps write only the JSON state (no GPU draw, no PNG); a failed step still gets its fail-<client>.png (CI)")
-	traceDir    = flag.String("trace", "", "with -cases: write each case's per-tick server state to DIR/<case>.jsonl (compare runs: lockstep must repeat bit for bit)")
-	matrixOut   = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
-	caseOut     = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
-	gpuMode     = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
-	casesMerge  = flag.Bool("cases-merge", false, "check the action registry over the -case-results files given as args (every e2e case must be in exactly one), as a whole -cases run does at its end")
+	cpuThrottle  = flag.Float64("cpu-throttle", 1, "slow every page's CPU down this many times (Chrome Emulation.setCPUThrottlingRate)")
+	advisory     = flag.Bool("diff-advisory", false, "with -diff: list differing scenarios (job summary) without failing them")
+	update       = flag.Bool("update-golden", false, "copy this run's snapshots into the golden directory")
+	list         = flag.Bool("list", false, "list scenarios and exit")
+	width        = flag.Int("width", 1280, "viewport width")
+	height       = flag.Int("height", 720, "viewport height")
+	tolerant     = flag.Float64("tolerance", 0.01, "max fraction of differing pixels for -diff")
+	cases        = flag.Bool("cases", false, "run sim/cases in lockstep end to end instead of the scenarios (args: case names)")
+	casesDir     = flag.String("cases-dir", "sim/cases", "case directory for -cases")
+	shard        = flag.String("shard", "", "run only shard i/n of the scenarios (e.g. 1/2)")
+	jobs         = flag.Int("j", 4, "parallel workers (each: its own server and browser); realtime scenarios still run one at a time")
+	slowStep     = flag.Duration("slow-step", 2*time.Second, "log every scenario step that takes longer than this (wall time)")
+	noShots      = flag.Bool("no-shots", false, "snapshot steps write only the JSON state (no GPU draw, no PNG); a failed step still gets its fail-<client>.png (CI)")
+	traceDir     = flag.String("trace", "", "with -cases: write each case's per-tick server state to DIR/<case>.jsonl (compare runs: lockstep must repeat bit for bit)")
+	matrixOut    = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
+	caseOut      = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
+	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
+	timingsCache = flag.String("timings-cache", "", "with -shard: seconds per scenario over sim/timings.json for the split (CI: the latest main run's, from the cache the ci job saves); and the previous timings for -timings-merge")
+	timingsMerge = flag.String("timings-merge", "", "write the next run's timings here: -timings-cache's (if any) merged with the shards' timings.json files given as args (each scenario's mean); fails if a scenario ran in two shards or one of -expect in none")
+	expectNames  = flag.String("expect", "", "with -timings-merge: the scenarios the shards were to run (space-separated)")
+	casesMerge   = flag.Bool("cases-merge", false, "check the action registry over the -case-results files given as args (every e2e case must be in exactly one), as a whole -cases run does at its end")
 )
 
 func main() {
@@ -230,11 +233,34 @@ func main() {
 			names = shardOf(all, i, n, loadTimings(filepath.Join(filepath.Dir(*casesDir), "case-timings.json")))
 			log.Printf("cases shard %d/%d: %s", i, n, strings.Join(names, " "))
 		} else {
-			names = shardOf(names, i, n, weighScenarios(*dir, names, loadTimings(filepath.Join(filepath.Dir(*dir), "timings.json"))))
-			log.Printf("shard %d/%d: %s", i, n, strings.Join(names, " "))
+			secs, src := timingsFor(filepath.Join(filepath.Dir(*dir), "timings.json"), *timingsCache)
+			names = shardOf(names, i, n, weighScenarios(*dir, names, secs))
+			log.Printf("shard %d/%d (timings: %s): %s", i, n, src, strings.Join(names, " "))
 		}
 	}
 
+	if *timingsMerge != "" {
+		prev := map[string]float64{}
+		if *timingsCache != "" {
+			prev = loadTimings(*timingsCache)
+		}
+		var parts []map[string]float64
+		for _, f := range flag.Args() {
+			parts = append(parts, loadTimings(f))
+		}
+		merged, problems := mergeTimings(prev, parts, strings.Fields(*expectNames))
+		for _, p := range problems {
+			log.Printf("FAIL timings merge: %s", p)
+		}
+		if b, err := json.MarshalIndent(merged, "", "  "); err == nil {
+			_ = os.WriteFile(*timingsMerge, append(b, '\n'), 0o644)
+		}
+		log.Printf("timings merge: %d scenarios from %d parts over %d previous -> %s", len(merged), len(parts), len(prev), *timingsMerge)
+		if len(problems) > 0 {
+			os.Exit(1)
+		}
+		return
+	}
 	if *casesMerge {
 		res, reg, byName, problems := mergeCaseResults(flag.Args())
 		failed := len(problems) > 0

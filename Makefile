@@ -1,4 +1,4 @@
-.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta sim-throttled sim-throttled-nightly simdiff coverage
+.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta smoke-list sim-throttled sim-throttled-nightly simdiff coverage
 
 # The CI gate's scenarios (lockstep, see TESTING.md); nightly runs every scenario.
 # Nightly only, for CI time (tk_da7702b6), each with its quick check here: lamp-shadows-rackmount
@@ -45,10 +45,16 @@ SHOTS ?= -no-shots
 J ?= 4
 # The server's snapshot codec (--net-codec): CI runs the smoke set on each.
 NET_CODEC ?= delta
+# TIMINGS=file: seconds per scenario over sim/timings.json for -shard's split (CI: the latest main run's).
+TIMINGS ?=
 
 # The CI subset of sim scenarios (headless Chrome). SHARD=1/4 runs a quarter of them.
 sim-smoke:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+
+# The smoke list, for CI's ci job (every scenario in exactly one shard: -timings-merge -expect).
+smoke-list:
+	@echo $(SMOKE)
 
 # The gate's delta-codec check (CI's sim jobs run the smoke set on json, then their quarter of this
 # on delta, -out out/delta): one scenario of each kind of state the snapshots carry (net faults,
@@ -58,7 +64,7 @@ SMOKE_DELTA = resync-faults prediction grenades mvp1-frames harbor-boat race-pit
 	gpu-drop spawn-overview net-loss tickets-hud
 
 sim-smoke-delta:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec delta -out out/delta $(if $(SHARD),-shard $(SHARD)) $(SMOKE_DELTA)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec delta -out out/delta $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(SMOKE_DELTA)
 
 sim-throttled:
 	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 $(if $(SHARD),-shard $(SHARD)) $(SMOKE_THROTTLED)
