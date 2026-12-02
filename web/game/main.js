@@ -27,7 +27,7 @@ import { listenerFor, spatialize } from "./spatial.js";
 import { effectiveCvars, moveRules } from "./rules.js";
 import { createPredictor, peersFrom, peersAt, coresAhead, placePeers } from "./predict.js";
 import { applyPatches } from "./mappatch.js";
-import { pickTags } from "./tags.js";
+import { pickTags, segPointDist } from "./tags.js";
 import { ropeParts } from "./rope.js";
 import { corpsePose, corpseParts, bodyRests, deathAge, landedBetween } from "./corpse.js";
 import { createNetDebug } from "./netdebug.js";
@@ -39,7 +39,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { TOUCH, createTouchPad, createTilt, lookCounts, gyroTurn } from "../engine/touch.js";
+import { TOUCH, createTouchPad, createTilt, lookCounts, gyroTurn, createAutoFire } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
@@ -1645,9 +1645,38 @@ let lastCmdB = 0;
 const LEAVE_REFUSED = "You can't leave the car during a race";
 const followOn = () => { const v = settings.get().cl_carcam_follow; return v === "on" || (v === "auto" && input.touch); };
 
+// Auto-fire (touch_fire_mode auto; docs/touch.md): the trigger only, never the aim.
+// Is an enemy's hit box (the server's ray test on the pose we see, as a shot
+// predicts its hit) under the crosshair, within touch_autofire_range and the
+// gun's range, with no wall or smoke before it? w: the gun in hand.
+function autoTarget(w) {
+  if (!w || !me || me.dead || me.car || spectating() || !playing() || w.action === "throw" || w.action === "plant") return false;
+  const now = performance.now(), range = Math.min(settings.get().touch_autofire_range, w.range || 0);
+  const eye = eyePos(), fwd = basis(me.yaw, me.pitch, frameOf(me.grav)).fwd;
+  const wall = map ? phys.raycast(eye, fwd, range, moverTime(now, 0))?.t ?? Infinity : Infinity;
+  const smokes = nades.smokeCores();
+  for (const r of alive(seated(remotes.sample(now), now))) {
+    if (r.team === myTeam) continue; // never a teammate, friendly fire or not
+    const h = rayModel(PLAYER, poseOfRemote(r), eye, fwd);
+    if (!h || h.t > range || h.t >= wall) continue;
+    const at = eye.map((v, k) => v + fwd[k] * h.t);
+    if (smokes.some((sm) => segPointDist(eye, at, sm.c) < sm.r)) continue;
+    return true;
+  }
+  return false;
+}
+const autoFire = createAutoFire();
+function autoFireStep() {
+  const v = settings.get();
+  if (!input.touch || v.touch_fire_mode !== "auto" || touchDrive) { touchPad.autoFire(false); autoFire.reset(); return; }
+  const w = WEAPONS[arsenal.slots[arsenal.cur]?.id];
+  touchPad.autoFire(autoFire.step(autoTarget(w), performance.now(), { delay: v.touch_autofire_delay, auto: w?.action === "auto" }));
+}
+
 // Sample input into one command (engine/cmd.js has the shape; game/controls.js builds it).
 // frozen (round freeze time) also rides on the command for the prediction: it holds the drink's countdown (Go HoldBoost).
 const buildCmd = () => {
+  autoFireStep(); // touch auto-fire holds or lets go of the trigger for this command
   const frozen = rounds.frozen(), cmd = Object.assign(controls.buildCmd({ play: inPlay(), me, seq: ++cmdSeq, dt: simDt, frozen }), { frozen });
   touchPad.sent(); // a touch press waiting for the next command goes down (JUMP from a toggled DUCK)
   if (editor.active) cmd.b &= ~(BTN.FIRE | BTN.ALT | BTN.USE | BTN.HOOK | BTN.SCOPE | BTN.RELOAD); // the editor has the buttons: we only fly

@@ -734,8 +734,16 @@ export function mountHud(el, actions) {
           <${Num} k="touch_sensitivity" v=${v.touch_sensitivity} /></div>
         <div class="row" data-k="touch_fire_mode fire shoot tap double"><span>Fire</span>
           <select class="touch-fire-mode" value=${v.touch_fire_mode} onChange=${(e) => set("touch_fire_mode", e.target.value)}>
-            <option value="tap">Tap anywhere (double tap and hold on the look side)</option><option value="button">FIRE button only</option>
+            <option value="tap">Tap anywhere (double tap and hold on the look side)</option><option value="button">FIRE button only</option><option value="auto">Auto (fires while the crosshair is on an enemy)</option>
           </select></div>
+        ${v.touch_fire_mode === "auto" && html`
+        <div class="row" data-k="touch_autofire_range auto fire range distance"><span>Auto-fire range (m)</span>
+          <input type="range" class="touch-autofire-range" min="5" max="200" step="1" value=${v.touch_autofire_range} onInput=${(e) => set("touch_autofire_range", e.target.value)} />
+          <${Num} k="touch_autofire_range" v=${v.touch_autofire_range} /></div>
+        <div class="row" data-k="touch_autofire_delay auto fire delay"><span>Auto-fire delay (ms)</span>
+          <input type="range" class="touch-autofire-delay" min="0" max="500" step="10" value=${v.touch_autofire_delay} onInput=${(e) => set("touch_autofire_delay", e.target.value)} />
+          <${Num} k="touch_autofire_delay" v=${v.touch_autofire_delay} /></div>
+        <div class="hint">Auto-fire pulls the trigger only: you aim. Walls and smoke stop it, teammates never.</div>`}
         <div class="row" data-k="touch_layout layout move buttons customise customize edit"><span>Button layout</span>
           ${s.touch && s.screen === "ingame" ? html`<button type="button" class="secondary touch-edit-layout" onClick=${() => actions.touchEdit()}>EDIT LAYOUT</button>`
             : html`<span class="hint">in a match, with touch controls on</span>`}

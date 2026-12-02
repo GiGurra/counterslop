@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt, TAP, tapGesture, parseLayout, layoutText, orientOf, placeButton } from "./touch.js";
+import { stickDirs, stickCmds, lookCounts, createTouchPad, TOUCH, DRIVE, pedalCmds, slideSteer, screenRoll, createTilt, TAP, tapGesture, parseLayout, layoutText, orientOf, placeButton, createAutoFire } from "./touch.js";
 
 test("stick: dead zone, 8 directions like WASD, a light push walks", () => {
   assert.deepEqual(stickDirs(0, 0, 60), { f: 0, r: 0, walk: false, mag: 0 });
@@ -392,4 +392,34 @@ test("long press: a quick tap or a finger slid off only switches", () => {
   pad.down(3, 400, 370, { cmd: "reload", mode: "tap" }); wait(TAP.long); pad.sent(); // no long on it
   assert.deepEqual(log, ["tap slot2", "tap slot2", "tap reload"]);
   assert.deepEqual(longs, []);
+});
+
+test("auto-fire: on target the delay first, then held (automatic) or pressed every other command (semi)", () => {
+  const a = createAutoFire(), o = { delay: 100, auto: true };
+  assert.equal(a.step(false, 0, o), false);
+  assert.equal(a.step(true, 10, o), false, "the delay starts");
+  assert.equal(a.step(true, 109, o), false);
+  assert.equal(a.step(true, 110, o), true, "rested 100 ms: fire");
+  assert.equal(a.step(true, 500, o), true, "held");
+  assert.equal(a.step(false, 510, o), false, "off target: let go at once");
+  assert.equal(a.step(true, 520, o), false, "back on: the delay again");
+  const semi = createAutoFire(), so = { delay: 0, auto: false };
+  assert.deepEqual([1, 2, 3, 4].map((t) => semi.step(true, t, so)), [true, false, true, false], "a press each other command");
+  semi.reset();
+  assert.equal(semi.step(true, 9, so), true, "reset: pressed afresh");
+});
+
+test("pad.autoFire: a source of +attack alongside the fingers", () => {
+  const { pad, log } = rig();
+  pad.autoFire(true); pad.autoFire(true);
+  assert.deepEqual(log, ["down +attack"]);
+  assert.equal(pad.autoFiring(), true);
+  pad.down(1, 700, 300, { cmd: "+attack", aim: true }); // FIRE too: still one hold
+  pad.autoFire(false);
+  assert.deepEqual(log, ["down +attack"], "the finger still holds it");
+  pad.up(1);
+  assert.deepEqual(log, ["down +attack", "up +attack"]);
+  pad.autoFire(true); pad.reset();
+  assert.deepEqual(log.slice(2), ["down +attack", "up +attack"], "reset lets go");
+  assert.equal(pad.autoFiring(), false);
 });

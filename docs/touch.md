@@ -68,6 +68,16 @@ Dedicated Button, CoD Mobile's Simple / Advanced):
   accident. The FIRE button lights while it fires (it is the same
   `Touch:+attack`), and FIRE still works.
 - `button`: only the FIRE button fires (as before).
+- `auto` (opt-in: it's a competitive game): it fires by itself while the
+  crosshair is on an enemy's hit box (main.js `autoTarget`: the server's ray
+  test on the pose we see, as a shot predicts its hit; no wall (`phys.raycast`)
+  or smoke core before it, never a teammate), within `touch_autofire_range`
+  (default 40 m, and the gun's range) after `touch_autofire_delay` ms on
+  target (default 100). The trigger only, no aim assist: the server checks
+  each shot as any other. An automatic gun holds the trigger; semi, burst and
+  bolt guns are pressed every other command (`createAutoFire`); grenades and
+  The Big Diff never. It is another source of `+attack` in the pad
+  (`autoFire`), so FIRE still works beside it.
 
 A **left FIRE** (`touch_fire_left`, off by default: Options → Controls → Touch,
 PUBG Mobile's layout): a second FIRE on the left edge under the radar, the
@@ -197,6 +207,8 @@ shadows, lamp shadows only where the map flags them, no lamp shadows of players.
   holds, no hint)
   (`deviceMotion` in testapi). The testapi state's `touch` has what the layer
   holds and shows (`captured`: the touch capture, `aimHint`: the hint's text), `touch.overflow` the panels that don't fit the screen.
+- `touch-autofire`: auto picked in Options; out of range nothing, in range it
+  fires after the delay, off target it lets go, a dead target too.
 - `touch-drop`: SWAP on de_slop's Code Review, a long press on the slot drops
   it (not at 200 ms), a quick tap doesn't.
 - `touch-drive`: the drive layout on rc_infinite_loop and rc_ci_pipeline:

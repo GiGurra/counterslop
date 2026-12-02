@@ -126,6 +126,7 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
   let stick = null; // {id, ox, oy, x, y, cmds}: the stick being pushed (drawn by the UI)
   let tiltR = 0; // the tilt's steer (tilt mode)
   let lastTap = null; // {x, y, t}: the last quick tap on the look half (the double tap's first)
+  let autoHeld = false; // auto-fire (touch_fire_mode auto) holds the trigger
   // A finger's commands follow it (a pedal, an arrow): what it holds now swaps for cmds.
   function follow(f, cmds) {
     for (const c of f.cmds) if (!cmds.includes(c)) up(c);
@@ -234,8 +235,15 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
         down(w.cmd);
       }
     },
+    // Auto-fire's trigger (createAutoFire, main.js each command): a source of +attack like a finger.
+    autoFire(on) {
+      if (on === autoHeld) return;
+      autoHeld = on;
+      if (on) down("+attack"); else up("+attack");
+    },
     // Every finger lifted and every toggle off (the controls hide: a menu opened).
     reset() {
+      pad.autoFire(false);
       for (const id of [...fingers.keys()]) pad.up(id);
       waiting.length = 0;
       for (const c of [...toggled]) { toggled.delete(c); up(c); }
@@ -261,6 +269,7 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
     toggled: (cmd) => toggled.has(cmd),
     // Whether a double tap's finger holds the trigger (the layer lights a ring there).
     tapFiring: () => [...fingers.values()].some((f) => f.fire),
+    autoFiring: () => autoHeld,
     held: () => [...held.keys()],
   };
   return pad;
@@ -361,4 +370,26 @@ export const orientOf = (w, h) => (w >= h ? "L" : "P");
 export function placeButton(x, y, bw, bh, w, h) {
   const cx = Math.min(w - bw / 2, Math.max(bw / 2, x)), cy = Math.min(h - bh / 2, Math.max(bh / 2, y));
   return [Math.round((cx / w) * 1000) / 1000, Math.round((cy / h) * 1000) / 1000];
+}
+
+// Auto-fire (touch_fire_mode auto, the trigger only: no aim assist; the server
+// checks every shot as any other): fed once per command whether an enemy's
+// hit box is under the crosshair (main.js autoTarget) and the time, it says
+// whether the trigger is held. On target `delay` ms first; an automatic
+// weapon then holds it, a semi-automatic, burst or bolt one is pressed and
+// let go on alternate commands (each press a shot, as tapping the button).
+// Off target lets go at once and the delay starts over.
+export function createAutoFire() {
+  let since = null, pulse = false;
+  return {
+    step(on, t, { delay = 0, auto = true } = {}) {
+      if (!on) { since = null; pulse = false; return false; }
+      if (since === null || t < since) since = t;
+      if (t - since < delay) return false;
+      if (auto) return true;
+      pulse = !pulse;
+      return pulse;
+    },
+    reset() { since = null; pulse = false; },
+  };
 }

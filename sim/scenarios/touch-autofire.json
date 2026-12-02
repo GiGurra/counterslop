@@ -1,0 +1,289 @@
+{
+ "description": "Touch auto-fire (touch_fire_mode auto, picked in Options with its range and delay; phone 844x390): alice looks at bob 12 m ahead: with the range at 10 m nothing fires; at 40 m it holds the trigger after the delay (not yet at 66 ms, firing by 260 ms) and bob is hit; her crosshair off him lets go at once; back on, it fires until he is dead and then lets go: the trigger only, she aims",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "touch": true,
+ "steps": [
+  {
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_respawn 0; mp_freezetime 0; mp_round_restart_delay 30; mp_warmup_end"
+   ]
+  },
+  {
+   "wait": 600
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "give prompt; slot1"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      0
+     ],
+     "yaw": 3.1416,
+     "pitch": -0.04
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -14,
+      0,
+      12
+     ],
+     "yaw": 0
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-fire-mode",
+    "auto"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-autofire-range",
+    "10"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".touch-autofire-delay",
+    "100"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.touch_fire_mode": "auto",
+     "settings.touch_autofire_range": 10,
+     "settings.touch_autofire_delay": 100
+    }
+   ]
+  },
+  {
+   "snapshot": "touch-autofire-options",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.ammo": 30,
+     "touch.autoFiring": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "touch_autofire_range 40"
+   ]
+  },
+  {
+   "step": 4
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.ammo": 30,
+     "touch.autoFiring": false
+    }
+   ]
+  },
+  {
+   "step": 12
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.autoFiring": true,
+     "touch.held": "+attack",
+     "hud.ammo": [
+      "<",
+      30
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "touch-autofire",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.hp": [
+      "<",
+      100
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "yaw": 3.6
+    }
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.autoFiring": false,
+     "touch.held": ""
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "yaw": 3.1416
+    }
+   ]
+  },
+  {
+   "step": 90
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.hp": 0
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.autoFiring": false,
+     "touch.held": ""
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "touch_fire_mode tap; touch_autofire_range 40"
+   ]
+  }
+ ]
+}
