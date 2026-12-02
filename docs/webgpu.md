@@ -300,13 +300,13 @@ Read:
 - WebGPU's sun shadow pass is 25-50 % cheaper than WebGL's, and its main pass about level.
   What it had over WebGL was two passes: the viewmodel's own (loading and storing the 4x
   MSAA target) and the copy to the canvas. Both are gone (f104bd6): the viewmodel is drawn in
-  the main pass (`VM_DEPTH`), a plain frame resolves into the canvas. WebGPU is now 4-15 %
-  under WebGL in GPU time here.
+  the main pass (`VM_DEPTH`), a plain frame resolves into the canvas. WebGPU is now 6-15 % under WebGL in GPU time here
+  (37 % on de_slop c1, where one of the two WebGL runs drifted: 2.22 and 3.54).
 - WebGL's totals leave out its MSAA resolve and present: `r_aa auto` is the canvas's own
   MSAA there, which the browser resolves outside the page's timers. WebGPU's include them
   (in the main pass). Compare like for like with `r_aa msaa4_fxaa` or `fxaa` on both.
-- Left: the lamps (WebGPU +0.04-0.06 ms: the static tiles copied into the live pool by a
-  draw, `DEPTH_COPY_FS`, where GL blits). Not worth a change on its own.
+- Left: the lamps (WebGPU +0.04-0.06 ms; likely the static tiles copied into the live pool
+  by a draw, `DEPTH_COPY_FS`, where GL blits: not measured apart). Not worth a change on its own.
 - Measuring on an APU: the GPU shares its power and memory bus with the CPU; under a
   loaded CPU (load ~30) the main pass drifted 1.5 -> 11 ms within one run while the shadow
   pass held. Bench on a quiet machine, alternate the builds, and keep each scenario's
