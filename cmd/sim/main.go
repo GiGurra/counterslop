@@ -487,6 +487,10 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 					}
 					mu.Lock()
 					took[n] = time.Since(t0).Seconds() // wall: report
+					// Each as it ends: a shard its job's timeout cuts short still
+					// reports what it ran (the nightly's split learns from it).
+					_ = os.MkdirAll(*outDir, 0o755)
+					writeTimings(filepath.Join(*outDir, "timings.json"), map[string]float64{n: took[n]})
 					if err != nil {
 						failed++
 					}

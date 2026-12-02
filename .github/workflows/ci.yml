@@ -166,7 +166,9 @@ jobs:
   # ~10 min of software GL.
   sim:
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs.scope == 'full' && 35 || 10 }}
+    # full: 90 min (every scenario with screenshots in 3 shards a codec; at 35 min
+    # all 6 timed out with ~100 scenarios unrun, 12-02): more time, not more shards.
+    timeout-minutes: ${{ inputs.scope == 'full' && 90 || 10 }}
     permissions:
       contents: read
       actions: read # the full scope downloads the last nightly's snapshots
@@ -206,11 +208,10 @@ jobs:
       # ci job checks each scenario ran in exactly one shard). Each shard logs
       # its split and where its timings came from.
       - uses: actions/cache/restore@v4
-        if: inputs.scope != 'full'
         with:
           path: sim-timings.json
-          key: sim-timings-${{ github.run_id }}
-          restore-keys: sim-timings-
+          key: sim-timings-${{ inputs.scope == 'full' && 'full' || 'gate' }}-${{ github.run_id }}
+          restore-keys: sim-timings-${{ inputs.scope == 'full' && 'full' || 'gate' }}-
       - name: sim smoke
         if: inputs.scope != 'full'
         env:
@@ -239,7 +240,7 @@ jobs:
         if: inputs.scope == 'full' && matrix.codec == 'delta'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -no-shots -net-codec delta
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -timings-cache sim-timings.json -no-shots -net-codec delta
       - name: baseline (previous nightly's snapshots)
         if: inputs.scope == 'full' && matrix.codec == 'json'
         env:
@@ -259,7 +260,7 @@ jobs:
         if: inputs.scope == 'full' && matrix.codec == 'json'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -timings-cache sim-timings.json -diff -diff-advisory -golden baseline
       - name: snapshots
         if: always()
         uses: actions/upload-artifact@v4
@@ -350,8 +351,8 @@ jobs:
         if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
         with:
           path: sim-timings.json
-          key: sim-timings-${{ github.run_id }}
-          restore-keys: sim-timings-
+          key: sim-timings-gate-${{ github.run_id }}
+          restore-keys: sim-timings-gate-
       - uses: actions/download-artifact@v4
         if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
         with:
@@ -368,7 +369,38 @@ jobs:
         if: always() && needs.sim.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' && inputs.scope != 'full'
         with:
           path: sim-timings.json
-          key: sim-timings-${{ github.run_id }}-${{ github.run_attempt }}
+          key: sim-timings-gate-${{ github.run_id }}-${{ github.run_attempt }}
+      # The nightly's own (every scenario, with screenshots: slower than the
+      # gate's): whatever its json shards timed, even shards a timeout cut short
+      # (cmd/sim writes each scenario's time as it ends), so the next nightly's
+      # split learns from this one. No completeness check: a cut shard ran part.
+      - uses: actions/setup-go@v5
+        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache/restore@v4
+        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        with:
+          path: sim-timings-full.json
+          key: sim-timings-full-${{ github.run_id }}
+          restore-keys: sim-timings-full-
+      - uses: actions/download-artifact@v4
+        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        with:
+          pattern: snapshots-nightly-[0-9]*
+          path: nightly
+      - name: nightly sim timings for the next nightly's split
+        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        run: |
+          prev=; [ -f sim-timings-full.json ] && prev="-timings-cache sim-timings-full.json"
+          ls nightly/*/snapshots/timings.json >/dev/null 2>&1 || { echo "no nightly timings"; exit 0; }
+          go run ./cmd/sim -timings-merge sim-timings-next.json $prev nightly/*/snapshots/timings.json
+          mv sim-timings-next.json sim-timings-full.json
+      - uses: actions/cache/save@v4
+        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main' && hashFiles('sim-timings-full.json') != ''
+        with:
+          path: sim-timings-full.json
+          key: sim-timings-full-${{ github.run_id }}-${{ github.run_attempt }}
       - name: every job passed
         if: always()
         run: |
