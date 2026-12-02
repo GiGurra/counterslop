@@ -88,6 +88,7 @@ import { RaySolid, FaceNormal, DeckWorld, MoverOffset, QRot, BoxTree, MoveRules_
 import { roadHulls } from "../engine/roadmesh.js";
 import { createRadar } from "./radar.js";
 import { createDebris } from "./debris.js";
+import { createCasingCasters } from "./casingcast.js";
 import { buildAction, nextAttempt, bustURL } from "./build.js";
 import { hitSeed, slopBurst, stepBurst, burstSize, relAngle, flinch, vignette, vignetteCss, lowHpEdge, VIGNETTE_S, FLINCH_S } from "./hitfx.js";
 import { deathCaption } from "../ui/deathcaption.js";
@@ -977,6 +978,7 @@ const boats = createBoats({ start: (sp) => sfx.outboard(sp), spatial: (p) => spa
 const seated = (list, now) => boats.seat(cars.seat(list, now), now);
 const radar = createRadar();
 // Bullet holes and casings for the round, with their sounds (anyone's, near us).
+const casingCasters = createCasingCasters(); // r_casing_shadow_dist / _max: the casings that cast
 const debris = createDebris({
   sfx, spatial: (p) => spatial(p), listener: () => ears()?.pos ?? null, cfg: () => settings.get(),
   boxes: () => (map ? phys.solids(moverTime(performance.now(), 0)) : []), raycast: (o, d, maxT) => phys.raycast(o, d, maxT), // casings bounce on the steps we see
@@ -2287,7 +2289,9 @@ function render(now, alpha, latch, dt = 0) {
   if (viewmodel && !scoped && rounds.state?.gpus?.some((g) => g.st === "carried" && g.by === handId)) overlay.push(...gpuHandParts(eye, yaw, pitch, viewmodel, time));
   if (!testCtl.camera) eye = rounds.shakeEye(eye);
   prof.end();
-  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: viewFov, far: camFar, haze: camHaze, latch, players: shown.map((r) => r.p), marks: debris.marks, dynNow: flashClock,
+  const castMarks = casingCasters.pick(debris.marks, eye, { dist: +settings.get().r_casing_shadow_dist, max: +settings.get().r_casing_shadow_max });
+  if (TEST) testCtl.casingCasters = castMarks?.bits?.count ?? 0; // r_casing_shadow_dist / _max: how many cast
+  gfx.frame({ eye, yaw, pitch, frame, time, solids, sky: skyAt(map, eye), overlay, fov: viewFov, far: camFar, haze: camHaze, latch, players: shown.map((r) => r.p), marks: debris.marks, shadowMarks: castMarks, dynNow: flashClock,
     moverTime: moverTime(now, alpha), noGL: TEST && testCtl.noGL });
   gfxCam = { eye, yaw, pitch, frame, fov: viewFov };
   if (!(TEST && testCtl.noGL)) gfxDrawn();

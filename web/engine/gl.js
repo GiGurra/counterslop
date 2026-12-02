@@ -970,7 +970,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     passEnd();
-    const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
+    const cast = f.shadowMarks || f.marks, casings = opts.casingShadows && cast?.bits ? cast : null; // r_casing_shadows: into every shadow (shadowMarks: those within r_casing_shadow_dist / _max)
     inst.resetDepth();
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapVao ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];

@@ -816,7 +816,14 @@ export function mountHud(el, actions) {
           <span class="num">${v.r_pattern_sharpness}%</span></div>
         ${check("r_decals", "Bullet holes")}
         ${check("r_casings", "Ejected casings")}
-        <label class="row check" data-k="r_casing_shadows casings shadows" title="Casings cast into every shadow: the sun's, the lamps', the muzzle and fire lights', the ray tracer's (costs a draw per shadow map)"><input type="checkbox" class="casing-shadows" checked=${!!v.r_casing_shadows} disabled=${!+v.r_casings} onChange=${(e) => set("r_casing_shadows", e.target.checked)} /> Casing shadows</label>`)}
+        <label class="row check" data-k="r_casing_shadows casings shadows" title="Casings cast into every shadow: the sun's, the lamps', the muzzle and fire lights', the ray tracer's (costs a draw per shadow map)"><input type="checkbox" class="casing-shadows" checked=${!!v.r_casing_shadows} disabled=${!+v.r_casings} onChange=${(e) => set("r_casing_shadows", e.target.checked)} /> Casing shadows</label>
+        ${!!v.r_casing_shadows && !!+v.r_casings && html`
+        <div class="row" data-k="r_casing_shadow_dist casings shadows distance"><span>Casing shadows: within</span>
+          <input type="range" class="casing-shadow-dist" min="0" max="100" step="5" value=${v.r_casing_shadow_dist} onInput=${(e) => set("r_casing_shadow_dist", e.target.value)} />
+          <span class="num">${+v.r_casing_shadow_dist ? `${v.r_casing_shadow_dist} m` : "any"}</span></div>
+        <div class="row" data-k="r_casing_shadow_max casings shadows count nearest"><span>Casing shadows: nearest</span>
+          <input type="range" class="casing-shadow-max" min="0" max="512" step="8" value=${v.r_casing_shadow_max} onInput=${(e) => set("r_casing_shadow_max", e.target.value)} />
+          <span class="num">${+v.r_casing_shadow_max || "all"}</span></div>`}`)}
       ${sec("Renderer", html`
         <div class="row" data-k="r_renderer webgpu"><span>Renderer</span>
           <select class="renderer" value=${v.r_renderer} onChange=${(e) => set("r_renderer", e.target.value)}>

@@ -1016,7 +1016,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (rt.map && rt.accel !== sWant) { const keep = rt.prog; rtSetMap(rt.map, sWant); rt.prog = keep; } // r_pt_accel changed
     rtTargets(w, h, P?.mode === "contact", P?.mode === DENOISE);
     const t0 = performance.now();
-    const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch, opts.casingShadows ? f.marks : null, dWant);
+    const dyn = buildDynamic(f, rt.movers, kindIndex, rt.scratch, opts.casingShadows ? f.shadowMarks || f.marks : null, dWant);
     rt.dNodes = storageFor(rt.dNodes, dyn.nodes.length ? dyn.nodes : new Float32Array(8));
     rt.dPrims = storageFor(rt.dPrims, dyn.prims.subarray(0, Math.max(4, dyn.floats)));
     rt.dynMs = performance.now() - t0;
@@ -1253,7 +1253,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     lg.cull(f.eye, vp);
     fl.update(f.dynNow, f.eye);
     prof.end();
-    const casings = opts.casingShadows && f.marks?.bits ? f.marks : null; // r_casing_shadows: into every shadow
+    const cast = f.shadowMarks || f.marks, casings = opts.casingShadows && cast?.bits ? cast : null; // r_casing_shadows: into every shadow (shadowMarks: those within r_casing_shadow_dist / _max)
     bitDepth.draws = bitDepth.casings = 0;
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapB ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];

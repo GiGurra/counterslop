@@ -1,5 +1,5 @@
 {
- "description": "Casing shadows (r_casing_shadows, default on) on WebGPU (r_renderer webgpu): the same views off then on: a rifle spray onto de_slop's floor in the sun (3 cascades: a casing is ~2 cm) and a round's worth (512) from above; on gs_megabyte in the server room under bob's muzzle light (its cube) over his spray, then 512 under the narrow spot lamp at (0, 4.3, -6) (its static tile bakes again with the casings; the wide ceiling panels' tiles are ~40 cm a texel on the floor: too coarse for a casing), far and close; then Options → Video's checkbox",
+ "description": "Casing shadows (r_casing_shadows, default on) on WebGPU (r_renderer webgpu): the same views off then on: a rifle spray onto de_slop's floor in the sun (3 cascades: a casing is ~2 cm) and a round's worth (512) from above; on gs_megabyte in the server room under bob's muzzle light (its cube) over his spray, then 512 under the narrow spot lamp at (0, 4.3, -6) (its static tile bakes again with the casings; the wide ceiling panels' tiles are ~40 cm a texel on the floor: too coarse for a casing), far and close; then Options → Video's checkbox Limits (r_casing_shadow_dist / _max, Options -> Video sliders shown with casing shadows on): of the 512 by the lamp only the nearest 32 cast, then those within 5 m; drawing keeps all 512.",
  "clients": [
   "alice",
   "bob"
@@ -692,6 +692,108 @@
   },
   {
    "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "casingCasters": 512
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_max 32"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "casingCasters": 32,
+     "gfx.casingShadows": true
+    }
+   ]
+  },
+  {
+   "snapshot": "lamp-512-nearest-32",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_max 0; r_casing_shadow_dist 5"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "draw": true,
+   "client": "alice"
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "casingCasters": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "casingCasters": [
+      "<",
+      512
+     ]
+    }
+   ]
+  },
+  {
+   "snapshot": "lamp-512-within-5m",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_dist 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "casingCasters": 512
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "camera",
    "args": [
     {
@@ -775,6 +877,58 @@
    "args": [
     ".casing-shadows",
     "1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadow-dist",
+    10
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadow-max",
+    64
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_casing_shadow_dist": 10,
+     "settings.r_casing_shadow_max": 64
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadow-dist",
+    0
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".casing-shadow-max",
+    0
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_casing_shadow_dist": 0,
+     "settings.r_casing_shadow_max": 0
+    }
    ]
   },
   {

@@ -1,5 +1,5 @@
 {
- "description": "Cost of casing shadows (r_casing_shadows): a round's worth of casings (512, lying still) profiled with the option off then on: de_slop in the sun (3 cascades: an instanced draw each), gs_megabyte under its spot lamp (static tiles: no cost while the casings lie still); then flashBench (4 muzzle lights with cube shadows: the casings drawn into each face) off then on, both maps. The profile tables go to the run's profile.md. Headless is SwiftShader: compare within a run, never across machines",
+ "description": "Cost of casing shadows (r_casing_shadows): a round's worth of casings (512, lying still) profiled with the option off then on: de_slop in the sun (3 cascades: an instanced draw each; also with only the nearest 64 / those within 10 m casting: r_casing_shadow_max / _dist), gs_megabyte under its spot lamp (static tiles: no cost while the casings lie still); then flashBench (4 muzzle lights with cube shadows: the casings drawn into each face) off then on, both maps. The profile tables go to the run's profile.md. Headless is SwiftShader: compare within a run, never across machines",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "profiles and benches under software rendering (SwiftShader): a frame of gs_megabyte takes ~1 s on a CI runner; slow, not stuck",
@@ -110,6 +110,53 @@
     {
      "label": "de_slop sun c3, 512 casings, casing shadows on"
     }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_max 64"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    10,
+    {
+     "label": "de_slop sun c3, 512 casings, casing shadows on, the nearest 64 cast (r_casing_shadow_max 64)"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_max 0; r_casing_shadow_dist 10"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    10,
+    {
+     "label": "de_slop sun c3, 512 casings, casing shadows on, within 10 m cast (r_casing_shadow_dist 10)"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_casing_shadow_dist 0"
    ]
   },
   {
@@ -294,8 +341,10 @@
    "args": [
     {
      "prof.log.0.frames": 30,
-     "prof.log.3.frames": 30,
-     "debris.casings": 512
+     "debris.casings": 512,
+     "prof.log.2.frames": 10,
+     "prof.log.3.frames": 10,
+     "prof.log.5.frames": 30
     }
    ]
   },
