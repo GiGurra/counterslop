@@ -842,7 +842,9 @@ function onServerMsg(m) {
       if (m.v === myId && me) {
         me.dead = true; hud.set({ hp: 0 });
         // Death cam: freeze on the killer, then follow a teammate until the respawn.
-        observer.died({ killer: m.k === myId ? 0 : m.k, eye: eyePos(), yaw: me.yaw, pitch: me.pitch, weapon: m.w, team: myTeam });
+        // A fall (a pit): from back and above, looking at the blast (segfault.js), not from inside it.
+        const fall = pit ? fallCam(me.pos, me.yaw) : null;
+        observer.died({ killer: m.k === myId ? 0 : m.k, eye: fall?.eye ?? eyePos(), yaw: me.yaw, pitch: fall?.pitch ?? me.pitch, weapon: m.w, team: myTeam });
       }
       if (m.v === myId) { announcer.onDeath(); hurtHits.length = 0; } // ends the spree; no red edge on the death cam
       if (m.k === myId && m.v !== myId) sfx.killConfirm(!!m.hs); // our kill, confirmed
@@ -958,6 +960,13 @@ const arsenal = createArsenal({ net, hud, zoomMode: () => settings.get().zoom_mo
 const observer = createObserver({ raycast: (o, d, maxT) => phys.raycast(o, d, maxT), tilt: (pos, air) => tiltRoad(pos, air) });
 const nades = createNades({ sfx, spatial, myId: () => myId, light: (f) => fxLight(f) });
 const carGear = createCarGear({ sfx, spatial, light: (f) => fxLight(f), own: (by) => !!by && by === myId });
+// The death cam after a fall: FALL_CAM[0] m back along the look and FALL_CAM[1] m up
+// from the feet, pitched down at the blast's middle.
+const FALL_CAM = [14, 12];
+function fallCam(p, yaw) {
+  const [back, up] = FALL_CAM;
+  return { eye: [p[0] + Math.sin(yaw) * back, p[1] + up, p[2] + Math.cos(yaw) * back], pitch: -Math.atan2(up - 1, back) };
+}
 // A fall out of the map: the body (and its car) gone in a blast (segfault.js): from the state's db, or the event.
 const segfault = createSegfault({ sfx, spatial, light: (f) => fxLight(f), reduceFlash: () => settings.get().cl_reduce_flash,
   bodyParts: (r) => { const q = r.team ? r : roster?.find((x) => x.id === r.id); return q ? playerParts({ id: q.id, team: q.team, p: r.p, yaw: q.yaw || 0, pitch: 0, rgb: hexRgb(q.color), time: 0, crouch: 0 }) : []; } });

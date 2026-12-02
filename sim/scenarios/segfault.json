@@ -1,5 +1,5 @@
 {
- "description": "Falling out of the map is a segfault (tk_c7ed8e52): alice drives a buggy off the east edge of rc_infinite_loop's start straight into the void; her car and body go up in a blast where she falls (segfault.js: core, shockwave ring, glitch pixels, her body's parts flung out, the car's wreck fireball; light, sound), seen by her and by bob; the car is no longer sent (7 of 8) and no corpse is drawn, during and after. Then on foot into de_serverless's void: the same blast, no corpse (WebGL)",
+ "description": "Falling out of the map is a segfault (tk_c7ed8e52): alice drives a buggy off the east edge of rc_infinite_loop's start straight into the void; her car and body go up in a blast where she falls (segfault.js: core, shockwave ring, glitch pixels, her body's parts flung out, the car's wreck fireball; light, sound), seen by her (the death cam pulled back and up, looking at it) and by bob 30 m off; the car is no longer sent (7 of 8) and no corpse is drawn, during and after. Then on foot into de_serverless's void: the same blast, no corpse (WebGL)",
  "clients": [
   "alice",
   "bob"
@@ -156,12 +156,12 @@
    "args": [
     {
      "eye": [
-      36,
-      30,
-      14
+      40,
+      38,
+      22
      ],
-     "yaw": 0.7,
-     "pitch": -0.44
+     "yaw": 0.62,
+     "pitch": -0.55
     }
    ]
   },
@@ -176,7 +176,7 @@
    ]
   },
   {
-   "step": 30
+   "step": 38
   },
   {
    "client": "bob",
@@ -209,7 +209,17 @@
    ]
   },
   {
-   "step": 200
+   "step": 15
+  },
+  {
+   "snapshot": "segfault-car-mid",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 260
   },
   {
    "client": "bob",
@@ -281,11 +291,11 @@
     {
      "eye": [
       30,
-      -38,
-      58
+      -35,
+      66
      ],
      "yaw": 0,
-     "pitch": -0.55
+     "pitch": -0.53
     }
    ]
   },
@@ -335,7 +345,17 @@
    ]
   },
   {
-   "step": 200
+   "step": 15
+  },
+  {
+   "snapshot": "segfault-void-mid",
+   "clients": [
+    "alice",
+    "bob"
+   ]
+  },
+  {
+   "step": 260
   },
   {
    "client": "bob",

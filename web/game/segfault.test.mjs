@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createSegfault, segfaultParts, SEG_TIME, FRESH_S } from "./segfault.js";
+import { createSegfault, segfaultParts, SEG_TIME, FRESH_S, CAR_SIZE } from "./segfault.js";
 import { translate } from "../engine/math.js";
 
 const body = [{ m: translate(0, 1.5, 0), color: [1, 0, 0], emit: 0 }, { m: translate(0.3, 0.5, 0), color: [0, 1, 0], emit: 0 }];
@@ -51,4 +51,10 @@ test("the debris flies out from the blast and shrinks away; cl_reduce_flash dims
   const core = (reduce) => segfaultParts([0, 0, 0], 0.1, [], reduce).find((p) => p.kind === "core");
   assert.ok(core(true).emit < core(false).emit && core(true).m[0] < core(false).m[0]);
   assert.deepEqual(segfaultParts([0, 0, 0], SEG_TIME + 0.1, body), []);
+  assert.ok(segfaultParts([0, 0, 0], 0.05).some((p) => p.kind === "flash"), "a flash");
+  assert.ok(!segfaultParts([0, 0, 0], 0.05, [], true).some((p) => p.kind === "flash"), "no flash with cl_reduce_flash");
+  const ball = (size) => { const m = segfaultParts([0, 0, 0], 0.4, [], false, size).find((p) => p.kind === "core").m; return Math.hypot(m[0], m[1], m[2]); };
+  assert.ok(ball(CAR_SIZE) > ball(1) * 1.5, "a car's fireball is bigger than a body's");
+  assert.ok(ball(1) > 3, "a body's fireball's core reads from afar (m across; its lumps reach further)");
+  for (const k of ["spark", "smoke", "ring", "lump"]) assert.ok(segfaultParts([0, 0, 0], 0.5).some((p) => p.kind === k), k);
 });
