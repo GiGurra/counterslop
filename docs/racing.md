@@ -153,7 +153,10 @@ players' clock, between the snapshots around the tick drawn, each seated
 remote at its car's seat as drawn: the car is its driver's frame, physics.md
 "Frames of reference"; ours at its predicted pose; the HUD's state). Shots are
 traced against the cars where the shooter saw them (lag compensation rewinds
-the cars as it does the players: `History.CarsAt`). The placeholder box models are
+the cars as it does the players: `History.CarsAt`), each driver in the seat of
+its car as rewound (`shotPosesAt`: at any speed, where the client draws it), and
+so is the Linter Beam (hitscan; rockets, orbs and the rear items fly and lie in
+the present, as grenades do). The placeholder box models are
 `web/assets/models/car.js` (body, cockpit, wheels that steer, spin and ride their
 suspension; the tank's tracks scroll; the hovercraft's skirt and fan). The chase
 camera (`cl_carcam 1`, the default) sits behind and over the car looking where

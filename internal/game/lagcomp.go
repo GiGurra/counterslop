@@ -5,6 +5,8 @@ import (
 	"math"
 	"sort"
 	"strconv"
+
+	"github.com/gigurra/counterslop/internal/sim"
 )
 
 // Lag compensation ("favour the shooter"). Clients draw other players
@@ -35,6 +37,10 @@ type carPose struct {
 	Vel              Vec3 // as sent (mm): the other cars' discs carry it (sim.CarDisc VX, VZ), lerped as cars.js carAt
 	Yaw, Pitch, Roll float64
 	Q                [4]float64 // a stunt car's orientation (zero: none; CarQOf)
+	D                int        // its driver (0: none), as sent
+	// Boarding: its driver changed between the two snapshots it is rewound
+	// between (getting in or out: not in the seat all the way; cars.js carAt).
+	Boarding bool
 }
 
 // framePos is a rider's frame (1-based mover) and its place in it, as sent.
@@ -178,7 +184,7 @@ func (h *History) CarsAt(t float64) map[int]carPose {
 			out[id] = cb
 			continue
 		}
-		p := carPose{Yaw: lerpAngle(ca.Yaw, cb.Yaw, k), Pitch: lerpAngle(ca.Pitch, cb.Pitch, k), Roll: lerpAngle(ca.Roll, cb.Roll, k), Q: cb.Q} // q: the later one's (as cars.js carAt draws it)
+		p := carPose{Yaw: lerpAngle(ca.Yaw, cb.Yaw, k), Pitch: lerpAngle(ca.Pitch, cb.Pitch, k), Roll: lerpAngle(ca.Roll, cb.Roll, k), Q: cb.Q, D: cb.D, Boarding: ca.D != cb.D} // q: the later one's (as cars.js carAt draws it)
 		for j := range 3 {
 			p.Pos[j] = ca.Pos[j] + float64((cb.Pos[j]-ca.Pos[j])*k)
 			p.Vel[j] = ca.Vel[j] + float64((cb.Vel[j]-ca.Vel[j])*k)
@@ -285,6 +291,7 @@ func (s *Server) recordHistory() {
 					p.Q[i] = math.Round(c.sim.Q[i]*1e4) / 1e4
 				}
 			}
+			p.D = c.Driver
 			cars[c.ID] = p
 		}
 		s.history.frames[len(s.history.frames)-1].cars = cars
@@ -312,6 +319,42 @@ func (s *Server) posesAt(vt, ft float64) map[int]PoseState {
 		return nil
 	}
 	return s.history.AtIn(t, s.placeAt(ft))
+}
+
+// shotPosesAt is posesAt for a shot: the drivers in the seats of their cars
+// as rewound (seatRewound), where the shooter's client draws them and traces
+// its own shots (cars.js seat). Bodies bumping into each other (peersOf)
+// keep posesAt's: the client's predictor has them unseated (predict.js peersAt).
+func (s *Server) shotPosesAt(vt, ft float64) map[int]PoseState {
+	out := s.posesAt(vt, ft)
+	if out != nil {
+		s.seatRewound(out, s.history.CarsAt(s.rewindTick(vt)))
+	}
+	return out
+}
+
+// seatRewound puts each driver of poses in the seat of its car as rewound
+// (cars), as the client draws a seated remote (cars.js seat: CarSeatWorld of
+// its car as drawn; a stunt car's orientation turns the body): the car is
+// its driver's frame, so a driver at any speed is where its car is, not a
+// teleport over the players' teleportSpeed (tk_bd220dea). Not while getting
+// in or out (Boarding).
+func (s *Server) seatRewound(poses map[int]PoseState, cars map[int]carPose) {
+	for id, cp := range cars {
+		ps, ok := poses[cp.D]
+		if cp.D == 0 || cp.Boarding || !ok {
+			continue
+		}
+		c := s.carByID(id)
+		if c == nil {
+			continue
+		}
+		ps.Pos = Vec3(sim.CarSeatWorld(c.spec, &sim.Car{Pos: sim.Vec3(cp.Pos), Yaw: cp.Yaw, Pitch: cp.Pitch, Roll: cp.Roll, Q: cp.Q}))
+		if seatedIn(cp.Q) {
+			ps.Q = cp.Q
+		}
+		poses[cp.D] = ps
+	}
 }
 
 // carsAt is the cars to trace a shot against: the history at vt (where the

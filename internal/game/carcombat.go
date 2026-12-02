@@ -226,7 +226,7 @@ func (s *Server) carWeapons(p *Player, car *Car, c Cmd) {
 	if fi := CarItemOf(cs.front); fi != nil && fi.Kind != "ram" && c.B&BtnCarFront != 0 && cs.fn > 0 && p.cmdTicks >= cs.nextFront {
 		cs.fn--
 		cs.nextFront = p.cmdTicks + Ticks(fi.Interval)
-		s.fireFront(p, car, fi)
+		s.fireFront(p, car, fi, c)
 	}
 	if ri := CarItemOf(cs.rear); ri != nil && c.B&BtnCarRear != 0 && p.lastCmd.B&BtnCarRear == 0 && cs.rn > 0 && p.cmdTicks >= cs.nextRear {
 		cs.rn--
@@ -239,11 +239,11 @@ func (s *Server) carWeapons(p *Player, car *Car, c Cmd) {
 func carNose(c *Car) (Vec3, Vec3) { return CarNose(c.spec, &c.sim) }
 
 // fireFront fires front item it of p's car.
-func (s *Server) fireFront(p *Player, car *Car, it *CarItem) {
+func (s *Server) fireFront(p *Player, car *Car, it *CarItem, c Cmd) {
 	o, d := carNose(car)
 	switch it.Kind {
-	case "beam":
-		t, hitCar, hitP := s.carRay(o, d, it.Range, car, p)
+	case "beam": // hitscan: the cars and players where p saw them (c's view tick), as bullets
+		t, hitCar, hitP := s.carRayAt(o, d, it.Range, car, p, s.carsAt(c.VT), s.shotPosesAt(c.VT, p.cmdTime(c.Seq)))
 		end := Vec3{o[0] + d[0]*t, o[1] + d[1]*t, o[2] + d[2]*t}
 		if hitCar != nil {
 			s.damageCar(hitCar, it.Damage, p, it.ID)
@@ -324,6 +324,12 @@ func inCarBox(c *Car, q Vec3, m float64) bool {
 // (but skip) and the players (but the shooter by). Returns how far it got and
 // what it hit (a car or a player; neither: a wall or nothing).
 func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64, *Car, *Player) {
+	return s.carRayAt(o, d, max, skip, by, nil, nil)
+}
+
+// carRayAt is carRay against the cars and players rewound (Server.carsAt,
+// posesAt: where a shooter saw them; nil, or one not in them: where it is now).
+func (s *Server) carRayAt(o, d Vec3, max float64, skip *Car, by *Player, cars map[int]carPose, poses map[int]PoseState) (float64, *Car, *Player) {
 	lo, hi := MapBounds(s.Map.Boxes)
 	best := CarShotWorld(s.simWorld(), s.Map.Boxes, lo, hi, o, d, max)
 	var hc *Car
@@ -332,7 +338,11 @@ func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64,
 		if c == skip || c.out() {
 			continue
 		}
-		if t := carRayT(c, o, d); t < best {
+		at, ok := cars[c.ID]
+		if !ok {
+			at = carPoseOf(c)
+		}
+		if t := carRayTAt(c, at, o, d); t < best {
 			best, hc = t, c
 		}
 	}
@@ -340,7 +350,11 @@ func (s *Server) carRay(o, d Vec3, max float64, skip *Car, by *Player) (float64,
 		if q == by || q.Dead || !q.ready || q.Team == content.Spectator || q.body == nil {
 			continue
 		}
-		if _, t, ok := RayModel(&PlayerModel, s.poseOf(q, s.poseTime()), o, d); ok && t < best {
+		ps, ok := poses[q.ID]
+		if !ok {
+			ps = s.poseOf(q, s.poseTime())
+		}
+		if _, t, ok := RayModel(&PlayerModel, ps, o, d); ok && t < best {
 			best, hc, hp = t, nil, q
 		}
 	}

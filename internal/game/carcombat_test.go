@@ -258,6 +258,64 @@ func TestBulletsOnACarRewound(t *testing.T) {
 	}
 }
 
+// A driver rewound between two snapshots sits in the seat of its car as
+// rewound, as the client draws it (cars.js seat: CarSeatWorld of the car as
+// drawn), at any speed: at 40 m/s (0.4 m a tick, over the players'
+// teleportSpeed) the driver read as a teleport and jumped to the later
+// snapshot's pose, up to a tick off the car it sits in (tk_bd220dea).
+func TestDriverRewoundInTheSeatAtSpeed(t *testing.T) {
+	s, _, a, now := raceServer(t, "2")
+	goRace(t, s, now)
+	c := carAt(s, a, sim.Vec3{0, 0, 12}, west)
+	s.history = History{}
+	s.recordHistory()
+	seen := float64(s.tick)
+	for range 3 {
+		s.tick++
+		carAt(s, a, sim.Vec3{c.sim.Pos[0] - 0.4, 0, 12}, west)
+		s.recordHistory()
+	}
+	at := seen + 1.5
+	car := s.carsAt(at)[c.ID]
+	want := sim.CarSeatWorld(c.spec, &sim.Car{Pos: sim.Vec3(car.Pos), Yaw: car.Yaw, Pitch: car.Pitch, Roll: car.Roll, Q: car.Q})
+	got := s.shotPosesAt(at, 0)[a.ID].Pos
+	if math.Abs(car.Pos[0]+0.6) > 1e-9 {
+		t.Fatalf("the car rewound to x %.3f, want -0.6", car.Pos[0])
+	}
+	for i := range 3 {
+		if math.Abs(got[i]-want[i]) > 1e-9 {
+			t.Fatalf("the driver rewound at %v, want its car's seat %v", got, want)
+		}
+	}
+}
+
+// The Linter Beam (hitscan) traces the cars and players where its driver
+// saw them (the view tick of the command that fired it), as bullets do: a
+// beam at a passing car as drawn hits it (tk_bd220dea).
+func TestCarBeamRewound(t *testing.T) {
+	s, v, a, now := raceServer(t, "2")
+	goRace(t, s, now)
+	carAt(s, v, sim.Vec3{20, 0, 12}, west)
+	c := carAt(s, a, sim.Vec3{0, 0, 12}, west)
+	s.history = History{}
+	s.recordHistory()
+	seen := float64(s.tick)
+	for range 20 { // bob slides south out of the beam's way: 4 m in 0.2 s
+		s.tick++
+		carAt(s, a, sim.Vec3{0, 0, c.sim.Pos[2] + 0.2}, west)
+		s.recordHistory()
+	}
+	it := CarItemOf("linter_beam")
+	s.fireFront(v, s.carByID(v.car), it, Cmd{})
+	if c.sim.HP != c.MaxHP {
+		t.Fatalf("a beam where the car was, not rewound: car %d/%d", c.sim.HP, c.MaxHP)
+	}
+	s.fireFront(v, s.carByID(v.car), it, Cmd{VT: seen, Seq: v.lastQueued})
+	if c.sim.HP != c.MaxHP-int(it.Damage) {
+		t.Fatalf("a beam at the car as seen: car %d/%d, want %d", c.sim.HP, c.MaxHP, c.MaxHP-int(it.Damage))
+	}
+}
+
 // At 0 HP the car is wrecked and its driver dies, killed by whoever did it;
 // out of a race the wreck goes home repaired after carWreckSecs.
 func TestCarWreck(t *testing.T) {

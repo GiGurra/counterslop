@@ -343,7 +343,7 @@ func TestRocketCarriesCarSpeedInLoop(t *testing.T) {
 		if math.Abs(up[1]) > 0.3 || i%5 != 0 { // up (or down) a loop's side
 			continue
 		}
-		s.fireFront(p, car, it)
+		s.fireFront(p, car, it, Cmd{})
 		g := s.gear[len(s.gear)-1]
 		along := g.Vel[0]*fw[0] + g.Vel[1]*fw[1] + g.Vel[2]*fw[2]
 		cv := car.sim.Vel[0]*fw[0] + car.sim.Vel[1]*fw[1] + car.sim.Vel[2]*fw[2]
