@@ -193,6 +193,9 @@ type Pilot struct {
 	// pickup just off it); the caller sets it each step.
 	Via   road.Vec3
 	ViaOn bool
+	// Off: m beside the line it steers for (+ to the line's right; a car
+	// alongside: it keeps its side), the caller sets it each step.
+	Off float64
 }
 
 // airAhead: how far ahead (s) the pilot looks for the slope it lands on.
@@ -234,6 +237,10 @@ func (p *Pilot) Input(sp *sim.CarSpec, c *sim.Car, top float64) (sim.CarInput, f
 		j = n
 	}
 	q := l.F[j].P
+	if p.Off != 0 {
+		r := l.F[j].R
+		q = road.Vec3{q[0] + float64(p.Off*r[0]), q[1] + float64(p.Off*r[1]), q[2] + float64(p.Off*r[2])}
+	}
 	if p.ViaOn {
 		q = p.Via
 	}

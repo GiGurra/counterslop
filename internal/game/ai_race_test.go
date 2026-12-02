@@ -246,3 +246,68 @@ func TestRaceLinePlace(t *testing.T) {
 		t.Fatal("a line with nothing to drive through")
 	}
 }
+
+// Off the grid the bots keep their side while a car is alongside: no two
+// grid neighbours steer for the line together and meet side by side (on
+// rc_merge_train the push spun one round into the pit-lane rail; tk_d22a77b0).
+// For the first 8 s after GO no two bots' cars come within raceTestGap of
+// each other, and every bot's heading stays within 1.2 rad of the line's.
+// Peaceful: this is the driving (a car shot to a wreck beside the line is
+// another matter).
+func TestBotsKeepTheirSideOffTheGrid(t *testing.T) {
+	const raceTestGap = 3.2 // m between two cars' centres: ~a car's width and a metre
+	names := raceMaps()
+	sort.Strings(names)
+	for _, name := range names {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			worst, when := map[int]float64{}, map[int]float64{}
+			near, nearAt, nearPair := math.Inf(1), 0.0, [2]int{}
+			live := 0
+			botRace(t, name, 2, "1", 12, func(s *Server, _ []*Player) { s.aiPeace = true }, func(s *Server) {
+				if !s.raceLive() {
+					return
+				}
+				if live++; live > 8*SimHz {
+					return
+				}
+				var driven []*Car
+				for _, c := range s.cars {
+					p := s.players[c.Driver]
+					if p == nil || p.ai == nil || c.HP <= 0 {
+						continue
+					}
+					driven = append(driven, c)
+					if !p.ai.race.pl.Known || p.ai.race.pl.L == nil || len(p.ai.race.pl.L.F) == 0 {
+						continue
+					}
+					f := p.ai.race.pl.L.F[p.ai.race.pl.I]
+					if f.U[1] < 0.9 {
+						continue // a loop, a wall ride: the heading in the ground plane means nothing there
+					}
+					hx, hz := sim.BoatHeading(c.sim.Yaw)
+					d := math.Acos(math.Max(-1, math.Min(1, (hx*f.F[0]+hz*f.F[2])/math.Max(1e-9, math.Hypot(f.F[0], f.F[2])))))
+					if d > worst[c.ID] {
+						worst[c.ID], when[c.ID] = d, float64(live)/SimHz
+					}
+				}
+				for i, a := range driven {
+					for _, b := range driven[i+1:] {
+						if d := math.Hypot(a.sim.Pos[0]-b.sim.Pos[0], a.sim.Pos[2]-b.sim.Pos[2]); d < near && math.Abs(a.sim.Pos[1]-b.sim.Pos[1]) < 2 {
+							near, nearAt, nearPair = d, float64(live)/SimHz, [2]int{a.ID, b.ID}
+						}
+					}
+				}
+			})
+			t.Logf("closest: cars %v %.2f m apart %.1f s after GO", nearPair, near, nearAt)
+			if near < raceTestGap {
+				t.Errorf("cars %v came %.2f m apart %.1f s after GO (want >= %.1f)", nearPair, near, nearAt, raceTestGap)
+			}
+			for id, d := range worst {
+				if d > 1.2 {
+					t.Errorf("car %d turned %.2f rad off the line %.1f s after GO", id, d, when[id])
+				}
+			}
+		})
+	}
+}

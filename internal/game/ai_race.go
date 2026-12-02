@@ -34,6 +34,8 @@ type aiRace struct {
 	steer float64
 	pl    pilot.Pilot // its pilot (internal/pilot) and the line it drives
 	plKey string
+	side  float64 // -1 left of the line, +1 right: the side it keeps while a car is alongside (raceKeepSide)
+	sideT int     // ticks it keeps it still
 }
 
 // raceLine is a map's racing line sampled every raceLineStep m along a
@@ -207,9 +209,14 @@ func (s *Server) aiRace(p *Player) Cmd {
 	hx, hz := sim.BoatHeading(sc.Yaw)
 	q, ok := s.raceDetour(p, car, l, rs.i, pos, hx, hz) // a pickup worth it, just off the line ahead: through it
 	rs.pl.Via, rs.pl.ViaOn = road.Vec3(q), ok
+	off, yield := s.raceKeepSide(car, rs)
+	rs.pl.Off = off
 	top := car.spec.TopSpeed * raceSkill[s.aiDifficulty()]
 	in, vt := rs.pl.Input(car.spec, sc, top)
 	thr, steer := in.Throttle, in.Steer
+	if yield && thr > raceYieldThr {
+		thr = raceYieldThr // alongside, behind: it gives way
+	}
 	speed := CarSpeedOf(sc) // its own (up a loop's side the ground-plane speed is near 0: not stuck)
 
 	// Stuck: barely moving with the throttle on: back off, steering the other way.
@@ -504,4 +511,73 @@ func (s *Server) pickupWorth(p *Player, car *Car, kind string) bool {
 		return fn+rn < full
 	}
 	return true
+}
+
+const (
+	raceSideAlong  = 7.0   // m ahead or behind along the line: a car this near is alongside
+	raceSideAcross = 9.0   // and this near across it (grid rows: 6-8 m)
+	raceSideMin    = 1.0   // m across: nearer, it is in front or behind, not beside
+	raceSideOff    = 2.2   // m from the line it keeps its side at
+	raceSideHold   = SimHz // ticks it keeps its side after the car is gone
+	raceSideLook   = 15.0  // m ahead its side of the line must be clear of walls
+	raceYieldThr   = 0.3   // the throttle of the one that gives way
+)
+
+// raceKeepSide is the offset from the line (+ right) car's bot steers for,
+// and whether it gives way: with another car alongside it keeps the side of
+// the line it is on, and the one further back (the higher car id on a dead
+// heat) lifts until the other is clear ahead, so the pair becomes a queue
+// (grid neighbours both steering for the line met side by side and one spun;
+// two identical cars kept side by side met at the first corner;
+// tk_d22a77b0). It keeps its side raceSideHold after, then the line again.
+// No offset where that side of the line ahead is a wall.
+func (s *Server) raceKeepSide(car *Car, rs *aiRace) (float64, bool) {
+	l := rs.pl.L
+	if l == nil || len(l.F) < 2 || !rs.pl.Known {
+		return 0, false
+	}
+	f := l.F[rs.pl.I]
+	pos := Vec3(car.sim.Pos)
+	yield := false
+	for _, o := range s.cars {
+		if o == car || o.HP <= 0 {
+			continue // a wreck rolls on, nobody steers it
+		}
+		d := Vec3{o.sim.Pos[0] - pos[0], o.sim.Pos[1] - pos[1], o.sim.Pos[2] - pos[2]}
+		if math.Abs(d[1]) > 3 {
+			continue // a deck above or below
+		}
+		along := float64(d[0]*f.F[0]) + float64(d[1]*f.F[1]) + float64(d[2]*f.F[2])
+		across := float64(d[0]*f.R[0]) + float64(d[1]*f.R[1]) + float64(d[2]*f.R[2])
+		if math.Abs(along) > raceSideAlong || math.Abs(across) > raceSideAcross || math.Abs(across) < raceSideMin {
+			continue
+		}
+		if rs.sideT == 0 {
+			rs.side = -math.Copysign(1, across) // the other car's right: this one keeps left
+		}
+		rs.sideT = raceSideHold
+		if along > 0.3 || along > -0.3 && o.ID < car.ID {
+			yield = true
+		}
+	}
+	if rs.sideT == 0 {
+		return 0, false
+	}
+	rs.sideT--
+	off := rs.side * raceSideOff
+	j := rs.pl.I
+	for k, walked := 0, 0.0; k < len(l.F) && walked < raceSideLook; k++ {
+		n := (j + 1) % len(l.F)
+		if !l.Closed && n == 0 {
+			break
+		}
+		walked += math.Abs(l.F[n].S - l.F[j].S)
+		j = n
+	}
+	q := l.F[j]
+	at := Vec3{q.P[0] + float64(off*q.R[0]), q.P[1] + float64(off*q.R[1]), q.P[2] + float64(off*q.R[2])}
+	if !s.segmentClear(pos, at, float64(car.spec.Size[0]/2)+raceDetourClear) {
+		return 0, yield
+	}
+	return off, yield
 }
