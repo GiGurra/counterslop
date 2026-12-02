@@ -47,7 +47,7 @@ export function createPhysics() {
     // One command (move axes f, r, buttons b) of the driver s of car c of type
     // spec (internal/game car_shared.go DriveStep): the car steps (cars: the
     // other cars' discs), the driver sits in it.
-    drive(spec, c, s, f, r, b, cars, dt) { DriveStep(world, spec, c, s, f, r, b, cars, dt); },
+    drive(spec, c, s, f, r, b, cars, dt, t = 0) { world.t = t; DriveStep(world, spec, c, s, f, r, b, cars, dt); }, // t: the command's time on the movers' clock (a car on a lift)
     // Out of car c (E): over its seat on its roof, moving with it; on foot from here.
     leaveCar(spec, c, s) { CarLeave(spec, c, s); },
     // One command of a rider of boat b in seat (internal/game ride_shared.go):

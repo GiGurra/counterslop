@@ -275,6 +275,7 @@ func (s *Server) tickCars(dt float64) {
 		return
 	}
 	w := s.simWorld()
+	w.T = s.moverClock() // the movers where they are (a car on a lift: carried; internal/sim carmovers.go)
 	for _, c := range s.cars {
 		c.Driver = 0
 	}

@@ -1,0 +1,16 @@
+{
+ "name": "Cars ride movers (internal/sim carmovers.go, tk_bae47ca7): on pk_happy_path, alice's buggy (car 1) is parked on staging's first lift (5 x 4 m, x 177..182, its top at y 21 at the bottom; up 3 m and down again every 6 s) and nobody touches the keys: the lift carries it up to y 24 and back down, the car standing on its wheels on it the whole way and never sliding off. Server and predictor agree every tick.",
+ "levels": ["go", "js", "e2e"],
+ "map": "pk_happy_path",
+ "players": {
+  "alice": { "team": "vibe", "pos": [179.5, 21, 3], "yaw": -1.5708, "cur": "melee", "car": 1, "carAt": { "pos": [179.5, 21, 0], "yaw": -1.5708 } }
+ },
+ "script": [
+  { "n": 50 },
+  { "expect": { "alice": { "car": 1, "carPos": [{ "min": 179.3, "max": 179.7 }, { "min": 20.9, "max": 24.1 }, { "min": -0.2, "max": 0.2 }], "carGround": true } } },
+  { "n": 250 },
+  { "expect": { "alice": { "car": 1, "carPos": [{ "min": 179.3, "max": 179.7 }, { "min": 23.8, "max": 24.1 }, { "min": -0.2, "max": 0.2 }], "carGround": true } } },
+  { "n": 300 },
+  { "expect": { "alice": { "car": 1, "carPos": [{ "min": 179.3, "max": 179.7 }, { "min": 20.9, "max": 21.2 }, { "min": -0.2, "max": 0.2 }], "carGround": true } } }
+ ]
+}

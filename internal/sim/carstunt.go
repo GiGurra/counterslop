@@ -169,8 +169,13 @@ func (w *World) stepCarStunt(sp *CarSpec, c *Car, in CarInput, dt float64) {
 	w.carNear(sp, c, dt)
 	for i := range carSub {
 		w.st = w.T + float64(float64(i+1)*h) // the movers' clock at the sub-step's end (carried zones), as a body's step
+		if len(w.Movers) > 0 {
+			w.carMovers(sp, c, w.T+float64(float64(i)*h), w.st) // standing on one: carried (carmovers.go)
+		}
+		w.carH = h
 		w.stuntStep(sp, c, in, h)
 	}
+	w.dyn, w.cur = w.dyn[:0], w.cur[:0]
 	w.clearNear()
 	carAngles(c)
 	_, up, _ := CarAxes(c)
@@ -666,6 +671,17 @@ func clamp01(x float64) float64 { return math.Max(0, math.Min(1, x)) }
 // road's curve there (K, 0 off a road), its boost pad (Hull.Boost, 0 none;
 // negative: a capped pad's, Hull.BoostCap) and whether it met one.
 func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float64, bool) {
+	t, n, k, bst, ok := w.stuntRayMap(o, d, maxT)
+	if len(w.cur) > 0 { // the movers' boxes (carmovers.go): ground too
+		if tm, nm, hit := w.rayMovers(o, d, t); hit {
+			return tm, nm, 0, 0, true
+		}
+	}
+	return t, n, k, bst, ok
+}
+
+// stuntRayMap is stuntRay against the map alone (its boxes and hulls).
+func (w *World) stuntRayMap(o, d Vec3, maxT float64) (float64, Vec3, float64, float64, bool) {
 	t, bi, n := w.rayBoxes(o, d, maxT)
 	best, bn, bk, bb, ok := maxT, n, 0.0, 0.0, bi >= 0
 	if ok {
@@ -713,6 +729,23 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 	hw, hl := float64(sp.Size[0]/2), float64(sp.Size[2]/2)
 	comY := float64(sp.Size[1] * carComY)
 	lift := float64(math.Max(0, hl-float64(sp.Wheelbase/2)) * carApproach) // the floor's ends over its middle
+	// The movers' boxes first, all twelve points, then the map's: a mover
+	// shoves the car up to a wall, never into it (carmovers.go).
+	passes := 1
+	if len(w.cur) > 0 {
+		passes = 2
+	}
+	for pass := range passes {
+		w.carMv = passes == 2 && pass == 0
+		w.bodyPairs(sp, c, &b, hw, hl, lift, comY)
+	}
+	w.carMv = false
+	w.stuntCars(sp, c, &b, comY)
+}
+
+// bodyPairs pushes car c's twelve body points out of what they are in
+// (bodyPoint), a mirrored pair at a time.
+func (w *World) bodyPairs(sp *CarSpec, c *Car, b *carRigid, hw, hl, lift, comY float64) {
 	// A mirrored pair at a time (k, k+1: left and right), each point from the
 	// same state, then both together (as the axles' wheels: one after the other,
 	// the left one's push lifted the car before the right one's was worked out,
@@ -723,7 +756,7 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 		var hit [2]bool
 		for s := range 2 {
 			c.Pos, c.Vel, c.W = p0, v0, w0
-			w.bodyPoint(sp, c, &b, k0+s, hw, hl, lift, comY)
+			w.bodyPoint(sp, c, b, k0+s, hw, hl, lift, comY)
 			dp[s], dv[s], dw[s] = vAdd(c.Pos, p0, -1), vAdd(c.Vel, v0, -1), vAdd(c.W, w0, -1)
 			hit[s] = dp[s][0] != 0 || dp[s][1] != 0 || dp[s][2] != 0 // a push moved it
 		}
@@ -736,7 +769,6 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 		}
 		c.Pos, c.Vel, c.W = vAdd(p0, vAdd(dp[0], dp[1], 1), k), vAdd(v0, vAdd(dv[0], dv[1], 1), k), vAdd(w0, vAdd(dw[0], dw[1], 1), k)
 	}
-	w.stuntCars(sp, c, &b, comY)
 }
 
 // bodyPoint pushes the car out of the hulls and boxes its body's point k
@@ -760,6 +792,10 @@ func (w *World) bodyPoint(sp *CarSpec, c *Car, b *carRigid, k int, hw, hl, lift,
 		sy = sp.Ride
 	}
 	pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
+	if w.carMv {
+		w.bodyMovers(c, b, &pt, comY, w.carH)
+		return
+	}
 	w.bodyHulls(c, b, &pt, comY)
 	w.bodyBoxes(c, b, &pt, comY)
 }

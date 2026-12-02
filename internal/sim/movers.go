@@ -267,41 +267,10 @@ func (w *World) movers(s *Body, t0, t1 float64) {
 		wp = FromFrame(w.fg, s.Pos)
 	}
 	for i := range w.Movers {
-		m := &w.Movers[i]
 		if w.fg == GravDown && !w.nearMover(i, s) || w.fg != GravDown && !w.nearMoverTurned(i, wp, s.H) {
 			continue
 		}
-		if m.Kind == content.MoverEscalator {
-			k := t0 * m.Speed / m.Run
-			p := k - math.Floor(k)
-			du := (t1 - t0) * m.Speed / m.Run
-			up := float64(m.Up)
-			// -2 .. n: one tread more each end, so the flight is covered at t1 too.
-			for j := -2; j <= treads(m); j++ {
-				u0 := float64(j) + p
-				u1 := u0 + du
-				var d solid
-				d.On0 = treadBox(m, u0, &d.B0)
-				d.On1 = treadBox(m, u1, &d.B1)
-				if !d.On0 && !d.On1 {
-					continue
-				}
-				d.D[m.Axis] = float64(up * float64(du*m.Run))
-				d.D[1] = treadTop(m, u1) - treadTop(m, u0)
-				d.Esc = true
-				w.dyn = append(w.dyn, d)
-			}
-		} else {
-			var d solid
-			o0, o1 := MoverOffset(m, t0), MoverOffset(m, t1)
-			offsetBox(m, o0, &d.B0)
-			offsetBox(m, o1, &d.B1)
-			d.On0, d.On1 = !hidden(m, t0), !hidden(m, t1)
-			for a := range 3 {
-				d.D[a] = d.B1.Min[a] - d.B0.Min[a]
-			}
-			w.dyn = append(w.dyn, d)
-		}
+		w.addMover(i, t0, t1)
 	}
 	if w.fg != GravDown {
 		for i := range w.dyn {
@@ -481,4 +450,42 @@ func DrawnMoverBoxes(movers []content.Mover, t float64) []content.Box {
 		}
 	}
 	return out
+}
+
+// addMover adds mover i's solids from t0 to t1 to w.dyn (an escalator's
+// treads; a slide's or a path's box): what a body (movers) or a car
+// (carMovers) near it meets in a sub-step.
+func (w *World) addMover(i int, t0, t1 float64) {
+	m := &w.Movers[i]
+	if m.Kind == content.MoverEscalator {
+		k := t0 * m.Speed / m.Run
+		p := k - math.Floor(k)
+		du := (t1 - t0) * m.Speed / m.Run
+		up := float64(m.Up)
+		// -2 .. n: one tread more each end, so the flight is covered at t1 too.
+		for j := -2; j <= treads(m); j++ {
+			u0 := float64(j) + p
+			u1 := u0 + du
+			var d solid
+			d.On0 = treadBox(m, u0, &d.B0)
+			d.On1 = treadBox(m, u1, &d.B1)
+			if !d.On0 && !d.On1 {
+				continue
+			}
+			d.D[m.Axis] = float64(up * float64(du*m.Run))
+			d.D[1] = treadTop(m, u1) - treadTop(m, u0)
+			d.Esc = true
+			w.dyn = append(w.dyn, d)
+		}
+	} else {
+		var d solid
+		o0, o1 := MoverOffset(m, t0), MoverOffset(m, t1)
+		offsetBox(m, o0, &d.B0)
+		offsetBox(m, o1, &d.B1)
+		d.On0, d.On1 = !hidden(m, t0), !hidden(m, t1)
+		for a := range 3 {
+			d.D[a] = d.B1.Min[a] - d.B0.Min[a]
+		}
+		w.dyn = append(w.dyn, d)
+	}
 }

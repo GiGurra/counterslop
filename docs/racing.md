@@ -104,8 +104,19 @@ game, different maps", `TestMapRulesNoPerMapTuning`).
   (`World.Cars`, `CarDiscs`), on their relative velocity (each disc carries its
   car's velocity: side by side at speed they lean, nobody brakes; tk_e7ee5411),
   a little bounce, no rub.
-- Not yet: cars aren't carried by movers and don't feel gravity zones
-  (tk_bae47ca7).
+- Movers (`internal/sim/carmovers.go`, tk_bae47ca7): each sub-step on the
+  movers' clock (`World.T`: the driver's command time, an empty car's the
+  server's tick), the movers near the car are its ground too (the wheels' rays
+  hit their boxes); a car whose wheels stand on one is carried by its travel
+  (a lift, a sled, an escalator, as a body riding it). A box moving into the
+  body pushes its points out on its velocity, before the map's boxes do: it
+  shoves the car up to a wall, never into it; where the wall held it, the box
+  slides through the car (crushes it, as a body). Not yet: a ship's cabin
+  (a frame carrying its zones) carries a car only by its floor.
+- Gravity zones: a car falls by the zone holding its centre of mass (the
+  Moon, a cabin's, space's 0), times the environment's (`sv_gravity`); the
+  springs' sag stays the environment's (no jump in ride height at a zone's
+  edge).
 
 Tests: `internal/sim/car_test.go` (tiers, top speed and coasting to a stop per
 type, turning, the tank's pivot, the handbrake slide, water, the ramp jump, the

@@ -124,6 +124,8 @@ type World struct {
 	onRamp                  bool     // moveV put the body on a walkable wedge (wedge.go)
 	frames                  []*World // the world turned into each gravity's frame (gravity.go), built when first used
 	keepCur                 bool     // a frame world (gravity.go frame): w.cur is its own
+	carH                    float64  // a car's sub-step (carmovers.go: a mover's speed in a push)
+	carMv                   bool     // stuntBody's movers pass (carmovers.go)
 	fg                      int      // a frame world: the gravity it is turned into (GravDown: the world itself); its movers are turned in per sub-step (movers.go)
 	sup                     []int    // a frame world: the static boxes the body stood on as the step began (edgeWrap)
 	supM                    []int    // a frame world: the movers (slides and paths) it stood on then (edgeWrap)
