@@ -245,3 +245,43 @@ func TestVehiclesTreeIsScan(t *testing.T) {
 	}
 	t.Logf("48000 car and boat steps identical (%d hard stops)", pushes)
 }
+
+// A body whose gravity is another way steps in its frame's world (its boxes
+// rotated: gravity.go frame), which has its own tree: the same as the scan,
+// every gravity, gravity boots on (walking over an edge wraps it), in
+// packed worlds of boxes and wedges.
+func TestFrameTreeIsScan(t *testing.T) {
+	r := rand.New(rand.NewSource(19))
+	steps, turned := 0, 0
+	for world := 0; world < 150; world++ {
+		var bs []content.Box
+		for range 40 {
+			c := Vec3{(r.Float64() - 0.5) * 8, (r.Float64() - 0.5) * 8, (r.Float64() - 0.5) * 8}
+			e := Vec3{0.2 + r.Float64()*2, 0.2 + r.Float64()*2, 0.2 + r.Float64()*2}
+			b := content.Box{Min: Vec3{c[0] - e[0], c[1] - e[1], c[2] - e[2]}, Max: Vec3{c[0] + e[0], c[1] + e[1], c[2] + e[2]}, Kind: content.Concrete}
+			if r.Intn(4) == 0 {
+				b.Ramp = 1 + r.Intn(4)
+			}
+			bs = append(bs, b)
+		}
+		m := content.Map{Boxes: bs}
+		wt, ws := NewWorld(&m), NewWorld(&m)
+		ws.BoxTree = nil
+		g := 1 + world%5
+		p := Vec3{(r.Float64() - 0.5) * 8, (r.Float64() - 0.5) * 8, (r.Float64() - 0.5) * 8}
+		a, b := NewBody(p), NewBody(p)
+		a.Grav, b.Grav, a.Boots, b.Boots = g, g, true, true
+		for k := 0; k < 200; k++ {
+			in := Input{F: math.Cos(float64(k)*0.05 + float64(world)), R: math.Sin(float64(k) * 0.09), Jump: k%23 == 0, Crouch: k%31 > 26, Speed: 1}
+			ea, eb := wt.Step(a, in, 0.01), ws.Step(b, in, 0.01)
+			steps++
+			if !reflect.DeepEqual(a, b) || ea != eb {
+				t.Fatalf("world %d gravity %d step %d: tree %+v, scan %+v", world, g, k, *a, *b)
+			}
+			if a.Grav != g {
+				turned++
+			}
+		}
+	}
+	t.Logf("%d steps identical (%d after a wrap to another gravity)", steps, turned)
+}

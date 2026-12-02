@@ -2417,6 +2417,9 @@ export function World_frame(w, g) {
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
       BoxToFrame(g, w.boxes[i], f.boxes[i]);
     }
+    if (w.boxTree != null) {
+      f.boxTree = boxTree(f.boxes);
+    }
     w.frames[g] = f;
   }
   const $2 = w.t;
@@ -2436,7 +2439,7 @@ export function World_frame(w, g) {
 
 // stepRotated steps body s (gravity s.Grav) in its frame; walking over a
 // box's edge there wraps it onto the next face (edgeWrap).
-// gravity.go:200
+// gravity.go:203
 export function World_stepRotated(w, s, in_, dt) {
   let g = s.grav;
   let f = World_frame(w, g);
@@ -2472,17 +2475,26 @@ export function World_stepRotated(w, s, in_, dt) {
 // standingOn notes the static boxes s (frame coordinates) stands on, and the
 // movers (a lift, a sled: not an escalator's treads) whose box it stands on
 // as the command starts (w.T).
-// gravity.go:237
+// gravity.go:240
 export function World_standingOn(w, s) {
   w.sup = w.sup?.slice(0, 0) ?? null;
-  for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
+  let n = w.boxes?.length ?? 0;
+  let tree = w.boxTree != null;
+  if (tree) {
+    n = spatial.Tree_OverlapBox(w.boxTree, s.pos[0] - R, s.pos[1] - 1e-6, s.pos[2] - R, s.pos[0] + R, s.pos[1] + 1e-6, s.pos[2] + R);
+  }
+  for (let k = 0; k < n; k++) {
+    let i = k;
+    if (tree) {
+      i = w.boxTree.buf[k];
+    }
     let b = w.boxes[i];
     if (Math.abs(b.max[1] - s.pos[1]) < 1e-6 && under(s, b)) {
       (w.sup ??= []).push(i);
     }
   }
   w.supM = w.supM?.slice(0, 0) ?? null;
-  for (let i$1 = 0, $2 = w.movers?.length ?? 0; i$1 < $2; i$1++) {
+  for (let i$1 = 0, $1 = w.movers?.length ?? 0; i$1 < $1; i$1++) {
     let m = w.movers[i$1];
     if (m.kind === "escalator" /* content.MoverEscalator */ || hidden(m, w.t)) {
       continue;
@@ -2496,7 +2508,7 @@ export function World_standingOn(w, s) {
 }
 
 // moverBox: mover i's box at time t, in the frame.
-// gravity.go:260
+// gravity.go:271
 export function World_moverBox(w, i, t, out) {
   let m = w.movers[i];
   let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
@@ -2511,7 +2523,7 @@ export function World_moverBox(w, i, t, out) {
 // the body is no longer carried, and a lift rising after it would be back
 // under its hull by the step's end); the feet go onto the face where the
 // mover is at the step's end (w.st), so it stands on it there and rides on.
-// gravity.go:274
+// gravity.go:285
 export function World_edgeWrap(w, s) {
   if (!World_free(w, s.pos[0], s.pos[1] - wrapDrop, s.pos[2], s.h + wrapDrop)) {
     return -1;
@@ -2547,7 +2559,7 @@ export function World_edgeWrap(w, s) {
 // wrapOver turns s round the edge of b0 it is wholly past onto that side
 // face of b1 (b0 itself for a static box; a mover: where it is now), if
 // there is room; its new gravity in the frame, or -1.
-// gravity.go:300
+// gravity.go:311
 export function World_wrapOver(w, s, b0, b1) {
   let ax = -1;
   let side = 0;
@@ -2607,7 +2619,7 @@ export function World_wrapOver(w, s, b0, b1) {
 }
 
 // roomFor: no solid (static, mover, peer) overlaps box h.
-// gravity.go:343
+// gravity.go:354
 export function World_roomFor(w, h) {
   if (w.boxTree != null) {
     let n = spatial.Tree_OverlapBox(w.boxTree, h.min[0], h.min[1], h.min[2], h.max[0], h.max[1], h.max[2]);
@@ -2632,7 +2644,7 @@ export function World_roomFor(w, h) {
 }
 
 // boxesCross: boxes h and b overlap by more than eps on every axis.
-// gravity.go:367
+// gravity.go:378
 export function boxesCross(h, b) {
   return h.max[0] > b.min[0] + eps && h.min[0] < b.max[0] - eps && h.max[1] > b.min[1] + eps && h.min[1] < b.max[1] - eps && h.max[2] > b.min[2] + eps && h.min[2] < b.max[2] - eps;
 }
@@ -2642,7 +2654,7 @@ export function boxesCross(h, b) {
 // turns with the body round the edge (a quarter-turn multiple). The edge's
 // axis is the same line in both frames; the yaw that looks along it in each
 // differs by the turn.
-// gravity.go:376
+// gravity.go:387
 export function wrapTurn(g, ng) {
   let gd = GravDir(g);
   let nd = GravDir(ng);
@@ -2663,7 +2675,7 @@ export function wrapTurn(g, ng) {
 
 // yawAlong: the yaw looking along horizontal unit axis v (frame
 // coordinates): the view looks along (-sin yaw, -cos yaw) in x, z.
-// gravity.go:395
+// gravity.go:406
 export function yawAlong(v) {
   $sw1: {
     if (v[0] < 0) {

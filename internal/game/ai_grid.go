@@ -342,26 +342,37 @@ func (g *walkGrid) straight(a, b Vec3) bool {
 // half metre: a box top within a step up and aiDropMax down of the last
 // half metre's: up a ramp too, de_serverless's over the void).
 // Callers hold s.mu.
+// floorTop is best raised to box bx's top at x, z when bx is over x, z
+// and its top within a step over y (floorAlong).
+func floorTop(bx *content.Box, x, z, y, best float64) float64 {
+	if x < bx.Min[0] || x > bx.Max[0] || z < bx.Min[2] || z > bx.Max[2] {
+		return best
+	}
+	if t := sim.TopAt(bx, x, z); t <= y+aiStepUp && t > best {
+		return t
+	}
+	return best
+}
+
 func (s *Server) floorAlong(a, b Vec3) bool {
 	l := math.Hypot(b[0]-a[0], b[2]-a[2])
 	n := int(l/0.5) + 1
-	boxes := s.Map.Boxes
+	var mbs []content.Box
 	if len(s.Map.Movers) > 0 { // what moves is floor too where it is now (a docked ship's cabin)
-		boxes = append(slices.Clip(boxes), sim.MoverBoxes(s.Map.Movers, s.moverClock())...)
+		mbs = sim.MoverBoxes(s.Map.Movers, s.moverClock())
 	}
+	t := s.mapTree()
 	y := a[1] // the floor walked on so far: a ramp or stairs climb (or drop) a little each sample
 	for i := 0; i <= n; i++ {
 		f := float64(i) / float64(n)
 		x, z := a[0]+(b[0]-a[0])*f, a[2]+(b[2]-a[2])*f
 		best := math.Inf(-1)
-		for j := range boxes {
-			bx := &boxes[j]
-			if x < bx.Min[0] || x > bx.Max[0] || z < bx.Min[2] || z > bx.Max[2] {
-				continue
-			}
-			if t := sim.TopAt(bx, x, z); t <= y+aiStepUp && t > best {
-				best = t
-			}
+		m := t.OverlapBoxAny(x, math.Inf(-1), z, x, y+aiStepUp, z) // the map's boxes over x, z (the highest: any order)
+		for k := 0; k < m; k++ {
+			best = floorTop(&s.Map.Boxes[t.Buf[k]], x, z, y, best)
+		}
+		for j := range mbs {
+			best = floorTop(&mbs[j], x, z, y, best)
 		}
 		if best < y-aiDropMax {
 			return false

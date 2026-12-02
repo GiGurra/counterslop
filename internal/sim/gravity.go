@@ -183,6 +183,9 @@ func (w *World) frame(g int) *World {
 		for i := range w.Boxes {
 			BoxToFrame(g, &w.Boxes[i], &f.Boxes[i])
 		}
+		if w.BoxTree != nil { // its own tree over its rotated boxes (tk_70f1e58b; none in a world without one)
+			f.BoxTree = boxTree(f.Boxes)
+		}
 		w.frames[g] = f
 	}
 	f.T, f.Move, f.Movers = w.T, w.Move, w.Movers
@@ -236,7 +239,15 @@ const wrapDrop = 1.0
 // as the command starts (w.T).
 func (w *World) standingOn(s *Body) {
 	w.sup = w.sup[:0]
-	for i := range w.Boxes {
+	n, tree := len(w.Boxes), w.BoxTree != nil
+	if tree { // the boxes whose top may be at its feet, under it (ascending: sup in the scan's order)
+		n = w.BoxTree.OverlapBox(s.Pos[0]-R, s.Pos[1]-1e-6, s.Pos[2]-R, s.Pos[0]+R, s.Pos[1]+1e-6, s.Pos[2]+R)
+	}
+	for k := 0; k < n; k++ {
+		i := k
+		if tree {
+			i = w.BoxTree.Buf[k]
+		}
 		b := &w.Boxes[i]
 		if math.Abs(b.Max[1]-s.Pos[1]) < 1e-6 && under(s, b) {
 			w.sup = append(w.sup, i)

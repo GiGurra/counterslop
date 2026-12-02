@@ -3,6 +3,7 @@ package game
 import (
 	"math"
 	"math/rand"
+	"slices"
 	"testing"
 
 	"github.com/gigurra/counterslop/internal/content"
@@ -68,6 +69,9 @@ func TestMapTreeQueriesAreScans(t *testing.T) {
 			}
 			if a, b := s.pointFree(o, rr), scanPointFree(m, o, rr); a != b {
 				t.Fatalf("%s pointFree(%v): tree %v, scan %v", name, o, a, b)
+			}
+			if a, b := s.floorAlong(o, e), scanFloorAlong(s, o, e); a != b {
+				t.Fatalf("%s floorAlong(%v, %v): tree %v, scan %v", name, o, e, a, b)
 			}
 			if a, b := s.solidNear(o), scanSolidNear(m, o); a != b {
 				t.Fatalf("%s solidNear(%v): tree %v, scan %v", name, o, a, b)
@@ -170,4 +174,33 @@ func scanFloor(m *content.Map, q Vec3, up float64) float64 {
 		return q[1]
 	}
 	return top
+}
+
+func scanFloorAlong(s *Server, a, b Vec3) bool {
+	l := math.Hypot(b[0]-a[0], b[2]-a[2])
+	n := int(l/0.5) + 1
+	boxes := s.Map.Boxes
+	if len(s.Map.Movers) > 0 {
+		boxes = append(slices.Clip(boxes), sim.MoverBoxes(s.Map.Movers, s.moverClock())...)
+	}
+	y := a[1]
+	for i := 0; i <= n; i++ {
+		f := float64(i) / float64(n)
+		x, z := a[0]+(b[0]-a[0])*f, a[2]+(b[2]-a[2])*f
+		best := math.Inf(-1)
+		for j := range boxes {
+			bx := &boxes[j]
+			if x < bx.Min[0] || x > bx.Max[0] || z < bx.Min[2] || z > bx.Max[2] {
+				continue
+			}
+			if t := sim.TopAt(bx, x, z); t <= y+aiStepUp && t > best {
+				best = t
+			}
+		}
+		if best < y-aiDropMax {
+			return false
+		}
+		y = best
+	}
+	return true
 }
