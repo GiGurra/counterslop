@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 )
@@ -39,4 +41,45 @@ func TestShardOfBalancesByDuration(t *testing.T) {
 		t.Errorf("slowest shard %.0f s, want <= 150 (the longest scenario)", worst)
 	}
 	// Round-robin (the old split) put big1 and big3 together: 270 s.
+}
+
+// A WebGPU or ray-traced scenario's seconds weigh gpuShardWeight in the
+// split: SwiftShader draws on every core, so a shard's wall time grows
+// ~3.7x faster with them than with WebGL ones (fitted over a CI run's 8 sim
+// shards, tk_da7702b6). Two GPU and two WebGL scenarios of the same length
+// go one of each to each of two shards; a missing timing is the default,
+// weighed the same.
+func TestShardWeighsGPUScenarios(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, renderer string) {
+		b := `{"steps": []}`
+		if renderer != "" {
+			b = `{"renderer": "` + renderer + `", "steps": []}`
+		}
+		if err := os.WriteFile(filepath.Join(dir, name+".json"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("gl1", "")
+	write("gl2", "webgl")
+	write("gpu1", "webgpu")
+	write("pt1", "pathtrace")
+	write("new", "webgpu")
+	names := []string{"gl1", "gl2", "gpu1", "pt1"}
+	secs := map[string]float64{"gl1": 40, "gl2": 40, "gpu1": 40, "pt1": 40}
+	w := weighScenarios(dir, append(names, "new"), secs)
+	if w["gpu1"] != 40*gpuShardWeight || w["pt1"] != 40*gpuShardWeight || w["gl1"] != 40 || w["gl2"] != 40 || w["new"] != defaultScenarioSecs*gpuShardWeight {
+		t.Fatalf("weights %v", w)
+	}
+	for i := 1; i <= 2; i++ {
+		gpu := 0
+		for _, s := range shardOf(names, i, 2, w) {
+			if s == "gpu1" || s == "pt1" {
+				gpu++
+			}
+		}
+		if gpu != 1 {
+			t.Errorf("shard %d has %d of the GPU scenarios, want 1", i, gpu)
+		}
+	}
 }

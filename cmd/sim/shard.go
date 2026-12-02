@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"sort"
 )
 
@@ -13,6 +14,35 @@ import (
 // scenario without a timing counts as defaultScenarioSecs.
 
 const defaultScenarioSecs = 30.0
+
+// gpuShardWeight: a scenario drawn with WebGPU or the ray tracer weighs its
+// seconds this many times in the split. SwiftShader draws on every core of
+// the runner, so they don't overlap with the shard's other pages as WebGL
+// ones do: fitted over one CI run's 8 sim shards (wall ~ 0.36 s per WebGL
+// second + 1.34 s per WebGPU/ray-traced second; all of them had landed in
+// one shard, 300+ s against 150-260; tk_da7702b6).
+const gpuShardWeight = 3.7
+
+// weighScenarios is secs for the split: each of names' seconds (the default
+// if it has none), times gpuShardWeight for a scenario in dir whose renderer
+// is webgpu or pathtrace.
+func weighScenarios(dir string, names []string, secs map[string]float64) map[string]float64 {
+	w := map[string]float64{}
+	for _, s := range names {
+		d, ok := secs[s]
+		if !ok || d <= 0 {
+			d = defaultScenarioSecs
+		}
+		var sc struct {
+			Renderer string `json:"renderer"`
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, s+".json")); err == nil && json.Unmarshal(b, &sc) == nil && (sc.Renderer == "webgpu" || sc.Renderer == "pathtrace") {
+			d *= gpuShardWeight
+		}
+		w[s] = d
+	}
+	return w
+}
 
 // loadTimings reads a {scenario: seconds} file; missing or bad = no timings.
 func loadTimings(path string) map[string]float64 {

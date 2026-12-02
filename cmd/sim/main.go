@@ -230,7 +230,7 @@ func main() {
 			names = shardOf(all, i, n, loadTimings(filepath.Join(filepath.Dir(*casesDir), "case-timings.json")))
 			log.Printf("cases shard %d/%d: %s", i, n, strings.Join(names, " "))
 		} else {
-			names = shardOf(names, i, n, loadTimings(filepath.Join(filepath.Dir(*dir), "timings.json")))
+			names = shardOf(names, i, n, weighScenarios(*dir, names, loadTimings(filepath.Join(filepath.Dir(*dir), "timings.json"))))
 			log.Printf("shard %d/%d: %s", i, n, strings.Join(names, " "))
 		}
 	}
