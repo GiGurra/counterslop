@@ -151,6 +151,7 @@ func DeServerless() c.Map {
 	// back; the world's bottom under it.
 	b.Pit("the void", -120, -90, -100, 120, -50, 100)
 	b.Bottom(-100)
+	b.Undersides() // the hook swings you under the platforms: their bottoms are drawn
 
 	b.TeamSpawns(c.Vibe, [3]float64{-72, 0, -4.5}, [3]float64{-72, 0, -1.5}, [3]float64{-72, 0, 1.5}, [3]float64{-72, 0, 4.5},
 		[3]float64{-68, 0, -3}, [3]float64{-68, 0, 0}, [3]float64{-68, 0, 3})

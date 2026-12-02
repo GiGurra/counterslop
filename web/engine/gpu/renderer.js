@@ -699,7 +699,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     loading = true; loadStart = t0;
     if (!preview) Object.assign(compiles, { gen: compiles.gen + 1, total: 0, done: 0 });
     const movers = preview ? [] : map.movers || [];
-    belts.floor = lowestFloor(map.boxes);
+    belts.floor = lowestFloor(map.boxes, !!map.undersides);
     waterVols = preview ? [] : map.water || [];
     const surfaces = waterVols.map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));
     let solids = movers.length ? map.boxes.filter((b) => !replacedByMover(b, movers)) : map.boxes;

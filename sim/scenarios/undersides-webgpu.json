@@ -1,0 +1,221 @@
+{
+ "description": "The platforms' undersides on a map seen from below (Map.Undersides: de_serverless, pk_happy_path, where the hook swings you under them): the lambda material's frame of beams, braces, seams and small lights, from under de_serverless's west spawn island, a bridge, site A, and pk_happy_path's start island; each probe is the underside: dark, its frame and lights (before: the bottoms at the lowest floor were culled and the deck's top showed through from below, lambdas, pads and all, much brighter), and not the void (WebGPU)",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel de_serverless"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_serverless"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -66,
+      -7,
+      -2
+     ],
+     "yaw": 0,
+     "pitch": 1.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "under-west-spawn",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.3,
+     0.7,
+     0.7
+    ],
+    "min": 0.05,
+    "max": 0.13
+   }
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -40,
+      -6,
+      6
+     ],
+     "yaw": 1.2,
+     "pitch": 0.55
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "under-bridge",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      0,
+      1,
+      -40
+     ],
+     "yaw": 0,
+     "pitch": 0.7
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "under-site-a",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.3,
+     0.7,
+     0.7
+    ],
+    "min": 0.07,
+    "max": 0.14
+   }
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel pk_happy_path"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "pk_happy_path"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -12,
+      -6,
+      0
+     ],
+     "yaw": 0,
+     "pitch": 1.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "under-pk-start",
+   "clients": [
+    "alice"
+   ],
+   "lum": {
+    "rect": [
+     0.3,
+     0.3,
+     0.7,
+     0.7
+    ],
+    "min": 0.025,
+    "max": 0.3
+   }
+  }
+ ],
+ "renderer": "webgpu"
+}

@@ -194,6 +194,7 @@ func PkHappyPath() c.Map {
 		BuyAroundSpawns(2).
 		Rule("mp_race_combat", "0").
 		Rule("mp_gravityboots", "2").
+		Undersides().                   // over the void: the start island's bottom is seen from a fall or a swing
 		Rule("sv_hook_recharge", "40"). // the void and the wall run hook four times in a row
 		Rule("mp_race_races", "3").
 		Route(pkRoute()...).

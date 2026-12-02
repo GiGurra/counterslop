@@ -6,8 +6,10 @@
 // triangles (a quad with two corners together), the low end face goes.
 import { SlopeNormal } from "./sim.gen.js";
 
-// lowestFloor: the lowest top of any box (0 when there are none below ground).
-export function lowestFloor(boxes) {
+// lowestFloor: the lowest top of any box (0 when there are none below ground);
+// -Infinity on a map seen from below (map.undersides: every underside is built).
+export function lowestFloor(boxes, undersides = false) {
+  if (undersides) return -Infinity;
   let y = 0;
   for (const b of boxes) y = Math.min(y, b.max[1]);
   return y;

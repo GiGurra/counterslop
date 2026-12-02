@@ -20,6 +20,14 @@ test("undersides at the floor are skipped, a basement's ceiling is drawn", () =>
   assert.equal(undersides(boxMesh(flat, () => 0, -Infinity)), 3);
 });
 
+test("a map seen from below (map.undersides: platforms over a void) builds every underside", () => {
+  const deck = { min: [-10, -2, -10], max: [10, 0, 10], kind: "lambda" };
+  const pad = { min: [0, 0, 0], max: [2, 0.06, 2], kind: "jumppad" };
+  assert.equal(lowestFloor([deck, pad], true), -Infinity);
+  assert.equal(undersides(boxMesh([deck, pad], () => 0, lowestFloor([deck, pad], true))), 2);
+  assert.equal(undersides(boxMesh([deck, pad], () => 0, lowestFloor([deck, pad]))), 0); // without: the deck's bottom is dropped
+});
+
 test("a wedge is 5 faces: the slope (its normal, uv along its length), the back, two triangles, the bottom", () => {
   for (const ramp of [1, 2, 3, 4]) {
     const b = { min: [0, 0, 0], max: [4, 3, 4], kind: "x", ramp };

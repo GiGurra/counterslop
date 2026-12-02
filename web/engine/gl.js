@@ -621,7 +621,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     if (!preview) compiling = [];
     // The static treads the movers replace aren't drawn: the movers are (drawBelts).
     const movers = preview ? [] : map.movers || [];
-    belts.floor = lowestFloor(map.boxes);
+    belts.floor = lowestFloor(map.boxes, !!map.undersides);
     // Water volumes (map.water): a thin slab at each one's surface, drawn from above and below.
     waterVols = preview ? [] : map.water || [];
     const surfaces = waterVols.map((w) => ({ min: [w.min[0], w.max[1] - 0.02, w.min[2]], max: [...w.max], kind: "water" }));

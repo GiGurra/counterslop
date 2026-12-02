@@ -21,6 +21,9 @@ func ZFights(m c.Map) []string {
 	for _, b := range m.Boxes {
 		floor = math.Min(floor, b.Max[1])
 	}
+	if m.Undersides {
+		floor = math.Inf(-1)
+	}
 	for i, a := range m.Boxes {
 		for j := i + 1; j < len(m.Boxes); j++ {
 			b := m.Boxes[j]
