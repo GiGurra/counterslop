@@ -80,26 +80,6 @@ jobs:
       - name: build
         run: go build -ldflags "-X main.version=${GITHUB_SHA::7}" -o counterslop .
 
-  # What this commit does to gameplay: every sim/cases trace vs the previous
-  # commit, in the job summary. Informational (a change may be intended): its
-  # own job beside test (in test it was 82 s on CI's critical path), not one
-  # the ci job needs.
-  behaviour-diff:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2 # simdiff compares with the previous commit
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: behaviour diff
-        run: go run ./cmd/simdiff -md "$GITHUB_STEP_SUMMARY" HEAD~1 HEAD || true
 
   # internal/content/...: the maps and their checks (every map walked to its
   # sites by every team in both movement models, generated nav graphs, goldens),
@@ -109,11 +89,24 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the behaviour diff compares with the previous commit
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: go test + coverage (internal/content/...)
         run: COVERAGE_PART=main MAIN_SHARD=content ./scripts/coverage.sh
+      # What this commit does to gameplay: every sim/cases trace vs the previous
+      # commit, in the job summary. Informational (a change may be intended),
+      # so it never fails the job. Here, the shortest job (~75 s), not in test
+      # (82 s on CI's critical path) nor a job of its own (a 21st job at the
+      # start waits for a free runner: the plan runs 20 at once).
+      - name: behaviour diff
+        if: github.event_name == 'push'
+        run: go run ./cmd/simdiff -md "$GITHUB_STEP_SUMMARY" HEAD~1 HEAD || true
 
   # internal/game's long tests (^(TestAI|TestRideRealtime|TestBotRuns): whole bot
   # matches, rocket rides): with the rest of the package in one go test run they
