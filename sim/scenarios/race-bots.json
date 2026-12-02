@@ -1,5 +1,5 @@
 {
- "description": "Bots race (race mode phase 5, internal/game ai_race.go): alice and three bots on rc_ci_pipeline's grid; after GO the bots drive the racing line (alice sits on the grid). The camera at the west hairpin as they come round it, on the throttle (fx), the race standings count four; ~36 s after GO the leading bot is on lap 2 (a lap is ~31 s), alice last",
+ "description": "Bots race (race mode phase 5, internal/game ai_race.go): alice and three bots on rc_ci_pipeline's grid; after GO the bots drive the racing line (alice sits on the grid). The camera at the west hairpin as two of them come round it (asserted: both past x -78, on its pad, 10 s after GO; the second on the throttle; the first is off it, just wrecked there by a rival bot's weapons (hp 0, 'WRECK!')), on the throttle (fx), the race standings count four; ~36 s after GO the leading bot is on lap 2 (a lap is ~31 s), alice last",
  "clients": [
   "alice"
  ],
@@ -84,7 +84,7 @@
    ]
   },
   {
-   "step": 420
+   "step": 600
   },
   {
    "client": "alice",
@@ -109,10 +109,6 @@
    "call": "expectState",
    "args": [
     {
-     "cars.2.fx": [
-      ">",
-      0
-     ],
      "cars.3.fx": [
       ">",
       0
@@ -121,7 +117,15 @@
       ">",
       0
      ],
-     "cars.1.fx": 0
+     "cars.1.fx": 0,
+     "cars.2.p.0": [
+      "<",
+      -78
+     ],
+     "cars.4.p.0": [
+      "<",
+      -78
+     ]
     }
    ]
   },
@@ -129,7 +133,7 @@
    "snapshot": "hairpin"
   },
   {
-   "step": 2500
+   "step": 2320
   },
   {
    "client": "alice",

@@ -2101,7 +2101,7 @@ export function installTestApi(g) {
         ghost: { shown: !!g.ghostShown, best: g.ghost?.best?.t ?? 0, recording: g.ghost?.recording ?? 0 }, // the ghost of our best run (ghost.js)
         // The cars as drawn (game/cars.js, models/car.js): type, HP, the looks bits and the animation phases (rounded).
         cars: Object.fromEntries(g.cars.list.map((c) => { const a = g.cars.anim(c.id), r = (v) => Math.round(v * 100) / 100;
-          return [c.id, { k: c.k, hp: c.hp, fx: c.fx | 0, ...(a ? { wheel: r(a.wheel), trackL: r(a.trackL), trackR: r(a.trackR), swivel: r(a.swivel), lean: r(a.lean), flame: r(a.flame), pad: r(a.pad) } : {}), padHit: !!g.cars.padHit(c.id), lights: g.cars.fireLights.filter((l) => l.key.endsWith(`:${c.id}`)).map((l) => l.key.split(":")[0]).join(" ") }]; })),
+          return [c.id, { k: c.k, hp: c.hp, fx: c.fx | 0, p: (c.p || [0, 0, 0]).map(r), ...(a ? { wheel: r(a.wheel), trackL: r(a.trackL), trackR: r(a.trackR), swivel: r(a.swivel), lean: r(a.lean), flame: r(a.flame), pad: r(a.pad) } : {}), padHit: !!g.cars.padHit(c.id), lights: g.cars.fireLights.filter((l) => l.key.endsWith(`:${c.id}`)).map((l) => l.key.split(":")[0]).join(" ") }]; })),
         sound: g.testCtl.lastSpatial ?? null, // the last positional sound as we hear it (game/spatial.js): pan, gain, dir, cut (Hz), hrtf
         crosshair: g.testCtl.crosshair ?? null, // drawn last frame (crosshair.js, centred): gap (px, the lines' inner tips), r (the spread cone's own radius, px), x/y (where the next shot's cone is centred, px from the screen centre)
         spray: { idx: g.arsenal.recoil, shot: g.arsenal.shotIdx }, // the recoil spray: index as of the last shot, the index that shot used
