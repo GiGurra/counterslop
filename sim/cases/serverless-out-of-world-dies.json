@@ -1,0 +1,73 @@
+{
+  "name": "tk_4a6d5216: leaving the world sideways in a live round is a fall death, as a pit is: on de_serverless alice is put 115 m east (past the map's side line, its boxes + 30 m), outside the void's pit (it is under the platforms, y -90..-50); she is dead, not sent home alive into the round (a fling there, and bots: internal/game outofworld_death_test.go; warmup still sends a body home at once)",
+  "levels": [
+    "e2e"
+  ],
+  "map": "de_serverless",
+  "players": {
+    "alice": {
+      "team": "artisan",
+      "pos": [
+        70,
+        0,
+        0
+      ],
+      "yaw": 0
+    },
+    "bob": {
+      "team": "vibe",
+      "pos": [
+        -70,
+        0,
+        0
+      ],
+      "yaw": 0
+    }
+  },
+  "script": [
+    {
+      "n": 3,
+      "alice": {
+        "exec": "admin_login x; mp_freezetime 0; mp_roundtime 60; mp_afk_rounds 0; mp_respawn 0"
+      }
+    },
+    {
+      "n": 5,
+      "alice": {
+        "exec": "mp_warmup_end"
+      }
+    },
+    {
+      "n": 30
+    },
+    {
+      "expect": {
+        "world": {
+          "round.phase": "live"
+        },
+        "alice": {
+          "dead": false
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "setpos 115 1 11"
+      }
+    },
+    {
+      "n": 20
+    },
+    {
+      "expect": {
+        "alice": {
+          "dead": true
+        },
+        "bob": {
+          "dead": false
+        }
+      }
+    }
+  ]
+}

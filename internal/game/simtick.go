@@ -388,7 +388,10 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 	if s.Test {
 		s.noteContact(p, w.Peers)
 	}
-	if s.outOfWorld(p.body.Pos) && !p.body.Noclip { // fell out of the world (an editor may fly anywhere) (down, or up and sideways in a gravity of its own)
+	fellOut := false
+	if s.outOfWorld(p.body.Pos) && !p.body.Noclip && s.outOfWorldDies(p) { // in a round: a fall death, as a pit's (tk_4a6d5216), below
+		fellOut = true
+	} else if s.outOfWorld(p.body.Pos) && !p.body.Noclip { // fell out of the world (an editor may fly anywhere) (down, or up and sideways in a gravity of its own): warmup, a race: home at once
 		s.sendAll(segfaultMsg{T: "segfault", At: Vec3(p.body.Pos), ID: p.ID})
 		at := s.spawnPoint(p)
 		if g, _, ok := s.raceSpawn(p); ok {
@@ -454,6 +457,10 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 	}
 	s.roundUse(p, c)
 	p.lastCmd = c
+	if fellOut && !p.Dead {
+		s.fellIn(p, outOfWorldName) // the feed says where it went; dead, burst where it left the world
+		return
+	}
 	if z := s.pitCrossed(start, p.Pos); z != nil && !p.Dead && !p.body.Noclip {
 		if s.onFoot() && s.raceLive() && s.racer(p) != nil {
 			s.sendAll(segfaultMsg{T: "segfault", At: p.Pos, ID: p.ID}) // the blast where it fell (no death: no state to carry it)
@@ -953,6 +960,19 @@ func sameSlice[T any](a, b []T) bool {
 // out of the world (and below the map's bottom always is: Map.WorldBottom, y
 // -20 unless the map sets its own; one set deeper than that is the line down).
 const outOfWorldMargin = 30
+
+// outOfWorldName: what the feed names a fall out of the world (a pit names itself).
+const outOfWorldName = "out of the world"
+
+// outOfWorldDies: whether leaving the world kills p, as falling into a pit
+// does (tk_4a6d5216: on de_serverless a body flung sideways past the map's
+// bounds, outside the void's footprint, came straight back into the round
+// alive). In a round (not warmup) it does; in warmup the body is sent home at
+// once, and a racer (a parkour course, a race) goes back on its last gate.
+// Callers hold s.mu.
+func (s *Server) outOfWorldDies(p *Player) bool {
+	return s.roundsOn() && !p.Dead && !(s.raceMode() && s.racer(p) != nil)
+}
 
 // outOfWorld: pos has left the map: fallen below it, or (a body in a gravity
 // of its own: the Gravity Override) up past its top or off its sides.

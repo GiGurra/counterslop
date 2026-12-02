@@ -407,16 +407,26 @@ func TestOutOfWorldEveryWay(t *testing.T) {
 			t.Fatalf("%v is in", p)
 		}
 	}
-	// Falling "up" off the map, boots on: back at a spawn, boots still on.
+	// Falling "up" off the map, boots on, in warmup: back at a spawn, boots still on.
 	s.cvars["mp_gravityboots"] = "1"
 	v.body = sim.NewBody(sim.Vec3(v.Pos))
 	s.purchase(v, "boots")
 	v.ready = true
-	v.body.Pos, v.body.Grav, v.body.OnGround = sim.Vec3{mid[0], hi[1] + 29.9, mid[2]}, sim.GravUp, false
-	v.body.Vel = sim.Vec3{0, 30, 0}
-	s.runCmd(sim.NewWorld(&s.Map), v, Cmd{Seq: 1})
-	if v.body.Grav != sim.GravDown || v.body.Pos[1] > hi[1] || !v.body.Boots {
+	s.round.Phase = PhaseWarmup
+	up := func(seq int) {
+		v.body.Pos, v.body.Grav, v.body.OnGround = sim.Vec3{mid[0], hi[1] + 29.9, mid[2]}, sim.GravUp, false
+		v.body.Vel = sim.Vec3{0, 30, 0}
+		s.runCmd(sim.NewWorld(&s.Map), v, Cmd{Seq: seq})
+	}
+	up(1)
+	if v.body.Grav != sim.GravDown || v.body.Pos[1] > hi[1] || !v.body.Boots || v.Dead {
 		t.Fatalf("not reset: %+v", v.body)
+	}
+	// In a round it is a fall death, as a pit's (tk_4a6d5216).
+	s.round.Phase = PhaseLive
+	up(2)
+	if !v.Dead || !v.Burst {
+		t.Fatalf("out of the world in a round: dead %v burst %v", v.Dead, v.Burst)
 	}
 }
 
