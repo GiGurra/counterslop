@@ -211,6 +211,8 @@ var (
 	matrixOut    = flag.String("matrix", "", "with -cases: also write the registry coverage matrix (markdown) here")
 	caseOut      = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
 	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
+	perfFrames   = flag.Int("perf-frames", 0, "the perf benches' short profile (the nightly): every bench/profile call draws at most this many frames, and an expectation of a profile's frame count expects that many (perf.go); 0: as written")
+	serialWeight = flag.Float64("serial-weight", 1, "with -shard: a realtime or heavy (callTimeout) scenario's seconds weigh this many times in the split: they run one at a time, the lockstep ones -j at a time (the nightly: 3.3, as a WebGPU one's 4.3 over WebGL's)")
 	shardCaps    = flag.String("shard-caps", "", "with -shard i/n: each shard's capacity, comma-separated (default 1 each): a shard of 0.3 gets ~0.3 of a full one's share (CI: the fifth sim shard also runs the throttled set)")
 	timingsCache = flag.String("timings-cache", "", "with -shard: seconds per scenario over sim/timings.json for the split (CI: the latest main run's, from the cache the ci job saves); and the previous timings for -timings-merge")
 	timingsMerge = flag.String("timings-merge", "", "write the next run's timings here: -timings-cache's (if any) merged with the shards' timings.json files given as args (each scenario's mean); fails if a scenario ran in two shards or one of -expect in none")
@@ -257,7 +259,7 @@ func main() {
 					log.Fatalf("-shard-caps %q: want numbers, comma-separated", *shardCaps)
 				}
 			}
-			names = shardOfCaps(names, i, n, weighScenarios(*dir, names, secs), caps)
+			names = shardOfCaps(names, i, n, weighScenariosSerial(*dir, names, secs, *serialWeight), caps)
 			log.Printf("shard %d/%d (timings: %s): %s", i, n, src, strings.Join(names, " "))
 		}
 	}
@@ -582,6 +584,9 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	sc, err := loadScenario(name)
 	if err != nil {
 		return err
+	}
+	if *perfFrames > 0 {
+		shortProfile(sc, *perfFrames)
 	}
 	if sc.CallTimeout > 0 {
 		b.callTimeout = time.Duration(sc.CallTimeout) * time.Second // wall: hang guard (callTimeoutReason)

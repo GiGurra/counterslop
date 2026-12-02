@@ -38,6 +38,9 @@ concurrency:
 
 jobs:
   test:
+    # full (the nightly): skipped: it runs on main, whose gate ran these on the
+    # same commit; its 12 jobs go to the scenarios (tk_45809c54).
+    if: inputs.scope != 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,6 +90,7 @@ jobs:
   # timing faults): in parallel with test, in two halves of ~3.5 min
   # (scripts/coverage.sh AI_SHARD a, b).
   test-ai:
+    if: inputs.scope != 'full' # as test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -121,7 +125,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        codec: ${{ fromJSON(inputs.scope == 'full' && '["json","delta"]' || '["delta"]') }}
+        codec: ["delta"]
         shard: ["1/3", "2/3", "3/3"]
     name: cases (${{ matrix.codec }}, ${{ matrix.shard }})
     steps:
@@ -135,11 +139,17 @@ jobs:
         env:
           CHROME: /usr/bin/google-chrome
         run: ./simbin -cases -shard ${{ matrix.shard }} -j 4 -net-codec ${{ matrix.codec }} -case-results cases-${{ matrix.codec }}-${{ strategy.job-index }}.json
+      # full: the json codec too, in the same job (3 cases jobs, not 6: tk_45809c54).
+      - name: lockstep cases (shard ${{ matrix.shard }}), json codec
+        if: always() && inputs.scope == 'full'
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: ./simbin -cases -shard ${{ matrix.shard }} -j 4 -net-codec json -out out/cases-json -case-results cases-json-${{ strategy.job-index }}.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: cases-${{ matrix.codec }}-${{ strategy.job-index }}
-          path: cases-${{ matrix.codec }}-${{ strategy.job-index }}.json
+          path: cases-*-${{ strategy.job-index }}.json
           if-no-files-found: ignore
           retention-days: 3
       # The merge needs no Go toolchain: one shard hands over its harness binary.
@@ -166,9 +176,9 @@ jobs:
   # ~10 min of software GL.
   sim:
     runs-on: ubuntu-latest
-    # full: 90 min (every scenario with screenshots in 3 shards a codec; at 35 min
-    # all 6 timed out with ~100 scenarios unrun, 12-02): more time, not more shards.
-    timeout-minutes: ${{ inputs.scope == 'full' && 90 || 10 }}
+    # full: 8 shards of every scenario with screenshots, < 10 min wall each
+    # (tk_45809c54: 6 shards of 35, then 90 min never finished); 15 the hang guard.
+    timeout-minutes: ${{ inputs.scope == 'full' && 15 || 10 }}
     permissions:
       contents: read
       actions: read # the full scope downloads the last nightly's snapshots
@@ -179,17 +189,20 @@ jobs:
         # gate: 5 shards, the fifth with 0.3 of a full one's share (SHARD_CAPS) and
         # the short throttled set and the behaviour diff beside it (no job of
         # their own: 12 jobs, tk_da7702b6).
-        shard: ${{ fromJSON(inputs.scope == 'full' && '["1/3","2/3","3/3"]' || '["1/5","2/5","3/5","4/5","5/5"]') }}
+        # full: 8 shards (test and test-ai don't run there: 12 jobs), the eighth with
+        # SHARD_CAPS' share beside the long throttled set (no sim-throttled job).
+        shard: ${{ fromJSON(inputs.scope == 'full' && '["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]' || '["1/5","2/5","3/5","4/5","5/5"]') }}
         # gate: the json codec, then the shard's quarter of SMOKE_DELTA on delta (one
         # scenario of each kind of snapshot state; the cases run on delta). full:
-        # once per codec; delta runs every scenario too, without pictures or the
-        # golden diff (the json shards take those). cmd/sim fails a scenario whose
-        # pages saw a snapshot checksum mismatch (codecFails).
-        codec: ${{ fromJSON(inputs.scope == 'full' && '["json","delta"]' || '["json"]') }}
+        # json only, every scenario once (the delta codec: the cases on both codecs
+        # and the gate's SMOKE_DELTA on every push; tk_45809c54). cmd/sim fails a
+        # scenario whose pages saw a snapshot checksum mismatch (codecFails).
+        codec: ["json"]
     name: sim (${{ matrix.shard }}, ${{ matrix.codec }})
     env:
-      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '' }}
+      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '1,1,1,1,1,1,1,0.4' }}
       LAST_SHARD: ${{ inputs.scope != 'full' && matrix.shard == '5/5' }}
+      LAST_FULL_SHARD: ${{ inputs.scope == 'full' && matrix.shard == '8/8' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -236,13 +249,8 @@ jobs:
       - name: behaviour diff
         if: env.LAST_SHARD == 'true' && github.event_name == 'push'
         run: go run ./cmd/simdiff -md "$GITHUB_STEP_SUMMARY" HEAD~1 HEAD || true
-      - name: every scenario (shard ${{ matrix.shard }}), delta codec
-        if: inputs.scope == 'full' && matrix.codec == 'delta'
-        env:
-          CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -timings-cache sim-timings.json -no-shots -net-codec delta
       - name: baseline (previous nightly's snapshots)
-        if: inputs.scope == 'full' && matrix.codec == 'json'
+        if: inputs.scope == 'full'
         env:
           GH_TOKEN: ${{ github.token }}
         # Every snapshots-nightly* artifact of the last green nightly run (one per
@@ -256,16 +264,26 @@ jobs:
             s=$(basename "$(dirname "$f")"); mkdir -p "baseline/$s"; cp "$f" "baseline/$s/"
           done
           echo "baseline: $(find baseline -name '*.png' | wc -l) images from run ${id:-none}"
+      # -perf-frames: the perf benches' short profile (cmd/sim/perf.go: every call and
+      # expectation, 4 frames a call); -serial-weight: a realtime or heavy scenario
+      # runs alone, so it weighs its whole seconds against the lockstep ones' -j 4.
       - name: every scenario (shard ${{ matrix.shard }}) + golden diff
-        if: inputs.scope == 'full' && matrix.codec == 'json'
+        if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -timings-cache sim-timings.json -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings.json -net-codec json -perf-frames 4 -serial-weight 3.3 -diff -diff-advisory -golden baseline
+      # full's last shard: the long timing-sensitive scenarios with every page's CPU
+      # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
+      - name: long scenarios, CPU throttled 6x
+        if: always() && env.LAST_FULL_SHARD == 'true'
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: make sim-throttled-nightly # writes to out/throttled
       - name: snapshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshots-${{ inputs.scope == 'full' && 'nightly-' || '' }}${{ matrix.codec == 'delta' && 'delta-' || '' }}${{ strategy.job-index }}
+          name: snapshots-${{ inputs.scope == 'full' && 'nightly-' || '' }}${{ strategy.job-index }}
           path: |
             out/snapshots
             out/delta
@@ -273,33 +291,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The same engine on a slow machine: timing-sensitive scenarios with every
-  # page's CPU 6x slower. Lockstep runs on game time only (TESTING.md), so a
-  # result must not change.
-  # full only: the long ones (SMOKE_THROTTLED_NIGHTLY: whole matches, rounds,
-  # map loads, 45-160 s each throttled), too slow for the gate. The gate runs
-  # the short ones (SMOKE_THROTTLED) in its last sim shard.
-  sim-throttled:
-    if: inputs.scope == 'full' # the gate runs the short set in its last sim shard
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - name: long scenarios, CPU throttled 6x
-        env:
-          CHROME: /usr/bin/google-chrome
-        run: make sim-throttled-nightly # writes to out/throttled
-      - name: snapshots
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: throttled-nightly
-          path: out/throttled
-          if-no-files-found: ignore
-          retention-days: 14
+  # The same engine on a slow machine (timing-sensitive scenarios with every
+  # page's CPU 6x slower: lockstep runs on game time only, TESTING.md): the gate
+  # runs the short set (SMOKE_THROTTLED) in its last sim shard, the nightly the
+  # long one (SMOKE_THROTTLED_NIGHTLY) in its last (no job of their own).
 
   # The one check the deploy gate reads: green only if every job passed, and
   # the two checks over every shard's output (no job of their own: CI runs 12
@@ -310,7 +305,7 @@ jobs:
   # or exempt in sim/registry-exempt.json; the matrix goes to the summary).
   ci:
     name: ci
-    needs: [test, test-ai, sim, sim-throttled, cases]
+    needs: [test, test-ai, sim, cases]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -404,5 +399,7 @@ jobs:
       - name: every job passed
         if: always()
         run: |
-          echo "test=${{ needs.test.result }} test-ai=${{ needs.test-ai.result }} sim=${{ needs.sim.result }} sim-throttled=${{ needs.sim-throttled.result }} cases=${{ needs.cases.result }}"
-          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.test-ai.result }}" = success ] && [ "${{ needs.sim.result }}" = success ] && { [ "${{ needs.sim-throttled.result }}" = success ] || [ "${{ needs.sim-throttled.result }}" = skipped ]; } && [ "${{ needs.cases.result }}" = success ]
+          echo "scope=${{ inputs.scope || 'gate' }} test=${{ needs.test.result }} test-ai=${{ needs.test-ai.result }} sim=${{ needs.sim.result }} cases=${{ needs.cases.result }}"
+          # full skips test and test-ai (the gate ran them on that commit)
+          ok() { [ "$1" = success ] || { [ "${{ inputs.scope }}" = full ] && [ "$1" = skipped ]; }; }
+          ok "${{ needs.test.result }}" && ok "${{ needs.test-ai.result }}" && [ "${{ needs.sim.result }}" = success ] && [ "${{ needs.cases.result }}" = success ]

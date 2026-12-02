@@ -860,6 +860,17 @@ export function installTestApi(g) {
       })();
       return true;
     },
+    // Until rideStart's watch has finished (its boarding wait, then its ms), at most
+    // ms: a ride takes as long as it takes, not a fixed wait sized for the worst
+    // case (the nightly's mvp1-*-realtime waited 125 s a ride; tk_45809c54).
+    async rideDone(ms = 125000) {
+      const t0 = wallNow(); // wall: hang guard (a realtime ride runs on wall time)
+      while (!g.testCtl.ride?.done) {
+        if (wallNow() - t0 > ms) throw new Error(`rideDone: the watch has not finished after ${ms} ms`); // wall: hang guard
+        await new Promise((r) => setTimeout(r, 250)); // wall: polls a realtime ride
+      }
+      return { ms: Math.round(wallNow() - t0) }; // wall: report
+    },
     expectRide() {
       const out = g.testCtl.ride;
       if (!out?.done) throw new Error("expectRide: the watch has not finished");

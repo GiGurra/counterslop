@@ -1,6 +1,8 @@
 {
  "description": "Realtime, prod-like (the server's real command budget; 120 ms fake lag, 40 ms jitter, 3% loss; Earth bots about): alice rides MVP-1 on cq_moonshot jumping every 0.45 s, then again walking circles and jumping every 0.7 s, with the main thread stalled 300-450 ms every few seconds (a hitching tab), watched frame by frame (rideStart/expectRide): she is never off the ship before the floor opens over the Moon. Every jump in flight used to throw the jumper out of the rocket (the cabin wasn't its passengers' frame in the air: internal/sim frames.go carry).",
  "realtime": true,
+ "callTimeout": 130,
+ "callTimeoutReason": "rideDone waits for the watched ride to end (a boarding wait up to 80 s, then the ride): up to 125 s, past the default 60 s call guard",
  "clients": [
   "alice"
  ],
@@ -90,7 +92,11 @@
    ]
   },
   {
-   "wait": 125000
+   "client": "alice",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
   },
   {
    "snapshot": "jump1",
@@ -120,7 +126,11 @@
    ]
   },
   {
-   "wait": 125000
+   "client": "alice",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
   },
   {
    "snapshot": "jump2",

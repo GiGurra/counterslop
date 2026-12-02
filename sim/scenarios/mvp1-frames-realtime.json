@@ -1,6 +1,8 @@
 {
  "description": "Realtime (80 ms fake lag, 20 ms jitter, the real command budget): alice and bob ride MVP-1 on cq_moonshot through a flight, both standing in the aisle; alice watches bob frame by frame relative to the cabin as she draws it (rideStart watch: out.jitter). A passenger standing still in a moving ship should stay still relative to it (frames of reference, docs/physics.md); before, remotes were interpolated in world space on another clock and jittered by metres.",
  "realtime": true,
+ "callTimeout": 130,
+ "callTimeoutReason": "rideDone waits for the watched ride to end (a boarding wait up to 80 s, then the ride): up to 125 s, past the default 60 s call guard",
  "clients": [
   "alice",
   "bob"
@@ -125,7 +127,18 @@
    ]
   },
   {
-   "wait": 125000
+   "client": "alice",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
   },
   {
    "client": "alice",

@@ -20,9 +20,13 @@ shards, the fifth with 0.3 of a share (`-shard-caps`) plus the short throttled s
 `SMOKE_DELTA` on delta) and ci (the gate: every job passed, internal/game's coverage floor over test's and test-ai's profiles, `COVERAGE_PART=merge`,
 and the action registry over every cases part, `-cases-merge`; locally `make coverage` runs everything at once). The
 nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
-`gh workflow run ci.yml -f scope=full`): the same jobs run every scenario with screenshots (sim, in
-three shards), the long timing-sensitive scenarios at 6x CPU (`make sim-throttled-nightly`: 45-160 s
-each throttled, too slow for the gate) and every case, plus a golden-image diff against the previous
+`gh workflow run ci.yml -f scope=full`), in under 10 min and the gate's 12 jobs (tk_45809c54): no test or
+test-ai (the gate ran them on that commit), every case on both codecs (3 jobs, json then delta), every scenario
+once with screenshots on the json codec (sim, in eight shards balanced by the last nightly's measured times,
+a realtime or heavy scenario weighed 3.3x as it runs alone: `-serial-weight`), the perf benches' short profile
+(`-perf-frames 4`: every call and expectation, 4 drawn frames a call; run a bench without it for real numbers),
+the long timing-sensitive scenarios at 6x CPU in the eighth shard (`make sim-throttled-nightly`: 45-160 s
+each throttled, too slow for the gate), plus a golden-image diff against the previous
 nightly's snapshots. That diff is advisory and goes in the summary.
 
 **What CI draws:** nothing, unless a step asks. Only a snapshot's `lum` reads pixels, and software GL

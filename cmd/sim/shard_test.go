@@ -161,3 +161,23 @@ func TestShardOfCaps(t *testing.T) {
 		}
 	}
 }
+
+// -serial-weight: a realtime or heavy scenario weighs that many times its
+// seconds (it runs alone); a lockstep or WebGPU one as before; 1 changes nothing.
+func TestSerialWeight(t *testing.T) {
+	dir := t.TempDir()
+	for n, body := range map[string]string{"rt": `{"realtime":true}`, "heavy": `{"callTimeout":200,"callTimeoutReason":"x"}`, "gl": `{}`, "gpu": `{"renderer":"webgpu","realtime":true}`} {
+		if err := os.WriteFile(filepath.Join(dir, n+".json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := []string{"rt", "heavy", "gl", "gpu"}
+	secs := map[string]float64{"rt": 10, "heavy": 10, "gl": 10, "gpu": 10}
+	w := weighScenariosSerial(dir, names, secs, 3)
+	if w["rt"] != 30 || w["heavy"] != 30 || w["gl"] != 10 || w["gpu"] != 10*gpuShardWeight {
+		t.Fatalf("weights %v", w)
+	}
+	if w1 := weighScenariosSerial(dir, names, secs, 1); w1["rt"] != 10 || w1["heavy"] != 10 {
+		t.Fatalf("serial 1: %v", w1)
+	}
+}

@@ -1,6 +1,8 @@
 {
  "description": "Realtime, prod-like (the server's real command budget: overflow drops and backlog trims; 120 ms fake lag, 40 ms jitter, 3% loss; Earth bots about): alice rides MVP-1 on cq_moonshot through a whole flight, standing, then again walking circles in the cabin, watched frame by frame (rideStart/expectRide): she is never off the ship before the floor opens over the Moon. Skipped commands used to jump her command clock and the climbing cabin left her behind (thrown out of the rocket on the test server).",
  "realtime": true,
+ "callTimeout": 130,
+ "callTimeoutReason": "rideDone waits for the watched ride to end (a boarding wait up to 80 s, then the ride): up to 125 s, past the default 60 s call guard",
  "clients": [
   "alice"
  ],
@@ -86,7 +88,11 @@
    ]
   },
   {
-   "wait": 125000
+   "client": "alice",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
   },
   {
    "snapshot": "ride1",
@@ -111,7 +117,11 @@
    ]
   },
   {
-   "wait": 125000
+   "client": "alice",
+   "call": "rideDone",
+   "args": [
+    125000
+   ]
   },
   {
    "snapshot": "ride2",

@@ -41,6 +41,28 @@ func gpuScenario(dir, name string) bool {
 // if it has none), times gpuShardWeight for a scenario in dir whose renderer
 // is webgpu or pathtrace.
 func weighScenarios(dir string, names []string, secs map[string]float64) map[string]float64 {
+	return weighScenariosSerial(dir, names, secs, 1)
+}
+
+// serialScenario: scenario name in dir runs one at a time (realtime: wall
+// time; callTimeout: heavy; runScenarios' phases), not beside the shard's
+// other lockstep pages.
+func serialScenario(dir, name string) bool {
+	var sc struct {
+		Realtime    bool `json:"realtime"`
+		CallTimeout int  `json:"callTimeout"`
+	}
+	b, err := os.ReadFile(filepath.Join(dir, name+".json"))
+	return err == nil && json.Unmarshal(b, &sc) == nil && (sc.Realtime || sc.CallTimeout > 0) && !gpuScenario(dir, name)
+}
+
+// weighScenariosSerial is weighScenarios with a serial scenario's seconds
+// (realtime or heavy, one at a time) weighed serial times (-serial-weight):
+// the nightly's shards ran lockstep scenarios 4 at a time (each second ~0.3 s
+// of the shard's wall) but its perf benches and realtime rides alone, a
+// second of wall each, so a shard that drew several of them ran past the
+// others (12-01: 13 to 25 min for the same share; tk_45809c54).
+func weighScenariosSerial(dir string, names []string, secs map[string]float64, serial float64) map[string]float64 {
 	w := map[string]float64{}
 	for _, s := range names {
 		d, ok := secs[s]
@@ -49,6 +71,8 @@ func weighScenarios(dir string, names []string, secs map[string]float64) map[str
 		}
 		if gpuScenario(dir, s) {
 			d *= gpuShardWeight
+		} else if serial != 1 && serialScenario(dir, s) {
+			d *= serial
 		}
 		w[s] = d
 	}
