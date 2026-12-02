@@ -1,5 +1,5 @@
 {
- "description": "Cost of the default sun shadow cascades (2, was 1) and casing shadows (on, was off): 512 casings lying round the player on de_slop (in the sun) and de_rackmount (spawn, lamps), 5 interleaved rounds of 30-frame profiles of c1/off, c2/off, c2/on (take medians per config), then flashBench (4 muzzle lights with cube shadows) casing shadows off/on twice. Run on a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-defaults (docs/profiling.md 'Default graphics: what they cost'); headless SwiftShader only says it runs",
+ "description": "Cost of the default sun shadow cascades (2, was 1) and casing shadows (on, was off): 512 casings lying round the player on de_slop (in the sun) and de_rackmount (spawn, lamps), 5 interleaved rounds (each round in a rotated order, so a drift in the GPU clock or load over a run lands on every config alike) of 30-frame profiles of c1/off, c2/off, c2/on (take medians per config), then flashBench (4 muzzle lights with cube shadows) casing shadows off/on twice. Run on a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-defaults (docs/profiling.md 'Default graphics: what they cost'); headless SwiftShader only says it runs",
  "realtime": true,
  "callTimeout": 240,
  "callTimeoutReason": "profiles and benches under software rendering (SwiftShader): a frame can take ~1 s on a CI runner; slow, not stuck",
@@ -136,26 +136,6 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_casing_shadows 0"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_slop c1 casing shadows off r2"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
     "r_shadow_cascades 2; r_casing_shadows 0"
    ]
   },
@@ -208,6 +188,46 @@
    "args": [
     30,
     {
+     "label": "de_slop c1 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c2 casing shadows on r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
      "label": "de_slop c1 casing shadows off r3"
     }
    ]
@@ -229,26 +249,6 @@
     30,
     {
      "label": "de_slop c2 casing shadows off r3"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
-    "r_shadow_cascades 2; r_casing_shadows 1"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_slop c2 casing shadows on r3"
     }
    ]
   },
@@ -316,26 +316,6 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_casing_shadows 0"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_slop c1 casing shadows off r5"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
     "r_shadow_cascades 2; r_casing_shadows 0"
    ]
   },
@@ -369,6 +349,26 @@
     30,
     {
      "label": "de_slop c2 casing shadows on r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_slop c1 casing shadows off r5"
     }
    ]
   },
@@ -576,26 +576,6 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_casing_shadows 0"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_rackmount c1 casing shadows off r2"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
     "r_shadow_cascades 2; r_casing_shadows 0"
    ]
   },
@@ -648,6 +628,46 @@
    "args": [
     30,
     {
+     "label": "de_rackmount c1 casing shadows off r2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 2; r_casing_shadows 1"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c2 casing shadows on r3"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
      "label": "de_rackmount c1 casing shadows off r3"
     }
    ]
@@ -669,26 +689,6 @@
     30,
     {
      "label": "de_rackmount c2 casing shadows off r3"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
-    "r_shadow_cascades 2; r_casing_shadows 1"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_rackmount c2 casing shadows on r3"
     }
    ]
   },
@@ -756,26 +756,6 @@
    "client": "alice",
    "call": "exec",
    "args": [
-    "r_shadow_cascades 1; r_casing_shadows 0"
-   ]
-  },
-  {
-   "step": 2
-  },
-  {
-   "client": "alice",
-   "call": "profile",
-   "args": [
-    30,
-    {
-     "label": "de_rackmount c1 casing shadows off r5"
-    }
-   ]
-  },
-  {
-   "client": "alice",
-   "call": "exec",
-   "args": [
     "r_shadow_cascades 2; r_casing_shadows 0"
    ]
   },
@@ -809,6 +789,26 @@
     30,
     {
      "label": "de_rackmount c2 casing shadows on r5"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_shadow_cascades 1; r_casing_shadows 0"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    30,
+    {
+     "label": "de_rackmount c1 casing shadows off r5"
     }
    ]
   },

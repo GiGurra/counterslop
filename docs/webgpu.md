@@ -278,6 +278,40 @@ WebGPU has 1 or 4 samples, so the options menu offers MSAA 4x and not 2x or 8x (
   defaults on top; Options → WebGL 2 (legacy) shows its hint and switches live, and back.
 - Scenario `renderer-hotswap`: live switches keep the player (above).
 
+## Frame time on a real GPU: WebGPU vs WebGL, per pass (tk_eda34579)
+
+`perf-defaults` / `perf-defaults-webgpu` on `-gpu hw` (AMD Renoir, Vega iGPU: WebGL through
+ANGLE/Vulkan, WebGPU through Dawn; 960×540, `r_aa auto`, 512 casings, 2048 shadow map),
+GPU ms per frame, the mean of 5 rounds × 2 runs. Each column reads **WebGL / WebGPU before
+(f104bd6^) / WebGPU after**; scene is WebGL's sky + world + marks + solids against WebGPU's
+one main pass (after: the viewmodel included). Runs alternated after/before on a quiet
+machine (the two runs of each agree within ~0.05 ms).
+
+| config | shadow | lamps | scene | viewmodel | post | GPU total |
+|---|---:|---:|---:|---:|---:|---:|
+| de_slop c1 | 0.30 / 0.15 / 0.12 | - | 2.51 / 1.56 / 1.68 | 0.06 / 0.16 / (in scene) | - / 0.15 / - | **2.88 / 2.02 / 1.80** |
+| de_slop c2 | 0.71 / 0.56 / 0.53 | - | 2.15 / 1.97 / 2.17 | 0.10 / 0.25 / (in scene) | - / 0.15 / - | **2.96 / 2.93 / 2.70** |
+| de_slop c2, casing shadows | 0.86 / 0.60 / 0.57 | - | 2.42 / 2.35 / 2.32 | 0.11 / 0.25 / (in scene) | - / 0.15 / - | **3.39 / 3.36 / 2.89** |
+| de_rackmount c1 | 0.53 / 0.29 / 0.26 | 0.49 / 0.54 / 0.53 | 2.42 / 2.44 / 2.55 | 0.28 / 0.35 / (in scene) | - / 0.15 / - | **3.72 / 3.67 / 3.23** |
+| de_rackmount c2 | 0.95 / 0.71 / 0.72 | 0.37 / 0.41 / 0.41 | 2.94 / 2.85 / 3.24 | 0.32 / 0.41 / (in scene) | - / 0.15 / - | **4.59 / 4.45 / 4.29** |
+| de_rackmount c2, casing shadows | 1.02 / 0.75 / 0.76 | 0.38 / 0.44 / 0.44 | 2.95 / 2.73 / 2.99 | 0.32 / 0.41 / (in scene) | - / 0.15 / - | **4.68 / 4.38 / 4.09** |
+
+Read:
+- WebGPU's sun shadow pass is 25-50 % cheaper than WebGL's, and its main pass about level.
+  What it had over WebGL was two passes: the viewmodel's own (loading and storing the 4x
+  MSAA target) and the copy to the canvas. Both are gone (f104bd6): the viewmodel is drawn in
+  the main pass (`VM_DEPTH`), a plain frame resolves into the canvas. WebGPU is now 4-15 %
+  under WebGL in GPU time here.
+- WebGL's totals leave out its MSAA resolve and present: `r_aa auto` is the canvas's own
+  MSAA there, which the browser resolves outside the page's timers. WebGPU's include them
+  (in the main pass). Compare like for like with `r_aa msaa4_fxaa` or `fxaa` on both.
+- Left: the lamps (WebGPU +0.04-0.06 ms: the static tiles copied into the live pool by a
+  draw, `DEPTH_COPY_FS`, where GL blits). Not worth a change on its own.
+- Measuring on an APU: the GPU shares its power and memory bus with the CPU; under a
+  loaded CPU (load ~30) the main pass drifted 1.5 -> 11 ms within one run while the shadow
+  pass held. Bench on a quiet machine, alternate the builds, and keep each scenario's
+  configs rotated per round (perf-defaults does: a drift lands on every config alike).
+
 ## Frame time: WebGPU vs WebGL (SwiftShader, for comparison on real hardware)
 
 `perf-profile` and `perf-profile-webgpu` (the same maps, the same view from vibe's spawn,
