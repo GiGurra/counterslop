@@ -129,18 +129,18 @@ func (w *World) bodyMovers(c *Car, b *carRigid, pt *Vec3, comY, h float64) {
 		}
 		bx := &w.cur[k]
 		k++
-		p := *pt
+		p := pt
 		if p[0] < bx.Min[0] || p[0] > bx.Max[0] || p[1] < bx.Min[1] || p[1] > bx.Max[1] || p[2] < bx.Min[2] || p[2] > bx.Max[2] {
 			continue
 		}
 		// In it where it was too: the car didn't go (a wall held it), the box
 		// slides through it (crushes it, as a body: push.go), it never shoves
 		// the car into the wall.
-		if d.On0 && inBox(&d.B0, p, 1e-6) {
+		if d.On0 && inBox(&d.B0, *p, 1e-6) {
 			continue
 		}
-		if dist, n := boxDist(bx, p); dist < 0 {
-			*pt = c.stuntHitWith(b, p, n, -dist, comY, carRestit, carBodyMu, vScale(d.D, 1/h))
+		if dist, n := boxDist(bx, *p); dist < 0 {
+			c.stuntHitWith(b, pt, n, -dist, comY, carRestit, carBodyMu, vScale(d.D, 1/h))
 		}
 	}
 }

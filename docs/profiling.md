@@ -265,3 +265,16 @@ render state not seen before) is a frame that waits on the driver, a spike on a 
 (tk_e6e1b1f1). race-pickups and stunt-boostpad assert none on the way through power-ups and
 boost pads; a settings change that needs a new variant (race-fx-lights-webgpu) lists its own.
 
+
+## The car step's garbage: `web/engine/cargarbage.mjs`
+
+`node web/engine/cargarbage.mjs [steps] [map] [x y z yaw]` drives the buggy at full
+throttle with the client's physics (sim.gen.js) and prints the bytes each `StepCar`
+allocates, by function (V8's sampling heap profiler, collected objects included). The
+default is lab_stunt's loop lane; `1500 rc_infinite_loop -3 30 -2 0` is the loop's
+start. The car step writes its vectors in place (`vAddTo`, `qRotS`, the World's
+`carScratch` and `rig`: no new array per call; tk_6f02814a): 282 -> 39 KB per step on
+lab_stunt, 251 -> 33 KB on rc_infinite_loop, the same bits (simdiff, TestCasesAgree,
+the car's end position). The page (stunt-loop-phone at `-cpu-throttle 2`, its
+`allocKB`/`gcs` per half second) allocates ~520 KB per sim tick besides: the next
+lever is not the car step.

@@ -241,6 +241,10 @@ type carRigid struct {
 	m          float64
 	ix, iy, iz float64
 	q          [4]float64
+	// Scratch for the in-place helpers (tk_6f02814a: no new arrays per
+	// contact in the client's JS): t1, t2 inv/meff/impulse/gyro's; up, r,
+	// vp, j stuntHitWith's.
+	t1, t2, up, r, vp, j Vec3
 }
 
 func carRigidOf(sp *CarSpec, c *Car) carRigid {
@@ -253,32 +257,65 @@ func carRigidOf(sp *CarSpec, c *Car) carRigid {
 	return carRigid{m: m, ix: float64(k * float64(float64(h*h)+float64(l*l))), iy: float64(k * float64(float64(w*w)+float64(l*l))), iz: float64(k * float64(float64(w*w)+float64(h*h))), q: c.Q}
 }
 
+// rigidOf is carRigidOf into the World's one (its scratch kept: no new
+// arrays per sub-step in the client's JS; tk_6f02814a).
+func (w *World) rigidOf(sp *CarSpec, c *Car) *carRigid {
+	b := &w.rig
+	m := sp.Mass
+	k := float64(m / 12)
+	if sp.Inertia > 0 {
+		k = float64(k * sp.Inertia)
+	}
+	wd, h, l := sp.Size[0], sp.Size[1], sp.Size[2]
+	b.m, b.ix, b.iy, b.iz = m, float64(k*float64(float64(h*h)+float64(l*l))), float64(k*float64(float64(wd*wd)+float64(l*l))), float64(k*float64(float64(wd*wd)+float64(h*h)))
+	b.q[0], b.q[1], b.q[2], b.q[3] = c.Q[0], c.Q[1], c.Q[2], c.Q[3]
+	return b
+}
+
 // inv is the inverse inertia applied to a world vector (a torque or an
 // angular impulse): into the body's axes, divided, back.
 func (b *carRigid) inv(v Vec3) Vec3 {
-	qc := [4]float64{b.q[0], -b.q[1], -b.q[2], -b.q[3]}
-	l := QRot(qc, v)
-	return QRot(b.q, Vec3{l[0] / b.ix, l[1] / b.iy, l[2] / b.iz})
+	var out Vec3
+	b.invTo(&out, v)
+	return out
+}
+
+// invTo sets dst to inv(v) (dst may be v).
+func (b *carRigid) invTo(dst *Vec3, v Vec3) {
+	qRotS(dst, b.q[0], -b.q[1], -b.q[2], -b.q[3], v[0], v[1], v[2])
+	lx, ly, lz := dst[0]/b.ix, dst[1]/b.iy, dst[2]/b.iz
+	qRotS(dst, b.q[0], b.q[1], b.q[2], b.q[3], lx, ly, lz)
 }
 
 // gyro is W x (I W): the torque-free turn of a spinning body (world).
 func (b *carRigid) gyro(wv Vec3) Vec3 {
-	qc := [4]float64{b.q[0], -b.q[1], -b.q[2], -b.q[3]}
-	l := QRot(qc, wv)
-	return vCross(wv, QRot(b.q, Vec3{float64(l[0] * b.ix), float64(l[1] * b.iy), float64(l[2] * b.iz)}))
+	var out Vec3
+	b.gyroTo(&out, wv)
+	return out
+}
+
+// gyroTo sets dst to gyro(wv) (dst may not be wv).
+func (b *carRigid) gyroTo(dst *Vec3, wv Vec3) {
+	qRotS(dst, b.q[0], -b.q[1], -b.q[2], -b.q[3], wv[0], wv[1], wv[2])
+	lx, ly, lz := float64(dst[0]*b.ix), float64(dst[1]*b.iy), float64(dst[2]*b.iz)
+	qRotS(dst, b.q[0], b.q[1], b.q[2], b.q[3], lx, ly, lz)
+	vCrossTo(dst, wv, *dst)
 }
 
 // impulse applies impulse j at r (from the centre of mass) to car c.
 func (b *carRigid) impulse(c *Car, r, j Vec3) {
-	c.Vel = vAdd(c.Vel, j, 1/b.m)
-	c.W = vAdd(c.W, b.inv(vCross(r, j)), 1)
+	vAddTo(&c.Vel, c.Vel, j, 1/b.m)
+	vCrossTo(&b.t1, r, j)
+	b.invTo(&b.t1, b.t1)
+	vAddTo(&c.W, c.W, b.t1, 1)
 }
 
 // meff is the car's mass as felt at r along unit d (an impulse along d at r
 // changes the speed there along d by impulse / meff).
 func (b *carRigid) meff(r, d Vec3) float64 {
-	rd := vCross(r, d)
-	return 1 / (1/b.m + vDot(rd, b.inv(rd)))
+	vCrossTo(&b.t1, r, d)
+	b.invTo(&b.t2, b.t1)
+	return 1 / (1/b.m + vDot(b.t1, b.t2))
 }
 
 // carWheel is one wheel's contact this sub-step.
@@ -339,16 +376,17 @@ type carProbe struct {
 func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	thr, top, acc, turnRate, tyres, slipping := carControl(sp, c, in, h)
 	hover, tracks := sp.Drive == DriveHover, sp.Drive == DriveTracks
-	b := carRigidOf(sp, c)
-	rt, up, fw := CarAxes(c)
+	b := w.rigidOf(sp, c)
+	cs := &w.cs
+	carAxesTo(c, &cs.srt, &cs.sup, &cs.sfw)
 	comY := float64(sp.Size[1] * carComY)
-	com := vAdd(c.Pos, up, comY)
+	vAddTo(&cs.com, c.Pos, cs.sup, comY)
 	k, damp := carSpring(sp)
 	cg := w.carGrav()
 	sag := carSag(sp, cg)
 	top0 := sp.Travel + carProbeUp
 	reach := top0 + sag
-	down := vScale(up, -1)
+	vScaleTo(&cs.down, cs.sup, -1)
 	fl, fr := float64(sp.Wheelbase/2), float64(sp.Track/2)
 	// In the water (the rules the heightfield car had, kept: tk_8ad880cc): the wheels or tracks
 	// in it drive at a share of the engine and drag, it sinks slowly (its
@@ -363,20 +401,23 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	// The gravity: the environment's, times the zone's at its centre of mass
 	// (the springs' sag stays the environment's: no jump in ride height at a
 	// zone's edge).
-	zg := float64(cg * w.carZoneG(com))
+	zg := float64(cg * w.carZoneG(cs.com))
 	grav := zg
 	if wet {
 		grav = float64(zg * carWaterGrav)
 	}
-	force := Vec3{0, -float64(grav * b.m), 0}
+	cs.force[0], cs.force[1], cs.force[2] = 0, -float64(grav*b.m), 0
 	v2 := vDot(c.Vel, c.Vel)
-	force = vAdd(force, up, -float64(float64(b.m*sp.Downforce)*v2))
-	torque := Vec3{0, 0, 0}
+	vAddTo(&cs.force, cs.force, cs.sup, -float64(float64(b.m*sp.Downforce)*v2))
+	cs.torque[0], cs.torque[1], cs.torque[2] = 0, 0, 0
 	// The springs.
-	var wh [4]carWheel
+	wh := &cs.wh
+	for i := range 4 {
+		wh[i].on = false
+	}
 	cnt := 0
 	load, boost := 0.0, 0.0
-	bn := Vec3{0, 0, 0} // the wheels' ground normals, summed
+	cs.bn[0], cs.bn[1], cs.bn[2] = 0, 0, 0 // the wheels' ground normals, summed
 	c.Contact = 0
 	// The probes first (where each wheel, or the cushion's corner, meets the
 	// ground), then the springs: a hovercraft's cushion is one plenum, and
@@ -384,7 +425,10 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	// share of the cushion over ground (all four: as a wheel's spring). Off a
 	// kicker's lip its rear no longer kicks its tail up as the nose goes over
 	// (it dived; tk_e452fc90).
-	var probe [4]carProbe
+	probe := &cs.probe
+	for i := range 4 {
+		probe[i].on = false
+	}
 	over := 0
 	for i := range 4 {
 		a, s := fl, -fr
@@ -394,20 +438,25 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if i >= 2 {
 			a = -fl
 		}
-		o := vAdd(vAdd(vAdd(c.Pos, fw, a), rt, s), up, top0)
+		vAddTo(&cs.o, c.Pos, cs.sfw, a)
+		vAddTo(&cs.o, cs.o, cs.srt, s)
+		vAddTo(&cs.o, cs.o, cs.sup, top0)
 		c.Comp[i] = 0
-		t, n, _, bst, ok := w.stuntRay(o, down, reach)
+		t, n, _, bst, ok := w.stuntRay(cs.o, cs.down, reach)
 		if hover && len(w.Water) > 0 { // the cushion holds over water as over ground
-			if tw, on := w.waterRay(o, down, reach); on && (!ok || tw < t) {
+			if tw, on := w.waterRay(cs.o, cs.down, reach); on && (!ok || tw < t) {
 				t, n, bst, ok = tw, Vec3{0, 1, 0}, 0, true
 			}
 		}
 		// A face nearly along the car's up (a road's end, a box's side, seen
 		// from a wheel just past an edge) is no ground.
-		if !ok || vDot(n, up) < carProbeFace {
+		if !ok || vDot(n, cs.sup) < carProbeFace {
 			continue
 		}
-		probe[i] = carProbe{on: true, o: o, t: t, n: n, bst: bst}
+		pr := &probe[i]
+		pr.on, pr.t, pr.bst = true, t, bst
+		vSet(&pr.o, cs.o)
+		vSet(&pr.n, n)
 		over++
 	}
 	plenum := 1.0
@@ -418,21 +467,28 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if !probe[i].on {
 			continue
 		}
-		o, t, n, bst := probe[i].o, probe[i].t, probe[i].n, probe[i].bst
+		pr := &probe[i]
+		t, bst := pr.t, pr.bst
 		x := reach - t // compressed from fully out
-		p := vAdd(o, down, t)
-		r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
-		vp := vAdd(c.Vel, vCross(c.W, r), 1)
-		f := float64(k*x) - float64(damp*vDot(vp, up))
+		vAddTo(&cs.p, pr.o, cs.down, t)
+		cs.r[0], cs.r[1], cs.r[2] = cs.p[0]-cs.com[0], cs.p[1]-cs.com[1], cs.p[2]-cs.com[2]
+		vCrossTo(&cs.vp, c.W, cs.r)
+		vAddTo(&cs.vp, c.Vel, cs.vp, 1)
+		f := float64(k*x) - float64(damp*vDot(cs.vp, cs.sup))
 		if x > sp.Travel {
 			f += float64(float64(carBump*k) * float64(x-sp.Travel))
 		}
 		f = math.Max(0, float64(f*plenum))
-		wh[i] = carWheel{on: true, p: p, n: n, r: r, load: f}
+		wh[i].on, wh[i].load = true, f
+		vSet(&wh[i].p, cs.p)
+		vSet(&wh[i].n, pr.n)
+		vSet(&wh[i].r, cs.r)
 		c.Contact |= 1 << i
 		c.Comp[i] = math.Min(1, x/sp.Travel)
-		force = vAdd(force, up, f)
-		torque = vAdd(torque, vCross(r, vScale(up, f)), 1)
+		vAddTo(&cs.force, cs.force, cs.sup, f)
+		vScaleTo(&cs.tmp, cs.sup, f)
+		vCrossTo(&cs.tmp, cs.r, cs.tmp)
+		vAddTo(&cs.torque, cs.torque, cs.tmp, 1)
 		cnt++
 		load += f
 		if bst < 0 { // a capped pad: its own speed
@@ -440,7 +496,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		} else if bst > 0 {
 			boost = math.Max(boost, math.Max(bst, top+CarPadOver))
 		}
-		bn = vAdd(bn, n, 1)
+		vAddTo(&cs.bn, cs.bn, pr.n, 1)
 	}
 	c.OnGround = cnt > 0
 	// A boost pad under a wheel sets the pad's boost going (Car.Pad, PadV: the
@@ -454,13 +510,13 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	}
 	if c.Pad > 0 {
 		if cnt > 0 {
-			nn := vScale(bn, 1/vLen(bn))
-			ff := vAdd(fw, nn, -vDot(fw, nn))
-			if l := vLen(ff); l > 1e-6 {
-				ff = vScale(ff, 1/l)
-				if vf := vDot(c.Vel, ff); vf < c.PadV {
+			vScaleTo(&cs.nn, cs.bn, 1/vLen(cs.bn))
+			vAddTo(&cs.ff, cs.sfw, cs.nn, -vDot(cs.sfw, cs.nn))
+			if l := vLen(cs.ff); l > 1e-6 {
+				vScaleTo(&cs.ff, cs.ff, 1/l)
+				if vf := vDot(c.Vel, cs.ff); vf < c.PadV {
 					a := float64(float64(carBoostA*clamp01((c.PadV-vf)/carBoostFade)) * clamp01(c.Pad/carPadFade))
-					force = vAdd(force, ff, float64(b.m*a))
+					vAddTo(&cs.force, cs.force, cs.ff, float64(b.m*a))
 				}
 			}
 		}
@@ -473,23 +529,26 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	// Air control: torques, capped: no faster than carAirRate about each axis,
 	// and none while the spin's energy is past that about the hardest axis (an
 	// odd box precesses: spin moves between axes, so per-axis caps alone leak).
-	wp, wy, wr := vDot(c.W, rt), vDot(c.W, up), vDot(c.W, fw)
+	wp, wy, wr := vDot(c.W, cs.srt), vDot(c.W, cs.sup), vDot(c.W, cs.sfw)
 	spin := float64(float64(b.ix*wp)*wp) + float64(float64(b.iy*wy)*wy) + float64(float64(b.iz*wr)*wr)
 	if cnt == 0 && spin < float64(float64(math.Max(b.ix, math.Max(b.iy, b.iz))*carAirRate)*carAirRate) {
 		ap, ay, ar := float64(carAirPitchA*thr), -float64(carAirYawA*c.Steer), 0.0
 		if in.Handbrake {
 			ay, ar = 0, float64(carAirRollA*c.Steer)
 		}
-		torque = vAdd(torque, rt, float64(b.ix*carAirCap(ap, wp)))
-		torque = vAdd(torque, up, float64(b.iy*carAirCap(ay, wy)))
-		torque = vAdd(torque, fw, float64(b.iz*carAirCap(ar, wr)))
+		vAddTo(&cs.torque, cs.torque, cs.srt, float64(b.ix*carAirCap(ap, wp)))
+		vAddTo(&cs.torque, cs.torque, cs.sup, float64(b.iy*carAirCap(ay, wy)))
+		vAddTo(&cs.torque, cs.torque, cs.sfw, float64(b.iz*carAirCap(ar, wr)))
 	}
 	// The forces: semi-implicit Euler (the speeds first, the move with them).
-	c.Vel = vAdd(c.Vel, force, h/b.m)
-	c.W = vAdd(c.W, b.inv(vAdd(torque, b.gyro(c.W), -1)), h)
+	vAddTo(&c.Vel, c.Vel, cs.force, h/b.m)
+	b.gyroTo(&cs.tmp, c.W)
+	vAddTo(&cs.tmp, cs.torque, cs.tmp, -1)
+	b.invTo(&cs.tmp, cs.tmp)
+	vAddTo(&c.W, c.W, cs.tmp, h)
 	// The tyres, wheel by wheel: the engine or brakes along each, the grip
 	// across, inside the friction circle of its load.
-	vf := vDot(c.Vel, fw)
+	vf := vDot(c.Vel, cs.sfw)
 	mu := float64(sp.Mu * float64(1+float64(CarTyreGrip*tyres)))
 	if slipping {
 		mu = float64(mu * carSlipGrip)
@@ -520,7 +579,10 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 	// state, then both apply (one after the other, the right wheel would
 	// react to the left's: a pull to one side under power). Each takes its
 	// part of the slip to cancel (both on the ground: half each).
-	var imp [4]Vec3
+	imp := &cs.imp
+	for i := range 4 {
+		imp[i][0], imp[i][1], imp[i][2] = 0, 0, 0
+	}
 	for i := range 4 {
 		if i == 2 { // the front axle's pushes, before the rear works out its own
 			for j := range 2 {
@@ -538,31 +600,36 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		}
 		rear := i >= 2
 		pivot := tracks && thr == 0 && c.Steer != 0 && math.Abs(vf) < carPivotV // the tracks driven opposite ways, skidding sideways
-		d := fw
+		d := &cs.d
+		vSet(d, cs.sfw)
 		if pivot {
 		} else if !rear {
-			d = vAdd(vScale(fw, cd), rt, sd)
+			vScaleTo(d, cs.sfw, cd)
+			vAddTo(d, *d, cs.srt, sd)
 		} else if tracks {
-			d = vAdd(vScale(fw, cd), rt, -sd)
+			vScaleTo(d, cs.sfw, cd)
+			vAddTo(d, *d, cs.srt, -sd)
 		}
-		n := wh[i].n
-		ft := vAdd(d, n, -vDot(n, d))
-		if l := vLen(ft); l > 1e-9 {
-			ft = vScale(ft, 1/l)
+		n := &wh[i].n
+		ft, st := &cs.ft, &cs.st
+		vAddTo(ft, *d, *n, -vDot(*n, *d))
+		if l := vLen(*ft); l > 1e-9 {
+			vScaleTo(ft, *ft, 1/l)
 		} else {
 			continue
 		}
-		st := vCross(ft, n)
-		vp := vAdd(c.Vel, vCross(c.W, wh[i].r), 1)
-		vl, vs := vDot(vp, ft), vDot(vp, st)
-		ml, ms := b.meff(wh[i].r, ft)/pair, b.meff(wh[i].r, st)/pair
+		vCrossTo(st, *ft, *n)
+		vCrossTo(&cs.vp, c.W, wh[i].r)
+		vAddTo(&cs.vp, c.Vel, cs.vp, 1)
+		vl, vs := vDot(cs.vp, *ft), vDot(cs.vp, *st)
+		ml, ms := b.meff(wh[i].r, *ft)/pair, b.meff(wh[i].r, *st)/pair
 		js := -float64(vs * ms)
 		jl := 0.0
 		pushes := rear || tracks
 		lim := 0.0 // the most the brakes or the rolling take (both ways, never past a stop)
 		switch {
 		case pivot: // towards a yaw at its turn rate
-			wt := vDot(vCross(vScale(up, -float64(c.Steer*turnRate)), wh[i].r), ft)
+			wt := vDot(vCross(vScale(cs.sup, -float64(c.Steer*turnRate)), wh[i].r), *ft)
 			piv := float64(float64(float64(mu*wh[i].load)*carLongGrip) * h) // up to the track's grip (the ellipse below)
 			jl = math.Max(-piv, math.Min(piv, float64((wt-vl)*ml)))
 		case in.Handbrake && rear:
@@ -596,7 +663,8 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 			r := math.Sqrt(e)
 			jl, js = jl/r, js/r
 		}
-		imp[i] = vAdd(vScale(ft, jl), st, js)
+		vScaleTo(&imp[i], *ft, jl)
+		vAddTo(&imp[i], imp[i], *st, js)
 	}
 	for j := 2; j < 4; j++ { // the rear axle's
 		if wh[j].on && !hover {
@@ -604,7 +672,7 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		}
 	}
 	if hover && cnt > 0 { // the fans push it along, the side thrusters against the slide, the rudder turns it
-		hv := vAdd(fw, up, -vDot(up, fw))
+		vAddTo(&cs.hv, cs.sfw, cs.sup, -vDot(cs.sup, cs.sfw))
 		var ja float64
 		switch {
 		case thr > 0 && vf < top:
@@ -620,8 +688,8 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 			}
 			ja = -math.Max(-math.Abs(float64(vf*b.m)), math.Min(math.Abs(float64(vf*b.m)), float64(float64(b.m*float64(float64(sp.Drag*vf)+rub))*h)))
 		}
-		c.Vel = vAdd(c.Vel, hv, ja/b.m)
-		vs := vDot(c.Vel, rt)
+		vAddTo(&c.Vel, c.Vel, cs.hv, ja/b.m)
+		vs := vDot(c.Vel, cs.srt)
 		// The skirt's little friction, and the side thrusters: they push off the
 		// cushion (ground effect), so they hold as much as the cushion's load
 		// (Thrust on the flat, where the load is g; little on a wall at a crawl).
@@ -629,9 +697,9 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		if !in.Handbrake {
 			lat += float64(float64(sp.Thrust*float64(c.Hold/math.Max(zg, 1e-9))) * h)
 		}
-		c.Vel = vAdd(c.Vel, rt, -math.Max(-lat, math.Min(lat, vs)))
-		wy := vDot(c.W, up)
-		c.W = vAdd(c.W, up, float64(float64(-float64(c.Steer*turnRate)-wy)*math.Min(1, carHoverYaw*h)))
+		vAddTo(&c.Vel, c.Vel, cs.srt, -math.Max(-lat, math.Min(lat, vs)))
+		wy := vDot(c.W, cs.sup)
+		vAddTo(&c.W, c.W, cs.sup, float64(float64(-float64(c.Steer*turnRate)-wy)*math.Min(1, carHoverYaw*h)))
 	}
 	if wet { // the water's drag (across the ground, as the heightfield car had it), a slow sink
 		kw := math.Max(0, 1-float64(carWaterDrag*h))
@@ -639,10 +707,10 @@ func (w *World) stuntStep(sp *CarSpec, c *Car, in CarInput, h float64) {
 		c.Vel[1] = math.Max(c.Vel[1], -carWaterSink)
 	}
 	// The move.
-	com = vAdd(com, c.Vel, h)
+	vAddTo(&cs.com, cs.com, c.Vel, h)
 	c.Q = qTurn(c.Q, c.W, h)
-	_, up2, _ := CarAxes(c)
-	c.Pos = vAdd(com, up2, -comY)
+	qRot3(&cs.tmp, c.Q, 0, 1, 0) // CarAxes's up
+	vAddTo(&c.Pos, cs.com, cs.tmp, -comY)
 	w.stuntBody(sp, c)
 }
 
@@ -725,7 +793,7 @@ func (w *World) stuntRayMap(o, d Vec3, maxT float64) (float64, Vec3, float64, fl
 // inside a solid is pushed out of it and an impulse there takes its speed
 // into it away (a little bounce, some friction along it).
 func (w *World) stuntBody(sp *CarSpec, c *Car) {
-	b := carRigidOf(sp, c)
+	b := w.rigidOf(sp, c)
 	hw, hl := float64(sp.Size[0]/2), float64(sp.Size[2]/2)
 	comY := float64(sp.Size[1] * carComY)
 	lift := float64(math.Max(0, hl-float64(sp.Wheelbase/2)) * carApproach) // the floor's ends over its middle
@@ -737,44 +805,61 @@ func (w *World) stuntBody(sp *CarSpec, c *Car) {
 	}
 	for pass := range passes {
 		w.carMv = passes == 2 && pass == 0
-		w.bodyPairs(sp, c, &b, hw, hl, lift, comY)
+		w.bodyPairs(sp, c, b, hw, hl, lift, comY)
 	}
 	w.carMv = false
-	w.stuntCars(sp, c, &b, comY)
+	w.stuntCars(sp, c, b, comY)
 }
 
 // bodyPairs pushes car c's twelve body points out of what they are in
 // (bodyPoint), a mirrored pair at a time.
 func (w *World) bodyPairs(sp *CarSpec, c *Car, b *carRigid, hw, hl, lift, comY float64) {
-	// A mirrored pair at a time (k, k+1: left and right), each point from the
-	// same state, then both together (as the axles' wheels: one after the other,
-	// the left one's push lifted the car before the right one's was worked out,
-	// and a straight car went off a crest yawing; tk_d67a5c31).
+	cs := &w.cs
 	for k0 := 0; k0 < 12; k0 += 2 {
-		p0, v0, w0 := c.Pos, c.Vel, c.W
-		var dp, dv, dw [2]Vec3
-		var hit [2]bool
+		vSet(&cs.p0, c.Pos)
+		vSet(&cs.v0, c.Vel)
+		vSet(&cs.w0, c.W)
+		hit0, hit1 := false, false
 		for s := range 2 {
-			c.Pos, c.Vel, c.W = p0, v0, w0
+			vSet(&c.Pos, cs.p0)
+			vSet(&c.Vel, cs.v0)
+			vSet(&c.W, cs.w0)
 			w.bodyPoint(sp, c, b, k0+s, hw, hl, lift, comY)
-			dp[s], dv[s], dw[s] = vAdd(c.Pos, p0, -1), vAdd(c.Vel, v0, -1), vAdd(c.W, w0, -1)
-			hit[s] = dp[s][0] != 0 || dp[s][1] != 0 || dp[s][2] != 0 // a push moved it
+			dp, dv, dw := &cs.dp0, &cs.dv0, &cs.dw0
+			if s == 1 {
+				dp, dv, dw = &cs.dp1, &cs.dv1, &cs.dw1
+			}
+			vAddTo(dp, c.Pos, cs.p0, -1)
+			vAddTo(dv, c.Vel, cs.v0, -1)
+			vAddTo(dw, c.W, cs.w0, -1)
+			hit := dp[0] != 0 || dp[1] != 0 || dp[2] != 0 // a push moved it
+			if s == 0 {
+				hit0 = hit
+			} else {
+				hit1 = hit
+			}
 		}
 		// Both: the mean of the two (each worked out alone as if it took the
 		// whole contact; the two share it, as an axle's wheels share their
 		// slip). One: its own.
 		k := 1.0
-		if hit[0] && hit[1] {
+		if hit0 && hit1 {
 			k = 0.5
 		}
-		c.Pos, c.Vel, c.W = vAdd(p0, vAdd(dp[0], dp[1], 1), k), vAdd(v0, vAdd(dv[0], dv[1], 1), k), vAdd(w0, vAdd(dw[0], dw[1], 1), k)
+		vAddTo(&cs.dp0, cs.dp0, cs.dp1, 1)
+		vAddTo(&c.Pos, cs.p0, cs.dp0, k)
+		vAddTo(&cs.dv0, cs.dv0, cs.dv1, 1)
+		vAddTo(&c.Vel, cs.v0, cs.dv0, k)
+		vAddTo(&cs.dw0, cs.dw0, cs.dw1, 1)
+		vAddTo(&c.W, cs.w0, cs.dw0, k)
 	}
 }
 
 // bodyPoint pushes the car out of the hulls and boxes its body's point k
 // (stuntBody's twelve) is in.
 func (w *World) bodyPoint(sp *CarSpec, c *Car, b *carRigid, k int, hw, hl, lift, comY float64) {
-	rt, up, fw := CarAxes(c)
+	cs := &w.cs
+	carAxesTo(c, &cs.rt, &cs.up, &cs.fw)
 	sx, sy, sz := hw, float64(sp.Ride+lift), hl
 	if k&1 == 1 {
 		sx = -hw
@@ -791,13 +876,16 @@ func (w *World) bodyPoint(sp *CarSpec, c *Car, b *carRigid, k int, hw, hl, lift,
 	if k&2 == 0 && k>>2 == 2 {
 		sy = sp.Ride
 	}
-	pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
+	pt := &cs.pt
+	vAddTo(pt, c.Pos, cs.rt, sx)
+	vAddTo(pt, *pt, cs.up, sy)
+	vAddTo(pt, *pt, cs.fw, sz)
 	if w.carMv {
-		w.bodyMovers(c, b, &pt, comY, w.carH)
+		w.bodyMovers(c, b, pt, comY, w.carH)
 		return
 	}
-	w.bodyHulls(c, b, &pt, comY)
-	w.bodyBoxes(c, b, &pt, comY)
+	w.bodyHulls(c, b, pt, comY)
+	w.bodyBoxes(c, b, pt, comY)
 }
 
 // stuntCars bounces car c off the other cars (World.Cars, their discs): its
@@ -840,7 +928,7 @@ func (w *World) stuntCars(sp *CarSpec, c *Car, b *carRigid, comY float64) {
 			// height: a push from the side, not a lever that rolls the car
 			// up onto the other.
 			pt := Vec3{cx - float64(n[0]*r), c.Pos[1] + comY, cz - float64(n[2]*r)}
-			c.stuntHitWith(b, pt, n, r+q.R-d, comY, carRestit, 0, Vec3{q.VX, 0, q.VZ}) // on their relative velocity: alongside at speed, a lean, no braking
+			c.stuntHitWith(b, &pt, n, r+q.R-d, comY, carRestit, 0, Vec3{q.VX, 0, q.VZ}) // on their relative velocity: alongside at speed, a lean, no braking
 		}
 	}
 }
@@ -864,9 +952,7 @@ func (w *World) bodyHulls(c *Car, b *carRigid, pt *Vec3, comY float64) {
 				continue
 			}
 			last = i
-			p, hit := c.bodyHull(b, &w.Hulls[i], *pt, comY)
-			if hit {
-				*pt = p
+			if c.bodyHull(b, &w.Hulls[i], pt, comY) {
 				moved = true
 				break
 			}
@@ -879,9 +965,9 @@ func (w *World) bodyHulls(c *Car, b *carRigid, pt *Vec3, comY float64) {
 
 // bodyHull pushes pt out of hull hh if it is inside (through the face it is
 // least deep under): the point, and whether it was inside.
-func (c *Car) bodyHull(b *carRigid, hh *road.Hull, pt Vec3, comY float64) (Vec3, bool) {
-	if !road.InBounds(hh, pt, pt) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
-		return pt, false
+func (c *Car) bodyHull(b *carRigid, hh *road.Hull, pt *Vec3, comY float64) bool {
+	if !road.InBounds(hh, *pt, *pt) { // inside a hull is inside its bounds: the loop's stacked hulls skipped cheaply (tk_20e0417d)
+		return false
 	}
 	best, bq := math.Inf(-1), -1
 	for q := range hh.P {
@@ -891,14 +977,15 @@ func (c *Car) bodyHull(b *carRigid, hh *road.Hull, pt Vec3, comY float64) (Vec3,
 		}
 	}
 	if best >= 0 {
-		return pt, false
+		return false
 	}
 	bn := Vec3{0, 0, 0}
 	if bq >= 0 {
 		pl := &hh.P[bq]
 		bn = Vec3{pl[0], pl[1], pl[2]}
 	}
-	return c.stuntHit(b, pt, bn, -best, comY), true
+	c.stuntHit(b, pt, bn, -best, comY)
+	return true
 }
 
 // bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
@@ -906,9 +993,7 @@ func (c *Car) bodyHull(b *carRigid, hh *road.Hull, pt Vec3, comY float64) (Vec3,
 func (w *World) bodyBoxes(c *Car, b *carRigid, pt *Vec3, comY float64) {
 	if w.BoxTree == nil {
 		for i := range w.Boxes {
-			if p, hit := c.bodyBox(b, &w.Boxes[i], *pt, comY); hit {
-				*pt = p
-			}
+			c.bodyBox(b, &w.Boxes[i], pt, comY)
 		}
 		return
 	}
@@ -922,9 +1007,7 @@ func (w *World) bodyBoxes(c *Car, b *carRigid, pt *Vec3, comY float64) {
 				continue
 			}
 			last = i
-			p, hit := c.bodyBox(b, &w.Boxes[i], *pt, comY)
-			if hit {
-				*pt = p
+			if c.bodyBox(b, &w.Boxes[i], pt, comY) {
 				moved = true
 				break
 			}
@@ -935,48 +1018,55 @@ func (w *World) bodyBoxes(c *Car, b *carRigid, pt *Vec3, comY float64) {
 	}
 }
 
-func (c *Car) bodyBox(b *carRigid, bx *content.Box, pt Vec3, comY float64) (Vec3, bool) {
+func (c *Car) bodyBox(b *carRigid, bx *content.Box, pt *Vec3, comY float64) bool {
 	if pt[0] < bx.Min[0] || pt[0] > bx.Max[0] || pt[1] < bx.Min[1] || pt[1] > bx.Max[1] || pt[2] < bx.Min[2] || pt[2] > bx.Max[2] {
-		return pt, false
+		return false
 	}
-	if best, bn := boxDist(bx, pt); best < 0 {
-		return c.stuntHit(b, pt, bn, -best, comY), true
+	if best, bn := boxDist(bx, *pt); best < 0 {
+		c.stuntHit(b, pt, bn, -best, comY)
+		return true
 	}
-	return pt, false
+	return false
 }
 
 // stuntHit moves the car (and its body point p0 with it) out by push along n
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-func (c *Car) stuntHit(b *carRigid, p0, n Vec3, push, comY float64) Vec3 {
-	return c.stuntHitWith(b, p0, n, push, comY, carRestit, carBodyMu, Vec3{})
+func (c *Car) stuntHit(b *carRigid, pt *Vec3, n Vec3, push, comY float64) {
+	c.stuntHitWith(b, pt, n, push, comY, carRestit, carBodyMu, Vec3{})
 }
 
 // stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
 // velocity of what it hit (ov: another car's; zero: the map), the contact
 // taken on the relative velocity.
-func (c *Car) stuntHitWith(b *carRigid, p0, n Vec3, push, comY, restit, mu float64, ov Vec3) Vec3 {
-	c.Pos = vAdd(c.Pos, n, push)
-	p := vAdd(p0, n, push)
-	_, up, _ := CarAxes(c)
-	com := vAdd(c.Pos, up, comY)
-	r := Vec3{p[0] - com[0], p[1] - com[1], p[2] - com[2]}
-	vp := vAdd(vAdd(c.Vel, vCross(c.W, r), 1), ov, -1) // relative to what it hit (ov: a car's velocity; the map: still)
-	vn := vDot(vp, n)
+func (c *Car) stuntHitWith(b *carRigid, pt *Vec3, n Vec3, push, comY, restit, mu float64, ov Vec3) {
+	vAddTo(&c.Pos, c.Pos, n, push)
+	vAddTo(pt, *pt, n, push)
+	qRot3(&b.up, c.Q, 0, 1, 0)      // CarAxes's up
+	vAddTo(&b.r, c.Pos, b.up, comY) // the centre of mass
+	b.r[0], b.r[1], b.r[2] = pt[0]-b.r[0], pt[1]-b.r[1], pt[2]-b.r[2]
+	// vp: relative to what it hit (ov: a car's velocity; the map: still)
+	vCrossTo(&b.vp, c.W, b.r)
+	vAddTo(&b.vp, c.Vel, b.vp, 1)
+	vAddTo(&b.vp, b.vp, ov, -1)
+	vn := vDot(b.vp, n)
 	if vn >= 0 {
-		return p
+		return
 	}
-	j := -float64(float64(1+restit)*vn) * b.meff(r, n)
-	b.impulse(c, r, vScale(n, j))
-	vp = vAdd(vAdd(c.Vel, vCross(c.W, r), 1), ov, -1)
-	vt := vAdd(vp, n, -vDot(vp, n))
-	if l := vLen(vt); l > 1e-9 && mu > 0 {
-		t := vScale(vt, 1/l)
-		jt := math.Min(float64(mu*j), float64(l*b.meff(r, t)))
-		b.impulse(c, r, vScale(t, -jt))
+	j := -float64(float64(1+restit)*vn) * b.meff(b.r, n)
+	vScaleTo(&b.j, n, j)
+	b.impulse(c, b.r, b.j)
+	vCrossTo(&b.vp, c.W, b.r)
+	vAddTo(&b.vp, c.Vel, b.vp, 1)
+	vAddTo(&b.vp, b.vp, ov, -1)
+	vAddTo(&b.vp, b.vp, n, -vDot(b.vp, n)) // along the surface
+	if l := vLen(b.vp); l > 1e-9 && mu > 0 {
+		vScaleTo(&b.vp, b.vp, 1/l)
+		jt := math.Min(float64(mu*j), float64(l*b.meff(b.r, b.vp)))
+		vScaleTo(&b.j, b.vp, -jt)
+		b.impulse(c, b.r, b.j)
 	}
-	return p
 }
 
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
@@ -1010,4 +1100,75 @@ func boxDist(b *content.Box, p Vec3) (float64, Vec3) {
 func carSeatStunt(sp *CarSpec, c *Car) Vec3 {
 	rt, up, fw := CarAxes(c)
 	return vAdd(vAdd(vAdd(c.Pos, rt, sp.Seat[0]), up, sp.Seat[1]), fw, -sp.Seat[2])
+}
+
+// In place (tk_6f02814a): the vector helpers writing into dst, the same
+// operations in the same order as vAdd, vCross, QRot (the same bits), for the
+// car step's hot paths: no new array per call in the client's JS.
+
+// vAddTo sets dst to a + b·k (vAdd); dst may be a or b.
+func vAddTo(dst *Vec3, a, b Vec3, k float64) {
+	x, y, z := a[0]+float64(b[0]*k), a[1]+float64(b[1]*k), a[2]+float64(b[2]*k)
+	dst[0], dst[1], dst[2] = x, y, z
+}
+
+// vSet sets dst to a.
+func vSet(dst *Vec3, a Vec3) {
+	x, y, z := a[0], a[1], a[2]
+	dst[0], dst[1], dst[2] = x, y, z
+}
+
+// vCrossTo sets dst to a × b (vCross); dst may be a or b.
+func vCrossTo(dst *Vec3, a, b Vec3) {
+	x, y, z := float64(a[1]*b[2])-float64(a[2]*b[1]), float64(a[2]*b[0])-float64(a[0]*b[2]), float64(a[0]*b[1])-float64(a[1]*b[0])
+	dst[0], dst[1], dst[2] = x, y, z
+}
+
+// qRotTo sets dst to v rotated by q (QRot); dst may be v.
+func qRotTo(dst *Vec3, q [4]float64, v Vec3) {
+	qRot3(dst, q, v[0], v[1], v[2])
+}
+
+// qRot3 sets dst to (vx, vy, vz) rotated by q (QRot, the vector in scalars).
+func qRot3(dst *Vec3, q [4]float64, vx, vy, vz float64) {
+	qRotS(dst, q[0], q[1], q[2], q[3], vx, vy, vz)
+}
+
+// qRotS sets dst to (vx, vy, vz) rotated by the quaternion (q0, q1, q2, q3)
+// (QRot, all in scalars).
+func qRotS(dst *Vec3, q0, q1, q2, q3, vx, vy, vz float64) {
+	t0 := float64((float64(q2*vz) - float64(q3*vy)) * 2)
+	t1 := float64((float64(q3*vx) - float64(q1*vz)) * 2)
+	t2 := float64((float64(q1*vy) - float64(q2*vx)) * 2)
+	ut0 := float64(q2*t2) - float64(q3*t1)
+	ut1 := float64(q3*t0) - float64(q1*t2)
+	ut2 := float64(q1*t1) - float64(q2*t0)
+	x, y, z := vx+float64(q0*t0)+ut0, vy+float64(q0*t1)+ut1, vz+float64(q0*t2)+ut2
+	dst[0], dst[1], dst[2] = x, y, z
+}
+
+// vScaleTo sets dst to a·k (vScale); dst may be a.
+func vScaleTo(dst *Vec3, a Vec3, k float64) {
+	x, y, z := float64(a[0]*k), float64(a[1]*k), float64(a[2]*k)
+	dst[0], dst[1], dst[2] = x, y, z
+}
+
+// carAxesTo sets rt, up, fw to car c's right, up and forward (CarAxes).
+func carAxesTo(c *Car, rt, up, fw *Vec3) {
+	qRot3(rt, c.Q, 1, 0, 0)
+	qRot3(up, c.Q, 0, 1, 0)
+	qRot3(fw, c.Q, 0, 0, -1)
+}
+
+// carScratch is the car step's scratch vectors (World.cs): written in place
+// (vAddTo, qRotTo...), never a new array per call in the client's JS
+// (tk_6f02814a). One World steps one car at a time.
+type carScratch struct {
+	p0, v0, w0, dp0, dv0, dw0, dp1, dv1, dw1 Vec3 // bodyPairs
+	rt, up, fw, pt                           Vec3 // bodyPoint
+	// stuntStep's
+	srt, sup, sfw, com, down, force, torque, bn, o, p, r, vp, tmp, nn, ff, d, ft, st, hv Vec3
+	wh                                                                                   [4]carWheel
+	probe                                                                                [4]carProbe
+	imp                                                                                  [4]Vec3
 }
