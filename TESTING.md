@@ -11,12 +11,15 @@
 | `make simdiff` | what your change does to gameplay, per case and tick, vs HEAD~1 (`BASE=main make simdiff`) | ~10 s |
 | `make snapshots` | every scenario, contact sheet at `out/snapshots/index.html` | minutes |
 
-CI (`.github/workflows/ci.yml`, gate check `ci`) runs on every push: test (unit tests once, with
-coverage; behaviour diff in the summary; internal/content/... in test-content beside it: `MAIN_SHARD`), test-ai (internal/game's long bot and realtime tests,
-`^(TestAI|TestRideRealtime|TestBotRuns)`, which test skips, in two shards, plus a third with the package's slowest other tests (`$slow` in scripts/coverage.sh): in one run with the rest the
-package passed go test's 10 minute timeout), coverage (internal/game's floor over both runs'
-profiles: `scripts/coverage.sh` `COVERAGE_PART`; locally `make coverage` runs everything at once), cases (lockstep e2e in three shards a codec, `-cases -shard i/n` balanced by `sim/case-timings.json`, each writing its part with `-case-results`; cases-registry runs the action registry check over all parts: `-cases-merge`), sim (the smoke scenarios in
-four shards, `-no-shots`, once per snapshot codec: json and delta; nightly, delta runs every scenario too) and sim-throttled (the short timing-sensitive scenarios at 6x CPU). The
+CI (`.github/workflows/ci.yml`, gate check `ci`, 12 jobs) runs on every push: test (every package's unit tests once, with
+coverage), test-ai (internal/game's long bot and realtime tests, `^(TestAI|TestRideRealtime|TestBotRuns)`, and its slowest other
+tests, `$slowA`/`$slowB` in scripts/coverage.sh, which test skips, in two halves `AI_SHARD` a and b: in one run with the rest the
+package passed go test's 10 minute timeout), cases (lockstep e2e on the delta codec in three shards, `-cases -shard i/n` balanced
+by `sim/case-timings.json`, each writing its part with `-case-results`), sim (the smoke scenarios on the json codec in four
+shards, `-no-shots`, balanced by `sim/timings.json` with WebGPU/ray-traced ones weighed 3.7x, then each shard's quarter of
+`SMOKE_DELTA` on delta), sim-throttled (the short timing-sensitive scenarios at 6x CPU, and the behaviour diff in the summary)
+and ci (the gate: every job passed, internal/game's coverage floor over test's and test-ai's profiles, `COVERAGE_PART=merge`,
+and the action registry over every cases part, `-cases-merge`; locally `make coverage` runs everything at once). The
 nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
 `gh workflow run ci.yml -f scope=full`): the same jobs run every scenario with screenshots (sim, in
 three shards), the long timing-sensitive scenarios at 6x CPU (`make sim-throttled-nightly`: 45-160 s

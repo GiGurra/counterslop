@@ -1,4 +1,4 @@
-.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-throttled sim-throttled-nightly simdiff coverage
+.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta sim-throttled sim-throttled-nightly simdiff coverage
 
 # The CI gate's scenarios (lockstep, see TESTING.md); nightly runs every scenario.
 # Nightly only, for CI time (tk_da7702b6), each with its quick check here: lamp-shadows-rackmount
@@ -45,13 +45,20 @@ SHOTS ?= -no-shots
 J ?= 4
 # The server's snapshot codec (--net-codec): CI runs the smoke set on each.
 NET_CODEC ?= delta
-# SKIP_GPU=1: leave out the WebGPU and ray-traced scenarios (CI's delta-codec shards: the json ones
-# run them, the codec doesn't change what they draw; the nightly runs them on both).
-SKIP_GPU ?=
 
 # The CI subset of sim scenarios (headless Chrome). SHARD=1/4 runs a quarter of them.
 sim-smoke:
-	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(SKIP_GPU),-skip-gpu) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(SHARD),-shard $(SHARD)) $(SMOKE)
+
+# The gate's delta-codec check (CI's sim jobs run the smoke set on json, then their quarter of this
+# on delta, -out out/delta): one scenario of each kind of state the snapshots carry (net faults,
+# prediction, grenades, frames and movers, boats, cars, rounds and the Big Diff, items, spawns,
+# tickets). The cases run on delta in CI; the nightly runs every scenario on both codecs.
+SMOKE_DELTA = resync-faults prediction grenades mvp1-frames harbor-boat race-pitstop bigdiff-no-countdown \
+	gpu-drop spawn-overview net-loss tickets-hud
+
+sim-smoke-delta:
+	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec delta -out out/delta $(if $(SHARD),-shard $(SHARD)) $(SMOKE_DELTA)
 
 sim-throttled:
 	go run ./cmd/sim $(SHOTS) -j $(J) -cpu-throttle 6 $(if $(SHARD),-shard $(SHARD)) $(SMOKE_THROTTLED)

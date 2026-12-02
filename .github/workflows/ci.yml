@@ -63,12 +63,12 @@ jobs:
       # TestGeneratedUpToDate (web/**/*.gen.js must match its Go: cmd/gojs).
       # A failing test fails the step; so does a package under its floor in
       # coverage-floors.txt (the ratchet; table in the job summary).
-      # The long bot/realtime tests run in test-ai (scripts/coverage.sh: COVERAGE_PART);
-      # internal/game's floor is checked across both runs by the coverage job.
-      # internal/content/... (the map walks: every map, every team, both movement
-      # models; ~8 CPU-min) runs in test-content beside this job.
+      # Every package, internal/content/... (the map walks) included. The long
+      # bot/realtime tests and internal/game's slowest run in test-ai
+      # (scripts/coverage.sh: COVERAGE_PART); internal/game's floor is checked
+      # across both by the ci job.
       - name: go test + coverage
-        run: COVERAGE_PART=main MAIN_SHARD=core ./scripts/coverage.sh
+        run: COVERAGE_PART=main ./scripts/coverage.sh
       - uses: actions/upload-artifact@v4
         with:
           name: cover-main
@@ -81,47 +81,18 @@ jobs:
         run: go build -ldflags "-X main.version=${GITHUB_SHA::7}" -o counterslop .
 
 
-  # internal/content/...: the maps and their checks (every map walked to its
-  # sites by every team in both movement models, generated nav graphs, goldens),
-  # with those packages' coverage floors. Beside test: together they took 4:50.
-  test-content:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 2 # the behaviour diff compares with the previous commit
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - name: go test + coverage (internal/content/...)
-        run: COVERAGE_PART=main MAIN_SHARD=content ./scripts/coverage.sh
-      # What this commit does to gameplay: every sim/cases trace vs the previous
-      # commit, in the job summary. Informational (a change may be intended),
-      # so it never fails the job. Here, the shortest job (~75 s), not in test
-      # (82 s on CI's critical path) nor a job of its own (a 21st job at the
-      # start waits for a free runner: the plan runs 20 at once).
-      - name: behaviour diff
-        if: github.event_name == 'push'
-        run: go run ./cmd/simdiff -md "$GITHUB_STEP_SUMMARY" HEAD~1 HEAD || true
-
   # internal/game's long tests (^(TestAI|TestRideRealtime|TestBotRuns): whole bot
-  # matches, rocket rides): with the rest of the package in one go test run they
-  # passed CI's 10 minute per-package test timeout. In parallel with test, in
-  # three shards: TestAIMoonshot alone, the rest (one job of them all took 9 min),
-  # and slow: the package's slowest other tests (every sim/case through the
-  # server and delta vs json, spawn and site searches: ~2 min that kept test
-  # past 5 min; scripts/coverage.sh $slow).
+  # matches, rocket rides) and its slowest other ones (every sim/case through
+  # the server, the per-map bot walks and drives, the car prediction under
+  # timing faults): in parallel with test, in two halves of ~3.5 min
+  # (scripts/coverage.sh AI_SHARD a, b).
   test-ai:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        shard: [moonshot, rest, slow]
+        shard: [a, b]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -135,37 +106,22 @@ jobs:
           path: cover-ai-${{ matrix.shard }}.out
           retention-days: 3
 
-  # internal/game's coverage floor, over test's and test-ai's profiles together.
-  coverage:
-    needs: [test, test-ai]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: cover-*
-          merge-multiple: true
-      - name: internal/game coverage (both runs)
-        run: COVERAGE_PART=merge ./scripts/coverage.sh
-
   # sim/cases end to end: the real server and headless clients in lockstep,
   # tick by tick, with real input events. Fails if any case fails, or if any
   # action-registry entry (binds, buttons, console and admin commands) has no
   # passing case; the coverage matrix goes to the job summary.
-  # Once per snapshot codec (--net-codec): every case must pass on each, and
-  # on delta no client may see a snapshot checksum mismatch.
-  # The cases run in full in both scopes; full only allows more time.
-  # Each codec's cases in 3 shards (balanced by sim/case-timings.json; one job
-  # of them all took ~6.5 min): each shard runs its cases and writes its part
-  # (-case-results); cases-registry checks the action registry over every part.
+  # gate: on the delta codec (the server's default; no client may see a snapshot
+  # checksum mismatch); the json codec is the sim jobs'. full: once per codec.
+  # In 3 shards (balanced by sim/case-timings.json; one job of them all took
+  # ~6.5 min): each shard runs its cases and writes its part (-case-results);
+  # the ci job checks the action registry over every part.
   cases:
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs.scope == 'full' && 20 || 10 }}
     strategy:
       fail-fast: false
       matrix:
-        codec: [json, delta]
+        codec: ${{ fromJSON(inputs.scope == 'full' && '["json","delta"]' || '["delta"]') }}
         shard: ["1/3", "2/3", "3/3"]
     name: cases (${{ matrix.codec }}, ${{ matrix.shard }})
     steps:
@@ -194,30 +150,6 @@ jobs:
           path: simbin
           retention-days: 1
 
-  # The action registry over every cases shard, once per codec: every e2e case
-  # in exactly one part, and every bindable action, command button, console
-  # command, client cvar and admin command exercised by a passing case (or
-  # exempt in sim/registry-exempt.json); the coverage matrix goes to the summary.
-  cases-registry:
-    needs: [cases]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: cases-*
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          name: simbin
-      - name: action registry (json)
-        run: chmod +x simbin && ./simbin -cases-merge cases-json-*.json
-      - name: action registry (delta)
-        if: always()
-        run: ./simbin -cases-merge cases-delta-*.json
-
   # Headless Chrome (preinstalled on the runner) drives the real client through
   # the sim scenarios; a failed expectation, step error or uncaught page
   # exception fails the job.
@@ -243,11 +175,12 @@ jobs:
       matrix:
         # balanced by sim/timings.json (cmd/sim/shard.go)
         shard: ${{ fromJSON(inputs.scope == 'full' && '["1/3","2/3","3/3"]' || '["1/4","2/4","3/4","4/4"]') }}
-        # Once per snapshot codec (--net-codec), as the cases job: every scenario
-        # must pass on each, and cmd/sim fails one whose pages saw a snapshot
-        # checksum mismatch (codecFails). full: delta runs every scenario too,
-        # without pictures or the golden diff (the json shards take those).
-        codec: [json, delta]
+        # gate: the json codec, then the shard's quarter of SMOKE_DELTA on delta (one
+        # scenario of each kind of snapshot state; the cases run on delta). full:
+        # once per codec; delta runs every scenario too, without pictures or the
+        # golden diff (the json shards take those). cmd/sim fails a scenario whose
+        # pages saw a snapshot checksum mismatch (codecFails).
+        codec: ${{ fromJSON(inputs.scope == 'full' && '["json","delta"]' || '["json"]') }}
     name: sim (${{ matrix.shard }}, ${{ matrix.codec }})
     steps:
       - uses: actions/checkout@v4
@@ -258,10 +191,12 @@ jobs:
         if: inputs.scope != 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        # The delta shards leave out the WebGPU and ray-traced scenarios (SKIP_GPU): the json
-        # shards run them, the delta cases check the codec, the nightly runs them on delta too.
-        # Each weighs 3.7x a WebGL one in a shard's wall time (shard.go), the most for the least.
-        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} SKIP_GPU=${{ matrix.codec == 'delta' && '1' || '' }} # the scenario list lives in the Makefile
+        run: make sim-smoke SHARD=${{ matrix.shard }} NET_CODEC=${{ matrix.codec }} # the scenario list lives in the Makefile
+      - name: sim smoke, delta codec
+        if: inputs.scope != 'full'
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: make sim-smoke-delta SHARD=${{ matrix.shard }} # writes to out/delta
       - name: every scenario (shard ${{ matrix.shard }}), delta codec
         if: inputs.scope == 'full' && matrix.codec == 'delta'
         env:
@@ -292,7 +227,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: snapshots-${{ inputs.scope == 'full' && 'nightly-' || '' }}${{ matrix.codec == 'delta' && 'delta-' || '' }}${{ strategy.job-index }}
-          path: out/snapshots
+          path: |
+            out/snapshots
+            out/delta
           if-no-files-found: ignore
           retention-days: 14
 
@@ -307,9 +244,21 @@ jobs:
     timeout-minutes: ${{ inputs.scope == 'full' && 30 || 10 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the behaviour diff compares with the previous commit
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      # What this commit does to gameplay: every sim/cases trace vs the previous
+      # commit, in the job summary. Informational (a change may be intended),
+      # so it never fails the job. Here, beside the short throttled set, not in
+      # test (82 s on CI's critical path) nor a job of its own.
+      - name: behaviour diff
+        if: github.event_name == 'push'
+        run: go run ./cmd/simdiff -md "$GITHUB_STEP_SUMMARY" HEAD~1 HEAD || true
       - name: sim throttled
         if: inputs.scope != 'full'
         env:
@@ -329,13 +278,50 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The one check the deploy gate reads: green only if every job passed.
+  # The one check the deploy gate reads: green only if every job passed, and
+  # the two checks over every shard's output (no job of their own: CI runs 12
+  # jobs, tk_da7702b6): internal/game's coverage floor over test's and test-ai's
+  # profiles, and the action registry over every cases shard's part, per codec
+  # (every e2e case in exactly one part; every bindable action, command button,
+  # console command, client cvar and admin command exercised by a passing case
+  # or exempt in sim/registry-exempt.json; the matrix goes to the summary).
   ci:
     name: ci
-    needs: [test, test-content, test-ai, coverage, sim, sim-throttled, cases, cases-registry]
+    needs: [test, test-ai, sim, sim-throttled, cases]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: |
-          echo "test=${{ needs.test.result }} test-content=${{ needs.test-content.result }} test-ai=${{ needs.test-ai.result }} coverage=${{ needs.coverage.result }} sim=${{ needs.sim.result }} sim-throttled=${{ needs.sim-throttled.result }} cases=${{ needs.cases.result }} cases-registry=${{ needs.cases-registry.result }}"
-          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.test-content.result }}" = success ] && [ "${{ needs.test-ai.result }}" = success ] && [ "${{ needs.coverage.result }}" = success ] && [ "${{ needs.sim.result }}" = success ] && [ "${{ needs.sim-throttled.result }}" = success ] && [ "${{ needs.cases.result }}" = success ] && [ "${{ needs.cases-registry.result }}" = success ]
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        if: needs.test.result == 'success' && needs.test-ai.result == 'success'
+        with:
+          pattern: cover-*
+          merge-multiple: true
+      - name: internal/game coverage (test + test-ai)
+        if: needs.test.result == 'success' && needs.test-ai.result == 'success'
+        run: COVERAGE_PART=merge ./scripts/coverage.sh
+      # The merge needs no Go toolchain: a cases shard hands over its harness binary.
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          pattern: cases-*
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: simbin
+      - name: action registry (each codec the cases ran on)
+        if: always()
+        run: |
+          chmod +x simbin
+          ran=0
+          for c in json delta; do
+            ls cases-$c-*.json >/dev/null 2>&1 || continue
+            ran=1; echo "== $c"; ./simbin -cases-merge cases-$c-*.json || exit 1
+          done
+          [ $ran = 1 ] || { echo "no cases results"; exit 1; }
+      - name: every job passed
+        if: always()
+        run: |
+          echo "test=${{ needs.test.result }} test-ai=${{ needs.test-ai.result }} sim=${{ needs.sim.result }} sim-throttled=${{ needs.sim-throttled.result }} cases=${{ needs.cases.result }}"
+          [ "${{ needs.test.result }}" = success ] && [ "${{ needs.test-ai.result }}" = success ] && [ "${{ needs.sim.result }}" = success ] && [ "${{ needs.sim-throttled.result }}" = success ] && [ "${{ needs.cases.result }}" = success ]

@@ -16,10 +16,10 @@ raw=$(mktemp)
 #   all (default, local): every test, every floor.
 #   main (CI job test): every test but the long and the slow ones, every floor but
 #     internal/game's; writes internal/game's profile to cover-main.out.
-#   ai (CI job test-ai, AI_SHARD moonshot, rest or slow): only the long ones,
-#     TestAIMoonshot alone (~5 min) or the others (together they passed 9 min
-#     on 4 cores), or the slow ones ($slow); writes cover-ai-$AI_SHARD.out. No floors.
-#   merge (CI job coverage): internal/game's floor, from cover-main.out and
+#   ai (CI job test-ai, AI_SHARD a or b): the long and the slow ones in two halves
+#     of ~3.5 min on CI: a = TestAIMoonshot and $slowA, b = the other long ones and
+#     $slowB; writes cover-ai-$AI_SHARD.out. No floors.
+#   merge (CI job ci): internal/game's floor, from cover-main.out and every
 #     cover-ai-*.out (a statement counts as covered if any run covered it).
 long='^(TestAI|TestRideRealtime|TestBotRuns)'
 # The slowest of the rest (~2 min of the package's ~3 sequential: every sim/case
@@ -27,7 +27,9 @@ long='^(TestAI|TestRideRealtime|TestBotRuns)'
 # then the parallel per-map/per-track bot walks and drives and the car
 # prediction under timing faults, ~2 CPU-min, the tail of test's go test):
 # CI runs them as test-ai's third shard, beside test, to keep CI under 5 min.
-slow='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart|TestCarPredictionRealtime|TestBotsTakePickupsEveryTrack|TestBotsWalkFromEverySpawn|TestBotsRaceEveryTrack|TestBotsDriveEveryCar|TestDefuserReachesEveryPlant)$'
+slowA='^(TestCarPredictionRealtime|TestBotsTakePickupsEveryTrack|TestBotsWalkFromEverySpawn|TestBotsRaceEveryTrack|TestBotsDriveEveryCar|TestDefuserReachesEveryPlant)$'
+slowB='^(TestCasesDelta|TestCasesAgree|TestCases|TestSiteSpots|TestFullTeamsSpawnApart)$'
+slow="$slowA|$slowB"
 gamepkg=github.com/gigurra/counterslop/internal/game
 part=${COVERAGE_PART:-all}
 # go test's own timeout (default 10 min) times internal/game out on a loaded box;
@@ -41,9 +43,9 @@ pkgcover() {
 case "$part" in
   all|main)
     args=(-count=1 -timeout "$tmo" -cover ./...)
-    # MAIN_SHARD (CI): core = every package but internal/content/... (job test),
-    # content = internal/content/... (job test-content: the map walks); each
-    # checks its own packages' floors. Unset: every package.
+    # MAIN_SHARD: core = every package but internal/content/..., content =
+    # internal/content/... (the map walks); each checks its own packages'
+    # floors. Unset (CI's test, local): every package.
     shard=${MAIN_SHARD:-}
     case "$shard" in
       "") pkgs=(./...) ;;
@@ -69,10 +71,9 @@ case "$part" in
     ;;
   ai)
     case "${AI_SHARD:-}" in
-      moonshot) sel=(-run '^TestAIMoonshot$') ;;
-      rest) sel=(-run "$long" -skip '^TestAIMoonshot$') ;;
-      slow) sel=(-run "$slow") ;;
-      *) echo "AI_SHARD: moonshot, rest or slow"; exit 2 ;;
+      a) sel=(-run "^TestAIMoonshot\$|$slowA") ;;
+      b) sel=(-run "$long|$slowB" -skip '^TestAIMoonshot$') ;;
+      *) echo "AI_SHARD: a or b"; exit 2 ;;
     esac
     go test -count=1 -timeout "$tmo" "${sel[@]}" -coverprofile="cover-ai-$AI_SHARD.out" ./internal/game 2>&1 | tee "$raw" | grep -E -- '^(--- FAIL|FAIL|panic:|ok)|_test\.go:[0-9]+:' | head -200
     [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "go test failed"; fail=1; }
@@ -80,8 +81,8 @@ case "$part" in
     exit $fail
     ;;
   merge)
-    for f in cover-main.out cover-ai-moonshot.out cover-ai-rest.out cover-ai-slow.out; do [[ -s "$f" ]] || { echo "coverage: no $f"; exit 1; }; done
-    echo "internal/game $(pkgcover cover-main.out cover-ai-moonshot.out cover-ai-rest.out cover-ai-slow.out)" > "$out"
+    for f in cover-main.out cover-ai-a.out cover-ai-b.out; do [[ -s "$f" ]] || { echo "coverage: no $f"; exit 1; }; done
+    echo "internal/game $(pkgcover cover-main.out cover-ai-a.out cover-ai-b.out)" > "$out"
     ;;
   *) echo "COVERAGE_PART: all, main, ai or merge (got $part)"; exit 2 ;;
 esac
