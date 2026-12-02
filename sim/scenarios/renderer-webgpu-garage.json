@@ -1,5 +1,5 @@
 {
-  "description": "The race garage (race-garage's first view: H in lab_race's warmup, the buggy on the turntable) drawn by its own WebGPU renderer when the game runs WebGPU (garagescene.js, r_renderer webgpu); compare with race-garage's stock shot",
+  "description": "The race garage (race-garage's first view: H in lab_race's warmup, the buggy on the turntable) drawn by its own WebGPU renderer when the game runs WebGPU (garagescene.js, r_renderer webgpu); compare with race-garage's stock shot The garage's WebGPU renderer comes up asynchronously (its adapter and device take real time, which the virtual clock doesn't hold): the check waits for it (waitState; a loaded CI runner hadn't it after 90 frames).",
   "clients": [
     "alice"
   ],
@@ -86,14 +86,15 @@
     },
     {
       "client": "alice",
-      "call": "expectState",
+      "call": "waitState",
       "args": [
         {
           "garageGfx.backend": "webgpu",
           "garageGfx.gpuErrors.length": 0,
           "garageGfx.shaderErrors.length": 0,
           "renderer.backend": "webgpu"
-        }
+        },
+        20000
       ]
     }
   ],
