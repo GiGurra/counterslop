@@ -145,16 +145,47 @@ test("pad: two sources of one command hold it until both let go; reset lets go o
   assert.equal(TOUCH, "Touch:");
 });
 
-test("gyro: the phone's turn is the view's, for each screen orientation", async () => {
+// tk_b3b567a6: a DeviceMotion rotationRate is deg/s about the device's own axes, as
+// browsers report it (Chrome/Firefox Android, iOS Safari; the spec since 2017):
+// alpha about x (portrait right), beta about y (portrait up), gamma about z (out of
+// the screen). The phone was read as alpha z, beta x, gamma y (the orientation
+// event's Euler angles): held in landscape, pitching it turned the view.
+// The screen's right and up in device axes, per screen.orientation.angle.
+const close = (a, b, msg = "") => assert.ok(Math.abs(a - b) < 1e-9, `${a} vs ${b} ${msg}`);
+const SCREEN = { 0: { right: [1, 0, 0], up: [0, 1, 0] }, 90: { right: [0, -1, 0], up: [1, 0, 0] }, 180: { right: [-1, 0, 0], up: [0, -1, 0] }, 270: { right: [0, 1, 0], up: [-1, 0, 0] } };
+// A rotation of the phone at w deg/s about a device axis, as its devicemotion rotationRate.
+const rateAbout = (axis, w) => ({ alpha: axis[0] * w, beta: axis[1] * w, gamma: axis[2] * w });
+for (const angle of [0, 90, 180, 270]) {
+  test(`gyro at screen angle ${angle}: pitching the phone up pitches the view up, turning it left turns the view left, nothing crosses over`, async () => {
+    const { gyroTurn } = await import("./touch.js");
+    const { right, up } = SCREEN[angle];
+    // Right-handed: a positive turn about the screen's right tips its back (the view) up; about its up, to the left.
+    const [px, py] = gyroTurn(rateAbout(right, 40), 0.5, angle);
+    close(px, 0); close(py, -20); // [right, down]: up 20 degrees, no yaw
+    const [yx, yy] = gyroTurn(rateAbout(up, 40), 0.5, angle);
+    close(yx, -20); close(yy, 0); // left 20 degrees, no pitch
+    const [rx, ry] = gyroTurn(rateAbout([0, 0, 1], 40), 0.5, angle);
+    close(rx, 0); close(ry, 0); // turned like a wheel in the screen's plane: no aim
+    assert.deepEqual(gyroTurn(rateAbout(right, 40), 0.5, angle, 2).map((v) => Math.round(v) + 0), [0, -40], "sensitivity scales it");
+  });
+}
+test("gyro: -90 is 270; no rate is no turn", async () => {
   const { gyroTurn } = await import("./touch.js");
-  const r = { alpha: 0, beta: 30, gamma: -10 };
-  assert.deepEqual(gyroTurn(r, 0.5, 90), [-15, -5], "landscape, top left: about x (up) turns left, about y (left) looks up");
-  assert.deepEqual(gyroTurn(r, 0.5, 270), [15, 5], "landscape the other way round: the opposite");
-  assert.deepEqual(gyroTurn(r, 0.5, -90), [15, 5], "-90 is 270");
-  assert.deepEqual(gyroTurn(r, 0.5, 0), [5, -15], "portrait");
-  assert.deepEqual(gyroTurn(r, 0.5, 180), [-5, 15], "upside down");
-  assert.deepEqual(gyroTurn(r, 0.5, 90, 2), [-30, -10], "sensitivity scales it");
-  assert.deepEqual(gyroTurn(null, 0.5, 90).map(Math.abs), [0, 0], "no rate: no turn");
+  assert.deepEqual(gyroTurn(rateAbout([0, 1, 0], 30), 0.5, -90), gyroTurn(rateAbout([0, 1, 0], 30), 0.5, 270));
+  assert.deepEqual(gyroTurn(null, 0.5, 90).map(Math.abs), [0, 0]);
+});
+test("gyro follows the screen turning live: the new angle's axes at once, a few readings hushed (no view jump), and a phone turned like a wheel (the turn to the other landscape) aims nothing", async () => {
+  const { createGyro } = await import("./touch.js");
+  const gy = createGyro({ settle: 3 });
+  const pitchUp = (angle) => rateAbout(SCREEN[angle].right, 40);
+  close(gy.sample(pitchUp(90), 0.1, 90)[1], -4);
+  // The phone turned to the other landscape: mostly about z, fast; the screen hasn't flipped yet.
+  assert.deepEqual(gy.sample({ alpha: 15, beta: -10, gamma: 300 }, 0.1, 90).map(Math.abs), [0, 0], "a wheel turn is no aim");
+  for (let i = 0; i < 3; i++) assert.deepEqual(gy.sample(pitchUp(270), 0.1, 270).map(Math.abs), [0, 0], "hushed while the screen settles");
+  const [x, y] = gy.sample(pitchUp(270), 0.1, 270);
+  close(x, 0); close(y, -4); // and then 270's axes: up is still up
+  gy.reset();
+  close(gy.sample(pitchUp(0), 0.1, 0)[1], -4, "reset: the first reading counts");
 });
 
 // A pad driving in mode m on an 800x400 layer, logging what it holds.

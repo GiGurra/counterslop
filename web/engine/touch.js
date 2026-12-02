@@ -275,20 +275,46 @@ export function createTouchPad({ hold, tap, look, width = () => 800, height = ()
   return pad;
 }
 
-// Gyro aiming: a DeviceMotion rotationRate (deg/s about the device's own axes:
-// beta about x, portrait right; gamma about y, portrait up) over dt seconds as
-// a turn in degrees [right, down] (the mouse's sense: +x turns right, +y looks
-// down), for the screen's orientation angle (screen.orientation.angle: 0
-// portrait, 90 landscape with the top of the phone to the left, 270 to the right).
-// Turning the phone turns the view the same way, sens times as far.
+// Gyro aiming: a DeviceMotion rotationRate (deg/s about the device's own axes, as
+// browsers report it and the spec says since 2017: alpha about x, portrait right;
+// beta about y, portrait up; gamma about z, out of the screen. Not the orientation
+// event's Euler order, z x y: read so, a phone held in landscape turned the view
+// when pitched, tk_b3b567a6) over dt seconds as a turn in degrees [right, down]
+// (the mouse's sense: +x turns right, +y looks down), for the screen's
+// orientation angle (screen.orientation.angle: 0 portrait, 90 landscape with the
+// top of the phone to the left, 270 to the right, 180 upside down). The turn
+// about the screen's up is yaw, about its right pitch; about its normal (a
+// wheel) nothing. Turning the phone turns the view the same way, sens times as far.
 export function gyroTurn(rate, dt, angle, sens = 1) {
-  const b = (rate?.beta || 0) * dt * sens, g = (rate?.gamma || 0) * dt * sens;
+  const x = (rate?.alpha || 0) * dt * sens, y = (rate?.beta || 0) * dt * sens;
   switch (((angle % 360) + 360) % 360) {
-    case 90: return [-b, g]; // device x points up: about it is yaw; device y points left: pitch
-    case 270: return [b, -g];
-    case 180: return [g, b];
-    default: return [-g, -b]; // portrait: device y up is yaw, x right is pitch
+    case 90: return [-x, y]; // the screen's up is device x, its right device -y
+    case 270: return [x, -y]; // up -x, right y
+    case 180: return [y, x]; // up -y, right -x
+    default: return [-y, -x]; // portrait: up y, right x
   }
+}
+
+// Gyro aiming over time: gyroTurn with the screen's current angle on every
+// reading, so the screen turning mid-game switches the axes at once. A new angle
+// hushes `settle` readings (the phone still swinging into place: no view jump),
+// and a phone turned like a wheel (mostly about its screen's normal, faster than
+// `wheel` deg/s: on its way to the other landscape, before the screen flips) aims
+// nothing.
+export function createGyro({ settle = 6, wheel = 90 } = {}) {
+  let angle = null, hush = 0;
+  return {
+    reset() { angle = null; hush = 0; },
+    sample(rate, dt, ang, sens = 1) {
+      const a = ((ang % 360) + 360) % 360;
+      if (angle !== null && a !== angle) hush = settle;
+      angle = a;
+      if (hush > 0) { hush--; return [0, 0]; }
+      const z = Math.abs(rate?.gamma || 0);
+      if (z > wheel && z > 2 * Math.hypot(rate?.alpha || 0, rate?.beta || 0)) return [0, 0];
+      return gyroTurn(rate, dt, a, sens);
+    },
+  };
 }
 
 // Tilt steering (touch_steer tilt): the phone turned like a wheel in the

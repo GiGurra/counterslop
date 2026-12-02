@@ -292,6 +292,7 @@ type page struct {
 	ctx     string             // browser context id
 	fingers map[int][2]float64 // touch points down (touch.go)
 	mobile  bool               // a phone's page (Scenario.Touch): resize keeps it mobile
+	angle   int                // a phone's screen.orientation.angle for the next resize (Step.Viewport's third); -1: by its shape
 }
 
 // dispose closes the tab and its browser context (its storage goes with it).
@@ -325,7 +326,7 @@ func (b *browser) newPage(url string, width, height int, init ...pageInit) (*pag
 	if err := b.call("", "Target.attachToTarget", map[string]any{"targetId": tgt.ID, "flatten": true}, &att); err != nil {
 		return nil, err
 	}
-	p := &page{b: b, session: att.Session, ctx: ctx.ID}
+	p := &page{b: b, session: att.Session, ctx: ctx.ID, angle: -1}
 	for _, in := range init {
 		p.mobile = p.mobile || in.touch
 	}
@@ -455,13 +456,22 @@ func (p *page) resize(w, h int) error {
 func (p *page) metrics(w, h int) map[string]any {
 	m := map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": p.mobile}
 	if p.mobile {
-		o := map[string]any{"type": "portraitPrimary", "angle": 0}
-		if w > h {
-			o = map[string]any{"type": "landscapePrimary", "angle": 90}
-		}
-		m["screenOrientation"] = o
+		m["screenOrientation"] = screenOrientation(w, h, p.angle)
 	}
 	return m
+}
+
+// screenOrientation: CDP's screenOrientation for a phone's screen at angle
+// (-1: by its shape, landscape with the top to the left wider than tall).
+func screenOrientation(w, h, angle int) map[string]any {
+	if angle < 0 {
+		angle = 0
+		if w > h {
+			angle = 90
+		}
+	}
+	types := map[int]string{0: "portraitPrimary", 90: "landscapePrimary", 180: "portraitSecondary", 270: "landscapeSecondary"}
+	return map[string]any{"type": types[angle], "angle": angle}
 }
 
 // resizeSettled waits (in the page, on its real timers: a lockstep page's own

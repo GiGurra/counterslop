@@ -1942,8 +1942,11 @@ export function installTestApi(g) {
     },
     // The phone turning (gyro aiming, touch_gyro): n devicemotion events, each a rotationRate
     // (deg/s about the device's x and y axes) over interval ms, as a phone's gyroscope reports.
-    deviceMotion(beta, gamma, interval = 16, n = 1) {
-      for (let i = 0; i < n; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: 0, beta, gamma }, interval }));
+    // The phone turning: n devicemotion events at x, y, z deg/s about the device's own
+    // axes (portrait right, portrait up, out of the screen), as browsers report them
+    // (rotationRate alpha, beta, gamma; engine/touch.js gyroTurn).
+    deviceMotion(x, y, interval = 16, n = 1, z = 0) {
+      for (let i = 0; i < n; i++) dispatchEvent(new DeviceMotionEvent("devicemotion", { rotationRate: { alpha: x, beta: y, gamma: z }, interval }));
       return { angle: screen.orientation?.angle ?? 0 };
     },
     // Options: every row whose cvar (its data-k's first word) the running renderer ignores
@@ -2320,7 +2323,7 @@ export function installTestApi(g) {
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
         moneyPop: document.querySelector(".money-pop")?.textContent.replace(/\s+/g, " ").trim() ?? "", // the money line's pop (+$300 planted the Big Diff)
-        touch: { on: !!g.input.touch, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"), tapFiring: g.touchPad.tapFiring(), autoFiring: g.touchPad.autoFiring(), help: document.querySelector(".touch-help")?.textContent.replace(/\s+/g, " ").trim() ?? "", edit: !!document.querySelector(".touch-layer.editing"), swap: document.querySelector(".t-swap")?.textContent.replace(/\s+/g, " ").trim() ?? "", outLocked: !!document.querySelector(".t-out.t-locked"), // OUT greyed: a race is on (cars.js carHud locked)
+        touch: { on: !!g.input.touch, angle: screen.orientation?.angle ?? 0, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"), tapFiring: g.touchPad.tapFiring(), autoFiring: g.touchPad.autoFiring(), help: document.querySelector(".touch-help")?.textContent.replace(/\s+/g, " ").trim() ?? "", edit: !!document.querySelector(".touch-layer.editing"), swap: document.querySelector(".t-swap")?.textContent.replace(/\s+/g, " ").trim() ?? "", outLocked: !!document.querySelector(".t-out.t-locked"), // OUT greyed: a race is on (cars.js carHud locked)
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), drive: g.hud.get().drive ?? null, steer: g.touchPad.axes()?.r ?? null, thumb: g.testCtl.thumbResult ?? null, // the drive layer's steer mode, its analog steer
           pedals: !!document.querySelector(".t-gas"), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)
           teamText: document.querySelector(".team-menu")?.textContent.replace(/\s+/g, " ").trim() ?? "", // team select as shown (no keys on touch)

@@ -40,7 +40,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { TOUCH, createTouchPad, createTilt, lookCounts, gyroTurn, createAutoFire } from "../engine/touch.js";
+import { TOUCH, createTouchPad, createTilt, lookCounts, createGyro, createAutoFire } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
 import { mountHud } from "../ui/hud.js";
@@ -262,6 +262,7 @@ function updateTouchDrive() {
 }
 // Gyro aiming (touch_gyro): the phone's turn while the touch controls have the screen.
 // DeviceMotionEvent.interval is ms (older Safari: s); the screen's angle says which axis is yaw.
+const gyro = createGyro(); // gyro aiming (touch_gyro): the phone's turn in the screen's current axes
 addEventListener("devicemotion", (e) => {
   const v = settings.get();
   if (input.touch && touchDrive === "tilt") { // tilt steering: the phone's roll in the screen's plane, no gyro aiming
@@ -270,9 +271,9 @@ addEventListener("devicemotion", (e) => {
     if (r !== hud.get().tiltSteer) hud.set({ tiltSteer: r }); // the wheel drawn turns
     return;
   }
-  if (!input.touch || !playing() || !v.touch_gyro || !e.rotationRate) return; // in play, no menu up
+  if (!input.touch || !playing() || !v.touch_gyro || !e.rotationRate) { gyro.reset(); return; } // in play, no menu up
   const iv = e.interval || 16, dt = iv > 0.5 ? iv / 1000 : iv;
-  const [dx, dy] = gyroTurn(e.rotationRate, Math.min(dt, 0.1), screenAngle(), v.touch_gyro_sensitivity);
+  const [dx, dy] = gyro.sample(e.rotationRate, Math.min(dt, 0.1), screenAngle(), v.touch_gyro_sensitivity); // the screen's angle now: it may turn mid-game
   const k = 1 / (v.sensitivity * M_YAW); // degrees -> mouse counts
   input.addLook(dx * k, dy * k);
 });

@@ -133,7 +133,10 @@ type Step struct {
 	// snapshots (DevTools' Performance panel opens it; tk_ddfe6309).
 	CPUProfile string `json:"cpuProfile,omitempty"`
 	// Viewport [w, h] resizes the clients' viewports (CSS px), e.g. to see a
-	// layout at phone width. It stays for the rest of the scenario.
+	// layout at phone width. It stays for the rest of the scenario. A phone's
+	// (Touch) [w, h, angle] also turns its screen to that screen.orientation.angle
+	// (0, 90, 180, 270; default: 90 wider than tall, else 0): the other landscape
+	// is [844, 390, 270], and a step to it mid-run is the phone turned round.
 	Viewport []int `json:"viewport,omitempty"`
 	// Replay n: the clients play the server's newest n recorded rounds (its
 	// replay dir, docs/replays.md) as files dropped on the page would.
@@ -757,8 +760,12 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 					return fmt.Errorf("step %d cpuProfile %s: %w", i, c, err)
 				}
 			}
-		case len(st.Viewport) == 2:
+		case len(st.Viewport) == 2 || len(st.Viewport) == 3:
 			for _, c := range targets(st.Client, nil) {
+				pages[c].angle = -1
+				if len(st.Viewport) == 3 {
+					pages[c].angle = st.Viewport[2]
+				}
 				if err := pages[c].resize(st.Viewport[0], st.Viewport[1]); err != nil {
 					return fmt.Errorf("step %d viewport %s: %w", i, c, err)
 				}
@@ -814,7 +821,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		default:
 			return fmt.Errorf("step %d does nothing: %+v", i, st)
 		}
-		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) == 2 || st.HeapProfile != "" || st.CPUProfile != "" || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
+		if st.Call != "" || st.Join || len(st.Click) == 2 || len(st.Viewport) >= 2 || st.HeapProfile != "" || st.CPUProfile != "" || st.Replay > 0 || len(st.Keys) > 0 || st.Drag != "" || st.RightClick != "" || st.ClickOn != "" || len(st.Touch) > 0 || len(st.TouchUp) > 0 || st.TouchOn != "" {
 			if err := ls.settle(); err != nil {
 				return fmt.Errorf("step %d: %w", i, err)
 			}

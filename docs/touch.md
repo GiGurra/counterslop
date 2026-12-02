@@ -185,7 +185,19 @@ rest.
 
 `touch_gyro 1` (+ `touch_gyro_sensitivity`, view degrees per phone degree):
 `devicemotion` rotation rates, mapped by `screen.orientation.angle` to yaw and
-pitch (`gyroTurn`), go in as look counts while in play. iOS asks for motion
+pitch (`gyroTurn`), go in as look counts while in play. A rotationRate is deg/s
+about the device's own axes as browsers report it: `alpha` about x (portrait
+right), `beta` about y (portrait up), `gamma` about z (out of the screen); not
+the orientation event's Euler order (read as that, a phone in landscape turned
+the view when pitched: tk_b3b567a6). The turn about the screen's up is yaw, about
+its right pitch, about its normal nothing: at 90 (top left) up is device x and
+right -y, at 270 up -x and right y, at 180 up -y and right -x. `createGyro`
+reads the angle on every reading, so the screen turning mid-game switches the
+axes at once; a new angle hushes a few readings and a fast wheel turn (the
+phone on its way to the other landscape) aims nothing: no view jump. Unit:
+touch.test.mjs (a pitch, a yaw and a wheel turn at each angle); scenarios
+`touch-gyro`, `touch-gyro-turn` (both landscapes, turned mid-game; a viewport
+step's third number is the screen angle). iOS asks for motion
 access; that needs a tap, so it is asked when the option is ticked and on PLAY.
 
 ## Phone size
