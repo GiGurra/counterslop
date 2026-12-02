@@ -13,4 +13,6 @@ const out = c.runs.map((rn) => {
     return [b.pos[0], b.pos[1], b.pos[2], b.vel[0], b.vel[2], b.yaw, b.yawVel];
   });
 });
-process.stdout.write(JSON.stringify(out));
+// Sim vectors (Float64Array: gojs's [N]float64) as JSON arrays, as Go reads them.
+const vecJSON = (_, v) => (v instanceof Float64Array ? Array.from(v) : v);
+process.stdout.write(JSON.stringify(out, vecJSON));

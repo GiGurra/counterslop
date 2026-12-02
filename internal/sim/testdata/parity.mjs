@@ -22,4 +22,6 @@ for (const run of c.runs) {
   }
   out.push(traj);
 }
-process.stdout.write(JSON.stringify(out));
+// Sim vectors (Float64Array: gojs's [N]float64) as JSON arrays, as Go reads them.
+const vecJSON = (_, v) => (v instanceof Float64Array ? Array.from(v) : v);
+process.stdout.write(JSON.stringify(out, vecJSON));
