@@ -285,7 +285,7 @@ func (s *Server) autoNav() {
 	if len(s.Map.Nav) > 0 && s.cvars["bot_autonav"] != "1" {
 		return
 	}
-	if nav := navgen.Build(&s.Map); len(nav) > 0 {
+	if nav := navgen.BuildCached(&s.Map); len(nav) > 0 { // the same map again (a changelevel back, every test server): its graph from the cache
 		s.Map.Nav, s.navAuto = nav, true
 		s.aiAttDist, s.gridCache = nil, nil // routes cached on the old graph
 	}

@@ -1,5 +1,5 @@
 {
- "description": "Lamp shadows stay dark as their caster nears the receiver (tk_71e03dbd), WebGL: de_rackmount's hot-swap sled (a slide mover) under the ceiling spots and mid-air lamps (r_lamp_shadows near), 2 m, 1 m and 0.25 m off the side panel; the panel's luminance in its shadow must not rise as it nears (lum notAbove the farther one's). Before the fix the spots' 148-degree tiles (0.47 m texels at 17 m) and a 2-4 texel normal offset put the lookup in front of the sled: 0.047 -> 0.052 while the tracer stays at 0.016. Compare lamp-shadows-contact / -webgpu / -pathtrace. r_lamp_shadow_filter tent is set through Options -> Video (uiField).",
+ "description": "Lamp shadows stay dark as their caster nears the receiver (tk_71e03dbd), WebGL: de_rackmount's hot-swap sled (a slide mover) under the ceiling spots and mid-air lamps (r_lamp_shadows near), 2 m, 1 m and 0.25 m off the side panel; the panel's luminance in its shadow must not rise as it nears (lum notAbove the farther one's). Before the fix the spots' 148-degree tiles (0.47 m texels at 17 m) and a 2-4 texel normal offset put the lookup in front of the sled: 0.047 -> 0.052 while the tracer stays at 0.016. Compare lamp-shadows-contact / -webgpu / -pathtrace. r_lamp_shadow_filter tent is set through Options -> Video (uiField). Then the Options' lamp shadow fields (the quick check of lamp-shadows-rackmount, nightly only): near with a pool of 4 bakes 4 of the map's 21 lamps.",
  "clients": [
   "alice"
  ],
@@ -290,6 +290,85 @@
     "notAbove": "gap-1m",
     "tol": 0.004
    }
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    true
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".lamp-shadows",
+    "near"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".lamp-shadow-count",
+    "4"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "settings.r_lamp_shadows": "near",
+     "settings.r_lamp_shadow_count": 4,
+     "gfx.lightShadowMode": "near",
+     "gfx.lightShadowPool": 4
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "draw": true,
+   "bake": true
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.lightShadowLamps": 21,
+     "gfx.lightShadowBaked": 4,
+     "gfx.lightShadowQueued": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_lamp_shadow_count 16"
+   ]
   },
   {
    "client": "alice",

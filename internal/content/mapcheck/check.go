@@ -190,7 +190,7 @@ func Problems(m c.Map, weapon func(string) bool) []string {
 		return append(EdgeProblems(m), CarWalkProblems(m)...)
 	}
 	if len(m.Nav) == 0 { // none in the file: the server builds one at load (internal/game autoNav); walk that
-		m.Nav = navgen.Build(&m)
+		m.Nav = navgen.BuildCached(&m)
 	}
 	nodes := map[string]bool{}
 	for _, n := range m.Nav {
