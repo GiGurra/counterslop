@@ -654,32 +654,58 @@ func (w *World) stuntRay(o, d Vec3, maxT float64) (float64, Vec3, float64, float
 // into it away (a little bounce, some friction along it).
 func (w *World) stuntBody(sp *CarSpec, c *Car) {
 	b := carRigidOf(sp, c)
-	rt, up, fw := CarAxes(c)
 	hw, hl := float64(sp.Size[0]/2), float64(sp.Size[2]/2)
 	comY := float64(sp.Size[1] * carComY)
 	lift := float64(math.Max(0, hl-float64(sp.Wheelbase/2)) * carApproach) // the floor's ends over its middle
-	for k := range 12 {
-		sx, sy, sz := hw, float64(sp.Ride+lift), hl
-		if k&1 == 1 {
-			sx = -hw
+	// A mirrored pair at a time (k, k+1: left and right), each point from the
+	// same state, then both together (as the axles' wheels: one after the other,
+	// the left one's push lifted the car before the right one's was worked out,
+	// and a straight car went off a crest yawing; tk_d67a5c31).
+	for k0 := 0; k0 < 12; k0 += 2 {
+		p0, v0, w0 := c.Pos, c.Vel, c.W
+		var dp, dv, dw [2]Vec3
+		var hit [2]bool
+		for s := range 2 {
+			c.Pos, c.Vel, c.W = p0, v0, w0
+			w.bodyPoint(sp, c, &b, k0+s, hw, hl, lift, comY)
+			dp[s], dv[s], dw[s] = vAdd(c.Pos, p0, -1), vAdd(c.Vel, v0, -1), vAdd(c.W, w0, -1)
+			hit[s] = dp[s][0] != 0 || dp[s][1] != 0 || dp[s][2] != 0 // a push moved it
 		}
-		if k&2 == 2 {
-			sy = float64(sp.Ride + sp.Size[1])
+		// Both: the mean of the two (each worked out alone as if it took the
+		// whole contact; the two share it, as an axle's wheels share their
+		// slip). One: its own.
+		k := 1.0
+		if hit[0] && hit[1] {
+			k = 0.5
 		}
-		switch k >> 2 {
-		case 1:
-			sz = -hl
-		case 2:
-			sz = 0
-		}
-		if k&2 == 0 && k>>2 == 2 {
-			sy = sp.Ride
-		}
-		pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
-		w.bodyHulls(c, &b, &pt, comY)
-		w.bodyBoxes(c, &b, &pt, comY)
+		c.Pos, c.Vel, c.W = vAdd(p0, vAdd(dp[0], dp[1], 1), k), vAdd(v0, vAdd(dv[0], dv[1], 1), k), vAdd(w0, vAdd(dw[0], dw[1], 1), k)
 	}
 	w.stuntCars(sp, c, &b, comY)
+}
+
+// bodyPoint pushes the car out of the hulls and boxes its body's point k
+// (stuntBody's twelve) is in.
+func (w *World) bodyPoint(sp *CarSpec, c *Car, b *carRigid, k int, hw, hl, lift, comY float64) {
+	rt, up, fw := CarAxes(c)
+	sx, sy, sz := hw, float64(sp.Ride+lift), hl
+	if k&1 == 1 {
+		sx = -hw
+	}
+	if k&2 == 2 {
+		sy = float64(sp.Ride + sp.Size[1])
+	}
+	switch k >> 2 {
+	case 1:
+		sz = -hl
+	case 2:
+		sz = 0
+	}
+	if k&2 == 0 && k>>2 == 2 {
+		sy = sp.Ride
+	}
+	pt := vAdd(vAdd(vAdd(c.Pos, rt, sx), up, sy), fw, sz)
+	w.bodyHulls(c, b, &pt, comY)
+	w.bodyBoxes(c, b, &pt, comY)
 }
 
 // stuntCars bounces car c off the other cars (World.Cars, their discs): its

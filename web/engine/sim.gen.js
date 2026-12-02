@@ -1404,40 +1404,76 @@ export function World_stuntRay(w, o, d, maxT) {
 // carstunt.go:655
 export function World_stuntBody(w, sp, c) {
   let b = carRigidOf(sp, c);
-  const $1 = CarAxes(c);
-  let rt = $1[0];
-  let up = $1[1];
-  let fw = $1[2];
   let hw = sp.size[0] / 2;
   let hl = sp.size[2] / 2;
   let comY = sp.size[1] * carComY;
   let lift = Math.max(0, hl - sp.wheelbase / 2) * carApproach;
-  for (let k = 0; k < 12; k++) {
-    let sx = hw;
-    let sy = sp.ride + lift;
-    let sz = hl;
-    if ((k & 1) === 1) {
-      sx = -hw;
+  for (let k0 = 0; k0 < 12; k0 += 2) {
+    let p0 = c.pos.slice();
+    let v0 = c.vel.slice();
+    let w0 = c.w.slice();
+    let dp = [[0, 0, 0], [0, 0, 0]];
+    let dv = [[0, 0, 0], [0, 0, 0]];
+    let dw = [[0, 0, 0], [0, 0, 0]];
+    let hit = [false, false];
+    for (let s = 0; s < 2; s++) {
+      c.pos = p0.slice();
+      c.vel = v0.slice();
+      c.w = w0.slice();
+      World_bodyPoint(w, sp, c, b, k0 + s, hw, hl, lift, comY);
+      const $1 = vAdd(c.pos, p0, -1);
+      const $2 = vAdd(c.vel, v0, -1);
+      const $3 = vAdd(c.w, w0, -1);
+      dp[s] = $1;
+      dv[s] = $2;
+      dw[s] = $3;
+      hit[s] = dp[s][0] !== 0 || dp[s][1] !== 0 || dp[s][2] !== 0;
     }
-    if ((k & 2) === 2) {
-      sy = sp.ride + sp.size[1];
+    let k = 1;
+    if (hit[0] && hit[1]) {
+      k = 0.5;
     }
-    $sw2: {
-      const $3 = k >> 2;
-      if ($3 === 1) {
-        sz = -hl;
-      } else if ($3 === 2) {
-        sz = 0;
-      }
-    }
-    if ((k & 2) === 0 && k >> 2 === 2) {
-      sy = sp.ride;
-    }
-    let pt = vAdd(vAdd(vAdd(c.pos, rt, sx), up, sy), fw, sz);
-    World_bodyHulls(w, c, b, pt, comY);
-    World_bodyBoxes(w, c, b, pt, comY);
+    const $4 = vAdd(p0, vAdd(dp[0], dp[1], 1), k);
+    const $5 = vAdd(v0, vAdd(dv[0], dv[1], 1), k);
+    const $6 = vAdd(w0, vAdd(dw[0], dw[1], 1), k);
+    c.pos = $4;
+    c.vel = $5;
+    c.w = $6;
   }
   World_stuntCars(w, sp, c, b, comY);
+}
+
+// bodyPoint pushes the car out of the hulls and boxes its body's point k
+// (stuntBody's twelve) is in.
+// carstunt.go:688
+export function World_bodyPoint(w, sp, c, b, k, hw, hl, lift, comY) {
+  const $1 = CarAxes(c);
+  let rt = $1[0];
+  let up = $1[1];
+  let fw = $1[2];
+  let sx = hw;
+  let sy = sp.ride + lift;
+  let sz = hl;
+  if ((k & 1) === 1) {
+    sx = -hw;
+  }
+  if ((k & 2) === 2) {
+    sy = sp.ride + sp.size[1];
+  }
+  $sw2: {
+    const $3 = k >> 2;
+    if ($3 === 1) {
+      sz = -hl;
+    } else if ($3 === 2) {
+      sz = 0;
+    }
+  }
+  if ((k & 2) === 0 && k >> 2 === 2) {
+    sy = sp.ride;
+  }
+  let pt = vAdd(vAdd(vAdd(c.pos, rt, sx), up, sy), fw, sz);
+  World_bodyHulls(w, c, b, pt, comY);
+  World_bodyBoxes(w, c, b, pt, comY);
 }
 
 // stuntCars bounces car c off the other cars (World.Cars, their discs): its
@@ -1446,7 +1482,7 @@ export function World_stuntBody(w, sp, c) {
 // car did. Pushed out and the speed into them taken away with a little
 // bounce, no rub: the discs carry no speed (two cars leaning on each other
 // at speed would brake each other as if one stood still; tk_e7ee5411).
-// carstunt.go:691
+// carstunt.go:717
 export function World_stuntCars(w, sp, c, b, comY) {
   if ((w.cars?.length ?? 0) === 0) {
     return;
@@ -1494,7 +1530,7 @@ export function World_stuntCars(w, sp, c, b, comY) {
 // order; it is the moved point. Each push moves the point, so the hulls are
 // asked for again where it went: the later ones only, of the road grid's
 // cell it began in (the hulls and the order of the scan over that cell).
-// carstunt.go:734
+// carstunt.go:760
 export function World_bodyHulls(w, c, b, pt, comY) {
   if (w.hullTree == null) {
     return;
@@ -1531,7 +1567,7 @@ export function World_bodyHulls(w, c, b, pt, comY) {
 
 // bodyHull pushes pt out of hull hh if it is inside (through the face it is
 // least deep under): the point, and whether it was inside.
-// carstunt.go:764
+// carstunt.go:790
 export function Car_bodyHull(c, b, hh, pt, comY) {
   if (!road.InBounds(hh, pt, pt)) {
     {
@@ -1579,7 +1615,7 @@ export function Car_bodyHull(c, b, hh, pt, comY) {
 
 // bodyBoxes is bodyHulls for the static boxes (each one pt is inside, by
 // its nearest face: boxDist). *pt is moved in place.
-// carstunt.go:788
+// carstunt.go:814
 export function World_bodyBoxes(w, c, b, pt, comY) {
   if (w.boxTree == null) {
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
@@ -1619,7 +1655,7 @@ export function World_bodyBoxes(w, c, b, pt, comY) {
   }
 }
 
-// carstunt.go:820
+// carstunt.go:846
 export function Car_bodyBox(c, b, bx, pt, comY) {
   if (pt[0] < bx.min[0] || pt[0] > bx.max[0] || pt[1] < bx.min[1] || pt[1] > bx.max[1] || pt[2] < bx.min[2] || pt[2] > bx.max[2]) {
     {
@@ -1657,7 +1693,7 @@ export function Car_bodyBox(c, b, bx, pt, comY) {
 // and, where that point moves into n, gives it the impulse that stops that
 // (carRestit bounces) with friction along the surface (carBodyMu); it is
 // the moved point.
-// carstunt.go:834
+// carstunt.go:860
 export function Car_stuntHit(c, b, p0, n, push, comY) {
   return Car_stuntHitWith(c, b, p0, n, push, comY, carRestit, carBodyMu, [0, 0, 0]);
 }
@@ -1665,7 +1701,7 @@ export function Car_stuntHit(c, b, p0, n, push, comY) {
 // stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
 // velocity of what it hit (ov: another car's; zero: the map), the contact
 // taken on the relative velocity.
-// carstunt.go:841
+// carstunt.go:867
 export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu, ov) {
   c.pos = vAdd(c.pos, n, push);
   let p = vAdd(p0, n, push);
@@ -1698,7 +1734,7 @@ export function Car_stuntHitWith(c, b, p0, n, push, comY, restit, mu, ov) {
 // boxDist is the signed distance from p to box (or wedge) b's nearest face
 // plane (< 0 inside; outside near an edge or corner, the largest plane's:
 // conservative) and that plane's outward normal.
-// carstunt.go:867
+// carstunt.go:893
 export function boxDist(b, p) {
   let best = -Infinity;
   let bn = [0, 0, 0];
@@ -1746,7 +1782,7 @@ export function boxDist(b, p) {
 }
 
 // carSeatStunt is CarSeatWorld for a car with an orientation.
-// carstunt.go:892
+// carstunt.go:918
 export function carSeatStunt(sp, c) {
   const $1 = CarAxes(c);
   let rt = $1[0];

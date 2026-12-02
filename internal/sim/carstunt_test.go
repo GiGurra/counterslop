@@ -486,3 +486,40 @@ func TestRigidCarInWater(t *testing.T) {
 		}
 	}
 }
+
+// A straight drive off a ledge keeps the heading exactly (tk_d67a5c31):
+// the body's mirrored points (left and right) are resolved from the same
+// state, as the axles' wheels are. One after the other, the floor's two back
+// corners scraping the ledge's edge as the nose tipped over it pushed
+// unequally (the first lifted the car, the second had less to do) and the car
+// flew off yawing (car-racecar-jump on lab_kart: ~0.08 rad by its landing).
+// Every car type, square to the edge of a ledge symmetric about it, creeping
+// over it (its floor scrapes the edge as it tips): no yaw, no roll, no
+// sideways drift, to the bit, through the drop and the landing.
+func TestCarOffALedgeKeepsHeading(t *testing.T) {
+	m := content.Map{Name: "ledge", Boxes: []content.Box{
+		{Min: [3]float64{-60, -2, -80}, Max: [3]float64{60, -1.2, 80}}, // the floor below
+		{Min: [3]float64{-60, -1.2, 0}, Max: [3]float64{60, 0, 80}},    // the ledge, its edge at z 0
+	}}
+	w := NewWorld(&m)
+	for _, typ := range carTypes {
+		sp := carSpecs(t)[typ]
+		for _, z0 := range []float64{2.5, 4} { // creeping over the edge (a third throttle): it tips onto its floor
+			c := NewCar(sp, Vec3{0, 0, z0}, 0)
+			c.Q = QuatYPR(0, 0, 0)
+			if _, _, fw := CarAxes(c); fw != (Vec3{0, 0, -1}) {
+				t.Fatalf("heading 0 faces %v, not -z", fw)
+			}
+			yaw0 := c.Yaw
+			for range 400 {
+				w.StepCar(sp, c, CarInput{Throttle: 0.3}, 0.01)
+				if c.Yaw != yaw0 || c.Roll != 0 || c.W[1] != 0 || c.W[2] != 0 || c.Pos[0] != 0 || c.Vel[0] != 0 {
+					t.Fatalf("%s from %v m: turned going straight over a ledge at z %.2f: yaw %v roll %v spin %v pos %v vel %v", typ, z0, c.Pos[2], c.Yaw-yaw0, c.Roll, c.W, c.Pos, c.Vel)
+				}
+			}
+			if c.Pos[2] > z0-1.5 { // to the edge and over it (down, or a low one high-centred on it)
+				t.Fatalf("%s from %v m: never reached the edge: %v", typ, z0, c.Pos)
+			}
+		}
+	}
+}
