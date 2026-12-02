@@ -188,7 +188,8 @@ const (
 
 // retakeStage: where defender p waits before the retake, and the way in it
 // watches meanwhile; ok false: go for the Big Diff now (one way in only, the
-// stage reached by all, waited long enough, no time left). Callers hold s.mu.
+// stage reached by all, waited long enough, no time left, no way in of its
+// own). Callers hold s.mu.
 func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 	pts, st := s.retakeRoutes(), s.retakeStages()
 	if len(pts) < 2 || len(st) != len(pts) {
@@ -204,6 +205,10 @@ func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 	r := &s.aiRetakeGo
 	if r.round != s.round.Number || r.at != s.round.Bomb.Pos {
 		*r = retakeSync{round: s.round.Number, at: s.round.Bomb.Pos, staged: map[int]int64{}, start: s.tick}
+		r.assign = s.assignRetake(st)
+		if len(r.assign) < 2 { // under two ways in to take: no split, they go together (aiWaitForRetake)
+			r.go_ = true
+		}
 	}
 	if s.tick-r.start > aiRetakeMax {
 		r.go_ = true
@@ -211,24 +216,24 @@ func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 	if r.go_ {
 		return Vec3{}, Vec3{}, false
 	}
-	k, all := 0, true
-	n := 0
+	mine, ok := r.assign[p.ID]
+	if !ok {
+		return Vec3{}, Vec3{}, false
+	}
+	all, n := true, 0
 	for _, q := range s.ordered() {
-		if q.ai == nil || q.Dead || q.Team != p.Team {
+		j, ok := r.assign[q.ID]
+		if !ok || q.Dead {
 			continue
 		}
-		if q == p {
-			k = n
-		}
-		qs := st[n%len(st)]
-		if math.Hypot(q.Pos[0]-qs[0], q.Pos[2]-qs[2]) < 2.5 {
+		n++
+		if qs := st[j]; math.Hypot(q.Pos[0]-qs[0], q.Pos[2]-qs[2]) < 2.5 {
 			if _, ok := r.staged[q.ID]; !ok {
 				r.staged[q.ID] = s.tick
 			}
 		} else {
 			all = false
 		}
-		n++
 	}
 	for _, t := range r.staged {
 		if s.tick-t > aiRetakeHold {
@@ -239,8 +244,71 @@ func (s *Server) retakeStage(p *Player) (stage, watch Vec3, ok bool) {
 		r.go_ = true
 		return Vec3{}, Vec3{}, false
 	}
-	i := k % len(st)
-	return st[i], pts[i], true
+	return st[mine], pts[mine], true
+}
+
+// assignRetake (tk_e0cdabbc): the living defender bots' ways in (an index
+// into the stages for each by id), one each, from where they stand: the
+// longest walk to a stage as short as it can be (then the total). A defender
+// left without one (more defenders than ways in, or no walk to any) waits for
+// the rest by the Big Diff (aiWaitForRetake) and goes in with them. By rank
+// from the defenders' spawn instead (as before), on de_hackathon (sites 100 m
+// apart, the spawn 82-85 m from each) a defender rotating in walked to a
+// stage across the map: the split went in on aiRetakeMax with the defenders
+// apart (23 lost retakes in 20 seeds, 3 on de_cloudfarm or de_standup), and
+// of 51 retakes lost with two or more defenders, 43 never came within 12 m.
+// Callers hold s.mu.
+func (s *Server) assignRetake(st []Vec3) map[int]int {
+	var defs []*Player
+	for _, q := range s.ordered() {
+		if q.ai != nil && !q.Dead && q.Team == content.Artisan {
+			defs = append(defs, q)
+		}
+	}
+	inf := math.Inf(1)
+	walk := make([][]float64, len(defs))
+	for i, q := range defs {
+		walk[i] = make([]float64, len(st))
+		for j, at := range st {
+			walk[i][j] = inf
+			path := s.navPath(q.Pos, at)
+			if len(path) == 0 {
+				continue
+			}
+			walk[i][j] = pathLen(q.Pos, path)
+		}
+	}
+	// Every way to give the defenders distinct stages (a few of each: brute force).
+	best, bestMax, bestSum := map[int]int{}, inf, inf
+	used := make([]bool, len(st))
+	pick := make([]int, len(defs))
+	var try func(i int, mx, sum float64, n int)
+	try = func(i int, mx, sum float64, n int) {
+		if i == len(defs) {
+			if n > len(best) || n == len(best) && (mx < bestMax || mx == bestMax && sum < bestSum) {
+				best, bestMax, bestSum = map[int]int{}, mx, sum
+				for k, j := range pick {
+					if j >= 0 {
+						best[defs[k].ID] = j
+					}
+				}
+			}
+			return
+		}
+		pick[i] = -1
+		try(i+1, mx, sum, n) // none for this one
+		for j := range st {
+			if used[j] || math.IsInf(walk[i][j], 1) {
+				continue
+			}
+			used[j], pick[i] = true, j
+			try(i+1, max(mx, walk[i][j]), sum+walk[i][j], n+1)
+			used[j] = false
+		}
+		pick[i] = -1
+	}
+	try(0, 0, 0, 0)
+	return best
 }
 
 // retakeSync is one retake's state: who has reached their stage (tick), and
@@ -251,6 +319,7 @@ type retakeSync struct {
 	staged map[int]int64
 	start  int64 // the tick it began
 	go_    bool
+	assign map[int]int // each defender's way in (an index into the stages), by id (assignRetake)
 }
 
 // retakeGoing: this round's split retake has gone in (retakeStage).

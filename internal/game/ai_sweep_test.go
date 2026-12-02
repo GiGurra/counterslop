@@ -89,6 +89,7 @@ func sweepMap(t *testing.T, name string, first, seeds, perTeam, minutes int) swe
 			p.ai.r = rng.New(uint32(seed)*2654435761 + uint32(p.ID)*40503 + 1)
 		}
 		over := false
+		pl := plantTrace{} // AI_SWEEP_PLANT: this round's plant, as it played out
 		last := map[*Player]int{}
 		wasDead := map[*Player]bool{}
 		for range minutes * 60 * SimHz / 10 {
@@ -132,11 +133,29 @@ func sweepMap(t *testing.T, name string, first, seeds, perTeam, minutes int) swe
 				}
 				last[p] = p.Kills
 			}
+			if os.Getenv("AI_SWEEP_PLANT") != "" {
+				pl.step(s, name)
+			}
 			if s.round.Phase == PhaseOver && !over {
 				st.rounds++
 				st.reasons[s.round.Reason]++
 				if s.round.Winner == content.Vibe {
 					st.wins++
+				}
+				if a := s.aiAttack; os.Getenv("AI_SWEEP_PLANT") != "" && a.round == s.round.Number && a.site != "" && s.aiDefense.round == s.round.Number {
+					// The site the attackers went for, the defenders posted there (forward ones apart) and elsewhere, the result.
+					on, fwd, off := 0, 0, 0
+					for _, p := range s.aiDefense.posts {
+						switch {
+						case p.site != a.site:
+							off++
+						case p.forward:
+							fwd++
+						default:
+							on++
+						}
+					}
+					fmt.Printf("ROUND %s %s posted %d forward %d elsewhere %d planted %v -> %s %s\n", name, a.site, on, fwd, off, s.round.Bomb.Site != "", s.round.Winner, s.round.Reason)
 				}
 				if a := s.aiAttack; a.round == s.round.Number && a.site != "" {
 					c := st.attacked[a.site]
@@ -159,4 +178,73 @@ func sweepMap(t *testing.T, name string, first, seeds, perTeam, minutes int) swe
 		}
 	}
 	return st
+}
+
+// plantTrace (AI_SWEEP_PLANT=1, tk_e0cdabbc): one planted round, printed as it
+// ends: the site, who lived at the plant (attackers, defenders), the seconds
+// after the plant the split retake went in, the first defender came within
+// 12 m of the Big Diff and the defuse began, the defuse's best progress, the
+// post-plant kills by side and how the round ended.
+type plantTrace struct {
+	on                       bool
+	at                       int64
+	site                     string
+	att, def                 int
+	goT, nearT, defuseT, max float64
+	kills                    [2]int
+	alive                    map[int]bool
+	deaths                   []string // each defender's death: metres from the Big Diff, s(taging) or g(oing in)
+}
+
+func (pl *plantTrace) step(s *Server, name string) {
+	b := s.round.Bomb
+	sec := func() float64 { return float64(s.tick-pl.at) / SimHz }
+	if !pl.on && b.State == BombPlanted && s.round.Phase != PhaseOver {
+		*pl = plantTrace{on: true, at: s.tick, site: b.Site, goT: -1, nearT: -1, defuseT: -1, alive: map[int]bool{}}
+		for _, p := range s.ordered() {
+			if !p.Dead {
+				pl.alive[p.ID] = true
+				if p.Team == content.Vibe {
+					pl.att++
+				} else {
+					pl.def++
+				}
+			}
+		}
+	}
+	if !pl.on {
+		return
+	}
+	for _, p := range s.ordered() {
+		if p.Dead && pl.alive[p.ID] {
+			pl.alive[p.ID] = false
+			if p.Team == content.Vibe {
+				pl.kills[1]++
+			} else {
+				pl.kills[0]++
+				ph := "s"
+				if s.retakeGoing() {
+					ph = "g"
+				}
+				pl.deaths = append(pl.deaths, fmt.Sprintf("%.0f%s", math.Hypot(p.Pos[0]-b.Pos[0], p.Pos[2]-b.Pos[2]), ph))
+			}
+		}
+		if !p.Dead && p.Team == content.Artisan && pl.nearT < 0 && math.Hypot(p.Pos[0]-b.Pos[0], p.Pos[2]-b.Pos[2]) < 12 {
+			pl.nearT = sec()
+		}
+	}
+	if pl.goT < 0 && s.retakeGoing() {
+		pl.goT = sec()
+	}
+	if b.State == BombPlanted && b.Progress > 0 {
+		if pl.defuseT < 0 {
+			pl.defuseT = sec()
+		}
+		pl.max = math.Max(pl.max, b.Progress)
+	}
+	if s.round.Phase == PhaseOver {
+		fmt.Printf("PLANT %s %s att %d def %d go %.1f near %.1f defuse %.1f best %.2f kills att %d def %d -> %s %s deaths %v\n", name, pl.site, pl.att, pl.def,
+			pl.goT, pl.nearT, pl.defuseT, pl.max, pl.kills[0], pl.kills[1], s.round.Winner, s.round.Reason, pl.deaths)
+		*pl = plantTrace{}
+	}
 }
