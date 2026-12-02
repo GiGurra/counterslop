@@ -45,7 +45,7 @@ func TestShardOfBalancesByDuration(t *testing.T) {
 
 // A WebGPU or ray-traced scenario's seconds weigh gpuShardWeight in the
 // split: SwiftShader draws on every core, so a shard's wall time grows
-// ~3.7x faster with them than with WebGL ones (fitted over a CI run's 8 sim
+// ~4.3x faster with them than with WebGL ones (fitted over CI's sim
 // shards, tk_da7702b6). Two GPU and two WebGL scenarios of the same length
 // go one of each to each of two shards; a missing timing is the default,
 // weighed the same.

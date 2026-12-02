@@ -18,10 +18,11 @@ const defaultScenarioSecs = 30.0
 // gpuShardWeight: a scenario drawn with WebGPU or the ray tracer weighs its
 // seconds this many times in the split. SwiftShader draws on every core of
 // the runner, so they don't overlap with the shard's other pages as WebGL
-// ones do: fitted over one CI run's 8 sim shards (wall ~ 0.36 s per WebGL
-// second + 1.34 s per WebGPU/ray-traced second; all of them had landed in
-// one shard, 300+ s against 150-260; tk_da7702b6).
-const gpuShardWeight = 3.7
+// ones do. Fitted over CI's sim shards (16 shard runs on 12-02, json:
+// wall ~ 0.30 s per WebGL second + 1.28 s per WebGPU/ray-traced second,
+// each within 18 s; tk_da7702b6). Refresh sim/timings.json with a few runs'
+// mean: one run's timings swing 30%.
+const gpuShardWeight = 4.3
 
 // gpuScenario: scenario name in dir draws with WebGPU or the ray tracer
 // (its renderer webgpu or pathtrace).
