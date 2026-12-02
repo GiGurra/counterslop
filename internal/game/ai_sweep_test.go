@@ -2,6 +2,7 @@ package game
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -18,6 +19,11 @@ import (
 // round wins and timeouts, the rounds planted at each site and the rounds the
 // attackers went for each site (with how many of those they won). AI_SWEEP_SEEDS / AI_SWEEP_PER_TEAM change the size, AI_SWEEP_SEED0=20 plays seeds 21.. instead;
 // AI_SWEEP_SOLID=0 plays with mp_solid_players 0 (players walk through each other) to compare.
+// Each map also prints the kills after the plant by each side, and of the
+// attackers killed then, how many from inside their view (|angle| < 1.1) and
+// from outside (tk_e9df3431: guards watching the wrong ways in);
+// AI_SWEEP_BEAR=1 prints each such kill's bearing from the Big Diff against
+// the guards' retake routes.
 // The target: attackers win 40-60% on every map, under 10% of rounds time out.
 func TestAIBalanceSweep(t *testing.T) {
 	if os.Getenv("AI_SWEEP") == "" {
@@ -41,6 +47,7 @@ func TestAIBalanceSweep(t *testing.T) {
 			st := sweepMap(t, name, first, seeds, perTeam, 6)
 			fmt.Printf("%-12s rounds %3d  attackers %3d (%2.0f%%)  timeouts %2d (%2.0f%%)  %v  plants (won) %v  attacked (won) %v\n", name, st.rounds,
 				st.wins, 100*float64(st.wins)/float64(max(st.rounds, 1)), st.reasons["time"], 100*float64(st.reasons["time"])/float64(max(st.rounds, 1)), st.reasons, st.sites, st.attacked)
+			fmt.Printf("%-12s post-plant kills: attackers %d defenders %d; attackers killed from in view %d, from outside %d\n", name, st.postKills[0], st.postKills[1], st.seen[0], st.seen[1])
 		})
 	}
 }
@@ -50,6 +57,8 @@ type sweepStats struct {
 	reasons      map[string]int
 	sites        map[string][2]int // per site: rounds planted there, and of those won by the attackers
 	attacked     map[string][2]int // per site: rounds the attacker bots went for it, and of those won
+	postKills    [2]int            // kills after the plant: by the attackers, by the defenders (tk_e9df3431)
+	seen         [2]int            // attackers killed after the plant: the killer in their view, not
 }
 
 // sweepMap plays seeds first+1..first+seeds of map name, perTeam bots a side,
@@ -80,8 +89,49 @@ func sweepMap(t *testing.T, name string, first, seeds, perTeam, minutes int) swe
 			p.ai.r = rng.New(uint32(seed)*2654435761 + uint32(p.ID)*40503 + 1)
 		}
 		over := false
+		last := map[*Player]int{}
+		wasDead := map[*Player]bool{}
 		for range minutes * 60 * SimHz / 10 {
 			s.Step(10)
+			if s.round.Bomb.State == BombPlanted { // guards killed after the plant: the killer in their view (|angle| < 1.1) or not
+				var killer *Player
+				for _, q := range s.ordered() {
+					if q.Team == content.Artisan && q.Kills > last[q] {
+						killer = q
+					}
+				}
+				for _, v := range s.ordered() {
+					if v.Team == content.Vibe && v.Dead && !wasDead[v] && killer != nil && v.ai != nil {
+						yaw := math.Atan2(-(killer.Pos[0] - v.Pos[0]), -(killer.Pos[2] - v.Pos[2]))
+						if os.Getenv("AI_SWEEP_BEAR") != "" {
+							bp := s.round.Bomb.Pos
+							fmt.Printf("BEAR %s site %s killer %.1f dist %.0f dy %.1f routes", name, s.round.Bomb.Site, math.Atan2(killer.Pos[0]-bp[0], killer.Pos[2]-bp[2]), math.Hypot(killer.Pos[0]-bp[0], killer.Pos[2]-bp[2]), killer.Pos[1]-bp[1])
+							for _, r := range s.retakeRoutes() {
+								fmt.Printf(" %.1f", math.Atan2(r[0]-bp[0], r[2]-bp[2]))
+							}
+							fmt.Println()
+						}
+						if math.Abs(angleDiff(yaw, v.ai.yaw)) < 1.1 {
+							st.seen[0]++
+						} else {
+							st.seen[1]++
+						}
+					}
+				}
+			}
+			for _, v := range s.ordered() {
+				wasDead[v] = v.Dead
+			}
+			for _, p := range s.ordered() {
+				if d := p.Kills - last[p]; d > 0 && s.round.Bomb.State == BombPlanted {
+					if p.Team == content.Vibe {
+						st.postKills[0] += d
+					} else {
+						st.postKills[1] += d
+					}
+				}
+				last[p] = p.Kills
+			}
 			if s.round.Phase == PhaseOver && !over {
 				st.rounds++
 				st.reasons[s.round.Reason]++

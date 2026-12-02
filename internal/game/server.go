@@ -295,11 +295,18 @@ type Server struct {
 	aiForward   map[string][2]Vec3          // "map/site": a forward spot and where it looks (ai_defmix.go)
 	aiDefense   aiDefPlan                   // the defenders' plan this round (ai_defmix.go)
 	aiAttDist   map[string]map[Vec3]float64 // per map: the attackers' walk to each nav node
-	aiGPUWatch  map[string]Vec3             // per map and GPU spot: where its guard looks (ai_gpudrop.go)
-	aiPosts     map[string][]Vec3           // per map and GPU spot: the staff's forward posts (ai_gpudrop.go)
-	gridCache   map[gridKey]gridResult      // last legs off the nav graph (ai_grid.go)
-	plantCheck  plantCheck                  // the last plant spot's defusable answer (plant_reach.go)
-	aiAttack    struct {                    // the attackers' site this round (pickSite)
+	aiRetake    struct {                    // retakeRoutes' cache (ai_postplant.go)
+		mapName string
+		at      [3]float64
+		pts     []Vec3
+		stages  []Vec3
+	}
+	aiRetakeGo retakeSync             // the defenders' split retake (ai_postplant.go)
+	aiGPUWatch map[string]Vec3        // per map and GPU spot: where its guard looks (ai_gpudrop.go)
+	aiPosts    map[string][]Vec3      // per map and GPU spot: the staff's forward posts (ai_gpudrop.go)
+	gridCache  map[gridKey]gridResult // last legs off the nav graph (ai_grid.go)
+	plantCheck plantCheck             // the last plant spot's defusable answer (plant_reach.go)
+	aiAttack   struct {               // the attackers' site this round (pickSite)
 		round int
 		site  string
 	}

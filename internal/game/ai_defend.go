@@ -241,7 +241,7 @@ func (s *Server) facing(q, p *Player) bool {
 }
 
 const (
-	aiRetakeWait  = 22.0 // closer than this to the planted Big Diff: wait for a teammate
+	aiRetakeWait  = 38.0 // closer than this to the planted Big Diff: wait for a teammate (out of the guards' sight: retakeRoutes' aiRetakeSight is 35)
 	aiRetakeGroup = 9.0  // a teammate this close counts as together
 )
 

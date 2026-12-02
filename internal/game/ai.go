@@ -328,7 +328,7 @@ func (s *Server) aiThink(p *Player) Cmd {
 		} else if seen && p.Team == content.Artisan && best >= aiEnemyNadeMin && best <= aiEnemyNadeMax && !s.facing(tgt, p) {
 			busy = s.aiStartNade(p, "he", tgt.Pos, true) || s.aiStartNade(p, "fire", tgt.Pos, true)
 		} else if tgt == nil {
-			busy = s.aiSiteNades(p)
+			busy = s.aiSiteNades(p) || s.aiRetakeNades(p) // a retake: the flash into the guards first (ai_postplant.go)
 		}
 	}
 	if busy && !s.frozen() {
@@ -573,12 +573,29 @@ func (s *Server) aiMove(p *Player, c *Cmd, engaged bool) {
 			break
 		}
 		goal, key = bomb.Pos, "defuse"
-		if !engaged && s.aiWaitForRetake(p) {
+		if !engaged && s.retakeGoing() && math.Hypot(p.Pos[0]-bomb.Pos[0], p.Pos[2]-bomb.Pos[2]) < aiRetakeSight+5 {
+			// Going in: pre-aim where the guards stand (by the Big Diff), as they pre-aim us.
+			s.lookAt(p, Vec3{bomb.Pos[0], bomb.Pos[1] + 1.25, bomb.Pos[2]}, 0.2)
+			engaged = true
+		}
+		if st, watch, ok := s.retakeStage(p); ok { // a split retake: to its way in's stage, wait for the rest (ai_postplant.go)
+			goal, key = st, fmt.Sprintf("stage:%.0f,%.0f", st[0], st[2])
+			if !engaged && math.Hypot(p.Pos[0]-st[0], p.Pos[2]-st[2]) < 2.5 {
+				s.lookAt(p, Vec3{watch[0], watch[1] + 1, watch[2]}, 0.2)
+				return
+			}
+		} else if !engaged && !s.retakeGoing() && s.aiWaitForRetake(p) { // (not once a split retake is going in: they're apart on purpose)
 			s.lookAt(p, Vec3{bomb.Pos[0], bomb.Pos[1] + 1, bomb.Pos[2]}, 0.2)
 			return
 		}
 	case bomb.State == BombPlanted:
 		goal, key = bomb.Pos, "guard"
+		if !engaged { // by the Big Diff: hold a retake route (ai_postplant.go)
+			if at, ok := s.guardWatch(p); ok {
+				s.guardLook(p, at)
+				engaged = true
+			}
+		}
 	case p.Team == content.Artisan:
 		if !engaged {
 			s.aiRotate(p)
