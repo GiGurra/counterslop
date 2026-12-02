@@ -271,7 +271,7 @@ export function mountHud(el, actions) {
         <input ref=${input} maxlength="16" placeholder="your name" defaultValue=${s.name} autofocus />
         <button type="submit">PLAY</button>
         ${opts}
-        ${help}
+        ${s.touch ? html`<${TouchHelp} />` : help}
       </form></div>`;
   }
 
@@ -468,6 +468,18 @@ export function mountHud(el, actions) {
     </div>`;
   }
   const help = html`<${Help} />`;
+  // The title menu on a touch screen (body.touch hides the key help): how the
+  // touch controls fire, drop and move, and gyro aiming offered as the fine aim.
+  function TouchHelp() {
+    const v = useSettings();
+    const fire = v.touch_fire_mode === "tap" ? "FIRE, or double tap and hold where you aim" : v.touch_fire_mode === "auto" ? "FIRE, or by itself on an enemy (auto)" : "FIRE (hold and drag to spray)";
+    return html`<div class="touch-help">
+      <p><b>Move</b> left thumb · <b>look</b> drag on the right · <b>fire</b> ${fire} · <b>drop</b> hold a weapon in the strip</p>
+      <label class="touch-help-gyro"><input type="checkbox" checked=${!!v.touch_gyro}
+        onChange=${(e) => { settings.set({ touch_gyro: e.target.checked ? 1 : 0 }); if (e.target.checked) actions.askGyro?.(); }} /> Gyro aiming: turn the phone for fine aim</label>
+      <p class="touch-help-more">Fire modes, a left FIRE, the button layout: Options → Controls → Touch</p>
+    </div>`;
+  }
 
   function useSettings() {
     const [v, setV] = useState(settings.get());

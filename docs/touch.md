@@ -177,6 +177,12 @@ input both): analog takes the corners without the arrows' on-off sawing.
 
 ## Gyro aiming
 
+Offered as the fine aim on the title menu: with touch on, the key help gives
+way to the touch tips (hud.js `TouchHelp`: move, look, fire as
+`touch_fire_mode` has it, drop) and a switch for `touch_gyro` (asking iOS for
+motion access when ticked), pointing at Options → Controls → Touch for the
+rest.
+
 `touch_gyro 1` (+ `touch_gyro_sensitivity`, view degrees per phone degree):
 `devicemotion` rotation rates, mapped by `screen.orientation.angle` to yaw and
 pitch (`gyroTurn`), go in as look counts while in play. iOS asks for motion
