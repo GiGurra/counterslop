@@ -331,3 +331,26 @@ func Multi() []float64 {
 	i, j := split(-1.5)
 	return []float64{float64(a), float64(b), float64(c), float64(d), float64(e), float64(f), float64(g), h, float64(i), j}
 }
+
+// Vectors: [N]float64 (Vec; a Float64Array in JS, tk_ddfe6309) as values:
+// literals, zeros, copies, *p = v, a slice of one, one in an array, -0.
+func Vectors() []float64 {
+	a := Vec{1.5, -0.25, 3}
+	b := a // a copy
+	b[0] = 7
+	var z Vec
+	p := &z
+	*p = a // overwrite in place
+	a[1] = 9
+	s := a[1:] // a slice of it: a slice (appendable), not the array
+	s = append(s, 4)
+	arr := [2]Vec{{1, 2, 3}}
+	arr[1] = arr[0]
+	arr[1][2] = -(one() - 1) // -0 (at run time: a constant -0.0 is 0 in Go), kept by a Float64Array
+	big := [20]float64{}
+	big[19] = 2
+	return []float64{a[0], a[1], b[0], z[0], z[1], z[2], s[0], s[2], float64(len(s)), arr[0][2], b2f(1/arr[1][2] < 0), big[19], big[0]} // (-0 as its sign: JSON writes it 0)
+}
+
+// NewVec is a fresh Vec (gojs_test: a Float64Array in JS).
+func NewVec() Vec { return Vec{1, 2, 3} }

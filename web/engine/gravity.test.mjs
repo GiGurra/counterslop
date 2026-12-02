@@ -13,7 +13,7 @@ test("frameOf: each gravity's frame turns as Go sim FromFrame/ToFrame does; the 
       assert.ok(close(turn(frameOf(g), v), FromFrame(g, v)), `g ${g} ${v}`);
       assert.ok(close(unturn(frameOf(g), v), ToFrame(g, v)));
     }
-    assert.deepEqual(above([1, 2, 3], g, 1.5), Above([1, 2, 3], g, 1.5)); // the same bits: the up is an axis
+    assert.deepEqual(Array.from(above([1, 2, 3], g, 1.5)), Array.from(Above([1, 2, 3], g, 1.5))); // the same bits: the up is an axis
   }
 });
 

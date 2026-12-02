@@ -16,6 +16,7 @@ import { padGlow, glowParts, padLight, padHitLight, sparkParts } from "./padfx.j
 import { chain, translate, scale, wrapPi } from "../engine/math.js";
 import { carParts, newCarAnim, stepCarAnim, damageParts, damageLight, charred, unpackComp, FX_THROTTLE, FX_BOOST, FX_SLIP, FX_BRAKE, FX_PAD } from "../assets/models/car.js";
 import { BTN } from "../engine/cmd.js";
+import { nums, packNums } from "../engine/nums.js";
 import { CarDiscs, CarSeatWorld, QRot } from "../engine/sim.gen.js";
 import { CarQOf, CarSpeedOf } from "./shared.gen.js";
 
@@ -24,7 +25,9 @@ import { poseFrames, rayModel } from "../gen/boxmodel.js";
 import { PLAYER } from "../assets/models/player.js";
 import { EXTRAP_MS } from "../engine/net.js";
 
-export const CAR_TYPES = carsData.cars;
+// The types with every all-number array (size, seat: [3]float64) a Float64Array,
+// as the sim's own vectors (engine/nums.js packNums; docs/shared-logic.md).
+export const CAR_TYPES = carsData.cars.map(packNums);
 export const carSpec = (id) => CAR_TYPES.find((c) => c.id === id) || null;
 // The car equipment (cars.json "equipment", internal/game carcombat.go) and the race shop ("shop", carshop.go).
 export const CAR_ITEMS = carsData.equipment || [];
@@ -32,9 +35,10 @@ export const CAR_SHOP = carsData.shop || { upgrades: {} };
 export const carItem = (id) => CAR_ITEMS.find((it) => it.id === id) || null;
 
 // Our own car from a self-snapshot's "cb" (cars.go carExact) as sim.Car.
-export const simCar = (cb) => ({ pos: [...cb.p], vel: [...cb.v], yaw: cb.y, yawVel: cb.yv, pitch: cb.pt, roll: cb.rl, steer: cb.st, onGround: !!cb.g, contact: cb.wc | 0, comp: [...cb.wz], hp: cb.hp | 0, wet: !!cb.wet,
+const ZERO3 = [0, 0, 0], ZERO4 = [0, 0, 0, 0];
+export const simCar = (cb) => ({ pos: nums(cb.p), vel: nums(cb.v), yaw: cb.y, yawVel: cb.yv, pitch: cb.pt, roll: cb.rl, steer: cb.st, onGround: !!cb.g, contact: cb.wc | 0, comp: nums(cb.wz), hp: cb.hp | 0, wet: !!cb.wet,
   boost: cb.bo || 0, slip: cb.sl || 0, engine: cb.en | 0, tyres: cb.ty | 0,
-  q: cb.q ? [...cb.q] : [0, 0, 0, 0], w: cb.w ? [...cb.w] : [0, 0, 0], hold: cb.ho || 0, flip: cb.fl || 0, pad: cb.pd || 0, padV: cb.pv || 0 });
+  q: nums(cb.q || ZERO4), w: nums(cb.w || ZERO3), /* (every vector a Float64Array: engine/nums.js) */ hold: cb.ho || 0, flip: cb.fl || 0, pad: cb.pd || 0, padV: cb.pv || 0 });
 
 // A car's parts with its damage on them: smoke, fire; a wreck charred and burning.
 function withDamage(parts, d) {
@@ -303,7 +307,7 @@ export function carFields(me) {
   const r4 = (v) => Math.round(v * 1e4) / 1e4;
   const c = me.car && me.carState;
   if (!c) return {};
-  return { car: me.car, carPos: c.pos.map(r4), carVel: c.vel.map(r4), carYaw: r4(c.yaw), carGround: c.onGround, carWet: c.wet, carHP: c.hp, carBoost: r4(c.boost || 0), ...(c.pad > 0 ? { carPad: r4(c.pad) } : {}) };
+  return { car: me.car, carPos: Array.from(c.pos, r4), carVel: Array.from(c.vel, r4), carYaw: r4(c.yaw), carGround: c.onGround, carWet: c.wet, carHP: c.hp, carBoost: r4(c.boost || 0), ...(c.pad > 0 ? { carPad: r4(c.pad) } : {}) };
 }
 
 // How far each seated driver among players (as drawn: {id, p}) is from its

@@ -20,7 +20,7 @@ test("raycast hits the slope with its normal, and passes over it", () => {
   const over = phys.raycast([1, 0.55, -10], [0, 0, 1], 50);
   assert.equal(over, null);
   const floorHit = phys.raycast([-1, 5, 0], [0, -1, 0], 50);
-  assert.deepEqual([floorHit.t, floorHit.n], [5, [0, 1, 0]]);
+  assert.deepEqual([floorHit.t, Array.from(floorHit.n)], [5, [0, 1, 0]]);
 });
 
 test("name tags: a sight line over the slope is clear, one into it is blocked", () => {

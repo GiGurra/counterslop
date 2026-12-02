@@ -573,6 +573,10 @@ func (t *tr) assignOne(s *ast.AssignStmt, l ast.Expr, val string) {
 		case *types.Struct:
 			t.line("Object.assign(%s, %s);", t.expr(st.X), val)
 		case *types.Array:
+			if isF64Array(t.info.Types[st].Type) {
+				t.line("%s.set(%s);", t.exprPrec(st.X, precMember), val)
+				break
+			}
 			t.line("%s.splice(0, Infinity, ...%s);", t.exprPrec(st.X, precMember), val)
 		default:
 			t.errf(l, "*p = v is only in the subset for pointers to structs and arrays")

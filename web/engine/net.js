@@ -14,6 +14,11 @@ export const FAULT_SEED = 0x5eed;
 // unpackPoses: a pose snapshot's players ([id, x, y, z, yaw, pitch, flags];
 // flags 1 crouched, 2 not a body, >>2 the gravity; then for a rider of a
 // mover fr, lx, ly, lz: its frame and place in it: server.go posesJSON) as snapshot players.
+// A message's sim vectors (Float64Array: cmd/gojs emits [N]float64 as one,
+// tk_ddfe6309) go up as JSON arrays, as the server reads them (JSON.stringify
+// alone would write one as an object of indices).
+const vecJSON = (_, v) => (v instanceof Float64Array ? Array.from(v) : v);
+
 export function unpackPoses(rows) {
   return rows.map((r) => {
     const p = { id: r[0], p: [r[1], r[2], r[3]], yaw: r[4], pitch: r[5], c: !!(r[6] & 1), nb: !!(r[6] & 2), gv: r[6] >> 2 };
@@ -277,7 +282,7 @@ export function createNet(onMsg) {
 
   function send(o) {
     if ((o.t === "cmd" || o.t === "sack") && st.codec === "delta" && delta.kept >= 0) { o = { ...o, sa: delta.kept }; ackSent = delta.kept; ackAt = delta.tick; }
-    const s = JSON.stringify(o);
+    const s = JSON.stringify(o, vecJSON);
     faulty("up", o.t, () => { if (ws?.readyState === 1 && !st.cut) ws.send(s); });
   }
   // Each keepalive reports the last round trip (unrounded: never 0 ms on a

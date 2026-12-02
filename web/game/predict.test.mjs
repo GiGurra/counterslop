@@ -121,7 +121,7 @@ test("a teleport (server move) snaps without counting as a re-sync", () => {
   pr.push({ seq: 1, f: 0, r: 0, yaw: 0, b: 0, speed: 1, pos: [0, 0, 0] });
   me.pos = [0, 0, 0];
   pr.moved(me, { ack: 1, p: [30, 0, 0], v: [0, 0, 0], g: true, c: false }, 0.01);
-  assert.deepEqual(me.pos, [30, 0, 0]);
+  assert.deepEqual(Array.from(me.pos), [30, 0, 0]);
   assert.deepEqual(pr.error, [0, 0, 0]);
   assert.equal(fired.length, 0);
 });

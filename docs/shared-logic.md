@@ -420,3 +420,25 @@ phone the car step's garbage (523 KB a StepCar) made a collection every second o
   query the grid again.
 Measure with V8's sampling heap profiler over the lap samples (allocation per function).
 
+## Fixed float arrays are Float64Arrays (tk_ddfe6309)
+
+A `[N]float64` (Vec3, a quaternion, a hull's plane) is a `Float64Array` in JS: zero
+`new Float64Array(N)`, a literal `$f64_N(...)`, a copy `$f64c(v)` (both small helpers:
+`new` and stores, ~2x cheaper in V8 than `Float64Array.of` / `.slice()`), `*p = v` a
+`.set`, from JSON `$f64(v, N)`; a slice of one (`a[i:]`) is a plain array, as every slice.
+Why: V8 keeps a plain array of numbers unboxed only until it meets otherwise. A holey or
+generic array (`new Array(n)`, `.map`, a JSON module, a site that once held an object)
+reaching a shared vector helper made V8 widen every vector there, the World's scratch
+included, to boxed numbers (and remember it where arrays are made): a heap number per
+write. On the page the stunt car's step ran ~5x the same code in node; a typed array
+can't widen. The same float64 storage: the same bits (sim/cases, simdiff, the sample).
+- Hand-written code hands the sim vectors as Float64Arrays too (`engine/nums.js`
+  `nums`: snapshots, spawns, cars.json), so its sites see one kind.
+- Its vectors come back as Float64Arrays: index them, `for-of`, spread or `Array.from`
+  them; `.map` stays a Float64Array (numbers only), `Array.isArray` is false (predict.js
+  `isList`), and `JSON.stringify` writes one as an object: net.js sends them as arrays
+  (`vecJSON`), the test API (`plainVecs`) and the cases traces convert theirs.
+- Measured: perf-stunt-pack's replayAll, the page's reconcile per corrected snapshot
+  1.47-1.50 -> 1.05-1.09 ms on the Vega; in node, where the old arrays never widened,
+  StepCar ~8% slower (typed arrays cost more to make: avoid making vectors in hot loops).
+

@@ -19,6 +19,27 @@ func isAggregate(ty types.Type) bool {
 	return false
 }
 
+// isF64Array: a fixed-size array of float64 ([N]float64, Vec3 and the like),
+// a Float64Array in JS (tk_ddfe6309): its elements are always unboxed
+// doubles. A plain JS array of numbers can be turned by V8 into one of boxed
+// heap numbers (element kinds: a holey or generic array met anywhere at a
+// shared site, then remembered where arrays are made), and then every write
+// into it allocates; that made the stunt car's step ~2-5x slower on the page.
+// The same float64 storage: the same bits.
+func isF64Array(ty types.Type) bool {
+	a, ok := ty.Underlying().(*types.Array)
+	if !ok {
+		return false
+	}
+	b, ok := a.Elem().Underlying().(*types.Basic)
+	return ok && b.Kind() == types.Float64
+}
+
+func isPtrF64Array(ty types.Type) bool {
+	p, ok := ty.Underlying().(*types.Pointer)
+	return ok && isF64Array(p.Elem())
+}
+
 func basicInfo(ty types.Type) types.BasicInfo {
 	if b, ok := ty.Underlying().(*types.Basic); ok {
 		return b.Info()
@@ -90,6 +111,9 @@ func (t *tr) zero(ty types.Type, at ast.Node) string {
 			return "0"
 		}
 	case *types.Array:
+		if isF64Array(ty) {
+			return fmt.Sprintf("new Float64Array(%d)", u.Len())
+		}
 		z := t.zero(u.Elem(), at)
 		if u.Len() <= 16 {
 			parts := make([]string, u.Len())
@@ -128,6 +152,9 @@ func jsDocType(ty types.Type) string {
 		}
 		return "number"
 	case *types.Array:
+		if isF64Array(ty) {
+			return "Float64Array"
+		}
 		return jsDocType(u.Elem()) + "[]"
 	case *types.Slice:
 		return "?" + jsDocType(u.Elem()) + "[]"
@@ -153,6 +180,10 @@ func (t *tr) clone(ty types.Type, s string, at ast.Node) string {
 			}
 			t.clones[n] = true
 			return fmt.Sprintf("%s.map($clone_%s)", s, n.Obj().Name())
+		}
+		if isF64Array(ty) {
+			t.helpers["$f64c"] = true
+			return "$f64c(" + s + ")"
 		}
 		return s + ".slice()"
 	case *types.Struct:
@@ -245,6 +276,10 @@ func (t *tr) fromJSONExpr(ty types.Type, s string, at ast.Node) string {
 		}
 		return s + " ?? null"
 	case *types.Array:
+		if isF64Array(ty) {
+			t.helpers["$f64"] = true
+			return "$f64(" + s + ", " + strconv.FormatInt(u.Len(), 10) + ")"
+		}
 		if needsConvert(u.Elem()) {
 			return "(" + s + " ?? " + t.zero(ty, at) + ").map((e) => " + t.fromJSONExpr(u.Elem(), "e", at) + ")"
 		}
@@ -275,7 +310,7 @@ func needsConvert(ty types.Type) bool {
 	case *types.Pointer:
 		return needsConvert(u.Elem())
 	case *types.Array:
-		return needsConvert(u.Elem())
+		return isF64Array(ty) || needsConvert(u.Elem())
 	case *types.Slice:
 		return needsConvert(u.Elem())
 	case *types.Map:
@@ -335,6 +370,26 @@ func jsProp(key string) string {
 var helperSrc = map[string]string{
 	"$get":  "function $get(m, k, z) { return m != null && Object.hasOwn(m, k) ? m[k] : z; }",
 	"$get2": "function $get2(m, k, z) { return m != null && Object.hasOwn(m, k) ? [m[k], true] : [z, false]; }",
+	"$f64c": "function $f64c(v) { const o = new Float64Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; } // a [N]float64's copy (cheaper than .slice() in V8)",
+	"$f64":  "function $f64(v, n) { const o = new Float64Array(n); if (v != null) o.set(v); return o; } // a [N]float64 from JSON (an array, or one already typed)",
+}
+
+// f64Of renders a [N]float64 literal of parts: a helper per length, a new
+// Float64Array and its elements stored (in V8 ~2x faster than
+// Float64Array.of, which is a builtin call over its arguments).
+func (t *tr) f64Of(parts []string) string {
+	n := len(parts)
+	name := fmt.Sprintf("$f64_%d", n)
+	if _, ok := helperSrc[name]; !ok {
+		var ps, st []string
+		for i := range n {
+			ps = append(ps, fmt.Sprintf("a%d", i))
+			st = append(st, fmt.Sprintf("o[%d] = a%d;", i, i))
+		}
+		helperSrc[name] = fmt.Sprintf("function %s(%s) { const o = new Float64Array(%d); %s return o; }", name, strings.Join(ps, ", "), n, strings.Join(st, " "))
+	}
+	t.helpers[name] = true
+	return name + "(" + strings.Join(parts, ", ") + ")"
 }
 
 func (t *tr) emitHelpers() {

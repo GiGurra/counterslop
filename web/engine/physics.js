@@ -7,7 +7,7 @@ import { NewBody, NewWorld, World_Step, World_StepBoat, World_StepCar, World_Ste
 
 export { R, H, EYE, H_CROUCH, EYE_CROUCH, RUN };
 
-export const newBody = (spawn) => NewBody(spawn);
+export const newBody = (spawn) => NewBody(Float64Array.from(spawn)); // a sim vector (cmd/gojs: [N]float64 is a Float64Array)
 
 export function createPhysics() {
   let world = NewWorld({ boxes: [], movers: null });

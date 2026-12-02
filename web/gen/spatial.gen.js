@@ -3,7 +3,7 @@
 export const Margin = 1e-6;
 export const leafMax = 4;
 
-/** @typedef {{lo: ?number[][], hi: ?number[][], l: ?number[], r: ?number[], start: ?number[], count: ?number[], items: ?number[], iLo: ?number[][], iHi: ?number[][], buf: ?number[], stack: ?number[], ro: number[], rd: number[], rinv: number[], rlo: number[], rhi: number[], rmax: number, key: ?number[], nb: ?number[], ib: ?number[], near: ?number[], nearB: number[], nearN: number, nearOn: boolean}} Tree */
+/** @typedef {{lo: ?Float64Array[], hi: ?Float64Array[], l: ?number[], r: ?number[], start: ?number[], count: ?number[], items: ?number[], iLo: ?Float64Array[], iHi: ?Float64Array[], buf: ?number[], stack: ?number[], ro: Float64Array, rd: Float64Array, rinv: Float64Array, rlo: Float64Array, rhi: Float64Array, rmax: number, key: ?number[], nb: ?number[], ib: ?number[], near: ?number[], nearB: Float64Array, nearN: number, nearOn: boolean}} Tree */
 const Tree_bestSplit$r = [];
 
 // SetNear caches the items whose bounds meet the box l..h (within Margin):
@@ -23,14 +23,7 @@ export function Tree_SetNear(t, lx, ly, lz, hx, hy, hz) {
     t.near[k] = t.buf[k];
   }
   t.nearN = n;
-  t.nearB = [
-    lx,
-    ly,
-    lz,
-    hx,
-    hy,
-    hz,
-  ];
+  t.nearB = $f64_6(lx, ly, lz, hx, hy, hz);
   t.nearOn = true;
 }
 
@@ -52,18 +45,11 @@ export function Tree_inNear(t, lx, ly, lz, hx, hy, hz) {
 // spatial.go:88
 export function Build(lo, hi) {
   let n = lo?.length ?? 0;
-  let t = { lo: null, hi: null, l: null, r: null, start: null, count: null, items: new Array(n).fill(0), iLo: Array.from({ length: n }, () => [0, 0, 0]), iHi: Array.from({ length: n }, () => [0, 0, 0]), buf: null, stack: null, ro: [0, 0, 0], rd: [0, 0, 0], rinv: [0, 0, 0], rlo: [0, 0, 0], rhi: [0, 0, 0], rmax: 0, key: null, nb: null, ib: null, near: null, nearB: [
-    0,
-    0,
-    0,
-    0,
-    0,
-    0,
-  ], nearN: 0, nearOn: false };
+  let t = { lo: null, hi: null, l: null, r: null, start: null, count: null, items: new Array(n).fill(0), iLo: Array.from({ length: n }, () => new Float64Array(3)), iHi: Array.from({ length: n }, () => new Float64Array(3)), buf: null, stack: null, ro: $f64_3(0, 0, 0), rd: $f64_3(0, 0, 0), rinv: $f64_3(0, 0, 0), rlo: $f64_3(0, 0, 0), rhi: $f64_3(0, 0, 0), rmax: 0, key: null, nb: null, ib: null, near: null, nearB: $f64_6(0, 0, 0, 0, 0, 0), nearN: 0, nearOn: false };
   for (let i = 0; i < n; i++) {
     t.items[i] = i;
-    t.iLo[i] = lo[i].slice();
-    t.iHi[i] = hi[i].slice();
+    t.iLo[i] = $f64c(lo[i]);
+    t.iHi[i] = $f64c(hi[i]);
   }
   if (n > 0) {
     t.key = new Array(n).fill(0);
@@ -92,14 +78,14 @@ export function flat(lo, hi) {
 // spatial.go:119
 export function Tree_node(t, a, b) {
   let k = t.lo?.length ?? 0;
-  let lo = t.iLo[t.items[a]].slice();
-  let hi = t.iHi[t.items[a]].slice();
+  let lo = $f64c(t.iLo[t.items[a]]);
+  let hi = $f64c(t.iHi[t.items[a]]);
   for (let j = a + 1; j < b; j++) {
     let i = t.items[j];
     grow(lo, hi, t.iLo[i], t.iHi[i]);
   }
-  (t.lo ??= []).push(lo.slice());
-  (t.hi ??= []).push(hi.slice());
+  (t.lo ??= []).push($f64c(lo));
+  (t.hi ??= []).push($f64c(hi));
   (t.l ??= []).push(-1);
   (t.r ??= []).push(-1);
   (t.start ??= []).push(a);
@@ -142,15 +128,15 @@ export function Tree_bestSplit(t, a, b) {
   let right = new Array(n).fill(0);
   for (let ax = 0; ax < 3; ax++) {
     Tree_sortBy(t, a, b, ax);
-    let lo = t.iLo[t.items[b - 1]].slice();
-    let hi = t.iHi[t.items[b - 1]].slice();
+    let lo = $f64c(t.iLo[t.items[b - 1]]);
+    let hi = $f64c(t.iHi[t.items[b - 1]]);
     for (let j = n - 1; j >= 1; j--) {
       let i = t.items[a + j];
       grow(lo, hi, t.iLo[i], t.iHi[i]);
       right[j] = halfArea(lo, hi);
     }
-    lo = t.iLo[t.items[a]].slice();
-    hi = t.iHi[t.items[a]].slice();
+    lo = $f64c(t.iLo[t.items[a]]);
+    hi = $f64c(t.iHi[t.items[a]]);
     for (let j$1 = 1; j$1 < n; j$1++) {
       if (j$1 > 1) {
         let i$1 = t.items[a + j$1 - 1];
@@ -578,3 +564,7 @@ export function siftDown(b, i, n) {
     i = c;
   }
 }
+
+function $f64_3(a0, a1, a2) { const o = new Float64Array(3); o[0] = a0; o[1] = a1; o[2] = a2; return o; }
+function $f64_6(a0, a1, a2, a3, a4, a5) { const o = new Float64Array(6); o[0] = a0; o[1] = a1; o[2] = a2; o[3] = a3; o[4] = a4; o[5] = a5; return o; }
+function $f64c(v) { const o = new Float64Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; } // a [N]float64's copy (cheaper than .slice() in V8)

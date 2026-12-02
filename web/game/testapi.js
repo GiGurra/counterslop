@@ -2,6 +2,7 @@
 // Installed only when the server runs with -test AND the page has ?test=1, so
 // it never exists in prod. Every call returns plain JSON; expect*/rateCheck
 // throw on failure, which fails the scenario.
+import { nums } from "../engine/nums.js";
 import { stats as oneShotStats, pendingRenders, voiceCount } from "../gen/synth/oneshot.js";
 import { mulberry32 } from "../gen/rng.js";
 import { gunzip, readReplay } from "../engine/replay.js";
@@ -68,6 +69,19 @@ async function until(cond, ms = 10000) {
 async function gameSleep(ms) {
   if (!gate.lockstep) return wallSleep(ms); // wall: realtime runs only
   for (let t = 0; t < ms; t += TICK_MS) await gameTick();
+}
+
+// plainVecs: v with every typed array in it a plain array (a copy; objects and
+// arrays copied around them; a shared or cyclic object once).
+function plainVecs(v, seen = new WeakMap()) {
+  if (v instanceof Float64Array) return Array.from(v); // (only the sim's vectors: byte buffers stay as they are)
+  if (!v || typeof v !== "object") return v;
+  if (seen.has(v)) return seen.get(v);
+  if (Array.isArray(v)) { const o = []; seen.set(v, o); for (const x of v) o.push(plainVecs(x, seen)); return o; }
+  if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) return v; // a Map, a DOM node, ...: as it was
+  const o = {}; seen.set(v, o);
+  for (const k of Object.keys(v)) o[k] = plainVecs(v[k], seen);
+  return o;
 }
 
 export function installTestApi(g) {
@@ -1112,7 +1126,7 @@ export function installTestApi(g) {
           Object.assign(g.arsenal, JSON.parse(JSON.stringify(saved)));
           Math.random = mulberry32(1234);
           api.set({ pos: spec.pos, yaw: spec.yaw ?? 0, pitch: spec.pitch ?? 0, crouch: false });
-          me.vel = [0, 0, 0]; me.onGround = false; me.eyeOff = 0; me.stride = 0; me.jumps = 0;
+          me.vel = new Float64Array(3); me.onGround = false; me.eyeOff = 0; me.stride = 0; me.jumps = 0;
           g.resetSim();
           const tl = [...(spec.timeline || [])].sort((a, b) => a.t - b.t);
           for (const e of tl) if (Math.abs(e.t * hz - Math.round(e.t * hz)) > 1e-6) throw new Error(`timeline t=${e.t} is not a frame boundary at ${hz} fps`);
@@ -1213,7 +1227,7 @@ export function installTestApi(g) {
     set({ pos, yaw, pitch, crouch, grav, boots } = {}) {
       const me = g.me;
       if (!me) throw new Error("not joined");
-      if (pos) { me.pos = [...pos]; me.vel = [0, 0, 0]; me.onGround = false; } // as the server's teleport: lands on the next command
+      if (pos) { me.pos = nums(pos); me.vel = new Float64Array(3); me.onGround = false; } // as the server's teleport: lands on the next command
       if (yaw !== undefined) me.yaw = yaw;
       if (pitch !== undefined) me.pitch = pitch;
       if (crouch !== undefined) { me.crouched = !!crouch; me.h = crouch ? 1.2 : 1.8; me.eyeH = crouch ? 1.05 : 1.62; }
@@ -1224,7 +1238,7 @@ export function installTestApi(g) {
       // The teleport takes its own command seq: server states acking less predate it.
       const seq = g.bumpSeq();
       g.predictor.reset(seq);
-      g.net.send({ t: "tp", p: me.pos, yaw: me.yaw, c: me.crouched, seq, ...(grav !== undefined ? { gv: grav | 0 } : {}), ...(boots !== undefined ? { bt: !!boots } : {}) });
+      g.net.send({ t: "tp", p: Array.from(me.pos), yaw: me.yaw, c: me.crouched, seq, ...(grav !== undefined ? { gv: grav | 0 } : {}), ...(boots !== undefined ? { bt: !!boots } : {}) });
       return api.state();
     },
     // Hold exactly these keys (event.code names) until changed; fire = mouse button.
@@ -1417,7 +1431,7 @@ export function installTestApi(g) {
       // in set() used to hide this wait.
       const nd = g.netDebug.state;
       if (!(await until(() => nd.acked >= nd.sent, 3000))) throw new Error(`shootBot: server didn't ack the deploy commands (${nd.acked}/${nd.sent})`);
-      me.pos = [...pos]; me.vel = [0, 0, 0];
+      me.pos = nums(pos); me.vel = new Float64Array(3);
       const eye = [pos[0], pos[1] + me.eyeH, pos[2]];
       const d = target.map((v, i) => v - eye[i]);
       api.set({ pos, yaw: Math.atan2(-d[0], -d[2]), pitch: Math.atan2(d[1], Math.hypot(d[0], d[2])) });
@@ -2298,5 +2312,10 @@ export function installTestApi(g) {
     const f = api[k];
     api[k] = (...a) => withGL(() => f.apply(api, a));
   }
-  window.__cs = api;
+  // Every method's result as JSON sees it (plainVecs): cmd/sim reads them by value over CDP,
+  // which would make a sim vector (a Float64Array) an object. Methods calling each other
+  // through api.* get the raw values.
+  const out = {};
+  for (const [k, f] of Object.entries(api)) out[k] = typeof f !== "function" ? f : (...a) => { const r = f.apply(api, a); return r instanceof Promise ? r.then((x) => plainVecs(x)) : plainVecs(r); };
+  window.__cs = out;
 }

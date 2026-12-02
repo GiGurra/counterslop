@@ -8,9 +8,9 @@ export const roadStrip = 1.5;
 export const hullEps = 1e-6;
 export const hullCell = 8;
 
-/** @typedef {{p: number[], r: number[], u: number[], f: number[], s: number}} Frame */
+/** @typedef {{p: Float64Array, r: Float64Array, u: Float64Array, f: Float64Array, s: number}} Frame */
 
-/** @typedef {{min: number[], max: number[], v: ?number[][], t: ?number[][], p: ?number[][], f: ??number[][], part: number, road: number, piece: number, mat: string, kind: string, minSpeed: number, boost: number, boostCap: boolean, k: number}} Hull */
+/** @typedef {{min: Float64Array, max: Float64Array, v: ?Float64Array[], t: ?Float64Array[], p: ?Float64Array[], f: ??number[][], part: number, road: number, piece: number, mat: string, kind: string, minSpeed: number, boost: number, boostCap: boolean, k: number}} Hull */
 
 /** @typedef {{cells: Object<string, ?number[]>, lo: number[], hi: number[], buf: ?number[]}} Grid */
 const roadPart$r = [];
@@ -25,7 +25,7 @@ const Grid_Ray$r = [];
 export function Start(rd) {
   let sy = detmath.Sin(rd.yaw);
   let cy = detmath.Cos(rd.yaw);
-  let fr = { p: rd.pos.slice(), r: [cy, 0, -sy], u: [0, 1, 0], f: [-sy, 0, -cy], s: 0 };
+  let fr = { p: $f64c(rd.pos), r: $f64_3(cy, 0, -sy), u: $f64_3(0, 1, 0), f: $f64_3(-sy, 0, -cy), s: 0 };
   fr = roadTurn(fr, rd.pitch, 0, 0);
   return roadTurn(fr, 0, 0, rd.roll);
 }
@@ -54,23 +54,19 @@ export function roadEase(t, e) {
 // basis made orthonormal again.
 // road.go:114
 export function roadTurn(fr, pitch, yaw, roll) {
-  let ax = [
-    pitch * fr.r[0] + yaw * fr.u[0] + roll * fr.f[0],
-    pitch * fr.r[1] + yaw * fr.u[1] + roll * fr.f[1],
-    pitch * fr.r[2] + yaw * fr.u[2] + roll * fr.f[2],
-  ];
+  let ax = $f64_3(pitch * fr.r[0] + yaw * fr.u[0] + roll * fr.f[0], pitch * fr.r[1] + yaw * fr.u[1] + roll * fr.f[1], pitch * fr.r[2] + yaw * fr.u[2] + roll * fr.f[2]);
   let th = Math.sqrt(vdot(ax, ax));
   if (th < 1e-15) {
     return $clone_Frame(fr);
   }
-  let k = [ax[0] / th, ax[1] / th, ax[2] / th];
+  let k = $f64_3(ax[0] / th, ax[1] / th, ax[2] / th);
   let s = detmath.Sin(th);
   let c = detmath.Cos(th);
   let f = vnorm(rodrigues(fr.f, k, s, c));
   let u = rodrigues(fr.u, k, s, c);
   let r = vnorm(vcross(f, u));
   u = vcross(r, f);
-  return { p: fr.p.slice(), r: r.slice(), u: u.slice(), f: f.slice(), s: fr.s };
+  return { p: $f64c(fr.p), r: $f64c(r), u: $f64c(u), f: $f64c(f), s: fr.s };
 }
 
 // rodrigues is v turned about the unit axis k by the angle whose sine and
@@ -79,11 +75,7 @@ export function roadTurn(fr, pitch, yaw, roll) {
 export function rodrigues(v, k, s, c) {
   let kv = vcross(k, v);
   let d = vdot(k, v) * (1 - c);
-  return [
-    v[0] * c + kv[0] * s + k[0] * d,
-    v[1] * c + kv[1] * s + k[1] * d,
-    v[2] * c + kv[2] * s + k[2] * d,
-  ];
+  return $f64_3(v[0] * c + kv[0] * s + k[0] * d, v[1] * c + kv[1] * s + k[1] * d, v[2] * c + kv[2] * s + k[2] * d);
 }
 
 // road.go:145
@@ -93,16 +85,16 @@ export function vdot(a, b) {
 
 // road.go:149
 export function vcross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  return $f64_3(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
 }
 
 // road.go:153
 export function vnorm(a) {
   let l = Math.sqrt(vdot(a, a));
   if (l < 1e-300) {
-    return a.slice();
+    return $f64c(a);
   }
-  return [a[0] / l, a[1] / l, a[2] / l];
+  return $f64_3(a[0] / l, a[1] / l, a[2] / l);
 }
 
 // roadAdvance moves frame fr along piece pc from t0 to t1 (shares of the
@@ -134,7 +126,7 @@ export function roadAdvance(from, pc, t0, t1) {
       sinc = detmath.Sin(h) / h;
     }
     let c = ds * sinc;
-    mid.p = [fr.p[0] + mid.f[0] * c, fr.p[1] + mid.f[1] * c, fr.p[2] + mid.f[2] * c];
+    mid.p = $f64_3(fr.p[0] + mid.f[0] * c, fr.p[1] + mid.f[1] * c, fr.p[2] + mid.f[2] * c);
     mid.s = fr.s + ds;
     fr = roadTurn(mid, hp, hy, hr);
   }
@@ -295,11 +287,7 @@ export function roadMat(pf, p) {
 // roadAt is the point x across and y over the deck at frame fr.
 // road.go:265
 export function roadAt(fr, x, y) {
-  return [
-    fr.p[0] + fr.r[0] * x + fr.u[0] * y,
-    fr.p[1] + fr.r[1] * x + fr.u[1] * y,
-    fr.p[2] + fr.r[2] * x + fr.u[2] * y,
-  ];
+  return $f64_3(fr.p[0] + fr.r[0] * x + fr.u[0] * y, fr.p[1] + fr.r[1] * x + fr.u[1] * y, fr.p[2] + fr.r[2] * x + fr.u[2] * y);
 }
 
 // Compile is the hulls of every road, in order: road by road, piece by
@@ -348,8 +336,8 @@ export function Compile(roads) {
             if (st === strips - 1) {
               b = x1;
             }
-            let xs = [a, b, b, a];
-            let ys = [y1, y1, y0, y0];
+            let xs = $f64_4(a, b, b, a);
+            let ys = $f64_4(y1, y1, y0, y0);
             let pts = null;
             let tex = null;
             for (let e = 0; e < 2; e++) {
@@ -359,7 +347,7 @@ export function Compile(roads) {
               }
               for (let c = 0; c < 4; c++) {
                 (pts ??= []).push(roadAt(f, xs[c], ys[c]));
-                (tex ??= []).push([f.s, xs[c], ys[c]]);
+                (tex ??= []).push($f64_3(f.s, xs[c], ys[c]));
               }
             }
             const $4 = convexHull(pts, tex);
@@ -402,19 +390,19 @@ export function Compile(roads) {
 // hullEps merged), its faces, its bounds. ok false: degenerate (flat).
 // road.go:351
 export function convexHull(pts, tex) {
-  let h = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity], v: null, t: null, p: null, f: null, part: 0, road: 0, piece: 0, mat: "", kind: "", minSpeed: 0, boost: 0, boostCap: false, k: 0 };
+  let h = { min: $f64_3(Infinity, Infinity, Infinity), max: $f64_3(-Infinity, -Infinity, -Infinity), v: null, t: null, p: null, f: null, part: 0, road: 0, piece: 0, mat: "", kind: "", minSpeed: 0, boost: 0, boostCap: false, k: 0 };
   for (let i = 0, $1 = pts?.length ?? 0; i < $1; i++) {
     let dup = false;
     for (let j = 0, $2 = h.v?.length ?? 0; j < $2; j++) {
-      let d = [pts[i][0] - h.v[j][0], pts[i][1] - h.v[j][1], pts[i][2] - h.v[j][2]];
+      let d = $f64_3(pts[i][0] - h.v[j][0], pts[i][1] - h.v[j][1], pts[i][2] - h.v[j][2]);
       if (vdot(d, d) < 1e-12 /* float64(hullEps * hullEps) */) {
         dup = true;
         break;
       }
     }
     if (!dup) {
-      (h.v ??= []).push(pts[i].slice());
-      (h.t ??= []).push(tex[i].slice());
+      (h.v ??= []).push($f64c(pts[i]));
+      (h.t ??= []).push($f64c(tex[i]));
       for (let a = 0; a < 3; a++) {
         h.min[a] = Math.min(h.min[a], pts[i][a]);
         h.max[a] = Math.max(h.max[a], pts[i][a]);
@@ -434,15 +422,15 @@ export function convexHull(pts, tex) {
   for (let i$1 = 0; i$1 < nv; i$1++) {
     for (let j$1 = i$1 + 1; j$1 < nv; j$1++) {
       for (let k = j$1 + 1; k < nv; k++) {
-        let a$1 = h.v[i$1].slice();
-        let b = h.v[j$1].slice();
-        let c = h.v[k].slice();
-        let n = vcross([b[0] - a$1[0], b[1] - a$1[1], b[2] - a$1[2]], [c[0] - a$1[0], c[1] - a$1[1], c[2] - a$1[2]]);
+        let a$1 = $f64c(h.v[i$1]);
+        let b = $f64c(h.v[j$1]);
+        let c = $f64c(h.v[k]);
+        let n = vcross($f64_3(b[0] - a$1[0], b[1] - a$1[1], b[2] - a$1[2]), $f64_3(c[0] - a$1[0], c[1] - a$1[1], c[2] - a$1[2]));
         let l = Math.sqrt(vdot(n, n));
         if (l < 1e-9) {
           continue;
         }
-        n = [n[0] / l, n[1] / l, n[2] / l];
+        n = $f64_3(n[0] / l, n[1] / l, n[2] / l);
         let d$1 = vdot(n, a$1);
         let above = 0;
         let below = 0;
@@ -458,21 +446,21 @@ export function convexHull(pts, tex) {
           continue;
         }
         if (above > 0) {
-          const $5 = [-n[0], -n[1], -n[2]];
+          const $5 = $f64_3(-n[0], -n[1], -n[2]);
           const $6 = -d$1;
           n = $5;
           d$1 = $6;
         }
         let dup$1 = false;
         for (let q = 0, $7 = h.p?.length ?? 0; q < $7; q++) {
-          let pq = h.p[q].slice();
+          let pq = $f64c(h.p[q]);
           if (Math.abs(pq[0] - n[0]) < hullEps && Math.abs(pq[1] - n[1]) < hullEps && Math.abs(pq[2] - n[2]) < hullEps && Math.abs(pq[3] - d$1) < hullEps) {
             dup$1 = true;
             break;
           }
         }
         if (!dup$1) {
-          (h.p ??= []).push([n[0], n[1], n[2], d$1]);
+          (h.p ??= []).push($f64_4(n[0], n[1], n[2], d$1));
         }
       }
     }
@@ -502,25 +490,25 @@ export function convexHull(pts, tex) {
 // outside (sorted by a pseudo-angle round their centroid).
 // road.go:427
 export function hullFace(h, q) {
-  let pl = h.p[q].slice();
-  let n = [pl[0], pl[1], pl[2]];
+  let pl = $f64c(h.p[q]);
+  let n = $f64_3(pl[0], pl[1], pl[2]);
   let idx = null;
-  let c = [0, 0, 0];
+  let c = new Float64Array(3);
   for (let i = 0, $1 = h.v?.length ?? 0; i < $1; i++) {
     if (Math.abs(vdot(n, h.v[i]) - pl[3]) <= 1e-5 /* 10 * hullEps */) {
       (idx ??= []).push(i);
-      c = [c[0] + h.v[i][0], c[1] + h.v[i][1], c[2] + h.v[i][2]];
+      c = $f64_3(c[0] + h.v[i][0], c[1] + h.v[i][1], c[2] + h.v[i][2]);
     }
   }
   let m = idx?.length ?? 0;
-  c = [c[0] / m, c[1] / m, c[2] / m];
-  let v0 = h.v[idx[0]].slice();
-  let u = vnorm([v0[0] - c[0], v0[1] - c[1], v0[2] - c[2]]);
+  c = $f64_3(c[0] / m, c[1] / m, c[2] / m);
+  let v0 = $f64c(h.v[idx[0]]);
+  let u = vnorm($f64_3(v0[0] - c[0], v0[1] - c[1], v0[2] - c[2]));
   let w = vcross(n, u);
   let key = new Array(idx?.length ?? 0).fill(0);
   for (let i$1 = 0, $2 = idx?.length ?? 0; i$1 < $2; i$1++) {
-    let v = h.v[idx[i$1]].slice();
-    let dv = [v[0] - c[0], v[1] - c[1], v[2] - c[2]];
+    let v = $f64c(h.v[idx[i$1]]);
+    let dv = $f64_3(v[0] - c[0], v[1] - c[1], v[2] - c[2]);
     key[i$1] = pseudoAngle(vdot(dv, u), vdot(dv, w));
   }
   for (let i$2 = 1; i$2 < (idx?.length ?? 0); i$2++) {
@@ -630,7 +618,7 @@ export function RayHull(h, o, d, tmax) {
 // road.go:509
 export function InHull(h, x, eps) {
   for (let i = 0, $1 = h.p?.length ?? 0; i < $1; i++) {
-    let pl = h.p[i].slice();
+    let pl = $f64c(h.p[i]);
     if (pl[0] * x[0] + pl[1] * x[1] + pl[2] * x[2] - pl[3] > eps) {
       return false;
     }
@@ -845,9 +833,9 @@ export function Grid_Ray(g, hs, o, d, maxT) {
   let t = 0;
   for (let $1 = 0; $1 < 4096; $1++) {
     let fin = best < Infinity;
-    let e = [o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best];
-    let slo = [Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2])];
-    let shi = [Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2])];
+    let e = $f64_3(o[0] + d[0] * best, o[1] + d[1] * best, o[2] + d[2] * best);
+    let slo = $f64_3(Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2]));
+    let shi = $f64_3(Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2]));
     const $2 = $get(g.cells, hullKey(ix, iz), null);
     for (let $3 = 0, $4 = $2?.length ?? 0; $3 < $4; $3++) {
       const i = $2[$3];
@@ -893,10 +881,10 @@ export function Grid_Ray(g, hs, o, d, maxT) {
 export function Frame_fromJSON(v) {
   v ??= {};
   return {
-    p: v.p ?? [0, 0, 0],
-    r: v.r ?? [0, 0, 0],
-    u: v.u ?? [0, 0, 0],
-    f: v.f ?? [0, 0, 0],
+    p: $f64(v.p, 3),
+    r: $f64(v.r, 3),
+    u: $f64(v.u, 3),
+    f: $f64(v.f, 3),
     s: v.s ?? 0,
   };
 }
@@ -916,11 +904,11 @@ export function Grid_fromJSON(v) {
 export function Hull_fromJSON(v) {
   v ??= {};
   return {
-    min: v.min ?? [0, 0, 0],
-    max: v.max ?? [0, 0, 0],
-    v: v.v ?? null,
-    t: v.t ?? null,
-    p: v.p ?? null,
+    min: $f64(v.min, 3),
+    max: $f64(v.max, 3),
+    v: v.v == null ? null : v.v.map((e) => $f64(e, 3)),
+    t: v.t == null ? null : v.t.map((e) => $f64(e, 3)),
+    p: v.p == null ? null : v.p.map((e) => $f64(e, 4)),
     f: v.f ?? null,
     part: v.part ?? 0,
     road: v.road ?? 0,
@@ -935,11 +923,15 @@ export function Hull_fromJSON(v) {
 }
 
 function $clone_Frame(v) {
-  return { p: v.p.slice(), r: v.r.slice(), u: v.u.slice(), f: v.f.slice(), s: v.s };
+  return { p: $f64c(v.p), r: $f64c(v.r), u: $f64c(v.u), f: $f64c(v.f), s: v.s };
 }
 
 function $clone_Hull(v) {
-  return { min: v.min.slice(), max: v.max.slice(), v: v.v, t: v.t, p: v.p, f: v.f, part: v.part, road: v.road, piece: v.piece, mat: v.mat, kind: v.kind, minSpeed: v.minSpeed, boost: v.boost, boostCap: v.boostCap, k: v.k };
+  return { min: $f64c(v.min), max: $f64c(v.max), v: v.v, t: v.t, p: v.p, f: v.f, part: v.part, road: v.road, piece: v.piece, mat: v.mat, kind: v.kind, minSpeed: v.minSpeed, boost: v.boost, boostCap: v.boostCap, k: v.k };
 }
 
+function $f64(v, n) { const o = new Float64Array(n); if (v != null) o.set(v); return o; } // a [N]float64 from JSON (an array, or one already typed)
+function $f64_3(a0, a1, a2) { const o = new Float64Array(3); o[0] = a0; o[1] = a1; o[2] = a2; return o; }
+function $f64_4(a0, a1, a2, a3) { const o = new Float64Array(4); o[0] = a0; o[1] = a1; o[2] = a2; o[3] = a3; return o; }
+function $f64c(v) { const o = new Float64Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; } // a [N]float64's copy (cheaper than .slice() in V8)
 function $get(m, k, z) { return m != null && Object.hasOwn(m, k) ? m[k] : z; }

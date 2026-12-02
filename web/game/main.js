@@ -1,4 +1,5 @@
 import { maxInFlightFor } from "../engine/inflight.js";
+import { nums } from "../engine/nums.js";
 import { createRendererFor } from "../engine/renderer.js";
 import { rendererLoadView, rendererLoadWhy } from "./rendererload.js";
 import { isSoftwareGpu } from "../engine/gpuclass.js";
@@ -819,7 +820,7 @@ function onServerMsg(m) {
       const switched = m.team !== undefined && m.team !== myTeam;
       if (m.team !== undefined) myTeam = m.team;
       if (m.sp !== undefined) spawnSeq = m.sp;
-      if (me && !spectating()) { me.pos = [...m.p]; me.vel = [0, 0, 0]; me.onGround = true; me.grav = 0; roll.snap(0); // = the server respawn (a new body stands in the world's gravity)
+      if (me && !spectating()) { me.pos = nums(m.p); me.vel = new Float64Array(3); me.onGround = true; me.grav = 0; roll.snap(0); // = the server respawn (a new body stands in the world's gravity)
          me.yaw = m.yaw ?? Math.atan2(m.p[0], m.p[2]); me.dead = false; predictor.reset(); predictor.setTickBase(m.tb); arsenal.respawned(); prevButtons = 0; snapView(); }
       hud.set({ myTeam, ...(m.hp !== undefined && !spectating() ? { hp: m.hp } : {}) });
       observer.reset(); // alive again (or a fresh spectator): no death cam
@@ -915,7 +916,7 @@ function onServerMsg(m) {
       rounds.gpuEvent(m);
       break;
     case "correct":
-      if (me) { me.pos = [...m.p]; me.vel = [0, 0, 0]; snapView(); }
+      if (me) { me.pos = nums(m.p); me.vel = new Float64Array(3); snapView(); }
       break;
     case "shot": {
       const fx = fxFor(m.id);
@@ -1917,7 +1918,7 @@ function frame(now, fixedDt, draw = true) {
     if (ms > LONG_FRAME_MS) {
       longFrames++;
       const c = me?.carState;
-      console.error(`long frame: ${Math.round(ms)} ms (map ${map?.name}, car ${me?.car || 0}${c ? `, pos ${c.pos.map((v) => v.toFixed(1))}, vel ${c.vel.map((v) => v.toFixed(1))}` : ""}, sim backlog ${simAcc.toFixed(3)} s)`);
+      console.error(`long frame: ${Math.round(ms)} ms (map ${map?.name}, car ${me?.car || 0}${c ? `, pos ${Array.from(c.pos, (v) => v.toFixed(1))}, vel ${Array.from(c.vel, (v) => v.toFixed(1))}` : ""}, sim backlog ${simAcc.toFixed(3)} s)`);
     }
   }
 }

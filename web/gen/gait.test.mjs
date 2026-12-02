@@ -49,6 +49,6 @@ test("gaitMove: a rider's move in its ship's frame (the ship's travel off); off 
   assert.ok(Math.abs(m[0]) < 1e-9 && Math.abs(m[2] - 0.02) < 1e-12, `in the cabin: ${m}`);
   const off = newBody([50, 0, 50]);
   off.onGround = true;
-  assert.deepEqual(gaitMove(map, off, [50, 0, 49.9], t0, t1).map((v) => +v.toFixed(9)), [0, 0, 0.1]);
-  assert.deepEqual(gaitMove(null, off, [50, 0, 49.9], t0, t1).map((v) => +v.toFixed(9)), [0, 0, 0.1], "no map");
+  assert.deepEqual(Array.from(gaitMove(map, off, [50, 0, 49.9], t0, t1), (v) => +v.toFixed(9)), [0, 0, 0.1]);
+  assert.deepEqual(Array.from(gaitMove(null, off, [50, 0, 49.9], t0, t1), (v) => +v.toFixed(9)), [0, 0, 0.1], "no map");
 });

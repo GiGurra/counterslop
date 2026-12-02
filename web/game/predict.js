@@ -9,6 +9,8 @@ import { moveInput } from "../engine/cmd.js";
 import { CmdTime, SeatDeck } from "./shared.gen.js";
 import { moveCmd } from "./localsim.js";
 import { simCar } from "./cars.js";
+import { nums } from "../engine/nums.js";
+const ZERO3 = [0, 0, 0];
 import { H, H_CROUCH, EYE, EYE_CROUCH } from "../engine/physics.js";
 
 const MAX_PENDING = 1024; // 10 s of commands at 100 Hz (beyond that the link is dead anyway)
@@ -100,8 +102,8 @@ export function peersAt(samples, myId, solid = true, newest = null) {
 export function adoptRide(me, s) {
   me.ride = s.ride || 0;
   me.seat = s.seat || 0;
-  me.boat = me.ride && s.rb ? { pos: [...s.rb.p], vel: [...s.rb.v], yaw: s.rb.y, yawVel: s.rb.yv, driven: !!s.rb.rd } : null;
-  me.deck = me.ride && s.dk ? { pos: [...s.dk.p], vel: [...s.dk.v] } : null; // standing on its deck (seat SeatDeck), in the boat's frame
+  me.boat = me.ride && s.rb ? { pos: nums(s.rb.p), vel: nums(s.rb.v), yaw: s.rb.y, yawVel: s.rb.yv, driven: !!s.rb.rd } : null;
+  me.deck = me.ride && s.dk ? { pos: nums(s.dk.p), vel: nums(s.dk.v) } : null; // standing on its deck (seat SeatDeck), in the boat's frame
   if (me.ride && !me.boat) me.ride = 0; // (never: the server sends the boat with the seat)
   if (me.ride && me.seat === SeatDeck && !me.deck) me.ride = me.seat = 0; // (never: nor the deck)
 }
@@ -122,7 +124,10 @@ export function adoptCar(me, s) {
 // record (predictor.predicted) to compare the server's state for it with.
 const ADOPTED = ["pos", "vel", "onGround", "crouched", "grav", "boots", "energy", "noclip", "hook", "h", "ride", "seat", "boat", "deck", "car", "cl", "carState", "carType"];
 // (Loops, not Object.entries/fromEntries: a record per command and per snapshot; tk_6f02814a.)
+// isList: an array, or a sim vector (a Float64Array: gojs emits [N]float64 as one, tk_ddfe6309).
+const isList = (v) => Array.isArray(v) || (ArrayBuffer.isView(v) && !(v instanceof DataView));
 function copy(v) {
+  if (ArrayBuffer.isView(v)) return v.slice(); // a vector stays a vector (its bits)
   if (Array.isArray(v)) { const a = new Array(v.length); for (let i = 0; i < v.length; i++) a[i] = copy(v[i]); return a; }
   if (v && typeof v === "object") { const o = {}; for (const k in v) if (Object.hasOwn(v, k)) o[k] = copy(v[k]); return o; }
   return v;
@@ -137,8 +142,8 @@ export function sameAdoptedMe(me, p) {
 // not 0; a key only p has, like a predicted car's own extra fields, doesn't count).
 export function sameAdopted(s, p) {
   if (Object.is(s, p)) return true;
-  if (!s || !p || typeof s !== "object" || typeof p !== "object" || Array.isArray(s) !== Array.isArray(p)) return false;
-  if (Array.isArray(s) && s.length !== p.length) return false;
+  if (!s || !p || typeof s !== "object" || typeof p !== "object" || isList(s) !== isList(p)) return false;
+  if (isList(s) && s.length !== p.length) return false;
   for (const k in s) if (Object.hasOwn(s, k) && !sameAdopted(s[k], p[k])) return false;
   return true;
 }
@@ -153,10 +158,10 @@ export function adoptedDiff(s, p, at = "") {
 
 // Set what a self-snapshot s says about us on t (the body, its ride, its car).
 function adopt(t, s) {
-  t.pos = [...s.p]; t.vel = [...s.v]; t.onGround = s.g; t.crouched = s.c; t.grav = s.gv || 0;
+  t.pos = nums(s.p); t.vel = nums(s.v); t.onGround = s.g; t.crouched = s.c; t.grav = s.gv || 0;
   t.boots = !!s.bt; t.energy = s.en || 0; // the Gravity Override (internal/sim hook.go)
   t.noclip = !!s.nc; // flying through walls: an admin editing the map (internal/sim noclip.go)
-  t.hook = s.hk ? { on: true, at: [...s.hk.at], n: [...s.hk.n], lo: [...s.hk.lo], hi: [...s.hk.hi], flip: !!s.hk.f, rope: s.hk.r, mover: s.hk.mv || 0, u: s.hk.u || 0, local: s.hk.lc ? [...s.hk.lc] : [0, 0, 0] } : { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+  t.hook = s.hk ? { on: true, at: nums(s.hk.at), n: nums(s.hk.n), lo: nums(s.hk.lo), hi: nums(s.hk.hi), flip: !!s.hk.f, rope: s.hk.r, mover: s.hk.mv || 0, u: s.hk.u || 0, local: nums(s.hk.lc || ZERO3) } : { on: false, at: nums(ZERO3), n: nums(ZERO3), lo: nums(ZERO3), hi: nums(ZERO3), flip: false, rope: 0, mover: 0, u: 0, local: nums(ZERO3) }; // (every vector a Float64Array: engine/nums.js)
   t.h = s.c ? H_CROUCH : H;
   adoptRide(t, s);
   adoptCar(t, s);

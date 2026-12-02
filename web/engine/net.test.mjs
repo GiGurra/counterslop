@@ -734,3 +734,11 @@ test("a respawn: until the view reaches the respawn tick it is still dead (a cor
   assert.equal(r.sampleAt(33)[0].dead, false);
   assert.equal(r.sampleAt(34)[0].dead, true);
 });
+
+test("net: a message's sim vectors (Float64Array, gojs's [N]float64) go up as JSON arrays", (t) => withNet(t, (net) => {
+  net.connect("carol");
+  const ws = FakeWS.all[0];
+  ws.open();
+  net.send({ t: "tp", p: Float64Array.of(1.5, -0, 3), deep: { v: Float64Array.of(2) } });
+  assert.deepEqual(ws.sent.at(-1), { t: "tp", p: [1.5, 0, 3], deep: { v: [2] } }); // (JSON writes -0 as 0, as for any array)
+}));

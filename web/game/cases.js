@@ -195,7 +195,7 @@ const r4 = (v) => Math.round(v * 1e4) / 1e4;
 function traceState({ me, arsenal: a, shots }) {
   const h = a.slots[a.cur];
   return {
-    pos: me.pos.map(r4), vel: me.vel.map(r4), onGround: me.onGround, crouched: me.crouched,
+    pos: Array.from(me.pos, r4), vel: Array.from(me.vel, r4), onGround: me.onGround, crouched: me.crouched, // (Array.from: a sim vector is a Float64Array, whose .map stays one)
     cur: a.cur, ammo: h?.ammo ?? 0, reserve: h?.reserve ?? 0, reloading: !!a.reloadEnd, shots, spray: r4(a.recoil),
     scoped: a.scoped, jumps: me.jumps || 0, carry: !!a.carry, boost: Math.max(0, a.boostEnd - a.tickN),
     ...(me.grav ? { grav: me.grav } : {}), // only when turned (as the server's caseState)
@@ -236,7 +236,7 @@ function cmpVec(got, want) {
   for (let i = 0; i < 3; i++) {
     if (v[i] === null) continue;
     const bad = typeof v[i] === "object" ? cmpNum(got[i], v[i]) : Math.abs(got[i] - v[i]) > eps;
-    if (bad) return `got [${got.map((x) => x.toFixed(4))}], want ${JSON.stringify(want)} ±${eps}`;
+    if (bad) return `got [${Array.from(got, (x) => x.toFixed(4))}], want ${JSON.stringify(want)} ±${eps}`;
   }
   return null;
 }

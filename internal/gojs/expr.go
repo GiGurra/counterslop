@@ -159,6 +159,9 @@ func (t *tr) exprPrec(e ast.Expr, outer int) string {
 			// A nil slice (null) slices to nil, as in Go.
 			return paren(t.exprPrec(x.X, precMember)+"?.slice("+strings.Join(args, ", ")+") ?? null", precNullish, outer)
 		}
+		if xt := t.info.Types[x.X].Type; isF64Array(xt) || isPtrF64Array(xt) { // a slice of a [N]float64: a plain array, as every slice
+			return "Array.from(" + t.exprPrec(x.X, precMember) + ".subarray(" + strings.Join(args, ", ") + "))"
+		}
 		return t.exprPrec(x.X, precMember) + ".slice(" + strings.Join(args, ", ") + ")"
 	case *ast.StarExpr:
 		return t.exprPrec(x.X, outer)
@@ -651,6 +654,9 @@ func (t *tr) composite(x *ast.CompositeLit) string {
 		if a, ok := u.(*types.Array); ok {
 			for int64(len(parts)) < a.Len() {
 				parts = append(parts, t.zero(a.Elem(), x))
+			}
+			if isF64Array(ty) {
+				return t.f64Of(parts)
 			}
 		}
 		if len(parts) > 4 || len(strings.Join(parts, ", ")) > 80 {

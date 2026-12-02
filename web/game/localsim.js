@@ -2,6 +2,7 @@
 // for each command it sends (main.js simTick), and what the server does with
 // the same command (internal/game runCmd). Pure apart from the arsenal's sounds,
 // so sim/cases replays it in Node (web/game/cases.js).
+import { nums } from "../engine/nums.js";
 import { BTN, moveInput } from "../engine/cmd.js";
 import { AimedItemG, CarLeaves, RideLeaves, RideGetUp, DeckLeaves, DeckCarry, SeatDeck } from "./shared.gen.js";
 import { LandOnBoat, OnHull, DeckWorld } from "../engine/sim.gen.js";
@@ -13,7 +14,7 @@ const offBoat = (me) => { me.ride = 0; me.seat = 0; me.boat = null; me.deck = nu
 // Up out of our seat (= server boats.go leaveBoat): E or a jump stands us up
 // on the deck where we sat, the hook pulls us out (on foot).
 export function leave(phys, me, b, prevB) {
-  const d = { pos: [0, 0, 0], vel: [0, 0, 0] };
+  const d = { pos: new Float64Array(3), vel: new Float64Array(3) };
   if (RideGetUp(me.boat, me, me.seat, b, prevB, !!me.boots, d)) { me.seat = SeatDeck; me.deck = d; } else offBoat(me);
 }
 
@@ -24,7 +25,7 @@ export function leaveCar(phys, me) {
 }
 
 // A boat of the newest snapshot (boats.js list: {id, p, y, v}) as sim.Boat.
-const simBoat = (b) => ({ pos: [...b.p], vel: [...(b.v || [0, 0, 0])], yaw: b.y, yawVel: 0, driven: false });
+const simBoat = (b) => ({ pos: nums(b.p), vel: nums(b.v || [0, 0, 0]), yaw: b.y, yawVel: 0, driven: false });
 
 // One command's movement of `me` (= server simtick.go runCmd with boats.go
 // rideCmd and landOnBoats): seated (the driver steers), standing on a deck
@@ -51,7 +52,7 @@ export function moveCmd(phys, me, c, inp, prevB, dt, t = 0, peers = null, boats 
   const y0 = me.pos[1];
   const ev = phys.step(me, inp, dt, t, peers, cars); // the cars are solid to a body on foot
   for (const sb of boats || []) {
-    const b = simBoat(sb), d = { pos: [0, 0, 0], vel: [0, 0, 0] };
+    const b = simBoat(sb), d = { pos: new Float64Array(3), vel: new Float64Array(3) };
     if (LandOnBoat(b, me, y0, d)) {
       me.ride = sb.id; me.seat = SeatDeck; me.boat = b; me.deck = d;
       phys.stepBoat(b, { f: 0, r: 0 }, dt); DeckCarry(b, me, d); // (assumed undriven until the snapshot says)

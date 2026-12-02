@@ -144,45 +144,45 @@ export const spaceSpeed = 6;
 
 /** @typedef {{near: ?number[], n: number, k: number, last: number, all: boolean}} boxWalk */
 
-/** @typedef {{pos: number[], vel: number[], yaw: number, yawVel: number}} Boat */
+/** @typedef {{pos: Float64Array, vel: Float64Array, yaw: number, yawVel: number}} Boat */
 
 /** @typedef {{f: number, r: number}} BoatInput */
 
-/** @typedef {{pos: number[], vel: number[]}} Deck */
+/** @typedef {{pos: Float64Array, vel: Float64Array}} Deck */
 
-/** @typedef {{id: string, name: string, tier: number, price: number, drive: string, mass: number, topSpeed: number, reverse: number, accel: number, brake: number, drag: number, grip: number, slideGrip: number, thrust: number, turnRate: number, downforce: number, mu: number, freq: number, damping: number, inertia: number, turnFull: number, turnK: number, hp: number, size: number[], wheelbase: number, track: number, ride: number, travel: number, seat: number[], front: string, rear: string}} CarSpec */
+/** @typedef {{id: string, name: string, tier: number, price: number, drive: string, mass: number, topSpeed: number, reverse: number, accel: number, brake: number, drag: number, grip: number, slideGrip: number, thrust: number, turnRate: number, downforce: number, mu: number, freq: number, damping: number, inertia: number, turnFull: number, turnK: number, hp: number, size: Float64Array, wheelbase: number, track: number, ride: number, travel: number, seat: Float64Array, front: string, rear: string}} CarSpec */
 
-/** @typedef {{pos: number[], vel: number[], yaw: number, yawVel: number, pitch: number, roll: number, steer: number, onGround: boolean, contact: number, comp: number[], hp: number, wet: boolean, boost: number, slip: number, engine: number, tyres: number, q: number[], w: number[], hold: number, flip: number, pad: number, padV: number}} Car */
+/** @typedef {{pos: Float64Array, vel: Float64Array, yaw: number, yawVel: number, pitch: number, roll: number, steer: number, onGround: boolean, contact: number, comp: Float64Array, hp: number, wet: boolean, boost: number, slip: number, engine: number, tyres: number, q: Float64Array, w: Float64Array, hold: number, flip: number, pad: number, padV: number}} Car */
 
 /** @typedef {{throttle: number, steer: number, handbrake: boolean, boost: boolean}} CarInput */
 
 /** @typedef {{x: number, z: number, r: number, y0: number, y1: number, vx: number, vz: number}} CarDisc */
 
-/** @typedef {{m: number, ix: number, iy: number, iz: number, q: number[], t1: number[], t2: number[], up: number[], r: number[], vp: number[], j: number[]}} carRigid */
+/** @typedef {{m: number, ix: number, iy: number, iz: number, q: Float64Array, t1: Float64Array, t2: Float64Array, up: Float64Array, r: Float64Array, vp: Float64Array, j: Float64Array}} carRigid */
 
-/** @typedef {{on: boolean, p: number[], n: number[], r: number[], load: number}} carWheel */
+/** @typedef {{on: boolean, p: Float64Array, n: Float64Array, r: Float64Array, load: number}} carWheel */
 
-/** @typedef {{on: boolean, o: number[], t: number, n: number[], bst: number}} carProbe */
+/** @typedef {{on: boolean, o: Float64Array, t: number, n: Float64Array, bst: number}} carProbe */
 
-/** @typedef {{p0: number[], v0: number[], w0: number[], dp0: number[], dv0: number[], dw0: number[], dp1: number[], dv1: number[], dw1: number[], rt: number[], up: number[], fw: number[], pt: number[], srt: number[], sup: number[], sfw: number[], com: number[], down: number[], force: number[], torque: number[], bn: number[], o: number[], p: number[], r: number[], vp: number[], tmp: number[], nn: number[], ff: number[], d: number[], ft: number[], st: number[], hv: number[], wh: carWheel[], probe: carProbe[], imp: number[][]}} carScratch */
+/** @typedef {{p0: Float64Array, v0: Float64Array, w0: Float64Array, dp0: Float64Array, dv0: Float64Array, dw0: Float64Array, dp1: Float64Array, dv1: Float64Array, dw1: Float64Array, rt: Float64Array, up: Float64Array, fw: Float64Array, pt: Float64Array, srt: Float64Array, sup: Float64Array, sfw: Float64Array, com: Float64Array, down: Float64Array, force: Float64Array, torque: Float64Array, bn: Float64Array, o: Float64Array, p: Float64Array, r: Float64Array, vp: Float64Array, tmp: Float64Array, nn: Float64Array, ff: Float64Array, d: Float64Array, ft: Float64Array, st: Float64Array, hv: Float64Array, wh: carWheel[], probe: carProbe[], imp: Float64Array[]}} carScratch */
 
 /** @typedef {{range: number, energy: number, recharge: number, drain: number, cost: number, pull: number}} HookRules */
 
-/** @typedef {{on: boolean, at: number[], n: number[], lo: number[], hi: number[], flip: boolean, rope: number, mover: number, u: number, local: number[]}} Hook */
+/** @typedef {{on: boolean, at: Float64Array, n: Float64Array, lo: Float64Array, hi: Float64Array, flip: boolean, rope: number, mover: number, u: number, local: Float64Array}} Hook */
 
-/** @typedef {{b0: Box, b1: Box, on0: boolean, on1: boolean, d: number[], esc: boolean, crush: boolean}} solid */
+/** @typedef {{b0: Box, b1: Box, on0: boolean, on1: boolean, d: Float64Array, esc: boolean, crush: boolean}} solid */
 
-/** @typedef {{pos: number[], h: number, lo: boolean, core: boolean, drawn: boolean, g: number}} Peer */
+/** @typedef {{pos: Float64Array, h: number, lo: boolean, core: boolean, drawn: boolean, g: number}} Peer */
 
-/** @typedef {{pos: number[], vel: number[], yaw: number, pitch: number, onGround: boolean, crouched: boolean, h: number, eyeH: number, eyeOff: number, stride: number, grav: number, boots: boolean, energy: number, hook: Hook, noclip: boolean}} Body */
+/** @typedef {{pos: Float64Array, vel: Float64Array, yaw: number, pitch: number, onGround: boolean, crouched: boolean, h: number, eyeH: number, eyeOff: number, stride: number, grav: number, boots: boolean, energy: number, hook: Hook, noclip: boolean}} Body */
 
 /** @typedef {{f: number, r: number, walk: boolean, jump: boolean, crouch: boolean, speed: number, jumpHeld: boolean, pitch: number, hook: boolean, hookPress: boolean}} Input */
 
 /** @typedef {{jumped: boolean, landed: number, steps: number, splash: number, launched: boolean, hook: number, wrapped: boolean, turn: number, crushed: number}} Events */
 
-/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, boxTree: ?Tree, hullTree: ?Tree, rlo: number[], rhi: number[], nearH: ?number[], nearB: ?number[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], walk: boxWalk, sweepLo: ?number[][], sweepHi: ?number[][], near: ?number[], itLast: number, itK: number, itN: number, itDyn: number, itStatic: boolean, itX: number, itY: number, itZ: number, riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, carH: number, carMv: boolean, cs: carScratch, rig: carRigid, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
+/** @typedef {{boxes: ?Box[], movers: ?Mover[], hulls: ?Hull[], grid: ?Grid, boxTree: ?Tree, hullTree: ?Tree, rlo: Float64Array, rhi: Float64Array, nearH: ?number[], nearB: ?number[], t: number, move: MoveRules, peers: ?Peer[], water: ?Box[], cars: ?CarDisc[], zones: ?GravZone[], launch: ?Launcher[], jumpK: number, st: number, dyn: ?solid[], cur: ?Box[], peer: ?Box[], ghost: ?Box[], walk: boxWalk, sweepLo: ?Float64Array[], sweepHi: ?Float64Array[], near: ?number[], itLast: number, itK: number, itN: number, itDyn: number, itStatic: boolean, itX: number, itY: number, itZ: number, riding: boolean, onRamp: boolean, frames: ??World[], keepCur: boolean, carH: number, carMv: boolean, cs: carScratch, rig: carRigid, fg: number, sup: ?number[], supM: ?number[], pushers: ?pusher[], pushed: ?boolean[]}} World */
 
-/** @typedef {{b1: Box, d: number[], dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
+/** @typedef {{b1: Box, d: Float64Array, dyn: number, done: boolean, ax: number, lo: boolean}} pusher */
 
 /** @typedef {{model: number, airAccel: number, autoBhop: boolean, hook: HookRules, gravity: number}} MoveRules */
 const World_rayBoxes$r = [];
@@ -218,11 +218,11 @@ export function BoxTree(bs) {
 
 // accel.go:21
 export function boxTree(bs) {
-  let lo = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
-  let hi = Array.from({ length: bs?.length ?? 0 }, () => [0, 0, 0]);
+  let lo = Array.from({ length: bs?.length ?? 0 }, () => new Float64Array(3));
+  let hi = Array.from({ length: bs?.length ?? 0 }, () => new Float64Array(3));
   for (let i = 0, $1 = bs?.length ?? 0; i < $1; i++) {
-    const $2 = bs[i].min.slice();
-    const $3 = bs[i].max.slice();
+    const $2 = $f64c(bs[i].min);
+    const $3 = $f64c(bs[i].max);
     lo[i] = $2;
     hi[i] = $3;
   }
@@ -231,11 +231,11 @@ export function boxTree(bs) {
 
 // accel.go:29
 export function hullTree(hs) {
-  let lo = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
-  let hi = Array.from({ length: hs?.length ?? 0 }, () => [0, 0, 0]);
+  let lo = Array.from({ length: hs?.length ?? 0 }, () => new Float64Array(3));
+  let hi = Array.from({ length: hs?.length ?? 0 }, () => new Float64Array(3));
   for (let i = 0, $1 = hs?.length ?? 0; i < $1; i++) {
-    const $2 = hs[i].min.slice();
-    const $3 = hs[i].max.slice();
+    const $2 = $f64c(hs[i].min);
+    const $3 = $f64c(hs[i].max);
     lo[i] = $2;
     hi[i] = $3;
   }
@@ -269,7 +269,7 @@ export function World_rayBoxes(w, o, d, maxT) {
     {
       const $2 = maxT;
       const $3 = -1;
-      const $4 = [0, 0, 0];
+      const $4 = $f64_3(0, 0, 0);
       World_rayBoxes$r[0] = $2;
       World_rayBoxes$r[1] = $3;
       World_rayBoxes$r[2] = $4;
@@ -422,14 +422,14 @@ export function World_boatDisc(w, b, hx, hz, off) {
       nz = dz / d;
       push = BoatDisc - d;
     } else {
-      let e = [cx - bx.min[0], bx.max[0] - cx, cz - bx.min[2], bx.max[2] - cz];
+      let e = $f64_4(cx - bx.min[0], bx.max[0] - cx, cz - bx.min[2], bx.max[2] - cz);
       let j = 0;
       for (let k = 1; k < 4; k++) {
         if (e[k] < e[j]) {
           j = k;
         }
       }
-      let n = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+      let n = [$f64_2(-1, 0), $f64_2(1, 0), $f64_2(0, -1), $f64_2(0, 1)];
       nx = n[j][0];
       nz = n[j][1];
       push = e[j] + BoatDisc;
@@ -464,7 +464,7 @@ export function ToDeck(b, p) {
   let hz = $1[1];
   let dx = p[0] - b.pos[0];
   let dz = p[2] - b.pos[2];
-  return [dx * -hz + dz * hx, p[1] - b.pos[1], dx * -hx - dz * hz];
+  return $f64_3(dx * -hz + dz * hx, p[1] - b.pos[1], dx * -hx - dz * hz);
 }
 
 // DeckWorld is point l of boat b's frame in the world.
@@ -473,11 +473,7 @@ export function DeckWorld(b, l) {
   const $1 = BoatHeading(b.yaw);
   let hx = $1[0];
   let hz = $1[1];
-  return [
-    b.pos[0] - hz * l[0] - hx * l[2],
-    b.pos[1] + l[1],
-    b.pos[2] + hx * l[0] - hz * l[2],
-  ];
+  return $f64_3(b.pos[0] - hz * l[0] - hx * l[2], b.pos[1] + l[1], b.pos[2] + hx * l[0] - hz * l[2]);
 }
 
 // DeckVel is velocity v of boat b's frame in the world (the boat's own plus
@@ -487,22 +483,14 @@ export function DeckVel(b, v) {
   const $1 = BoatHeading(b.yaw);
   let hx = $1[0];
   let hz = $1[1];
-  return [
-    b.vel[0] - hz * v[0] - hx * v[2],
-    b.vel[1] + v[1],
-    b.vel[2] + hx * v[0] - hz * v[2],
-  ];
+  return $f64_3(b.vel[0] - hz * v[0] - hx * v[2], b.vel[1] + v[1], b.vel[2] + hx * v[0] - hz * v[2]);
 }
 
 // deckBoxes is the deck's world: the floor under the whole hull.
 // boat.go:188
 export function deckBoxes() {
   return [
-    { min: [
-    -0.85 /* -BoatDisc */,
-    -0.35 /* -boatKeel */,
-    -1.8 /* -(BoatDiscOff + BoatDisc) */,
-  ], max: [BoatDisc, DeckTop, 1.8 /* BoatDiscOff + BoatDisc */], kind: "floor", ramp: 0 },
+    { min: $f64_3(-0.85 /* -BoatDisc */, -0.35 /* -boatKeel */, -1.8 /* -(BoatDiscOff + BoatDisc) */), max: $f64_3(BoatDisc, DeckTop, 1.8 /* BoatDiscOff + BoatDisc */), kind: "floor", ramp: 0 },
   ];
 }
 
@@ -528,8 +516,8 @@ export function LandOnBoat(b, s, y0, d) {
   let hz = $1[1];
   let vx = s.vel[0] - b.vel[0];
   let vz = s.vel[2] - b.vel[2];
-  d.pos = [l[0], DeckTop, l[2]];
-  d.vel = [vx * -hz + vz * hx, 0, vx * -hx - vz * hz];
+  d.pos = $f64_3(l[0], DeckTop, l[2]);
+  d.vel = $f64_3(vx * -hz + vz * hx, 0, vx * -hx - vz * hz);
   s.onGround = true;
   s.pos = DeckWorld(b, d.pos);
   s.vel = DeckVel(b, d.vel);
@@ -542,19 +530,19 @@ export function LandOnBoat(b, s, y0, d) {
 // body in the map from here on, moving with the boat.
 // boat.go:222
 export function World_StepDeck(w, b, s, d, in_, dt) {
-  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, carH: 0, carMv: false, cs: { p0: [0, 0, 0], v0: [0, 0, 0], w0: [0, 0, 0], dp0: [0, 0, 0], dv0: [0, 0, 0], dw0: [0, 0, 0], dp1: [0, 0, 0], dv1: [0, 0, 0], dw1: [0, 0, 0], rt: [0, 0, 0], up: [0, 0, 0], fw: [0, 0, 0], pt: [0, 0, 0], srt: [0, 0, 0], sup: [0, 0, 0], sfw: [0, 0, 0], com: [0, 0, 0], down: [0, 0, 0], force: [0, 0, 0], torque: [0, 0, 0], bn: [0, 0, 0], o: [0, 0, 0], p: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], tmp: [0, 0, 0], nn: [0, 0, 0], ff: [0, 0, 0], d: [0, 0, 0], ft: [0, 0, 0], st: [0, 0, 0], hv: [0, 0, 0], wh: [{ on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }], probe: [{ on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }], imp: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: [0, 0, 0, 0], t1: [0, 0, 0], t2: [0, 0, 0], up: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], j: [0, 0, 0] }, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  let dw = { boxes: deckBoxes(), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: new Float64Array(3), rhi: new Float64Array(3), nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, carH: 0, carMv: false, cs: { p0: new Float64Array(3), v0: new Float64Array(3), w0: new Float64Array(3), dp0: new Float64Array(3), dv0: new Float64Array(3), dw0: new Float64Array(3), dp1: new Float64Array(3), dv1: new Float64Array(3), dw1: new Float64Array(3), rt: new Float64Array(3), up: new Float64Array(3), fw: new Float64Array(3), pt: new Float64Array(3), srt: new Float64Array(3), sup: new Float64Array(3), sfw: new Float64Array(3), com: new Float64Array(3), down: new Float64Array(3), force: new Float64Array(3), torque: new Float64Array(3), bn: new Float64Array(3), o: new Float64Array(3), p: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), tmp: new Float64Array(3), nn: new Float64Array(3), ff: new Float64Array(3), d: new Float64Array(3), ft: new Float64Array(3), st: new Float64Array(3), hv: new Float64Array(3), wh: [{ on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }], probe: [{ on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }], imp: [new Float64Array(3), new Float64Array(3), new Float64Array(3), new Float64Array(3)] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: new Float64Array(4), t1: new Float64Array(3), t2: new Float64Array(3), up: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), j: new Float64Array(3) }, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   let yaw = s.yaw;
   s.yaw = yaw - b.yaw;
-  const $1 = d.pos.slice();
-  const $2 = d.vel.slice();
+  const $1 = $f64c(d.pos);
+  const $2 = $f64c(d.vel);
   s.pos = $1;
   s.vel = $2;
   let din = $clone_Input(in_);
   din.hook = false;
   din.hookPress = false;
   let ev = World_Step(dw, s, din, dt);
-  const $3 = s.pos.slice();
-  const $4 = s.vel.slice();
+  const $3 = $f64c(s.pos);
+  const $4 = $f64c(s.vel);
   d.pos = $3;
   d.vel = $4;
   s.yaw = yaw;
@@ -568,7 +556,7 @@ export function World_StepDeck(w, b, s, d, in_, dt) {
 // NewCar is a car of type sp standing at pos facing yaw.
 // car.go:170
 export function NewCar(sp, pos, yaw) {
-  return { pos: pos.slice(), vel: [0, 0, 0], yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: [0.5, 0.5, 0.5, 0.5], hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: [0, 0, 0, 0], w: [0, 0, 0], hold: 0, flip: 0, pad: 0, padV: 0 };
+  return { pos: $f64c(pos), vel: $f64_3(0, 0, 0), yaw: yaw, yawVel: 0, pitch: 0, roll: 0, steer: 0, onGround: true, contact: 15, comp: $f64_4(0.5, 0.5, 0.5, 0.5), hp: sp.hp, wet: false, boost: 0, slip: 0, engine: 0, tyres: 0, q: $f64_4(0, 0, 0, 0), w: $f64_3(0, 0, 0), hold: 0, flip: 0, pad: 0, padV: 0 };
 }
 
 // CarSpeed is the car's speed over the ground (m/s, horizontal).
@@ -672,7 +660,7 @@ export function CarSeatWorld(sp, c) {
   let y = sp.seat[1];
   let z = sp.seat[2];
   let lift = -(detmath.Sin(c.pitch) * z) - detmath.Sin(c.roll) * x;
-  return [c.pos[0] - hz * x - hx * z, c.pos[1] + y + lift, c.pos[2] + hx * x - hz * z];
+  return $f64_3(c.pos[0] - hz * x - hx * z, c.pos[1] + y + lift, c.pos[2] + hx * x - hz * z);
 }
 
 // carAtan is atan(x), deterministic (only + * /: the same bits in JS): a
@@ -782,7 +770,7 @@ export function World_carFrame(w, sp, c, t0, t1) {
   let m = w.movers[f - 1];
   let o0 = MoverOffset(m, t0);
   let o1 = MoverOffset(m, t1);
-  let d = [o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]];
+  let d = $f64_3(o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]);
   c.pos = vAdd(c.pos, d, 1);
   for (let i = 0, $1 = w.dyn?.length ?? 0; i < $1; i++) {
     let x = w.dyn[i];
@@ -825,7 +813,7 @@ export function World_rayStatic(w, o, d, maxT) {
 // carmovers.go:110
 export function World_rayMovers(w, o, d, maxT) {
   let best = maxT;
-  let bn = [0, 0, 0];
+  let bn = $f64_3(0, 0, 0);
   let ok = false;
   for (let i = 0, $1 = w.cur?.length ?? 0; i < $1; i++) {
     {
@@ -892,9 +880,9 @@ export function inBox(b, p, e) {
 // the right, + nose up), then roll (about forward, + right side down).
 // carstunt.go:67
 export function QuatYPR(yaw, pitch, roll) {
-  let q = qAxis([0, 1, 0], yaw);
-  q = qMul(q, qAxis([1, 0, 0], pitch));
-  return qMul(q, qAxis([0, 0, -1], roll));
+  let q = qAxis($f64_3(0, 1, 0), yaw);
+  q = qMul(q, qAxis($f64_3(1, 0, 0), pitch));
+  return qMul(q, qAxis($f64_3(0, 0, -1), roll));
 }
 
 // carstunt.go:73
@@ -902,7 +890,7 @@ export function qAxis(k, a) {
   const $1 = sinCos(a / 2);
   let s = $1[0];
   let c = $1[1];
-  return [c, k[0] * s, k[1] * s, k[2] * s];
+  return $f64_4(c, k[0] * s, k[1] * s, k[2] * s);
 }
 
 // carstunt.go:78
@@ -918,18 +906,13 @@ export function sinCos(a) {
 
 // carstunt.go:82
 export function qMul(a, b) {
-  return [
-    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
-    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
-    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
-    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0],
-  ];
+  return $f64_4(a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3], a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2], a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1], a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]);
 }
 
 // carstunt.go:91
 export function qNorm(q) {
   let l = Math.sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
-  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+  return $f64_4(q[0] / l, q[1] / l, q[2] / l, q[3] / l);
 }
 
 // QRot is v turned by the unit quaternion q.
@@ -944,16 +927,16 @@ export function QRot(q, v) {
   let ut0 = q[2] * t2 - q[3] * t1;
   let ut1 = q[3] * t0 - q[1] * t2;
   let ut2 = q[1] * t1 - q[2] * t0;
-  return [v[0] + q[0] * t0 + ut0, v[1] + q[0] * t1 + ut1, v[2] + q[0] * t2 + ut2];
+  return $f64_3(v[0] + q[0] * t0 + ut0, v[1] + q[0] * t1 + ut1, v[2] + q[0] * t2 + ut2);
 }
 
 // CarAxes is car c's right, up and forward (the stunt model; Q set).
 // carstunt.go:111
 export function CarAxes(c) {
   {
-    const $1 = QRot(c.q, [1, 0, 0]);
-    const $2 = QRot(c.q, [0, 1, 0]);
-    const $3 = QRot(c.q, [0, 0, -1]);
+    const $1 = QRot(c.q, $f64_3(1, 0, 0));
+    const $2 = QRot(c.q, $f64_3(0, 1, 0));
+    const $3 = QRot(c.q, $f64_3(0, 0, -1));
     CarAxes$r[0] = $1;
     CarAxes$r[1] = $2;
     CarAxes$r[2] = $3;
@@ -968,18 +951,18 @@ export function vDot(a, b) {
 
 // carstunt.go:119
 export function vCross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  return $f64_3(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]);
 }
 
 // carstunt.go:123
 export function vScale(a, k) {
-  return [a[0] * k, a[1] * k, a[2] * k];
+  return $f64_3(a[0] * k, a[1] * k, a[2] * k);
 }
 
 // vAdd is a + b·k.
 // carstunt.go:128
 export function vAdd(a, b, k) {
-  return [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
+  return $f64_3(a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k);
 }
 
 // carstunt.go:132
@@ -992,7 +975,7 @@ export function vLen(a) {
 export function qTurn(q, ax, dt) {
   let l = vLen(ax);
   if (l < 1e-12) {
-    return q.slice();
+    return $f64c(q);
   }
   return qNorm(qMul(qAxis(vScale(ax, 1 / l), l * dt), q));
 }
@@ -1065,7 +1048,7 @@ export function World_carNear(w, sp, c, dt) {
   let lift = Math.max(0, sp.size[2] / 2 - sp.wheelbase / 2) * carApproach;
   let r = sp.size[0] / 2 + sp.size[2] / 2 + sp.wheelbase / 2 + sp.track / 2 + sp.ride + sp.size[1] + lift + sp.travel + carProbeUp + carSag(sp, World_carGrav(w));
   r += vLen(c.vel) * dt + carNearSlack;
-  let p = c.pos.slice();
+  let p = $f64c(c.pos);
   if (w.boxTree != null) {
     spatial.Tree_SetNear(w.boxTree, p[0] - r, p[1] - r, p[2] - r, p[0] + r, p[1] + r, p[2] + r);
   }
@@ -1101,7 +1084,7 @@ export function carAngles(c) {
   const $2 = BoatHeading(c.yaw);
   let hx = $2[0];
   let hzz = $2[1];
-  let r0 = [-hzz, 0, hx];
+  let r0 = $f64_3(-hzz, 0, hx);
   let u0 = vCross(r0, f);
   c.roll = carAtan2(-vDot(r, u0), vDot(r, r0)) + 0;
 }
@@ -1116,7 +1099,7 @@ export function carRigidOf(sp, c) {
   let w = sp.size[0];
   let h = sp.size[1];
   let l = sp.size[2];
-  return { m: m, ix: k * (h * h + l * l), iy: k * (w * w + l * l), iz: k * (w * w + h * h), q: c.q.slice(), t1: [0, 0, 0], t2: [0, 0, 0], up: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], j: [0, 0, 0] };
+  return { m: m, ix: k * (h * h + l * l), iy: k * (w * w + l * l), iz: k * (w * w + h * h), q: $f64c(c.q), t1: new Float64Array(3), t2: new Float64Array(3), up: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), j: new Float64Array(3) };
 }
 
 // rigidOf is carRigidOf into the World's one (its scratch kept: no new
@@ -1151,7 +1134,7 @@ export function World_rigidOf(w, sp, c) {
 // angular impulse): into the body's axes, divided, back.
 // carstunt.go:277
 export function carRigid_inv(b, v) {
-  let out = [0, 0, 0];
+  let out = new Float64Array(3);
   carRigid_invTo(b, out, v);
   return out;
 }
@@ -1169,7 +1152,7 @@ export function carRigid_invTo(b, dst, v) {
 // gyro is W x (I W): the torque-free turn of a spinning body (world).
 // carstunt.go:291
 export function carRigid_gyro(b, wv) {
-  let out = [0, 0, 0];
+  let out = new Float64Array(3);
   carRigid_gyroTo(b, out, wv);
   return out;
 }
@@ -1338,7 +1321,7 @@ export function World_stuntStep(w, sp, c, in_, h) {
         let on = $7[1];
         if (on && (!ok || tw < t)) {
           t = tw;
-          n = [0, 1, 0];
+          n = $f64_3(0, 1, 0);
           bst = 0;
           ok = true;
         }
@@ -1712,7 +1695,7 @@ export function World_stuntRayMap(w, o, d, maxT) {
   let bi = $1[1];
   let n = $1[2];
   let best = maxT;
-  let bn = n.slice();
+  let bn = $f64c(n);
   let bk = 0;
   let bb = 0;
   let ok = bi >= 0;
@@ -1735,8 +1718,8 @@ export function World_stuntRayMap(w, o, d, maxT) {
     }
   }
   let e = vAdd(o, d, maxT);
-  let slo = [Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2])];
-  let shi = [Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2])];
+  let slo = $f64_3(Math.min(o[0], e[0]), Math.min(o[1], e[1]), Math.min(o[2], e[2]));
+  let shi = $f64_3(Math.max(o[0], e[0]), Math.max(o[1], e[1]), Math.max(o[2], e[2]));
   const $7 = road.Grid_CellSpan(w.grid, slo, shi);
   let x0 = $7[0];
   let x1 = $7[1];
@@ -1757,9 +1740,9 @@ export function World_stuntRayMap(w, o, d, maxT) {
       let f = $8[1];
       let hit = $8[2];
       if (hit && (!ok || th < best)) {
-        let pl = hl.p[f].slice();
+        let pl = $f64c(hl.p[f]);
         best = th;
-        bn = [pl[0], pl[1], pl[2]];
+        bn = $f64_3(pl[0], pl[1], pl[2]);
         bk = hl.k;
         bb = hl.boost;
         ok = true;
@@ -1936,12 +1919,12 @@ export function World_stuntCars(w, sp, c, b, comY) {
       if (d >= r + q.r) {
         continue;
       }
-      let n = [1, 0, 0];
+      let n = $f64_3(1, 0, 0);
       if (d > 1e-9) {
-        n = [dx / d, 0, dz / d];
+        n = $f64_3(dx / d, 0, dz / d);
       }
-      let pt = [cx - n[0] * r, c.pos[1] + comY, cz - n[2] * r];
-      Car_stuntHitWith(c, b, pt, n, r + q.r - d, comY, carRestit, 0, [q.vx, 0, q.vz]);
+      let pt = $f64_3(cx - n[0] * r, c.pos[1] + comY, cz - n[2] * r);
+      Car_stuntHitWith(c, b, pt, n, r + q.r - d, comY, carRestit, 0, $f64_3(q.vx, 0, q.vz));
     }
   }
 }
@@ -2003,10 +1986,10 @@ export function Car_bodyHull(c, b, hh, pt, comY) {
   if (best >= 0) {
     return false;
   }
-  let bn = [0, 0, 0];
+  let bn = $f64_3(0, 0, 0);
   if (bq >= 0) {
     let pl$1 = hh.p[bq];
-    bn = [pl$1[0], pl$1[1], pl$1[2]];
+    bn = $f64_3(pl$1[0], pl$1[1], pl$1[2]);
   }
   Car_stuntHit(c, b, pt, bn, -best, comY);
   return true;
@@ -2066,7 +2049,7 @@ export function Car_bodyBox(c, b, bx, pt, comY) {
 // the moved point.
 // carstunt.go:1036
 export function Car_stuntHit(c, b, pt, n, push, comY) {
-  Car_stuntHitWith(c, b, pt, n, push, comY, carRestit, carBodyMu, [0, 0, 0]);
+  Car_stuntHitWith(c, b, pt, n, push, comY, carRestit, carBodyMu, $f64_3(0, 0, 0));
 }
 
 // stuntHitWith is stuntHit with its bounce (restit), its rub (mu) and the
@@ -2115,13 +2098,13 @@ export function Car_stuntHitWith(c, b, pt, n, push, comY, restit, mu, ov) {
 // carstunt.go:1075
 export function boxDist(b, p) {
   let best = -Infinity;
-  let bn = [0, 0, 0];
+  let bn = $f64_3(0, 0, 0);
   for (let a = 0; a < 3; a++) {
     {
       let d = b.min[a] - p[a];
       if (d > best) {
         best = d;
-        bn = [0, 0, 0];
+        bn = $f64_3(0, 0, 0);
         bn[a] = -1;
       }
     }
@@ -2129,7 +2112,7 @@ export function boxDist(b, p) {
       let d$1 = p[a] - b.max[a];
       if (d$1 > best) {
         best = d$1;
-        bn = [0, 0, 0];
+        bn = $f64_3(0, 0, 0);
         bn[a] = 1;
       }
     }
@@ -2146,7 +2129,7 @@ export function boxDist(b, p) {
       let d$2 = g / Math.sqrt(l * l + hh * hh);
       if (d$2 > best) {
         best = d$2;
-        bn = n.slice();
+        bn = $f64c(n);
       }
     }
   }
@@ -2279,7 +2262,7 @@ export function FrameOf(movers, zones, s, t) {
     if (m.kind === "escalator" /* content.MoverEscalator */ || hidden(m, t)) {
       continue;
     }
-    let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     offsetBox(m, MoverOffset(m, t), b);
     if (Math.abs(b.max[1] - s.pos[1]) <= frameRest && under(s, b)) {
       return i + 1;
@@ -2333,7 +2316,7 @@ export function World_carry(w, s, t0, t1) {
   let m = w.movers[f - 1];
   let o0 = MoverOffset(m, t0);
   let o1 = MoverOffset(m, t1);
-  let d = [o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]];
+  let d = $f64_3(o1[0] - o0[0], o1[1] - o0[1], o1[2] - o0[2]);
   if (d[0] === 0 && d[1] === 0 && d[2] === 0) {
     return;
   }
@@ -2365,7 +2348,7 @@ export function World_carry(w, s, t0, t1) {
 // carryBox moves a peer's hull by d when it is in mover f's cabin at t0.
 // frames.go:129
 export function World_carryBox(w, b, f, t0, d) {
-  let feet = [(b.min[0] + b.max[0]) * 0.5, b.min[1], (b.min[2] + b.max[2]) * 0.5];
+  let feet = $f64_3((b.min[0] + b.max[0]) * 0.5, b.min[1], (b.min[2] + b.max[2]) * 0.5);
   if (carrierAt(w.movers, w.zones, feet, b.max[1] - b.min[1], t0) !== f) {
     return;
   }
@@ -2381,7 +2364,7 @@ export function World_carryBox(w, b, f, t0, d) {
 // frames.go:143
 export function FrameOffset(movers, fr, t) {
   if (fr <= 0 || fr > (movers?.length ?? 0)) {
-    return [0, 0, 0];
+    return $f64_3(0, 0, 0);
   }
   return MoverOffset(movers[fr - 1], t);
 }
@@ -2390,7 +2373,7 @@ export function FrameOffset(movers, fr, t) {
 // frames.go:151
 export function ToFrameLocal(movers, fr, t, p) {
   let o = FrameOffset(movers, fr, t);
-  return [p[0] - o[0], p[1] - o[1], p[2] - o[2]];
+  return $f64_3(p[0] - o[0], p[1] - o[1], p[2] - o[2]);
 }
 
 // FromFrameLocal is local position l of frame fr placed at time t: its world
@@ -2398,7 +2381,7 @@ export function ToFrameLocal(movers, fr, t, p) {
 // frames.go:158
 export function FromFrameLocal(movers, fr, t, l) {
   let o = FrameOffset(movers, fr, t);
-  return [l[0] + o[0], l[1] + o[1], l[2] + o[2]];
+  return $f64_3(l[0] + o[0], l[1] + o[1], l[2] + o[2]);
 }
 
 // ClockJump is where body s, at time t0 on the movers' clock, is if its clock
@@ -2409,7 +2392,7 @@ export function FromFrameLocal(movers, fr, t, l) {
 // a door shut on it): the jump has to wait.
 // frames.go:169
 export function ClockJump(movers, zones, s, t0, t1) {
-  let p = s.pos.slice();
+  let p = $f64c(s.pos);
   {
     let fr = FrameOf(movers, zones, s, t0);
     if (fr > 0) {
@@ -2445,18 +2428,18 @@ export function GravDir(g) {
   $sw1: {
     const $2 = g;
     if ($2 === GravUp) {
-      return [0, 1, 0];
+      return $f64_3(0, 1, 0);
     } else if ($2 === GravNX) {
-      return [-1, 0, 0];
+      return $f64_3(-1, 0, 0);
     } else if ($2 === GravPX) {
-      return [1, 0, 0];
+      return $f64_3(1, 0, 0);
     } else if ($2 === GravNZ) {
-      return [0, 0, -1];
+      return $f64_3(0, 0, -1);
     } else if ($2 === GravPZ) {
-      return [0, 0, 1];
+      return $f64_3(0, 0, 1);
     }
   }
-  return [0, -1, 0];
+  return $f64_3(0, -1, 0);
 }
 
 // GravOf is the gravity index pulling along unit axis vector d (GravDown for
@@ -2478,18 +2461,18 @@ export function FromFrame(g, v) {
   $sw1: {
     const $2 = g;
     if ($2 === GravUp) {
-      return [v[0], -v[1], -v[2]];
+      return $f64_3(v[0], -v[1], -v[2]);
     } else if ($2 === GravNX) {
-      return [v[1], -v[0], v[2]];
+      return $f64_3(v[1], -v[0], v[2]);
     } else if ($2 === GravPX) {
-      return [-v[1], v[0], v[2]];
+      return $f64_3(-v[1], v[0], v[2]);
     } else if ($2 === GravNZ) {
-      return [v[0], -v[2], v[1]];
+      return $f64_3(v[0], -v[2], v[1]);
     } else if ($2 === GravPZ) {
-      return [v[0], v[2], -v[1]];
+      return $f64_3(v[0], v[2], -v[1]);
     }
   }
-  return v.slice();
+  return $f64c(v);
 }
 
 // ToFrame: world vector v in gravity g's frame (FromFrame undone).
@@ -2498,18 +2481,18 @@ export function ToFrame(g, v) {
   $sw1: {
     const $2 = g;
     if ($2 === GravUp) {
-      return [v[0], -v[1], -v[2]];
+      return $f64_3(v[0], -v[1], -v[2]);
     } else if ($2 === GravNX) {
-      return [-v[1], v[0], v[2]];
+      return $f64_3(-v[1], v[0], v[2]);
     } else if ($2 === GravPX) {
-      return [v[1], -v[0], v[2]];
+      return $f64_3(v[1], -v[0], v[2]);
     } else if ($2 === GravNZ) {
-      return [v[0], v[2], -v[1]];
+      return $f64_3(v[0], v[2], -v[1]);
     } else if ($2 === GravPZ) {
-      return [v[0], -v[2], v[1]];
+      return $f64_3(v[0], -v[2], v[1]);
     }
   }
-  return v.slice();
+  return $f64c(v);
 }
 
 // GravIn is gravity g as seen in frame f's coordinates (an index again).
@@ -2522,8 +2505,8 @@ export function GravIn(f, g) {
 // FromFrame), as an axis-aligned box again. A wedge becomes its box.
 // gravity.go:104
 export function boxThrough(g, b, out, to) {
-  let p = [0, 0, 0];
-  let q = [0, 0, 0];
+  let p = new Float64Array(3);
+  let q = new Float64Array(3);
   if (to) {
     p = ToFrame(g, b.min);
     q = ToFrame(g, b.max);
@@ -2568,7 +2551,7 @@ export function HullBox(pos, h, g, out) {
     PeerBox(pos, h, out);
     return;
   }
-  let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   PeerBox(ToFrame(g, pos), h, b);
   BoxFromFrame(g, b, out);
 }
@@ -2580,7 +2563,7 @@ export function coreHull(pos, h, g, out) {
     CoreBox(pos, h, out);
     return;
   }
-  let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   CoreBox(ToFrame(g, pos), h, b);
   BoxFromFrame(g, b, out);
 }
@@ -2588,7 +2571,7 @@ export function coreHull(pos, h, g, out) {
 // Up is the body's up direction (against its gravity), world coordinates.
 // gravity.go:152
 export function Up(g) {
-  return FromFrame(g, [0, 1, 0]);
+  return FromFrame(g, $f64_3(0, 1, 0));
 }
 
 // Above is the point h up from feet pos along gravity g's up (exact: the up
@@ -2596,10 +2579,10 @@ export function Up(g) {
 // gravity.go:156
 export function Above(pos, g, h) {
   if (g === GravDown) {
-    return [pos[0], pos[1] + h, pos[2]];
+    return $f64_3(pos[0], pos[1] + h, pos[2]);
   }
   let u = Up(g);
-  return [pos[0] + u[0] * h, pos[1] + u[1] * h, pos[2] + u[2] * h];
+  return $f64_3(pos[0] + u[0] * h, pos[1] + u[1] * h, pos[2] + u[2] * h);
 }
 
 // EyePos is the body's eye: EyeH + EyeOff up from its feet, along its up.
@@ -2607,7 +2590,7 @@ export function Above(pos, g, h) {
 // gravity.go:166
 export function EyePos(s) {
   if (s.grav === GravDown) {
-    return [s.pos[0], s.pos[1] + s.eyeH + s.eyeOff, s.pos[2]];
+    return $f64_3(s.pos[0], s.pos[1] + s.eyeH + s.eyeOff, s.pos[2]);
   }
   return Above(s.pos, s.grav, s.eyeH + s.eyeOff);
 }
@@ -2622,7 +2605,7 @@ export function World_frame(w, g) {
   }
   let f = w.frames[g];
   if (f == null) {
-    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: null, keepCur: true, carH: 0, carMv: false, cs: { p0: [0, 0, 0], v0: [0, 0, 0], w0: [0, 0, 0], dp0: [0, 0, 0], dv0: [0, 0, 0], dw0: [0, 0, 0], dp1: [0, 0, 0], dv1: [0, 0, 0], dw1: [0, 0, 0], rt: [0, 0, 0], up: [0, 0, 0], fw: [0, 0, 0], pt: [0, 0, 0], srt: [0, 0, 0], sup: [0, 0, 0], sfw: [0, 0, 0], com: [0, 0, 0], down: [0, 0, 0], force: [0, 0, 0], torque: [0, 0, 0], bn: [0, 0, 0], o: [0, 0, 0], p: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], tmp: [0, 0, 0], nn: [0, 0, 0], ff: [0, 0, 0], d: [0, 0, 0], ft: [0, 0, 0], st: [0, 0, 0], hv: [0, 0, 0], wh: [{ on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }], probe: [{ on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }], imp: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: [0, 0, 0, 0], t1: [0, 0, 0], t2: [0, 0, 0], up: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], j: [0, 0, 0] }, fg: g, sup: null, supM: null, pushers: null, pushed: null };
+    f = { boxes: Array.from({ length: w.boxes?.length ?? 0 }, () => ({ min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 })), movers: null, hulls: null, grid: null, boxTree: null, hullTree: null, rlo: new Float64Array(3), rhi: new Float64Array(3), nearH: null, nearB: null, t: 0, move: $clone_MoveRules(w.move), peers: null, water: null, cars: null, zones: null, launch: null, jumpK: 0, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: null, keepCur: true, carH: 0, carMv: false, cs: { p0: new Float64Array(3), v0: new Float64Array(3), w0: new Float64Array(3), dp0: new Float64Array(3), dv0: new Float64Array(3), dw0: new Float64Array(3), dp1: new Float64Array(3), dv1: new Float64Array(3), dw1: new Float64Array(3), rt: new Float64Array(3), up: new Float64Array(3), fw: new Float64Array(3), pt: new Float64Array(3), srt: new Float64Array(3), sup: new Float64Array(3), sfw: new Float64Array(3), com: new Float64Array(3), down: new Float64Array(3), force: new Float64Array(3), torque: new Float64Array(3), bn: new Float64Array(3), o: new Float64Array(3), p: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), tmp: new Float64Array(3), nn: new Float64Array(3), ff: new Float64Array(3), d: new Float64Array(3), ft: new Float64Array(3), st: new Float64Array(3), hv: new Float64Array(3), wh: [{ on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }], probe: [{ on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }], imp: [new Float64Array(3), new Float64Array(3), new Float64Array(3), new Float64Array(3)] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: new Float64Array(4), t1: new Float64Array(3), t2: new Float64Array(3), up: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), j: new Float64Array(3) }, fg: g, sup: null, supM: null, pushers: null, pushed: null };
     for (let i = 0, $1 = w.boxes?.length ?? 0; i < $1; i++) {
       BoxToFrame(g, w.boxes[i], f.boxes[i]);
     }
@@ -2712,7 +2695,7 @@ export function World_standingOn(w, s) {
     if (m.kind === "escalator" /* content.MoverEscalator */ || hidden(m, w.t)) {
       continue;
     }
-    let b$1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b$1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     World_moverBox(w, i$1, w.t, b$1);
     if (Math.abs(b$1.max[1] - s.pos[1]) <= restEps && under(s, b$1)) {
       (w.supM ??= []).push(i$1);
@@ -2724,7 +2707,7 @@ export function World_standingOn(w, s) {
 // gravity.go:272
 export function World_moverBox(w, i, t, out) {
   let m = w.movers[i];
-  let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   offsetBox(m, MoverOffset(m, t), b);
   BoxToFrame(w.fg, b, out);
 }
@@ -2755,8 +2738,8 @@ export function World_edgeWrap(w, s) {
     if (hidden(w.movers[i$1], w.st)) {
       continue;
     }
-    let b0 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
-    let b1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b0 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
+    let b1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     World_moverBox(w, i$1, w.t, b0);
     World_moverBox(w, i$1, w.st, b1);
     {
@@ -2803,7 +2786,7 @@ export function World_wrapOver(w, s, b0, b1) {
   if (ax < 0) {
     return -1;
   }
-  let p = [0, 0, 0];
+  let p = new Float64Array(3);
   const $2 = s.pos[0];
   const $3 = b1.max[1] - past;
   const $4 = s.pos[2];
@@ -2815,16 +2798,16 @@ export function World_wrapOver(w, s, b0, b1) {
   } else {
     p[ax] = b1.min[ax];
   }
-  let d = [0, 0, 0];
+  let d = new Float64Array(3);
   d[ax] = -side;
   let ng = GravOf(d);
-  let hull = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let hull = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   HullBox(p, s.h, ng, hull);
   if (!World_roomFor(w, hull)) {
     return -1;
   }
   let out = s.vel[ax] * side;
-  s.pos = p.slice();
+  s.pos = $f64c(p);
   s.vel[ax] = 0;
   s.vel[1] = -out;
   s.onGround = true;
@@ -2871,7 +2854,7 @@ export function boxesCross(h, b) {
 export function wrapTurn(g, ng) {
   let gd = GravDir(g);
   let nd = GravDir(ng);
-  let e = [0, 0, 0];
+  let e = new Float64Array(3);
   for (let a = 0; a < 3; a++) {
     if (gd[a] === 0 && nd[a] === 0) {
       e[a] = 1;
@@ -2915,7 +2898,7 @@ export function World_hook(w, s, in_, dt) {
   let r = $clone_HookRules(w.move.hook);
   let ev = 0;
   if (s.hook.on && s.hook.mover > 0 && !World_hookFollow(w, s, w.t)) {
-    s.hook = { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+    s.hook = { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) };
     return HookReleased;
   }
   if (!s.hook.on) {
@@ -2925,27 +2908,27 @@ export function World_hook(w, s, in_, dt) {
     s.energy -= r.cost;
     let eye = EyePos(s);
     let cp = detmath.Cos(s.pitch);
-    let d = FromFrame(s.grav, [-(detmath.Sin(s.yaw) * cp), detmath.Sin(s.pitch), -(detmath.Cos(s.yaw) * cp)]);
+    let d = FromFrame(s.grav, $f64_3(-(detmath.Sin(s.yaw) * cp), detmath.Sin(s.pitch), -(detmath.Cos(s.yaw) * cp)));
     const $1 = Ray(w.boxes, eye, d, r.range);
     let t = $1[0];
     let bi = $1[1];
     let n = $1[2];
-    let mb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let mb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     const $2 = World_moverRay(w, eye, d, t, mb);
     let mt = $2[0];
     let mi = $2[1];
     let mu = $2[2];
     let mn = $2[3];
     if (mi >= 0 && (bi < 0 || mt < t)) {
-      let at = [eye[0] + d[0] * mt, eye[1] + d[1] * mt, eye[2] + d[2] * mt];
+      let at = $f64_3(eye[0] + d[0] * mt, eye[1] + d[1] * mt, eye[2] + d[2] * mt);
       let o = moverOrigin(w.movers[mi], mu, w.t);
-      s.hook = { on: true, at: at.slice(), n: mn.slice(), lo: mb.min.slice(), hi: mb.max.slice(), flip: true, rope: mt, mover: mi + 1, u: mu, local: [at[0] - o[0], at[1] - o[1], at[2] - o[2]] };
+      s.hook = { on: true, at: $f64c(at), n: $f64c(mn), lo: $f64c(mb.min), hi: $f64c(mb.max), flip: true, rope: mt, mover: mi + 1, u: mu, local: $f64_3(at[0] - o[0], at[1] - o[1], at[2] - o[2]) };
       ev = HookFired;
     } else if (bi < 0) {
       ev = HookMissed;
     } else {
       let b = w.boxes[bi];
-      s.hook = { on: true, at: [eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t], n: n.slice(), lo: b.min.slice(), hi: b.max.slice(), flip: !IsWedge(b), rope: t, mover: 0, u: 0, local: [0, 0, 0] };
+      s.hook = { on: true, at: $f64_3(eye[0] + d[0] * t, eye[1] + d[1] * t, eye[2] + d[2] * t), n: $f64c(n), lo: $f64c(b.min), hi: $f64c(b.max), flip: !IsWedge(b), rope: t, mover: 0, u: 0, local: $f64_3(0, 0, 0) };
       ev = HookFired;
     }
   }
@@ -2953,13 +2936,13 @@ export function World_hook(w, s, in_, dt) {
     return ev;
   }
   if (!in_.hook) {
-    s.hook = { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+    s.hook = { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) };
     return HookReleased;
   }
   s.energy -= r.drain * dt;
   if (s.energy <= 0) {
     s.energy = 0;
-    s.hook = { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+    s.hook = { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) };
     return HookReleased;
   }
   let c = Above(s.pos, s.grav, s.h / 2);
@@ -2970,15 +2953,15 @@ export function World_hook(w, s, in_, dt) {
   if (dist < 1e-6) {
     return ev;
   }
-  let u = [dx / dist, dy / dist, dz / dist];
+  let u = $f64_3(dx / dist, dy / dist, dz / dist);
   let vr = s.vel[0] * u[0] + s.vel[1] * u[1] + s.vel[2] * u[2];
   if (dist >= s.hook.rope && vr < 0) {
-    s.vel = [s.vel[0] - u[0] * vr, s.vel[1] - u[1] * vr, s.vel[2] - u[2] * vr];
+    s.vel = $f64_3(s.vel[0] - u[0] * vr, s.vel[1] - u[1] * vr, s.vel[2] - u[2] * vr);
     vr = 0;
   }
   if (vr < r.pull) {
     let k = Math.min(hookAccel * dt, r.pull - vr);
-    s.vel = [s.vel[0] + u[0] * k, s.vel[1] + u[1] * k, s.vel[2] + u[2] * k];
+    s.vel = $f64_3(s.vel[0] + u[0] * k, s.vel[1] + u[1] * k, s.vel[2] + u[2] * k);
   }
   s.hook.rope = Math.min(s.hook.rope, dist);
   let up = Up(s.grav);
@@ -3004,7 +2987,7 @@ export function World_hookLand(w, s, t) {
       a = i;
     }
   }
-  let hull = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let hull = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   HullBox(s.pos, s.h, s.grav, hull);
   let plane = hk.lo[a];
   let gap = hull.max[a] - hk.lo[a];
@@ -3020,15 +3003,11 @@ export function World_hookLand(w, s, t) {
       return 0;
     }
   }
-  let g = GravOf([-hk.n[0], -hk.n[1], -hk.n[2]]);
+  let g = GravOf($f64_3(-hk.n[0], -hk.n[1], -hk.n[2]));
   if (g === s.grav) {
     return 0;
   }
-  let p = [
-    (hull.min[0] + hull.max[0]) / 2,
-    (hull.min[1] + hull.max[1]) / 2,
-    (hull.min[2] + hull.max[2]) / 2,
-  ];
+  let p = $f64_3((hull.min[0] + hull.max[0]) / 2, (hull.min[1] + hull.max[1]) / 2, (hull.min[2] + hull.max[2]) / 2);
   for (let i$2 = 0; i$2 < 3; i$2++) {
     if (i$2 !== a) {
       let lo = hk.lo[i$2] + R;
@@ -3041,7 +3020,7 @@ export function World_hookLand(w, s, t) {
     }
   }
   p[a] = plane;
-  let nb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let nb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   HullBox(p, s.h, g, nb);
   let n = w.boxes?.length ?? 0;
   let tree = w.boxTree != null;
@@ -3068,10 +3047,10 @@ export function World_hookLand(w, s, t) {
     }
   }
   s.vel[a] = 0;
-  s.pos = p.slice();
+  s.pos = $f64c(p);
   s.grav = g;
   s.onGround = true;
-  s.hook = { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+  s.hook = { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) };
   return HookFlipped;
 }
 
@@ -3091,7 +3070,7 @@ export function World_moverRay(w, o, d, maxT, out) {
       let fl = Math.floor(k);
       let p = k - fl;
       for (let j = -1; j < treads(m); j++) {
-        let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+        let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
         if (!treadBox(m, j + p, b)) {
           continue;
         }
@@ -3108,7 +3087,7 @@ export function World_moverRay(w, o, d, maxT, out) {
         }
       }
     } else if (!hidden(m, w.t)) {
-      let b$1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let b$1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       offsetBox(m, MoverOffset(m, w.t), b$1);
       const $3 = RaySolid(o, d, b$1);
       let t0$1 = $3[0];
@@ -3128,7 +3107,7 @@ export function World_moverRay(w, o, d, maxT, out) {
       const $4 = maxT;
       const $5 = -1;
       const $6 = 0;
-      const $7 = [0, 0, 0];
+      const $7 = $f64_3(0, 0, 0);
       World_moverRay$r[0] = $4;
       World_moverRay$r[1] = $5;
       World_moverRay$r[2] = $6;
@@ -3165,13 +3144,13 @@ export function moverOrigin(m, u, t) {
     if (m.up < 0) {
       low = m.max[m.axis];
     }
-    let o = [0, 0, 0];
+    let o = new Float64Array(3);
     o[m.axis] = low + m.up * (v * m.run);
     o[1] = treadTop(m, v);
     return o;
   }
   let o$1 = MoverOffset(m, t);
-  return [m.min[0] + o$1[0], m.min[1] + o$1[1], m.min[2] + o$1[2]];
+  return $f64_3(m.min[0] + o$1[0], m.min[1] + o$1[1], m.min[2] + o$1[2]);
 }
 
 // hookFollow moves a hook latched to a mover to where the mover is at time
@@ -3184,7 +3163,7 @@ export function World_hookFollow(w, s, t) {
     return false;
   }
   let m = w.movers[hk.mover - 1];
-  let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+  let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
   if (m.kind === "escalator" /* content.MoverEscalator */) {
     if (!treadBox(m, treadU(m, hk.u, t), b)) {
       return false;
@@ -3195,9 +3174,9 @@ export function World_hookFollow(w, s, t) {
     return false;
   }
   let o = moverOrigin(m, hk.u, t);
-  hk.at = [o[0] + hk.local[0], o[1] + hk.local[1], o[2] + hk.local[2]];
-  const $1 = b.min.slice();
-  const $2 = b.max.slice();
+  hk.at = $f64_3(o[0] + hk.local[0], o[1] + hk.local[1], o[2] + hk.local[2]);
+  const $1 = $f64c(b.min);
+  const $2 = $f64c(b.max);
   hk.lo = $1;
   hk.hi = $2;
   return true;
@@ -3210,7 +3189,7 @@ export function World_hookFollow(w, s, t) {
 // hulls.go:24
 export function roadOverlap(h, lo, hi) {
   let best = Infinity;
-  let bn = [0, 0, 0];
+  let bn = $f64_3(0, 0, 0);
   for (let a = 0; a < 3; a++) {
     let d1 = hi[a] - h.min[a];
     let d2 = h.max[a] - lo[a];
@@ -3227,21 +3206,21 @@ export function roadOverlap(h, lo, hi) {
     }
     if (d1 < best) {
       best = d1;
-      bn = [0, 0, 0];
+      bn = $f64_3(0, 0, 0);
       bn[a] = -1;
     }
     if (d2 < best) {
       best = d2;
-      bn = [0, 0, 0];
+      bn = $f64_3(0, 0, 0);
       bn[a] = 1;
     }
   }
-  let c = [(lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2];
-  let e = [(hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2];
+  let c = $f64_3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2);
+  let e = $f64_3((hi[0] - lo[0]) / 2, (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2);
   let top = -1;
   let ny = 0;
   for (let q = 0, $4 = h.p?.length ?? 0; q < $4; q++) {
-    let pl = h.p[q].slice();
+    let pl = $f64c(h.p[q]);
     let r = Math.abs(pl[0]) * e[0] + Math.abs(pl[1]) * e[1] + Math.abs(pl[2]) * e[2];
     let d = pl[3] - (pl[0] * c[0] + pl[1] * c[1] + pl[2] * c[2] - r);
     if (d <= 0) {
@@ -3257,7 +3236,7 @@ export function roadOverlap(h, lo, hi) {
     }
     if (d < best) {
       best = d;
-      bn = [pl[0], pl[1], pl[2]];
+      bn = $f64_3(pl[0], pl[1], pl[2]);
     }
     if (pl[1] >= MinGroundNY && pl[1] > ny) {
       top = d / pl[1];
@@ -3282,14 +3261,14 @@ export function roadOverlap(h, lo, hi) {
 export function World_hullsOut(w, s, stepping) {
   let stood = false;
   for (let $1 = 0; $1 < 2; $1++) {
-    let lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
-    let hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
+    let lo = $f64_3(s.pos[0] - R, s.pos[1], s.pos[2] - R);
+    let hi = $f64_3(s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R);
     let hit = false;
     let nn = road.Grid_NearN(w.grid, lo, hi);
     for (let k = 0; k < nn; k++) {
       let h = w.hulls[w.grid.buf[k]];
-      lo = [s.pos[0] - R, s.pos[1], s.pos[2] - R];
-      hi = [s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R];
+      lo = $f64_3(s.pos[0] - R, s.pos[1], s.pos[2] - R);
+      hi = $f64_3(s.pos[0] + R, s.pos[1] + s.h, s.pos[2] + R);
       const $2 = roadOverlap(h, lo, hi);
       let depth = $2[0];
       let n = $2[1];
@@ -3307,11 +3286,11 @@ export function World_hullsOut(w, s, stepping) {
         stood = true;
         continue;
       }
-      s.pos = [s.pos[0] + n[0] * depth, s.pos[1] + n[1] * depth, s.pos[2] + n[2] * depth];
+      s.pos = $f64_3(s.pos[0] + n[0] * depth, s.pos[1] + n[1] * depth, s.pos[2] + n[2] * depth);
       {
         let vn = s.vel[0] * n[0] + s.vel[1] * n[1] + s.vel[2] * n[2];
         if (vn < 0) {
-          s.vel = [s.vel[0] - vn * n[0], s.vel[1] - vn * n[1], s.vel[2] - vn * n[2]];
+          s.vel = $f64_3(s.vel[0] - vn * n[0], s.vel[1] - vn * n[1], s.vel[2] - vn * n[2]);
         }
       }
     }
@@ -3333,10 +3312,10 @@ export function World_hullsStep(w, s, wasGround, snap) {
   if (!wasGround || s.onGround || s.vel[1] > 0) {
     return;
   }
-  let p = s.pos.slice();
+  let p = $f64c(s.pos);
   s.pos[1] -= snap;
   if (!World_hullsOut(w, s, false)) {
-    s.pos = p.slice();
+    s.pos = $f64c(p);
     return;
   }
   s.onGround = true;
@@ -3447,7 +3426,7 @@ export function CycleT(m, t) {
 export function pathAt(m, t) {
   let n = m.path?.length ?? 0;
   if (n === 0) {
-    return [0, 0, 0];
+    return $f64_3(0, 0, 0);
   }
   let c = CycleT(m, t);
   for (let i = 1; i < n; i++) {
@@ -3456,14 +3435,14 @@ export function pathAt(m, t) {
       let t1 = m.path[i][0];
       let u = Math.max(0, Math.min(1, (c - t0) / (t1 - t0)));
       let e = u * u * (3 - 2 * u);
-      let o = [0, 0, 0];
+      let o = new Float64Array(3);
       for (let a = 0; a < 3; a++) {
         o[a] = m.path[i - 1][a + 1] + (m.path[i][a + 1] - m.path[i - 1][a + 1]) * e;
       }
       return o;
     }
   }
-  return [m.path[n - 1][1], m.path[n - 1][2], m.path[n - 1][3]];
+  return $f64_3(m.path[n - 1][1], m.path[n - 1][2], m.path[n - 1][3]);
 }
 
 // MoverOffset is how far mover m's box is from where it was built (Min..Max)
@@ -3472,12 +3451,12 @@ export function pathAt(m, t) {
 export function MoverOffset(m, t) {
   if (m.kind === "slide" /* content.MoverSlide */) {
     let f = slideAt(m, t);
-    return [m.move[0] * f, m.move[1] * f, m.move[2] * f];
+    return $f64_3(m.move[0] * f, m.move[1] * f, m.move[2] * f);
   }
   if (m.kind === "path" /* content.MoverPath */) {
     return pathAt(m, t);
   }
-  return [0, 0, 0];
+  return $f64_3(0, 0, 0);
 }
 
 // MoverHidden: mover m's box is not there at time t (its Hide window). The
@@ -3514,8 +3493,8 @@ export function offsetBox(m, o, out) {
 // MoverSweep is the volume mover m's box passes through (min, max).
 // movers.go:167
 export function MoverSweep(m) {
-  let lo = m.min.slice();
-  let hi = m.max.slice();
+  let lo = $f64c(m.min);
+  let hi = $f64c(m.max);
   if (m.kind === "escalator" /* content.MoverEscalator */) {
     lo[1] -= m.rise;
   } else if (m.kind === "path" /* content.MoverPath */) {
@@ -3545,8 +3524,8 @@ export function MoverSweep(m) {
 // tenth-plus of a 47-mover map's tick).
 // movers.go:190
 export function World_sweepMovers(w) {
-  const $1 = Array.from({ length: w.movers?.length ?? 0 }, () => [0, 0, 0]);
-  const $2 = Array.from({ length: w.movers?.length ?? 0 }, () => [0, 0, 0]);
+  const $1 = Array.from({ length: w.movers?.length ?? 0 }, () => new Float64Array(3));
+  const $2 = Array.from({ length: w.movers?.length ?? 0 }, () => new Float64Array(3));
   w.sweepLo = $1;
   w.sweepHi = $2;
   for (let i = 0, $3 = w.movers?.length ?? 0; i < $3; i++) {
@@ -3563,8 +3542,8 @@ export function World_sweepMovers(w) {
 export function World_sweep(w, i) {
   if ((w.sweepLo?.length ?? 0) === (w.movers?.length ?? 0)) {
     {
-      const $1 = w.sweepLo[i].slice();
-      const $2 = w.sweepHi[i].slice();
+      const $1 = $f64c(w.sweepLo[i]);
+      const $2 = $f64c(w.sweepHi[i]);
       World_sweep$r[0] = $1;
       World_sweep$r[1] = $2;
       return World_sweep$r;
@@ -3616,13 +3595,13 @@ export function MoverBoxes(movers, t) {
       let k = t * m.speed / m.run;
       let p = k - Math.floor(k);
       for (let j = -1; j < treads(m); j++) {
-        let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+        let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
         if (treadBox(m, j + p, b)) {
           (out ??= []).push($clone_Box(b));
         }
       }
     } else if (!hidden(m, t)) {
-      let b$1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let b$1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       offsetBox(m, MoverOffset(m, t), b$1);
       (out ??= []).push($clone_Box(b$1));
     }
@@ -3639,7 +3618,7 @@ export function MoverBoxes(movers, t) {
 export function World_movers(w, s, t0, t1) {
   w.dyn = w.dyn?.slice(0, 0) ?? null;
   w.cur = w.cur?.slice(0, 0) ?? null;
-  let wp = [0, 0, 0];
+  let wp = new Float64Array(3);
   if (w.fg !== GravDown) {
     wp = FromFrame(w.fg, s.pos);
   }
@@ -3652,8 +3631,8 @@ export function World_movers(w, s, t0, t1) {
   if (w.fg !== GravDown) {
     for (let i$1 = 0, $2 = w.dyn?.length ?? 0; i$1 < $2; i$1++) {
       let d = w.dyn[i$1];
-      let b0 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
-      let b1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let b0 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
+      let b1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       BoxToFrame(w.fg, d.b0, b0);
       BoxToFrame(w.fg, d.b1, b1);
       const $3 = $clone_Box(b0);
@@ -3709,7 +3688,7 @@ export function World_ride(w, s) {
 // movers.go:327
 export function World_rideMovers(w, s) {
   w.riding = false;
-  let p0 = s.pos.slice();
+  let p0 = $f64c(s.pos);
   if (s.onGround) {
     for (let i = 0, $1 = w.dyn?.length ?? 0; i < $1; i++) {
       let d = w.dyn[i];
@@ -3725,7 +3704,7 @@ export function World_rideMovers(w, s) {
       }
     }
   }
-  let carried = [s.pos[0] - p0[0], s.pos[1] - p0[1], s.pos[2] - p0[2]];
+  let carried = $f64_3(s.pos[0] - p0[0], s.pos[1] - p0[1], s.pos[2] - p0[2]);
   let y = s.pos[1];
   let lift = s.pos[1];
   for (let i$1 = 0, $2 = w.dyn?.length ?? 0; i$1 < $2; i$1++) {
@@ -3848,7 +3827,7 @@ export function World_addMover(w, i, t0, t1) {
     for (let j = -2; j <= treads(m); j++) {
       let u0 = j + p;
       let u1 = u0 + du;
-      let d = { b0: { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 }, b1: { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 }, on0: false, on1: false, d: [0, 0, 0], esc: false, crush: false };
+      let d = { b0: { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 }, b1: { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 }, on0: false, on1: false, d: new Float64Array(3), esc: false, crush: false };
       d.on0 = treadBox(m, u0, d.b0);
       d.on1 = treadBox(m, u1, d.b1);
       if (!d.on0 && !d.on1) {
@@ -3860,7 +3839,7 @@ export function World_addMover(w, i, t0, t1) {
       (w.dyn ??= []).push($clone_solid(d));
     }
   } else {
-    let d$1 = { b0: { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 }, b1: { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 }, on0: false, on1: false, d: [0, 0, 0], esc: false, crush: false };
+    let d$1 = { b0: { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 }, b1: { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 }, on0: false, on1: false, d: new Float64Array(3), esc: false, crush: false };
     let o0 = MoverOffset(m, t0);
     let o1 = MoverOffset(m, t1);
     offsetBox(m, o0, d$1.b0);
@@ -3908,8 +3887,8 @@ export function World_noclip(w, s, in_, dt) {
     wy = $2;
     wz = $3;
   }
-  s.vel = [wx * speed, wy * speed, wz * speed];
-  s.pos = [s.pos[0] + s.vel[0] * dt, s.pos[1] + s.vel[1] * dt, s.pos[2] + s.vel[2] * dt];
+  s.vel = $f64_3(wx * speed, wy * speed, wz * speed);
+  s.pos = $f64_3(s.pos[0] + s.vel[0] * dt, s.pos[1] + s.vel[1] * dt, s.pos[2] + s.vel[2] * dt);
   s.onGround = false;
   s.crouched = false;
   s.h = H;
@@ -3986,7 +3965,7 @@ export function World_peers(w, s) {
   w.peer = $1;
   w.ghost = $2;
   for (let i = 0, $3 = w.peers?.length ?? 0; i < $3; i++) {
-    let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     World_peerBox(w, i, b);
     let r = 2.4 /* R + peerReach */;
     if (s.pos[0] + r < b.min[0] || s.pos[0] - r > b.max[0] || s.pos[2] + r < b.min[2] || s.pos[2] - r > b.max[2] || s.pos[1] + s.h + peerReach < b.min[1] || s.pos[1] - peerReach > b.max[1]) {
@@ -4003,7 +3982,7 @@ export function World_peers(w, s) {
     (w.peer ??= []).push($clone_Box(b));
   }
   for (let i$1 = 0, $4 = w.cars?.length ?? 0; i$1 < $4; i$1++) {
-    let b$1 = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b$1 = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     CarDiscBox(w.cars[i$1], b$1);
     let r$1 = 2.4 /* R + peerReach */;
     if (s.pos[0] + r$1 < b$1.min[0] || s.pos[0] - r$1 > b$1.max[0] || s.pos[2] + r$1 < b$1.min[2] || s.pos[2] - r$1 > b$1.max[2] || s.pos[1] + s.h + peerReach < b$1.min[1] || s.pos[1] - peerReach > b$1.max[1]) {
@@ -4059,7 +4038,7 @@ export function World_touchOut(w, s, b, slop) {
   if (ax < 0) {
     return false;
   }
-  let p$1 = s.pos.slice();
+  let p$1 = $f64c(s.pos);
   p$1[ax] = to;
   let n = w.boxes?.length ?? 0;
   let tree = w.boxTree != null;
@@ -4119,7 +4098,7 @@ export function World_unstick(w, s, wx, wz, dt) {
     if (w.peers[i].drawn) {
       continue;
     }
-    let b = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let b = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     HullBox(w.peers[i].pos, w.peers[i].h, w.peers[i].g, b);
     if (!World_overlaps(w, s.pos[0], s.pos[1], s.pos[2], b, s.h)) {
       continue;
@@ -4139,10 +4118,10 @@ export function World_unstick(w, s, wx, wz, dt) {
       }
     }
     let step = pushOut * dt;
-    let vel = s.vel.slice();
+    let vel = $f64c(s.vel);
     World_moveH(w, s, 0, dx / d * step);
     World_moveH(w, s, 2, dz / d * step);
-    s.vel = vel.slice();
+    s.vel = $f64c(vel);
   }
 }
 
@@ -4173,7 +4152,7 @@ export function World_Touching(w, s, d) {
 
 // physics.go:60
 export function NewBody(spawn) {
-  return { pos: spawn.slice(), vel: [0, 0, 0], yaw: 0, pitch: 0, onGround: false, crouched: false, h: H, eyeH: Eye, eyeOff: 0, stride: 0, grav: 0, boots: false, energy: 0, hook: { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] }, noclip: false };
+  return { pos: $f64c(spawn), vel: new Float64Array(3), yaw: 0, pitch: 0, onGround: false, crouched: false, h: H, eyeH: Eye, eyeOff: 0, stride: 0, grav: 0, boots: false, energy: 0, hook: { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) }, noclip: false };
 }
 
 // NewWorld is the movement world of a map: its boxes (less the static treads
@@ -4181,7 +4160,7 @@ export function NewBody(spawn) {
 // physics.go:140
 export function NewWorld(m) {
   let hs = road.Compile(m.roads);
-  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), boxTree: null, hullTree: null, rlo: [0, 0, 0], rhi: [0, 0, 0], nearH: null, nearB: null, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 }, gravity: 0 }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, carH: 0, carMv: false, cs: { p0: [0, 0, 0], v0: [0, 0, 0], w0: [0, 0, 0], dp0: [0, 0, 0], dv0: [0, 0, 0], dw0: [0, 0, 0], dp1: [0, 0, 0], dv1: [0, 0, 0], dw1: [0, 0, 0], rt: [0, 0, 0], up: [0, 0, 0], fw: [0, 0, 0], pt: [0, 0, 0], srt: [0, 0, 0], sup: [0, 0, 0], sfw: [0, 0, 0], com: [0, 0, 0], down: [0, 0, 0], force: [0, 0, 0], torque: [0, 0, 0], bn: [0, 0, 0], o: [0, 0, 0], p: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], tmp: [0, 0, 0], nn: [0, 0, 0], ff: [0, 0, 0], d: [0, 0, 0], ft: [0, 0, 0], st: [0, 0, 0], hv: [0, 0, 0], wh: [{ on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }, { on: false, p: [0, 0, 0], n: [0, 0, 0], r: [0, 0, 0], load: 0 }], probe: [{ on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }, { on: false, o: [0, 0, 0], t: 0, n: [0, 0, 0], bst: 0 }], imp: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: [0, 0, 0, 0], t1: [0, 0, 0], t2: [0, 0, 0], up: [0, 0, 0], r: [0, 0, 0], vp: [0, 0, 0], j: [0, 0, 0] }, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
+  let w = { boxes: m.boxes, movers: m.movers, hulls: hs, grid: road.NewGrid(hs), boxTree: null, hullTree: null, rlo: new Float64Array(3), rhi: new Float64Array(3), nearH: null, nearB: null, t: 0, move: { model: MoveClassic, airAccel: 0, autoBhop: false, hook: { range: 0, energy: 0, recharge: 0, drain: 0, cost: 0, pull: 0 }, gravity: 0 }, peers: null, water: m.water, cars: null, zones: m.gravZones, launch: m.launchers, jumpK: 1, st: 0, dyn: null, cur: null, peer: null, ghost: null, walk: { near: null, n: 0, k: 0, last: 0, all: false }, sweepLo: null, sweepHi: null, near: null, itLast: 0, itK: 0, itN: 0, itDyn: 0, itStatic: false, itX: 0, itY: 0, itZ: 0, riding: false, onRamp: false, frames: new Array(6).fill(null), keepCur: false, carH: 0, carMv: false, cs: { p0: new Float64Array(3), v0: new Float64Array(3), w0: new Float64Array(3), dp0: new Float64Array(3), dv0: new Float64Array(3), dw0: new Float64Array(3), dp1: new Float64Array(3), dv1: new Float64Array(3), dw1: new Float64Array(3), rt: new Float64Array(3), up: new Float64Array(3), fw: new Float64Array(3), pt: new Float64Array(3), srt: new Float64Array(3), sup: new Float64Array(3), sfw: new Float64Array(3), com: new Float64Array(3), down: new Float64Array(3), force: new Float64Array(3), torque: new Float64Array(3), bn: new Float64Array(3), o: new Float64Array(3), p: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), tmp: new Float64Array(3), nn: new Float64Array(3), ff: new Float64Array(3), d: new Float64Array(3), ft: new Float64Array(3), st: new Float64Array(3), hv: new Float64Array(3), wh: [{ on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }, { on: false, p: new Float64Array(3), n: new Float64Array(3), r: new Float64Array(3), load: 0 }], probe: [{ on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }, { on: false, o: new Float64Array(3), t: 0, n: new Float64Array(3), bst: 0 }], imp: [new Float64Array(3), new Float64Array(3), new Float64Array(3), new Float64Array(3)] }, rig: { m: 0, ix: 0, iy: 0, iz: 0, q: new Float64Array(4), t1: new Float64Array(3), t2: new Float64Array(3), up: new Float64Array(3), r: new Float64Array(3), vp: new Float64Array(3), j: new Float64Array(3) }, fg: GravDown, sup: null, supM: null, pushers: null, pushed: null };
   w.hullTree = hullTree(hs);
   World_sweepMovers(w);
   if ((m.movers?.length ?? 0) > 0) {
@@ -4437,7 +4416,7 @@ export function World_Step(w, s, in_, dt) {
   if (s.hook.on) {
     let t1 = w.t + Math.min(dt, 0.1);
     if (s.hook.mover > 0 && !World_hookFollow(w, s, t1)) {
-      s.hook = { on: false, at: [0, 0, 0], n: [0, 0, 0], lo: [0, 0, 0], hi: [0, 0, 0], flip: false, rope: 0, mover: 0, u: 0, local: [0, 0, 0] };
+      s.hook = { on: false, at: new Float64Array(3), n: new Float64Array(3), lo: new Float64Array(3), hi: new Float64Array(3), flip: false, rope: 0, mover: 0, u: 0, local: new Float64Array(3) };
       hev = HookReleased;
     } else {
       {
@@ -4570,7 +4549,7 @@ export function World_sub(w, s, in_, dt, ev) {
   s.vel[1] -= Grav * zg * World_GravK(w) * dt;
   let wasGround = s.onGround;
   let fall = -s.vel[1];
-  let p0 = s.pos.slice();
+  let p0 = $f64c(s.pos);
   World_moveH(w, s, 0, s.vel[0] * dt);
   World_moveH(w, s, 2, s.vel[2] * dt);
   let dy = s.vel[1] * dt;
@@ -4610,9 +4589,9 @@ export function World_sub(w, s, in_, dt, ev) {
 // already in it as the sub-step began is pushed out along its main travel.
 // push.go:62
 export function sweepHit(p, h, b, dr, tol) {
-  let lo = [0, 0, 0];
-  let hi = [0, 0, 0];
-  let out = [0, 0, 0];
+  let lo = new Float64Array(3);
+  let hi = new Float64Array(3);
+  let out = new Float64Array(3);
   const $1 = b.min[0] - R;
   const $2 = b.min[1] - h;
   const $3 = b.min[2] - R;
@@ -4775,13 +4754,13 @@ export function ahead(hb, b, ax, want) {
 // push.go:168
 export function World_room(w, hb, ax, want, pd, self, depth) {
   let got = want;
-  let feet = [(hb.min[0] + hb.max[0]) * 0.5, hb.min[1], (hb.min[2] + hb.max[2]) * 0.5];
+  let feet = $f64_3((hb.min[0] + hb.max[0]) * 0.5, hb.min[1], (hb.min[2] + hb.max[2]) * 0.5);
   let h = hb.max[1] - hb.min[1];
   let n = w.boxes?.length ?? 0;
   let tree = w.boxTree != null;
   if (tree) {
-    let lo = [0, 0, 0];
-    let hi = [0, 0, 0];
+    let lo = new Float64Array(3);
+    let hi = new Float64Array(3);
     for (let a = 0; a < 3; a++) {
       const $1 = Math.min(hb.min[a], feet[a] - R);
       const $2 = Math.max(hb.max[a], feet[a] + R);
@@ -4806,7 +4785,7 @@ export function World_room(w, hb, ax, want, pd, self, depth) {
       if (World_overlaps(w, feet[0], feet[1], feet[2], b, h)) {
         continue;
       }
-      let end = feet.slice();
+      let end = $f64c(feet);
       end[ax] += got;
       if (World_overlaps(w, end[0], end[1], end[2], b, h) && (!Walkable(b) || wedgeTop(b, end[0], end[2], R) - end[1] > stepUp)) {
         got = 0;
@@ -4832,7 +4811,7 @@ export function World_room(w, hb, ax, want, pd, self, depth) {
     if (w.peers[i$2].drawn || w.peers[i$2].g !== GravDown) {
       continue;
     }
-    let pb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+    let pb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
     HullBox(w.peers[i$2].pos, w.peers[i$2].h, GravDown, pb);
     if (boxesOverlap(hb, pb)) {
       continue;
@@ -4894,7 +4873,7 @@ export function World_setPushers(w) {
     if (d.esc || !d.on1 || d.d[0] === 0 && d.d[1] === 0 && d.d[2] === 0) {
       continue;
     }
-    (w.pushers ??= []).push({ b1: $clone_Box(d.b1), d: d.d.slice(), dyn: i, done: false, ax: 0, lo: false });
+    (w.pushers ??= []).push({ b1: $clone_Box(d.b1), d: $f64c(d.d), dyn: i, done: false, ax: 0, lo: false });
   }
   if ((w.pushers?.length ?? 0) === 0 || (w.peers?.length ?? 0) === 0 || w.fg !== GravDown) {
     return;
@@ -4909,9 +4888,9 @@ export function World_setPushers(w) {
       if (w.pushed[i$1] || w.peers[i$1].drawn || w.peers[i$1].g !== GravDown) {
         continue;
       }
-      let pb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let pb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       HullBox(w.peers[i$1].pos, w.peers[i$1].h, GravDown, pb);
-      let feet = [(pb.min[0] + pb.max[0]) * 0.5, pb.min[1], (pb.min[2] + pb.max[2]) * 0.5];
+      let feet = $f64_3((pb.min[0] + pb.max[0]) * 0.5, pb.min[1], (pb.min[2] + pb.max[2]) * 0.5);
       for (let j = 0; j < n; j++) {
         let pj = w.pushers[j];
         if (pj.dyn < 0 && !behind(feet, pb.max[1] - pb.min[1], pj)) {
@@ -4925,7 +4904,7 @@ export function World_setPushers(w) {
           continue;
         }
         let mv = World_room(w, pb, ax, to - feet[ax], pj.d[ax], pj.dyn, chainMax);
-        let q = { b1: { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 }, d: [0, 0, 0], dyn: 0, done: false, ax: 0, lo: false };
+        let q = { b1: { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 }, d: new Float64Array(3), dyn: 0, done: false, ax: 0, lo: false };
         const $7 = $clone_Box(pb);
         const $8 = -1;
         const $9 = false;
@@ -4964,7 +4943,7 @@ export function World_push(w, s, carried) {
       if (pj.done) {
         continue;
       }
-      let dr = [pj.d[0] - carried[0], pj.d[1] - carried[1], pj.d[2] - carried[2]];
+      let dr = $f64_3(pj.d[0] - carried[0], pj.d[1] - carried[1], pj.d[2] - carried[2]);
       if (pj.dyn < 0 && !behind(s.pos, s.h, pj)) {
         continue;
       }
@@ -4976,7 +4955,7 @@ export function World_push(w, s, carried) {
         continue;
       }
       let want = to - s.pos[ax];
-      let hb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let hb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       hullAt(s.pos, s.h, hb);
       let got = World_room(w, hb, ax, want, pj.d[ax], pj.dyn, 0);
       if (got !== want && World_slideOff(w, s, pj.b1, dr, ax, pj.d, pj.dyn)) {
@@ -5040,7 +5019,7 @@ export function World_slideOff(w, s, b, dr, ax, pd, self) {
       if (Math.abs(d) >= half || Math.abs(d) >= best) {
         continue;
       }
-      let hb = { min: [0, 0, 0], max: [0, 0, 0], kind: "", ramp: 0 };
+      let hb = { min: new Float64Array(3), max: new Float64Array(3), kind: "", ramp: 0 };
       hullAt(s.pos, s.h, hb);
       if (World_room(w, hb, c, d, pd[c], self, 0) === d) {
         best = Math.abs(d);
@@ -5257,13 +5236,13 @@ export function World_swim(w, s, in_, lvl, dt, ev) {
   if (in_.speed > 0) {
     speed *= in_.speed;
   }
-  let want = [0, 0, 0];
+  let want = new Float64Array(3);
   {
     let l = Math.sqrt(wx * wx + wy * wy + wz * wz);
     if (l > 1e-9) {
-      want = [wx / l * speed, wy / l * speed, wz / l * speed];
+      want = $f64_3(wx / l * speed, wy / l * speed, wz / l * speed);
     } else {
-      want = [0, -0.6 /* -sinkSpeed */, 0];
+      want = $f64_3(0, -0.6 /* -sinkSpeed */, 0);
     }
   }
   if (lvl === 2) {
@@ -5369,7 +5348,7 @@ export function SlopeNormal(b) {
   let h = b.max[1] - b.min[1];
   let l = b.max[ax] - b.min[ax];
   let n = Math.sqrt(h * h + l * l);
-  let out = [0, 0, 0];
+  let out = new Float64Array(3);
   out[ax] = -sg * h / n;
   out[1] = l / n;
   return out;
@@ -5447,7 +5426,7 @@ export function World_hitWedge(w, s, b, ax, d, old) {
     s.pos[1] = top;
     return;
   }
-  let p = s.pos.slice();
+  let p = $f64c(s.pos);
   p[ax] = old;
   if (slopeDepth(b, p[0], p[1], p[2], R) <= 0 || World_overlaps(w, p[0], p[1], p[2], b, s.h)) {
     pushOff(s, b);
@@ -5467,15 +5446,15 @@ export function World_hitWedge(w, s, b, ax, d, old) {
 // Anything else (off a box onto a box) is left to gravity as before.
 // wedge.go:155
 export function World_snapRamp(w, s, drop, p0) {
-  let pos = s.pos.slice();
-  let vel = s.vel.slice();
+  let pos = $f64c(s.pos);
+  let vel = $f64c(s.vel);
   World_moveV(w, s, -drop);
   if (s.onGround && (w.onRamp || World_onWedge(w, p0))) {
     s.vel[1] = 0;
     return;
   }
-  s.pos = pos.slice();
-  s.vel = vel.slice();
+  s.pos = $f64c(pos);
+  s.vel = $f64c(vel);
   s.onGround = false;
 }
 
@@ -5633,7 +5612,7 @@ export function RaySolid(o, d, b) {
 // along d.
 // wedge.go:249
 export function FaceNormal(b, face, d) {
-  let n = [0, 0, 0];
+  let n = new Float64Array(3);
   if (face === 3) {
     return SlopeNormal(b);
   }
@@ -5669,7 +5648,7 @@ export function Ray(boxes, o, d, maxT) {
     {
       const $3 = maxT;
       const $4 = -1;
-      const $5 = [0, 0, 0];
+      const $5 = $f64_3(0, 0, 0);
       Ray$r[0] = $3;
       Ray$r[1] = $4;
       Ray$r[2] = $5;
@@ -5733,7 +5712,7 @@ export function World_zoneAt(w, px, cy, pz) {
 // zones.go:54
 export function World_carried(w, mv) {
   if (mv <= 0 || mv > (w.movers?.length ?? 0)) {
-    return [0, 0, 0];
+    return $f64_3(0, 0, 0);
   }
   return MoverOffset(w.movers[mv - 1], w.st);
 }
@@ -5806,9 +5785,9 @@ export function World_launch(w, s, ev) {
       }
     }
     let o = World_carried(w, l.mover);
-    let p = s.pos.slice();
+    let p = $f64c(s.pos);
     if (p[0] >= l.min[0] + o[0] && p[0] <= l.max[0] + o[0] && p[1] >= l.min[1] + o[1] && p[1] <= l.max[1] + o[1] && p[2] >= l.min[2] + o[2] && p[2] <= l.max[2] + o[2]) {
-      let v = l.vel.slice();
+      let v = $f64c(l.vel);
       if (l.apex > 0) {
         const $2 = World_zoneRules(w, s);
         let g = $2[0];
@@ -5823,7 +5802,7 @@ export function World_launch(w, s, ev) {
       if (!s.onGround && along >= 0.9 * (v[0] * v[0] + v[1] * v[1] + v[2] * v[2])) {
         continue;
       }
-      s.vel = v.slice();
+      s.vel = $f64c(v);
       s.onGround = false;
       ev.launched = true;
       return;
@@ -5840,7 +5819,7 @@ export function PadVel(from, to, apex, g) {
   let top = Math.max(from[1], to[1]) + apex;
   let up = Math.sqrt(2 * g * (top - from[1]));
   let t = up / g + Math.sqrt(2 * (top - to[1]) / g);
-  return [(to[0] - from[0]) / t, up, (to[2] - from[2]) / t];
+  return $f64_3((to[0] - from[0]) / t, up, (to[2] - from[2]) / t);
 }
 
 // space is one sub-step in a zone without gravity.
@@ -5927,12 +5906,12 @@ export function CarSpec_fromJSON(v) {
     turnFull: v.turnFull ?? 0,
     turnK: v.turnK ?? 0,
     hp: v.hp ?? 0,
-    size: v.size ?? [0, 0, 0],
+    size: $f64(v.size, 3),
     wheelbase: v.wheelbase ?? 0,
     track: v.track ?? 0,
     ride: v.ride ?? 0,
     travel: v.travel ?? 0,
-    seat: v.seat ?? [0, 0, 0],
+    seat: $f64(v.seat, 3),
     front: v.front ?? "",
     rear: v.rear ?? "",
   };
@@ -5942,7 +5921,7 @@ export function CarSpec_fromJSON(v) {
 export function Peer_fromJSON(v) {
   v ??= {};
   return {
-    pos: v.pos ?? [0, 0, 0],
+    pos: $f64(v.pos, 3),
     h: v.h ?? 0,
     lo: v.lo ?? false,
     core: v.core ?? false,
@@ -5952,11 +5931,11 @@ export function Peer_fromJSON(v) {
 }
 
 function $clone_Body(v) {
-  return { pos: v.pos.slice(), vel: v.vel.slice(), yaw: v.yaw, pitch: v.pitch, onGround: v.onGround, crouched: v.crouched, h: v.h, eyeH: v.eyeH, eyeOff: v.eyeOff, stride: v.stride, grav: v.grav, boots: v.boots, energy: v.energy, hook: $clone_Hook(v.hook), noclip: v.noclip };
+  return { pos: $f64c(v.pos), vel: $f64c(v.vel), yaw: v.yaw, pitch: v.pitch, onGround: v.onGround, crouched: v.crouched, h: v.h, eyeH: v.eyeH, eyeOff: v.eyeOff, stride: v.stride, grav: v.grav, boots: v.boots, energy: v.energy, hook: $clone_Hook(v.hook), noclip: v.noclip };
 }
 
 function $clone_Box(v) {
-  return { min: v.min.slice(), max: v.max.slice(), kind: v.kind, ramp: v.ramp };
+  return { min: $f64c(v.min), max: $f64c(v.max), kind: v.kind, ramp: v.ramp };
 }
 
 function $clone_HookRules(v) {
@@ -5972,17 +5951,23 @@ function $clone_MoveRules(v) {
 }
 
 function $clone_Peer(v) {
-  return { pos: v.pos.slice(), h: v.h, lo: v.lo, core: v.core, drawn: v.drawn, g: v.g };
+  return { pos: $f64c(v.pos), h: v.h, lo: v.lo, core: v.core, drawn: v.drawn, g: v.g };
 }
 
 function $clone_pusher(v) {
-  return { b1: $clone_Box(v.b1), d: v.d.slice(), dyn: v.dyn, done: v.done, ax: v.ax, lo: v.lo };
+  return { b1: $clone_Box(v.b1), d: $f64c(v.d), dyn: v.dyn, done: v.done, ax: v.ax, lo: v.lo };
 }
 
 function $clone_solid(v) {
-  return { b0: $clone_Box(v.b0), b1: $clone_Box(v.b1), on0: v.on0, on1: v.on1, d: v.d.slice(), esc: v.esc, crush: v.crush };
+  return { b0: $clone_Box(v.b0), b1: $clone_Box(v.b1), on0: v.on0, on1: v.on1, d: $f64c(v.d), esc: v.esc, crush: v.crush };
 }
 
 function $clone_Hook(v) {
-  return { on: v.on, at: v.at.slice(), n: v.n.slice(), lo: v.lo.slice(), hi: v.hi.slice(), flip: v.flip, rope: v.rope, mover: v.mover, u: v.u, local: v.local.slice() };
+  return { on: v.on, at: $f64c(v.at), n: $f64c(v.n), lo: $f64c(v.lo), hi: $f64c(v.hi), flip: v.flip, rope: v.rope, mover: v.mover, u: v.u, local: $f64c(v.local) };
 }
+
+function $f64(v, n) { const o = new Float64Array(n); if (v != null) o.set(v); return o; } // a [N]float64 from JSON (an array, or one already typed)
+function $f64_2(a0, a1) { const o = new Float64Array(2); o[0] = a0; o[1] = a1; return o; }
+function $f64_3(a0, a1, a2) { const o = new Float64Array(3); o[0] = a0; o[1] = a1; o[2] = a2; return o; }
+function $f64_4(a0, a1, a2, a3) { const o = new Float64Array(4); o[0] = a0; o[1] = a1; o[2] = a2; o[3] = a3; return o; }
+function $f64c(v) { const o = new Float64Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; } // a [N]float64's copy (cheaper than .slice() in V8)

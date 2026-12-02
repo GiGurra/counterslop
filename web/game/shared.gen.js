@@ -74,7 +74,7 @@ export const accurateFrac = 0.34;
 
 /** @typedef {{footL: footPose, footR: footPose, legsRoll: number, bodyY: number, bodyRoll: number, bodyPitch: number, headRoll: number, headPitch: number}} GaitPose */
 
-/** @typedef {{r: number[], t: Vec3}} Xform */
+/** @typedef {{r: Float64Array, t: Vec3}} Xform */
 
 /** @typedef {{c: Vec3, s: Vec3, pivot: ?Vec3}} partShape */
 
@@ -84,15 +84,15 @@ export const accurateFrac = 0.34;
 
 /** @typedef {?string[]} teamSet */
 
-/** @typedef {{name: string, int: ?number[], range: ?number[]}} ModelVar */
+/** @typedef {{name: string, int: ?number[], range: ?Float64Array}} ModelVar */
 
 /** @typedef {{mult: Object<string, number>, seed: number, vars: ?ModelVar[], parts: ?ModelPart[]}} Model */
 
 /** @typedef {{part: string, name: string, mult: number}} Hitbox */
 
-/** @typedef {{pos: Vec3, yaw: number, pitch: number, crouch: boolean, team: string, id: number, gait: ?Gait, t: number, grav: number, q: number[]}} PoseState */
+/** @typedef {{pos: Vec3, yaw: number, pitch: number, crouch: boolean, team: string, id: number, gait: ?Gait, t: number, grav: number, q: Float64Array}} PoseState */
 
-/** @typedef {{pattern: ?number[][], recoveryTime: number, recoveryTimeCrouch: number}} Recoil */
+/** @typedef {{pattern: ?Float64Array[], recoveryTime: number, recoveryTimeCrouch: number}} Recoil */
 
 /** @typedef {{in: number, out: number, keep: number}} WallPass */
 
@@ -149,7 +149,7 @@ export function DriveStep(w, sp, c, s, f, r, b, cars, dt) {
 // car_shared.go:45
 export function CarSeat(sp, c, s, dt) {
   s.pos = sim.CarSeatWorld(sp, c);
-  s.vel = [0, 0, 0];
+  s.vel = $f64_3(0, 0, 0);
   s.onGround = true;
   s.crouched = true;
   s.h = 1.2 /* sim.HCrouch */;
@@ -171,7 +171,7 @@ export function SeatEye(c, s) {
   let up = $1[1];
   $1[2];
   let h = s.eyeH + s.eyeOff;
-  return [s.pos[0] + up[0] * h, s.pos[1] + up[1] * h, s.pos[2] + up[2] * h];
+  return $f64_3(s.pos[0] + up[0] * h, s.pos[1] + up[1] * h, s.pos[2] + up[2] * h);
 }
 
 // CarLeaves: command buttons b after prevB get the driver out: E pressed,
@@ -191,14 +191,10 @@ export function CarToWorld(c, l) {
     const $1 = sim.BoatHeading(c.yaw);
     let hx = $1[0];
     let hz = $1[1];
-    return [
-      c.pos[0] - hz * l[0] - hx * l[2],
-      c.pos[1] + l[1],
-      c.pos[2] + hx * l[0] - hz * l[2],
-    ];
+    return $f64_3(c.pos[0] - hz * l[0] - hx * l[2], c.pos[1] + l[1], c.pos[2] + hx * l[0] - hz * l[2]);
   }
   let r = sim.QRot(CarQ(c), l);
-  return [c.pos[0] + r[0], c.pos[1] + r[1], c.pos[2] + r[2]];
+  return $f64_3(c.pos[0] + r[0], c.pos[1] + r[1], c.pos[2] + r[2]);
 }
 
 // CarFwdSpeed is car c's speed along its forward (m/s; < 0 reversing): a
@@ -209,7 +205,7 @@ export function CarFwdSpeed(c) {
   if (c.q[0] === 0 && c.q[1] === 0 && c.q[2] === 0 && c.q[3] === 0 && c.pitch === 0 && c.roll === 0) {
     return sim.CarForward(c);
   }
-  let f = sim.QRot(CarQ(c), [0, 0, -1]);
+  let f = sim.QRot(CarQ(c), $f64_3(0, 0, -1));
   return c.vel[0] * f[0] + c.vel[1] * f[1] + c.vel[2] * f[2];
 }
 
@@ -230,8 +226,8 @@ export function CarSpeedOf(c) {
 // you) and on foot from there on (this same command).
 // car_shared.go:110
 export function CarLeave(sp, c, s) {
-  s.pos = CarToWorld(c, [sp.seat[0], sp.size[1] + 0.05, sp.seat[2]]);
-  s.vel = c.vel.slice();
+  s.pos = CarToWorld(c, $f64_3(sp.seat[0], sp.size[1] + 0.05, sp.seat[2]));
+  s.vel = $f64c(c.vel);
   s.vel[1] = 0;
   s.onGround = false;
   s.crouched = false;
@@ -277,14 +273,10 @@ export function CarNose(sp, sc) {
     let fw = $1[2];
     let l = sp.size[2] / 2 + 0.3;
     let h = sp.size[1] * 0.6;
-    let o = [
-      sc.pos[0] + up[0] * h + fw[0] * l,
-      sc.pos[1] + up[1] * h + fw[1] * l,
-      sc.pos[2] + up[2] * h + fw[2] * l,
-    ];
+    let o = $f64_3(sc.pos[0] + up[0] * h + fw[0] * l, sc.pos[1] + up[1] * h + fw[1] * l, sc.pos[2] + up[2] * h + fw[2] * l);
     {
       const $2 = o;
-      const $3 = fw.slice();
+      const $3 = $f64c(fw);
       CarNose$r[0] = $2;
       CarNose$r[1] = $3;
       return CarNose$r;
@@ -296,10 +288,10 @@ export function CarNose(sp, sc) {
   let sn = detmath.Sin(sc.pitch);
   let cp = detmath.Cos(sc.pitch);
   let l$1 = sp.size[2] / 2 + 0.3;
-  let o$1 = [sc.pos[0] + hx * l$1, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l$1];
+  let o$1 = $f64_3(sc.pos[0] + hx * l$1, sc.pos[1] + sp.size[1] * 0.6, sc.pos[2] + hz * l$1);
   {
     const $5 = o$1;
-    const $6 = [hx * cp, sn, hz * cp];
+    const $6 = $f64_3(hx * cp, sn, hz * cp);
     CarNose$r[0] = $5;
     CarNose$r[1] = $6;
     return CarNose$r;
@@ -327,7 +319,7 @@ export function CarShotWorld(w, boxes, lo, hi, o, d, max) {
 // car_shared.go:175
 export function CarQOf(q, yaw, pitch, roll) {
   if (q[0] !== 0 || q[1] !== 0 || q[2] !== 0 || q[3] !== 0) {
-    return q.slice();
+    return $f64c(q);
   }
   return sim.QuatYPR(yaw, pitch, roll);
 }
@@ -349,10 +341,10 @@ export function CarBoxRay(size, pos, yaw, pitch, roll, q, o, d) {
     return CarBoxRayT(size, pos, yaw, o, d);
   }
   let r = CarQOf(q, yaw, pitch, roll);
-  let ri = [r[0], -r[1], -r[2], -r[3]];
-  let half = [size[0] / 2, size[1] / 2, size[2] / 2];
-  let lr = sim.QRot(ri, [o[0] - pos[0], o[1] - pos[1], o[2] - pos[2]]);
-  let lo = [lr[0], lr[1] - half[1], lr[2]];
+  let ri = $f64_4(r[0], -r[1], -r[2], -r[3]);
+  let half = $f64_3(size[0] / 2, size[1] / 2, size[2] / 2);
+  let lr = sim.QRot(ri, $f64_3(o[0] - pos[0], o[1] - pos[1], o[2] - pos[2]));
+  let lo = $f64_3(lr[0], lr[1] - half[1], lr[2]);
   let ld = sim.QRot(ri, d);
   return boxSlab(half, lo, ld);
 }
@@ -396,10 +388,10 @@ export function CarBoxRayT(size, pos, yaw, o, d) {
   const $1 = sim.BoatHeading(yaw);
   let hx = $1[0];
   let hz = $1[1];
-  let half = [size[0] / 2, size[1] / 2, size[2] / 2];
-  let rel = [o[0] - pos[0], o[1] - (pos[1] + half[1]), o[2] - pos[2]];
-  let lo = [rel[0] * -hz + rel[2] * hx, rel[1], rel[0] * hx + rel[2] * hz];
-  let ld = [d[0] * -hz + d[2] * hx, d[1], d[0] * hx + d[2] * hz];
+  let half = $f64_3(size[0] / 2, size[1] / 2, size[2] / 2);
+  let rel = $f64_3(o[0] - pos[0], o[1] - (pos[1] + half[1]), o[2] - pos[2]);
+  let lo = $f64_3(rel[0] * -hz + rel[2] * hx, rel[1], rel[0] * hx + rel[2] * hz);
+  let ld = $f64_3(d[0] * -hz + d[2] * hx, d[1], d[0] * hx + d[2] * hz);
   let t0 = 0;
   let t1 = Infinity;
   for (let a = 0; a < 3; a++) {
@@ -545,14 +537,14 @@ export function Gait_Step(g, dx, dy, dz, onGround, crouched, swing) {
 // the cycle counts the ground speed only). Off movers it is the world move.
 // gait_shared.go:127
 export function GaitMove(movers, zones, s, from, t0, t1) {
-  let d = [s.pos[0] - from[0], s.pos[1] - from[1], s.pos[2] - from[2]];
+  let d = $f64_3(s.pos[0] - from[0], s.pos[1] - from[1], s.pos[2] - from[2]);
   let fr = sim.FrameOf(movers, zones, s, t1);
   if (fr === 0) {
     return d;
   }
   let o0 = sim.FrameOffset(movers, fr, t0);
   let o1 = sim.FrameOffset(movers, fr, t1);
-  return [d[0] - (o1[0] - o0[0]), d[1] - (o1[1] - o0[1]), d[2] - (o1[2] - o0[2])];
+  return $f64_3(d[0] - (o1[0] - o0[0]), d[1] - (o1[1] - o0[1]), d[2] - (o1[2] - o0[2]));
 }
 
 // LerpGait interpolates between two replicated states (k in 0..1), the phase
@@ -613,23 +605,13 @@ export function footAt(ph, reach, lift, flail, t, side) {
 
 // gait_shared.go:210
 export function xIdentity() {
-  return { r: [
-    1,
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    1,
-  ], t: [0, 0, 0] };
+  return { r: $f64_9(1, 0, 0, 0, 1, 0, 0, 0, 1), t: new Float64Array(3) };
 }
 
 // gait_shared.go:212
 export function xTranslate(x, y, z) {
   let m = xIdentity();
-  m.t = [x, y, z];
+  m.t = $f64_3(x, y, z);
   return m;
 }
 
@@ -638,17 +620,7 @@ export function xTranslate(x, y, z) {
 export function xRotX(a) {
   let c = detmath.Cos(a);
   let s = detmath.Sin(a);
-  return { r: [
-    1,
-    0,
-    0,
-    0,
-    c,
-    -s,
-    0,
-    s,
-    c,
-  ], t: [0, 0, 0] };
+  return { r: $f64_9(1, 0, 0, 0, c, -s, 0, s, c), t: new Float64Array(3) };
 }
 
 // xRotZ: x' = c·x - s·y, y' = s·x + c·y (engine/math.js rotZ).
@@ -656,23 +628,13 @@ export function xRotX(a) {
 export function xRotZ(a) {
   let c = detmath.Cos(a);
   let s = detmath.Sin(a);
-  return { r: [
-    c,
-    -s,
-    0,
-    s,
-    c,
-    0,
-    0,
-    0,
-    1,
-  ], t: [0, 0, 0] };
+  return { r: $f64_9(c, -s, 0, s, c, 0, 0, 0, 1), t: new Float64Array(3) };
 }
 
 // xMul is a·b (b applied first).
 // gait_shared.go:231
 export function xMul(a, b) {
-  let m = { r: [0, 0, 0, 0, 0, 0, 0, 0, 0], t: [0, 0, 0] };
+  let m = { r: new Float64Array(9), t: new Float64Array(3) };
   for (let i = 0; i < 3; i++) {
     for (let j = 0; j < 3; j++) {
       m.r[3 * i + j] = a.r[3 * i] * b.r[j] + a.r[3 * i + 1] * b.r[3 + j] + a.r[3 * i + 2] * b.r[6 + j];
@@ -685,13 +647,13 @@ export function xMul(a, b) {
 // xInvPoint maps a point back through m: Rᵀ·(v - T).
 // gait_shared.go:243
 export function xInvPoint(m, v) {
-  return xInvDir(m, [v[0] - m.t[0], v[1] - m.t[1], v[2] - m.t[2]]);
+  return xInvDir(m, $f64_3(v[0] - m.t[0], v[1] - m.t[1], v[2] - m.t[2]));
 }
 
 // xInvDir maps a direction back through m: Rᵀ·v.
 // gait_shared.go:248
 export function xInvDir(m, v) {
-  let o = [0, 0, 0];
+  let o = new Float64Array(3);
   for (let j = 0; j < 3; j++) {
     o[j] = m.r[j] * v[0] + m.r[3 + j] * v[1] + m.r[6 + j] * v[2];
   }
@@ -734,7 +696,7 @@ export function Model_Frames(m, st) {
   let legs = xMul(xTranslate(0, p.bodyY, 0), xRotZ(p.legsRoll));
   let upper = xMul(xMul(xMul(xMul(legs, xTranslate(0, hip, 0)), xRotZ(p.bodyRoll - p.legsRoll)), xRotX(p.bodyPitch)), xTranslate(0, -hip, 0));
   let head = xMul(xMul(xMul(xMul(upper, xTranslate(0, neck, 0)), xRotZ(p.headRoll)), xRotX(p.headPitch)), xTranslate(0, -neck, 0));
-  let out = Array.from({ length: 5 }, () => ({ r: [0, 0, 0, 0, 0, 0, 0, 0, 0], t: [0, 0, 0] }));
+  let out = Array.from({ length: 5 }, () => ({ r: new Float64Array(9), t: new Float64Array(3) }));
   out[GroupLegs] = $clone_Xform(legs);
   out[GroupUpper] = $clone_Xform(upper);
   out[GroupHead] = $clone_Xform(head);
@@ -746,7 +708,7 @@ export function Model_Frames(m, st) {
 // footFrame: the foot moved by f, its toe pitch about its own centre.
 // gait_shared.go:304
 export function Model_footFrame(m, f, name, crouched) {
-  let c = [0, 0, 0];
+  let c = $f64_3(0, 0, 0);
   for (let i = 0, $1 = m.parts?.length ?? 0; i < $1; i++) {
     if (m.parts[i].name === name) {
       const $2 = ModelPart_box(m.parts[i], crouched);
@@ -805,7 +767,7 @@ export function Model_Seeded(m, id) {
     {
       let j = m.parts[i].jitter;
       if (j != null) {
-        jit[i] = [signed(r) * j[0], signed(r) * j[1], signed(r) * j[2]];
+        jit[i] = $f64_3(signed(r) * j[0], signed(r) * j[1], signed(r) * j[2]);
       }
     }
   }
@@ -826,7 +788,7 @@ export function Model_PartsFor(m, st) {
   const $1 = Model_Seeded(m, st.id);
   let vars = $1[0];
   let jit = $1[1];
-  let out = Array.from({ length: 0 }, () => ({ name: "", region: "", hit: null, team: null, c: [0, 0, 0], s: [0, 0, 0], pivot: null, crouch: null, when: null, vary: null, jitter: null, src: 0 }));
+  let out = Array.from({ length: 0 }, () => ({ name: "", region: "", hit: null, team: null, c: new Float64Array(3), s: new Float64Array(3), pivot: null, crouch: null, when: null, vary: null, jitter: null, src: 0 }));
   for (let i = 0, $2 = m.parts?.length ?? 0; i < $2; i++) {
     let p = $clone_ModelPart(m.parts[i]);
     p.src = i;
@@ -850,7 +812,7 @@ export function Model_PartsFor(m, st) {
     }
     let keys = sortedKeys(p.vary);
     let adj = (v0, size) => {
-      let v = v0.slice();
+      let v = $f64c(v0);
       for (let $4 = 0, $5 = keys?.length ?? 0; $4 < $5; $4++) {
         const k$1 = keys[$4];
         let d = $clone_varyBy($get(p.vary, k$1, { c: null, s: null }));
@@ -860,13 +822,13 @@ export function Model_PartsFor(m, st) {
         }
         if (f != null) {
           let x = $get(vars, k$1, 0);
-          v = [v[0] + x * f[0], v[1] + x * f[1], v[2] + x * f[2]];
+          v = $f64_3(v[0] + x * f[0], v[1] + x * f[1], v[2] + x * f[2]);
         }
       }
       {
         let j = jit[i];
         if (!size && j != null) {
-          v = [v[0] + j[0], v[1] + j[1], v[2] + j[2]];
+          v = $f64_3(v[0] + j[0], v[1] + j[1], v[2] + j[2]);
         }
       }
       return v;
@@ -928,15 +890,15 @@ export function zero3(v) {
 // box returns the part's shape for this crouch state (crouch overrides per field).
 // hitbox_shared.go:185
 export function ModelPart_box(p, crouched) {
-  let c = p.c.slice();
-  let s = p.s.slice();
+  let c = $f64c(p.c);
+  let s = $f64c(p.s);
   let pivot = p.pivot;
   if (crouched && p.crouch != null) {
     if (!zero3(p.crouch.c)) {
-      c = p.crouch.c.slice();
+      c = $f64c(p.crouch.c);
     }
     if (!zero3(p.crouch.s)) {
-      s = p.crouch.s.slice();
+      s = $f64c(p.crouch.s);
     }
     if (p.crouch.pivot != null) {
       pivot = p.crouch.pivot;
@@ -982,7 +944,7 @@ export function PoseAim(st) {
       return PoseAim$r;
     }
   }
-  let d = sim.QRot([st.q[0], -st.q[1], -st.q[2], -st.q[3]], [-(sy * cp), sp, -(cy * cp)]);
+  let d = sim.QRot($f64_4(st.q[0], -st.q[1], -st.q[2], -st.q[3]), $f64_3(-(sy * cp), sp, -(cy * cp)));
   let h = Math.sqrt(d[0] * d[0] + d[2] * d[2]);
   if (h < 1e-9) {
     if (d[1] < 0) {
@@ -1031,15 +993,15 @@ export function PoseAim(st) {
 // group the part's gait frame (nil: none).
 // hitbox_shared.go:247
 export function toPartFrame(v0, point, st, group, pivot) {
-  let v = v0.slice();
+  let v = $f64c(v0);
   if (point) {
-    v = [v[0] - st.pos[0], v[1] - st.pos[1], v[2] - st.pos[2]];
+    v = $f64_3(v[0] - st.pos[0], v[1] - st.pos[1], v[2] - st.pos[2]);
   }
   if (st.grav !== 0 /* sim.GravDown */) {
     v = sim.ToFrame(st.grav, v);
   }
   if (seatedIn(st.q)) {
-    v = sim.QRot([st.q[0], -st.q[1], -st.q[2], -st.q[3]], v);
+    v = sim.QRot($f64_4(st.q[0], -st.q[1], -st.q[2], -st.q[3]), v);
   }
   const $1 = PoseAim(st);
   let cy = $1[0];
@@ -1048,7 +1010,7 @@ export function toPartFrame(v0, point, st, group, pivot) {
   let sp = $1[3];
   let c = cy;
   let s = sy;
-  v = [c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]];
+  v = $f64_3(c * v[0] - s * v[2], v[1], s * v[0] + c * v[2]);
   if (group != null) {
     if (point) {
       v = xInvPoint(group, v);
@@ -1058,11 +1020,11 @@ export function toPartFrame(v0, point, st, group, pivot) {
   }
   if (pivot != null) {
     if (point) {
-      v = [v[0] - pivot[0], v[1] - pivot[1], v[2] - pivot[2]];
+      v = $f64_3(v[0] - pivot[0], v[1] - pivot[1], v[2] - pivot[2]);
     }
     let c$1 = cp;
     let s$1 = sp;
-    v = [v[0], c$1 * v[1] + s$1 * v[2], -s$1 * v[1] + c$1 * v[2]];
+    v = $f64_3(v[0], c$1 * v[1] + s$1 * v[2], -s$1 * v[1] + c$1 * v[2]);
   }
   return v;
 }
@@ -1090,8 +1052,8 @@ export function RayModel(m, st, o, d) {
     }
     let lo = toPartFrame(o, true, st, group, pivot);
     let ld = toPartFrame(d, false, st, group, pivot);
-    let mn = [c[0] - s[0] / 2, c[1] - s[1] / 2, c[2] - s[2] / 2];
-    let mx = [c[0] + s[0] / 2, c[1] + s[1] / 2, c[2] + s[2] / 2];
+    let mn = $f64_3(c[0] - s[0] / 2, c[1] - s[1] / 2, c[2] - s[2] / 2);
+    let mx = $f64_3(c[0] + s[0] / 2, c[1] + s[1] / 2, c[2] + s[2] / 2);
     {
       let t = rayAABB(lo, ld, mn, mx);
       if (t >= 0 && t < bestT) {
@@ -1152,14 +1114,14 @@ export function rayAABB(o, d, mn, mx) {
 // segPointDist is the distance from c to the segment a-b.
 // hitbox_shared.go:334
 export function segPointDist(a, b, c) {
-  let ab = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-  let ac = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  let ab = $f64_3(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+  let ac = $f64_3(c[0] - a[0], c[1] - a[1], c[2] - a[2]);
   let ll = ab[0] * ab[0] + ab[1] * ab[1] + ab[2] * ab[2];
   let t = 0;
   if (ll > 0) {
     t = Math.max(0, Math.min(1, (ac[0] * ab[0] + ac[1] * ab[1] + ac[2] * ab[2]) / ll));
   }
-  let p = [a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t];
+  let p = $f64_3(a[0] + ab[0] * t, a[1] + ab[1] * t, a[2] + ab[2] * t);
   let dx = c[0] - p[0];
   let dy = c[1] - p[1];
   let dz = c[2] - p[2];
@@ -1198,22 +1160,22 @@ export function RecoilIndex(idx, lastShot, tick, interval, recoveryTime) {
 // recoil_shared.go:71
 export function RecoilOffset(pattern, idx) {
   if ((pattern?.length ?? 0) === 0 || idx <= 0) {
-    return [0, 0];
+    return $f64_2(0, 0);
   }
-  let prev = [0, 0, 0];
+  let prev = $f64_3(0, 0, 0);
   for (let $1 = 0, $2 = pattern?.length ?? 0; $1 < $2; $1++) {
     const k = pattern[$1];
     if (idx <= k[0]) {
       let span = k[0] - prev[0];
       if (span <= 0) {
-        return [k[1], k[2]];
+        return $f64_2(k[1], k[2]);
       }
       let f = (idx - prev[0]) / span;
-      return [prev[1] + (k[1] - prev[1]) * f, prev[2] + (k[2] - prev[2]) * f];
+      return $f64_2(prev[1] + (k[1] - prev[1]) * f, prev[2] + (k[2] - prev[2]) * f);
     }
-    prev = k.slice();
+    prev = $f64c(k);
   }
-  return [prev[1], prev[2]];
+  return $f64_2(prev[1], prev[2]);
 }
 
 // recoilAngles turns an offset into the shot's [yaw, pitch]: up raises the
@@ -1251,11 +1213,11 @@ export function SpreadSeed(playerID, seq) {
 // recoil_shared.go:112
 export function ShotAngles(yaw, pitch, spread, seed, pellets) {
   let r = rng.New(seed);
-  let out = Array.from({ length: Math.max(1, pellets) }, () => [0, 0]);
+  let out = Array.from({ length: Math.max(1, pellets) }, () => new Float64Array(2));
   for (let i = 0, $1 = out?.length ?? 0; i < $1; i++) {
     let dy = (rng.Rand_Float(r) - 0.5) * spread;
     let dp = (rng.Rand_Float(r) - 0.5) * spread;
-    out[i] = [yaw + dy, pitch + dp];
+    out[i] = $f64_2(yaw + dy, pitch + dp);
   }
   return out;
 }
@@ -1309,7 +1271,7 @@ export function SeatWorld(b, seat) {
   let x = $2[0];
   let y = $2[1];
   let z = $2[2];
-  return [b.pos[0] - hz * x - hx * z, b.pos[1] + y, b.pos[2] + hx * x - hz * z];
+  return $f64_3(b.pos[0] - hz * x - hx * z, b.pos[1] + y, b.pos[2] + hx * x - hz * z);
 }
 
 // RideStep is one command (move axes f, r) of a rider in seat i of boat b
@@ -1321,7 +1283,7 @@ export function RideStep(w, b, s, f, r, seat, dt) {
     sim.World_StepBoat(w, b, { f: f, r: r }, dt);
   }
   s.pos = SeatWorld(b, seat);
-  s.vel = b.vel.slice();
+  s.vel = $f64c(b.vel);
   s.onGround = true;
   s.crouched = true;
   s.h = 1.2 /* sim.HCrouch */;
@@ -1364,8 +1326,8 @@ export function RideGetUp(bt, s, seat, b, prevB, boots, d) {
   let x = $1[0];
   $1[1];
   let z = $1[2];
-  d.pos = [x, 0.1 /* sim.DeckTop */, z];
-  d.vel = [0, 0, 0];
+  d.pos = $f64_3(x, 0.1 /* sim.DeckTop */, z);
+  d.vel = $f64_3(0, 0, 0);
   s.onGround = true;
   if ((press & BtnJump) !== 0) {
     d.vel[1] = 7.2 /* sim.JumpSpeed */;
@@ -1390,7 +1352,7 @@ export function DeckCarry(b, s, d) {
 // ride_shared.go:110
 export function RideLeave(b, s, hop) {
   s.pos[1] += 0.05;
-  s.vel = b.vel.slice();
+  s.vel = $f64c(b.vel);
   s.onGround = false;
   if (hop) {
     s.vel[1] = 7.2 /* sim.JumpSpeed */;
@@ -1558,8 +1520,8 @@ export function shellBox(b, lo, hi) {
 // MapBounds is the box around every one of boxes.
 // wallbang_shared.go:89
 export function MapBounds(boxes) {
-  let lo = [Infinity, Infinity, Infinity];
-  let hi = [-Infinity, -Infinity, -Infinity];
+  let lo = $f64_3(Infinity, Infinity, Infinity);
+  let hi = $f64_3(-Infinity, -Infinity, -Infinity);
   for (let i = 0, $1 = boxes?.length ?? 0; i < $1; i++) {
     for (let a = 0; a < 3; a++) {
       lo[a] = Math.min(lo[a], boxes[i].min[a]);
@@ -2069,18 +2031,10 @@ export function NadeLaunch(eye, yaw, pitch, strength, vel) {
   let cy = detmath.Cos(yaw);
   let sp = detmath.Sin(th);
   let sy = detmath.Sin(yaw);
-  let d = [-(sy * cp), sp, -(cy * cp)];
+  let d = $f64_3(-(sy * cp), sp, -(cy * cp));
   let speed = NadeSpeed * (0.3 + 0.7 * strength);
-  let o = [
-    eye[0] + d[0] * nadeAhead,
-    eye[1] + d[1] * nadeAhead - (1 - strength) * nadeLobDrop,
-    eye[2] + d[2] * nadeAhead,
-  ];
-  let v = [
-    d[0] * speed + vel[0] * nadeVelK,
-    d[1] * speed + vel[1] * nadeVelK,
-    d[2] * speed + vel[2] * nadeVelK,
-  ];
+  let o = $f64_3(eye[0] + d[0] * nadeAhead, eye[1] + d[1] * nadeAhead - (1 - strength) * nadeLobDrop, eye[2] + d[2] * nadeAhead);
+  let v = $f64_3(d[0] * speed + vel[0] * nadeVelK, d[1] * speed + vel[1] * nadeVelK, d[2] * speed + vel[2] * nadeVelK);
   {
     const $1 = o;
     const $2 = v;
@@ -2153,7 +2107,7 @@ export function AimedItemG(g, eye, yaw, pitch, items) {
   if (g === 0 /* sim.GravDown */) {
     return AimedItem(eye, yaw, pitch, items);
   }
-  let at = Array.from({ length: items?.length ?? 0 }, () => [0, 0, 0]);
+  let at = Array.from({ length: items?.length ?? 0 }, () => new Float64Array(3));
   for (let i = 0, $1 = items?.length ?? 0; i < $1; i++) {
     at[i] = sim.ToFrame(g, items[i]);
   }
@@ -2350,13 +2304,13 @@ export function ModelPart_fromJSON(v) {
     region: v.region ?? "",
     hit: v.hit ?? null,
     team: teamSet_fromJSON(v.team),
-    c: v.c ?? [0, 0, 0],
-    s: v.s ?? [0, 0, 0],
-    pivot: v.pivot == null ? null : v.pivot ?? [0, 0, 0],
+    c: $f64(v.c, 3),
+    s: $f64(v.s, 3),
+    pivot: v.pivot == null ? null : $f64(v.pivot, 3),
     crouch: v.crouch == null ? null : partShape_fromJSON(v.crouch),
     when: v.when ?? null,
     vary: v.vary == null ? null : Object.fromEntries(Object.entries(v.vary).map(([k, e]) => [k, varyBy_fromJSON(e)])),
-    jitter: v.jitter == null ? null : v.jitter ?? [0, 0, 0],
+    jitter: v.jitter == null ? null : $f64(v.jitter, 3),
     src: 0,
   };
 }
@@ -2367,7 +2321,7 @@ export function ModelVar_fromJSON(v) {
   return {
     name: v.name ?? "",
     int: v.int == null ? null : v.int ?? [0, 0],
-    range: v.range == null ? null : v.range ?? [0, 0],
+    range: v.range == null ? null : $f64(v.range, 2),
   };
 }
 
@@ -2375,7 +2329,7 @@ export function ModelVar_fromJSON(v) {
 export function Recoil_fromJSON(v) {
   v ??= {};
   return {
-    pattern: v.pattern ?? null,
+    pattern: v.pattern == null ? null : v.pattern.map((e) => $f64(e, 3)),
     recoveryTime: v.recoveryTime ?? 0,
     recoveryTimeCrouch: v.recoveryTimeCrouch ?? 0,
   };
@@ -2452,9 +2406,9 @@ export function Weapon_fromJSON(v) {
 export function partShape_fromJSON(v) {
   v ??= {};
   return {
-    c: v.c ?? [0, 0, 0],
-    s: v.s ?? [0, 0, 0],
-    pivot: v.pivot == null ? null : v.pivot ?? [0, 0, 0],
+    c: $f64(v.c, 3),
+    s: $f64(v.s, 3),
+    pivot: v.pivot == null ? null : $f64(v.pivot, 3),
   };
 }
 
@@ -2462,8 +2416,8 @@ export function partShape_fromJSON(v) {
 export function varyBy_fromJSON(v) {
   v ??= {};
   return {
-    c: v.c == null ? null : v.c ?? [0, 0, 0],
-    s: v.s == null ? null : v.s ?? [0, 0, 0],
+    c: v.c == null ? null : $f64(v.c, 3),
+    s: v.s == null ? null : $f64(v.s, 3),
   };
 }
 
@@ -2479,11 +2433,11 @@ export function GrenadeSpec_fromJSON(v) {
 }
 
 function $clone_Box(v) {
-  return { min: v.min.slice(), max: v.max.slice(), kind: v.kind, ramp: v.ramp };
+  return { min: $f64c(v.min), max: $f64c(v.max), kind: v.kind, ramp: v.ramp };
 }
 
 function $clone_ModelPart(v) {
-  return { name: v.name, region: v.region, hit: v.hit, team: v.team, c: v.c.slice(), s: v.s.slice(), pivot: v.pivot, crouch: v.crouch, when: v.when, vary: v.vary, jitter: v.jitter, src: v.src };
+  return { name: v.name, region: v.region, hit: v.hit, team: v.team, c: $f64c(v.c), s: $f64c(v.s), pivot: v.pivot, crouch: v.crouch, when: v.when, vary: v.vary, jitter: v.jitter, src: v.src };
 }
 
 function $clone_Spread(v) {
@@ -2495,11 +2449,11 @@ function $clone_WallPass(v) {
 }
 
 function $clone_Xform(v) {
-  return { r: v.r.slice(), t: v.t.slice() };
+  return { r: $f64c(v.r), t: $f64c(v.t) };
 }
 
 function $clone_partShape(v) {
-  return { c: v.c.slice(), s: v.s.slice(), pivot: v.pivot };
+  return { c: $f64c(v.c), s: $f64c(v.s), pivot: v.pivot };
 }
 
 function $clone_varyBy(v) {
@@ -2510,5 +2464,11 @@ function $clone_wallBox(v) {
   return { in: v.in, out: v.out, ax: v.ax, i: v.i };
 }
 
+function $f64(v, n) { const o = new Float64Array(n); if (v != null) o.set(v); return o; } // a [N]float64 from JSON (an array, or one already typed)
+function $f64_2(a0, a1) { const o = new Float64Array(2); o[0] = a0; o[1] = a1; return o; }
+function $f64_3(a0, a1, a2) { const o = new Float64Array(3); o[0] = a0; o[1] = a1; o[2] = a2; return o; }
+function $f64_4(a0, a1, a2, a3) { const o = new Float64Array(4); o[0] = a0; o[1] = a1; o[2] = a2; o[3] = a3; return o; }
+function $f64_9(a0, a1, a2, a3, a4, a5, a6, a7, a8) { const o = new Float64Array(9); o[0] = a0; o[1] = a1; o[2] = a2; o[3] = a3; o[4] = a4; o[5] = a5; o[6] = a6; o[7] = a7; o[8] = a8; return o; }
+function $f64c(v) { const o = new Float64Array(v.length); for (let i = 0; i < v.length; i++) o[i] = v[i]; return o; } // a [N]float64's copy (cheaper than .slice() in V8)
 function $get(m, k, z) { return m != null && Object.hasOwn(m, k) ? m[k] : z; }
 function $get2(m, k, z) { return m != null && Object.hasOwn(m, k) ? [m[k], true] : [z, false]; }

@@ -181,12 +181,12 @@ test("belt spread: the heavy gets less accurate as the belt empties", () => {
 
 test("recoil: keyframes interpolate, the last is held, nothing before the first shot", () => {
   const p = [[1, 0.01, 0], [3, 0.03, -0.02]];
-  assert.deepEqual(recoilOffset(p, 0), [0, 0]);
-  assert.deepEqual(recoilOffset(p, 0.5), [0.005, 0]);
+  assert.deepEqual(Array.from(recoilOffset(p, 0)), [0, 0]);
+  assert.deepEqual(Array.from(recoilOffset(p, 0.5)), [0.005, 0]);
   const mid = recoilOffset(p, 2);
   assert.ok(Math.abs(mid[0] - 0.02) < 1e-12 && Math.abs(mid[1] + 0.01) < 1e-12, String(mid));
-  assert.deepEqual(recoilOffset(p, 9), [0.03, -0.02]);
-  assert.deepEqual(recoilOffset([], 4), [0, 0]);
+  assert.deepEqual(Array.from(recoilOffset(p, 9)), [0.03, -0.02]);
+  assert.deepEqual(Array.from(recoilOffset([], 4)), [0, 0]);
   // recovery starts one interval after the shot and falls to 10% every
   // recoveryTime seconds (0.2 s = 20 ticks), a remainder below 0.01 snaps to 0
   assert.equal(recoilIndex(5, 100, 110, 10, 0.2), 5);
@@ -195,8 +195,8 @@ test("recoil: keyframes interpolate, the last is held, nothing before the first 
   assert.equal(recoilIndex(5, 100, 170, 10, 0.2), 0);
   assert.equal(recoilIndex(5, 100, 111, 10, 0), 0);
   // up raises the pitch, right turns right (yaw down), pitch clamped
-  assert.deepEqual(recoilAngles(1, 0.2, [0.1, 0.05], 2), [0.9, 0.4]);
-  assert.deepEqual(recoilAngles(0, 1.55, [0.1, 0], 1), [0, 1.6]);
+  assert.deepEqual(Array.from(recoilAngles(1, 0.2, [0.1, 0.05], 2)), [0.9, 0.4]);
+  assert.deepEqual(Array.from(recoilAngles(0, 1.55, [0.1, 0], 1)), [0, 1.6]);
 });
 
 test("recoil: the view punch is half the offset, recovers, and a weapon switch starts a fresh spray", () => {
@@ -209,7 +209,7 @@ test("recoil: the view punch is half the offset, recovers, and a weapon switch s
   const off = recoilOffset(prompt.recoil.pattern, 5);
   const vp = a.viewPunch(a.tickN, 1);
   assert.ok(Math.abs(vp[0] - off[0] / 2) < 1e-12 && Math.abs(vp[1] - off[1] / 2) < 1e-12, String(vp));
-  assert.deepEqual(a.viewPunch(a.tickN, 0), [0, 0]);
+  assert.deepEqual(Array.from(a.viewPunch(a.tickN, 0)), [0, 0]);
   assert.ok(a.viewPunch(a.tickN + 300, 1)[0] === 0, "recovered after 3 s");
   assert.deepEqual(a.wstate().ri, 5);
   a.takeCmd(); a.tick(0.01, false, still, () => {}, false, { w: "sidearm" });

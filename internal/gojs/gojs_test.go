@@ -85,11 +85,13 @@ func TestSampleAgrees(t *testing.T) {
 		"run": sample.Run(), "mulberry": sample.Mulberry(12345, 50), "sized": sample.Sized(),
 		"collections": sample.Collections(), "describe": sample.Describe(kit),
 		"zeros": sample.Zeros(kit), "zerosBare": sample.Zeros(bare), "multi": sample.Multi(),
+		"vectors": sample.Vectors(), "typed": {1, 1, 1, 1}, // a Vec a Float64Array (made, from JSON, zero); a []float64 a plain array
 	}
 	src := `import * as s from "./sample.mjs";
 process.stdout.write(JSON.stringify({ run: s.Run(), mulberry: s.Mulberry(12345, 50), sized: s.Sized(),
   collections: s.Collections(), describe: s.Describe(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))),
-  zeros: s.Zeros(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))), zerosBare: s.Zeros(s.Kit_fromJSON({ cur: "p" })), multi: s.Multi() }));`
+  zeros: s.Zeros(s.Kit_fromJSON(JSON.parse(` + "`" + doc + "`" + `))), zerosBare: s.Zeros(s.Kit_fromJSON({ cur: "p" })), multi: s.Multi(), vectors: s.Vectors(),
+  typed: [s.NewVec() instanceof Float64Array, s.Kit_fromJSON({ pos: [1, 2, 3] }).pos instanceof Float64Array, s.Kit_fromJSON({}).pos instanceof Float64Array, Array.isArray(s.Vectors())].map(Number) }));`
 	var got map[string][]float64
 	if err := json.Unmarshal(runNode(t, dir, src, nil), &got); err != nil {
 		t.Fatal(err)

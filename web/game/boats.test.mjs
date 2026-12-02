@@ -37,9 +37,9 @@ test("the boat model: boxes about its size, the bow lifting with speed", () => {
 test("adoptRide takes the seat, the boat's exact state and where we stand on its deck from the self-snapshot; on foot clears them", () => {
   const me = {};
   adoptRide(me, { ride: 1, seat: 0, rb: { p: [1, 2, 3], v: [0, 0, -1], y: 0.5, yv: 0.1 } });
-  assert.deepEqual(me, { ride: 1, seat: 0, boat: { pos: [1, 2, 3], vel: [0, 0, -1], yaw: 0.5, yawVel: 0.1, driven: false }, deck: null });
+  assert.deepEqual(me, { ride: 1, seat: 0, boat: { pos: Float64Array.of(1, 2, 3), vel: Float64Array.of(0, 0, -1), yaw: 0.5, yawVel: 0.1, driven: false }, deck: null }); // (sim vectors: Float64Arrays)
   adoptRide(me, { ride: 1, seat: SeatDeck, rb: { p: [1, 2, 3], v: [0, 0, -1], y: 0.5, yv: 0.1, rd: true }, dk: { p: [0.2, 0.1, -1], v: [0, 0, 0] } });
-  assert.deepEqual([me.seat, me.boat.driven, me.deck], [SeatDeck, true, { pos: [0.2, 0.1, -1], vel: [0, 0, 0] }]);
+  assert.deepEqual([me.seat, me.boat.driven, me.deck], [SeatDeck, true, { pos: Float64Array.of(0.2, 0.1, -1), vel: Float64Array.of(0, 0, 0) }]);
   adoptRide(me, { ride: 1, seat: SeatDeck, rb: { p: [1, 2, 3], v: [0, 0, 0], y: 0, yv: 0 } }); // (never: the deck comes with the seat)
   assert.equal(me.ride, 0);
   adoptRide(me, {});
@@ -62,7 +62,7 @@ test("a driver's replay steers the boat with the pending commands (as the server
   pr.push({ seq: 51, f: 0, r: 0, b: BTN.USE, yaw: 0, pitch: 0, speed: 1 });
   pr.reconcile(me, { ack: 50, p: [...me.pos], v: [...me.boat.vel], g: true, c: true, ride: 1, seat: 0, rb: { p: [...me.boat.pos], v: [...me.boat.vel], y: me.boat.yaw, yv: me.boat.yawVel } }, 0.01, { watch: false });
   assert.deepEqual([me.ride, me.seat], [1, SeatDeck], "up: standing on the deck");
-  assert.deepEqual(me.deck.pos, [0, DeckTop, SeatLocal(0)[2]]);
+  assert.deepEqual(Array.from(me.deck.pos), [0, DeckTop, SeatLocal(0)[2]]);
   assert.equal(me.onGround, true);
 });
 
@@ -110,7 +110,7 @@ test("moveCmd on the deck: a boat nobody drives drifts on under us (as the serve
     const me = newBody([0, 0, 0]);
     Object.assign(me, { ride: 1, seat: SeatDeck, onGround: true, boat: { pos: [0, -0.6, -15], vel: [0, 0, -5], yaw: 0, yawVel: 0, driven }, deck: { pos: [0, DeckTop, 0], vel: [0, 0, 0] } });
     for (let n = 1; n <= 10; n++) moveCmd(phys, me, { seq: n, f: 0, r: 0, b: 0, yaw: 0, pitch: 0 }, { f: 0, r: 0, speed: 1 }, 0, 0.01);
-    assert.deepEqual(me.deck.pos, [0, DeckTop, 0]);
+    assert.deepEqual(Array.from(me.deck.pos), [0, DeckTop, 0]);
     if (driven) assert.equal(me.boat.pos[2], -15);
     else assert.ok(me.boat.pos[2] < -15.4 && me.boat.vel[2] > -5, "drifted, slowing");
     assert.deepEqual(me.pos, DeckWorld(me.boat, me.deck.pos));
