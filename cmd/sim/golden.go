@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -38,6 +39,12 @@ func goldenCheck(name, out string, log *log.Logger) error {
 			continue
 		}
 		frac, err := pixelDiff(p, g)
+		if errors.Is(err, errShotSize) {
+			// -pixel-scale or the viewport changed: nothing to compare until the
+			// baseline has this size (the next run's).
+			log.Printf("   %s: %v (baseline reset)", filepath.Base(p), err)
+			continue
+		}
 		if err != nil {
 			return err
 		}
@@ -66,6 +73,9 @@ var (
 	goldenMu    sync.Mutex
 )
 
+// errShotSize: a shot and its golden image differ in size.
+var errShotSize = errors.New("another size than the golden image")
+
 func pixelDiff(a, b string) (float64, error) {
 	ia, err := readPNG(a)
 	if err != nil {
@@ -76,7 +86,7 @@ func pixelDiff(a, b string) (float64, error) {
 		return 0, err
 	}
 	if ia.Bounds() != ib.Bounds() {
-		return 1, nil
+		return 0, fmt.Errorf("%w: %v, golden %v", errShotSize, ia.Bounds().Size(), ib.Bounds().Size())
 	}
 	r := ia.Bounds()
 	diff := 0

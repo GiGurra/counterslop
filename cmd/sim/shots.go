@@ -1,0 +1,86 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+)
+
+// The nightly's shots (-shots visual, -pixel-scale): under SwiftShader on a
+// 4-core runner one frame of a map costs ~1-5 s, and a snapshot is a frame,
+// so drawing every scenario's shots at full size was ~80% of the nightly's
+// sim time (tk_45809c54). The scenarios whose subject is how something looks
+// keep their shots (the golden diff covers them); the ones that assert state
+// only write the JSON, as the gate does. Lum checks draw either way.
+
+// visualList: sim/nightly-shots.json, the scenarios that look at something
+// without a lum check, draw step or renderer of their own (maps, shadows, HUD
+// layouts): they keep their shots under -shots visual.
+type visualList struct {
+	Why       string   `json:"why"`
+	Scenarios []string `json:"scenarios"`
+}
+
+func loadVisualList(dir string) (map[string]bool, error) {
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(dir), "nightly-shots.json"))
+	if err != nil {
+		return nil, err
+	}
+	var l visualList
+	if err := json.Unmarshal(b, &l); err != nil {
+		return nil, fmt.Errorf("nightly-shots.json: %w", err)
+	}
+	m := map[string]bool{}
+	for _, n := range l.Scenarios {
+		if _, err := os.Stat(filepath.Join(dir, n+".json")); err != nil {
+			return nil, fmt.Errorf("nightly-shots.json lists %s: no such scenario", n)
+		}
+		m[n] = true
+	}
+	return m, nil
+}
+
+// hasLum: a snapshot of the scenario checks the picture's brightness.
+func hasLum(sc *Scenario) bool {
+	for _, st := range sc.Steps {
+		if st.Lum != nil || len(st.Lums) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// visualScenario: the scenario asserts or looks at pictures: a lum check, a
+// drawn frame's gfx stats, a renderer of its own (WebGPU, the ray tracer, the
+// default), or listed in sim/nightly-shots.json.
+func visualScenario(name string, sc *Scenario, listed map[string]bool) bool {
+	if listed[name] || sc.Renderer != "" || hasLum(sc) {
+		return true
+	}
+	for _, st := range sc.Steps {
+		if st.Draw {
+			return true
+		}
+	}
+	return false
+}
+
+// shotsFor: whether the scenario's snapshots draw and write a PNG (-no-shots,
+// -shots).
+func shotsFor(name string, sc *Scenario, mode string, listed map[string]bool) bool {
+	if *noShots {
+		return false
+	}
+	return mode != "visual" || visualScenario(name, sc, listed)
+}
+
+// pixelScaleFor: the device pixel ratio the scenario's pages get. -pixel-scale
+// below 1 draws fewer pixels (SwiftShader's cost goes with them); a scenario
+// with a lum check keeps 1, so its brightness bounds see what the gate sees.
+func pixelScaleFor(sc *Scenario, scale float64) float64 {
+	if scale <= 0 || hasLum(sc) {
+		return 1
+	}
+	return scale
+}

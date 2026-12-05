@@ -1,0 +1,93 @@
+package main
+
+import (
+	"errors"
+	"image"
+	"image/png"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestVisualScenario(t *testing.T) {
+	listed := map[string]bool{"map-de_slop": true}
+	for _, c := range []struct {
+		name string
+		sc   Scenario
+		want bool
+	}{
+		{"console-help", Scenario{Steps: []Step{{Snapshot: "x"}}}, false},
+		{"map-de_slop", Scenario{Steps: []Step{{Snapshot: "x"}}}, true},
+		{"lum", Scenario{Steps: []Step{{Snapshot: "x", Lum: &lumCheck{}}}}, true},
+		{"lums", Scenario{Steps: []Step{{Snapshot: "x", Lums: []lumCheck{{}}}}}, true},
+		{"draw", Scenario{Steps: []Step{{Draw: true}}}, true},
+		{"webgpu", Scenario{Renderer: "webgpu"}, true},
+	} {
+		if got := visualScenario(c.name, &c.sc, listed); got != c.want {
+			t.Errorf("%s: visual %v, want %v", c.name, got, c.want)
+		}
+		if got := shotsFor(c.name, &c.sc, "visual", listed); got != c.want {
+			t.Errorf("%s: -shots visual draws %v, want %v", c.name, got, c.want)
+		}
+		if !shotsFor(c.name, &c.sc, "all", listed) {
+			t.Errorf("%s: -shots all must draw", c.name)
+		}
+	}
+}
+
+func TestPixelScaleFor(t *testing.T) {
+	plain := &Scenario{Steps: []Step{{Snapshot: "x"}}}
+	lum := &Scenario{Steps: []Step{{Snapshot: "x", Lum: &lumCheck{}}}}
+	if got := pixelScaleFor(plain, 0.5); got != 0.5 {
+		t.Errorf("plain at 0.5: %v", got)
+	}
+	if got := pixelScaleFor(lum, 0.5); got != 1 {
+		t.Errorf("a lum check keeps 1, got %v", got)
+	}
+	if got := pixelScaleFor(plain, 0); got != 1 {
+		t.Errorf("scale 0 is 1, got %v", got)
+	}
+	p := &page{scale: 0.5}
+	if got := p.metrics(1280, 720)["deviceScaleFactor"]; got != 0.5 {
+		t.Errorf("metrics deviceScaleFactor %v, want 0.5", got)
+	}
+	if got := (&page{}).metrics(1280, 720)["deviceScaleFactor"]; got != 1.0 {
+		t.Errorf("default deviceScaleFactor %v, want 1", got)
+	}
+}
+
+// TestNightlyShotsList: sim/nightly-shots.json names only scenarios that exist.
+func TestNightlyShotsList(t *testing.T) {
+	l, err := loadVisualList("../../sim/scenarios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(l) == 0 {
+		t.Fatal("empty list")
+	}
+}
+
+// TestPixelDiffSize: a shot at another size than its golden image (the
+// nightly's -pixel-scale changed) is errShotSize, not a 100% difference.
+func TestPixelDiffSize(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name string, w, h int) string {
+		p := filepath.Join(dir, name)
+		f, err := os.Create(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	a, b, c := write("a.png", 4, 2), write("b.png", 8, 4), write("c.png", 4, 2)
+	if _, err := pixelDiff(a, b); !errors.Is(err, errShotSize) {
+		t.Errorf("sizes 4x2 vs 8x4: err %v, want errShotSize", err)
+	}
+	if frac, err := pixelDiff(a, c); err != nil || frac != 0 {
+		t.Errorf("same size, same pixels: %v %v", frac, err)
+	}
+}

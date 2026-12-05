@@ -219,12 +219,21 @@ jobs:
       # rebalance by themselves. Main's runs are serialised and only a main
       # push's ci job saves, so every shard of a run restores the same file (the
       # ci job checks each scenario ran in exactly one shard). Each shard logs
-      # its split and where its timings came from.
+      # its split and where its timings came from. The nightly's are its own
+      # (sim-timings-full.json, the ci job's last step): the path is part of a
+      # cache entry's version, so it is restored under the name it was saved by.
       - uses: actions/cache/restore@v4
+        if: inputs.scope != 'full'
         with:
           path: sim-timings.json
-          key: sim-timings-${{ inputs.scope == 'full' && 'full' || 'gate' }}-${{ github.run_id }}
-          restore-keys: sim-timings-${{ inputs.scope == 'full' && 'full' || 'gate' }}-
+          key: sim-timings-gate-${{ github.run_id }}
+          restore-keys: sim-timings-gate-
+      - uses: actions/cache/restore@v4
+        if: inputs.scope == 'full'
+        with:
+          path: sim-timings-full.json
+          key: sim-timings-full-${{ github.run_id }}
+          restore-keys: sim-timings-full-
       - name: sim smoke
         if: inputs.scope != 'full'
         env:
@@ -271,7 +280,7 @@ jobs:
         if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings.json -net-codec json -perf-frames 4 -serial-weight 3.3 -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 4 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -diff -diff-advisory -golden baseline
       # full's last shard: the long timing-sensitive scenarios with every page's CPU
       # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
       - name: long scenarios, CPU throttled 6x
@@ -369,30 +378,32 @@ jobs:
       # gate's): whatever its json shards timed, even shards a timeout cut short
       # (cmd/sim writes each scenario's time as it ends), so the next nightly's
       # split learns from this one. No completeness check: a cut shard ran part.
+      # Any branch: a nightly run on a trial branch learns into that branch's
+      # cache (GitHub scopes caches by branch; main reads only main's).
       - uses: actions/setup-go@v5
-        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        if: always() && inputs.scope == 'full'
         with:
           go-version-file: go.mod
       - uses: actions/cache/restore@v4
-        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        if: always() && inputs.scope == 'full'
         with:
           path: sim-timings-full.json
           key: sim-timings-full-${{ github.run_id }}
           restore-keys: sim-timings-full-
       - uses: actions/download-artifact@v4
-        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        if: always() && inputs.scope == 'full'
         with:
           pattern: snapshots-nightly-[0-9]*
           path: nightly
       - name: nightly sim timings for the next nightly's split
-        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main'
+        if: always() && inputs.scope == 'full'
         run: |
           prev=; [ -f sim-timings-full.json ] && prev="-timings-cache sim-timings-full.json"
           ls nightly/*/snapshots/timings.json >/dev/null 2>&1 || { echo "no nightly timings"; exit 0; }
           go run ./cmd/sim -timings-merge sim-timings-next.json $prev nightly/*/snapshots/timings.json
           mv sim-timings-next.json sim-timings-full.json
       - uses: actions/cache/save@v4
-        if: always() && inputs.scope == 'full' && github.ref == 'refs/heads/main' && hashFiles('sim-timings-full.json') != ''
+        if: always() && inputs.scope == 'full' && hashFiles('sim-timings-full.json') != ''
         with:
           path: sim-timings-full.json
           key: sim-timings-full-${{ github.run_id }}-${{ github.run_attempt }}

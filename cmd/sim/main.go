@@ -184,6 +184,9 @@ const noGLJS = "window.__csNoGL = true;"
 //go:embed vclock.js
 var vclockJS string
 
+// visualShots: sim/nightly-shots.json's scenarios, under -shots visual (shots.go).
+var visualShots map[string]bool
+
 var (
 	dir      = flag.String("scenarios", "sim/scenarios", "scenario directory")
 	outDir   = flag.String("out", "out/snapshots", "output directory")
@@ -212,6 +215,8 @@ var (
 	caseOut      = flag.String("case-results", "", "with -cases: write this run's results and the live registry (JSON) here, for -cases-merge (a CI shard's part)")
 	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
 	perfFrames   = flag.Int("perf-frames", 0, "the perf benches' short profile (the nightly): every bench/profile call draws at most this many frames, and an expectation of a profile's frame count expects that many (perf.go); 0: as written")
+	shotsMode    = flag.String("shots", "all", "which scenarios' snapshots draw a PNG: all, or visual (the nightly: those with a lum check, a draw step, a renderer of their own or listed in sim/nightly-shots.json; the rest write only the JSON, as -no-shots; shots.go)")
+	pixelScale   = flag.Float64("pixel-scale", 1, "the pages' device pixel ratio (the nightly: 0.5, a quarter of the pixels for SwiftShader to draw); a scenario with a lum check keeps 1 (shots.go)")
 	serialWeight = flag.Float64("serial-weight", 1, "with -shard: a realtime or heavy (callTimeout) scenario's seconds weigh this many times in the split: they run one at a time, the lockstep ones -j at a time (the nightly: 3.3, as a WebGPU one's 4.3 over WebGL's)")
 	shardCaps    = flag.String("shard-caps", "", "with -shard i/n: each shard's capacity, comma-separated (default 1 each): a shard of 0.3 gets ~0.3 of a full one's share (CI: the fifth sim shard also runs the throttled set)")
 	timingsCache = flag.String("timings-cache", "", "with -shard: seconds per scenario over sim/timings.json for the split (CI: the latest main run's, from the cache the ci job saves); and the previous timings for -timings-merge")
@@ -225,6 +230,17 @@ func main() {
 	log.SetFlags(0)
 	if *gpuMode != "swiftshader" && *gpuMode != "hw" {
 		log.Fatalf("-gpu %q: want swiftshader or hw", *gpuMode)
+	}
+	switch *shotsMode {
+	case "all":
+	case "visual":
+		l, err := loadVisualList(*dir)
+		if err != nil {
+			log.Fatalf("-shots visual: %v", err)
+		}
+		visualShots = l
+	default:
+		log.Fatalf("-shots %q: want all or visual", *shotsMode)
 	}
 	names, err := scenarioNames()
 	if err != nil {
@@ -588,6 +604,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	if *perfFrames > 0 {
 		shortProfile(sc, *perfFrames)
 	}
+	shots := shotsFor(name, sc, *shotsMode, visualShots)
 	if sc.CallTimeout > 0 {
 		b.callTimeout = time.Duration(sc.CallTimeout) * time.Second // wall: hang guard (callTimeoutReason)
 		defer func() { b.callTimeout = 0 }()
@@ -606,6 +623,7 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	lockstepOn := !sc.Realtime && !*realtime
 	init := pageInitFor(lockstepOn, *cpuThrottle)
 	init.touch = sc.Touch
+	init.scale = pixelScaleFor(sc, *pixelScale)
 	init.scripts = append(init.scripts, pinRenderer(sc.Renderer)...)
 	pages := map[string]*page{}
 	// Lockstep from before the first page boots: a lockstep page's keepalive
@@ -803,10 +821,10 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 				if st.Lum != nil {
 					lums = append([]lumCheck{*st.Lum}, lums...)
 				}
-				if err := snapshot(pages[c], filepath.Join(out, file), base, !*noShots || len(lums) > 0); err != nil {
+				if err := snapshot(pages[c], filepath.Join(out, file), base, shots || len(lums) > 0); err != nil {
 					return fmt.Errorf("snapshot %s: %w", file, err)
 				}
-				if !*noShots || len(lums) > 0 {
+				if shots || len(lums) > 0 {
 					log.Printf("   %s.png", file)
 				}
 				for _, l := range lums {

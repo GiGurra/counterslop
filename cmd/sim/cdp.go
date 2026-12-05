@@ -293,6 +293,7 @@ type page struct {
 	fingers map[int][2]float64 // touch points down (touch.go)
 	mobile  bool               // a phone's page (Scenario.Touch): resize keeps it mobile
 	angle   int                // a phone's screen.orientation.angle for the next resize (Step.Viewport's third); -1: by its shape
+	scale   float64            // the device pixel ratio (pageInit.scale); 0: 1
 }
 
 // dispose closes the tab and its browser context (its storage goes with it).
@@ -305,6 +306,7 @@ type pageInit struct {
 	scripts  []string // Page.addScriptToEvaluateOnNewDocument (lockstep: vclock.js)
 	throttle float64  // Emulation.setCPUThrottlingRate (> 1: that many times slower)
 	touch    bool     // a phone: touch emulation and a mobile viewport (Scenario.Touch)
+	scale    float64  // the device pixel ratio (-pixel-scale; 0: 1)
 }
 
 func (b *browser) newPage(url string, width, height int, init ...pageInit) (*page, error) {
@@ -329,6 +331,9 @@ func (b *browser) newPage(url string, width, height int, init ...pageInit) (*pag
 	p := &page{b: b, session: att.Session, ctx: ctx.ID, angle: -1}
 	for _, in := range init {
 		p.mobile = p.mobile || in.touch
+		if in.scale > 0 {
+			p.scale = in.scale
+		}
 	}
 	type cmd struct {
 		m string
@@ -454,7 +459,11 @@ func (p *page) resize(w, h int) error {
 // screen turns with it: wider than tall is landscape with the phone's top to the
 // left (screen.orientation.angle 90, as most phones turn), else portrait.
 func (p *page) metrics(w, h int) map[string]any {
-	m := map[string]any{"width": w, "height": h, "deviceScaleFactor": 1, "mobile": p.mobile}
+	dpr := 1.0
+	if p.scale > 0 {
+		dpr = p.scale
+	}
+	m := map[string]any{"width": w, "height": h, "deviceScaleFactor": dpr, "mobile": p.mobile}
 	if p.mobile {
 		m["screenOrientation"] = screenOrientation(w, h, p.angle)
 	}
