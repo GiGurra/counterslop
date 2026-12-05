@@ -1,10 +1,16 @@
 {
-  "description": "Frame pacing in real time: a vsync cap ticks on exactly every n-th vsync, unlocked caps are evenly spaced",
+  "description": "Frame pacing in real time: a vsync cap ticks on exactly every n-th vsync, unlocked caps are evenly spaced. Measured at 320x180 (the loop's pacing, not the renderer's cost: a frame must fit the cap's interval on a loaded CI runner, where attract mode's map at full size took 40-70 ms in software), the options shot at 1280x720",
   "realtime": true,
   "clients": [
     "alice"
   ],
   "steps": [
+    {
+      "viewport": [
+        320,
+        180
+      ]
+    },
     {
       "client": "alice",
       "call": "expectPacing",
@@ -94,6 +100,12 @@
         },
         1500,
         {}
+      ]
+    },
+    {
+      "viewport": [
+        1280,
+        720
       ]
     },
     {
