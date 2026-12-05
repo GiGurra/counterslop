@@ -22,14 +22,15 @@ and the action registry over every cases part, `-cases-merge`; locally `make cov
 nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
 `gh workflow run ci.yml -f scope=full`), in under 10 min and the gate's 12 jobs (tk_45809c54): no test or
 test-ai (the gate ran them on that commit), every case on both codecs (3 jobs, json then delta), every scenario
-once on the json codec (sim, in eight shards balanced by the last nightly's measured times,
+once on the json codec except the gate's smoke set, which every commit runs (`-except`; sim, in eight shards balanced by the last nightly's measured times,
 a realtime or heavy scenario weighed 3.3x as it runs alone: `-serial-weight`), the perf benches' short profile
 (`-perf-frames 2`: every call and expectation, 2 drawn frames a call, a car-weapon storm 28; no perf assert is about time; run a bench without it for real numbers),
 the long timing-sensitive scenarios at 6x CPU in the eighth shard (`make sim-throttled-nightly`: 45-160 s
 each throttled, too slow for the gate), plus a golden-image diff against the previous
 nightly's snapshots. That diff is advisory and goes in the summary. Screenshots cost: under SwiftShader on a
 4-core runner a frame of a map is 1-5 s, so the nightly draws its pages at half the pixels (`-pixel-scale 0.5`;
-lum checks too: their means move by thousandths) and takes PNGs only of the scenarios about looks (`-shots visual`: a lum
+lum checks too: their means move by thousandths), WebGPU and the ray tracer at a quarter (`-gpu-pixel-scale 0.25`),
+and runs the WebGL perf benches in lockstep (`-perf-lockstep`) and takes PNGs only of the scenarios about looks (`-shots visual`: a lum
 check, a draw step, a renderer of its own, or listed in `sim/nightly-shots.json`); the rest write the JSON
 state alone, as the gate does. A shot at another size than its golden image is a baseline reset, not a diff.
 The ray tracer's scenarios that check the same scene and asserts as a WebGPU one are left out of the nightly

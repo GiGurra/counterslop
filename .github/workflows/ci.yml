@@ -277,13 +277,16 @@ jobs:
       # expectation, 2 frames a call, a storm 28); -serial-weight: a realtime or heavy
       # scenario runs alone, so it weighs its whole seconds against the lockstep
       # ones' -j 4; -shots visual, -pixel-scale 0.5: PNGs only of the scenarios
-      # about looks, at half the pixels (cmd/sim/shots.go); -skip: the ray tracer's
-      # scenarios that duplicate a WebGPU one (sim/nightly-skip.json).
+      # about looks, at half the pixels, a quarter for WebGPU and the ray tracer
+      # (cmd/sim/shots.go); -skip: the ray tracer's scenarios that duplicate a
+      # WebGPU one (sim/nightly-skip.json); -except: the gate's smoke set (every
+      # commit runs it); -perf-lockstep: the WebGL perf benches on game time
+      # (no perf assert is about time).
       - name: every scenario (shard ${{ matrix.shard }}) + golden diff
         if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -skip sim/nightly-skip.json -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -gpu-pixel-scale 0.25 -perf-lockstep -skip sim/nightly-skip.json -except "$(make -s smoke-list)" -diff -diff-advisory -golden baseline
       # full's last shard: the long timing-sensitive scenarios with every page's CPU
       # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
       - name: long scenarios, CPU throttled 6x

@@ -112,3 +112,40 @@ func TestNightlySkipList(t *testing.T) {
 		t.Errorf("without: %v", got)
 	}
 }
+
+// TestPerfBench: -perf-lockstep picks the realtime WebGL scenarios that bench
+// the renderer, not the other realtime ones or a WebGPU bench.
+func TestPerfBench(t *testing.T) {
+	for _, c := range []struct {
+		sc   Scenario
+		want bool
+	}{
+		{Scenario{Realtime: true, Steps: []Step{{Call: "profile"}}}, true},
+		{Scenario{Realtime: true, Steps: []Step{{Call: "flashBench"}}}, true},
+		{Scenario{Realtime: true, Steps: []Step{{Call: "bench"}}}, false},                        // wall-clock frame times
+		{Scenario{Realtime: true, Steps: []Step{{Call: "profile"}, {Call: "sprayLoad"}}}, false}, // ... in the same scenario
+		{Scenario{Realtime: true, Steps: []Step{{Call: "rideDone"}}}, false},
+		{Scenario{Steps: []Step{{Call: "profile"}}}, false},
+		{Scenario{Realtime: true, Renderer: "webgpu", Steps: []Step{{Call: "profile"}}}, false},
+	} {
+		if got := perfBench(&c.sc); got != c.want {
+			t.Errorf("%+v: perfBench %v, want %v", c.sc, got, c.want)
+		}
+	}
+}
+
+// TestKeepsHalf: keepsHalf names scenarios that exist and have their own renderer.
+func TestKeepsHalf(t *testing.T) {
+	was := *dir
+	defer func() { *dir = was }()
+	*dir = "../../sim/scenarios"
+	for n := range keepsHalf {
+		sc, err := loadScenario(n)
+		if err != nil {
+			t.Fatalf("%s: %v", n, err)
+		}
+		if sc.Renderer == "" {
+			t.Errorf("%s has no renderer of its own: -gpu-pixel-scale never applies", n)
+		}
+	}
+}

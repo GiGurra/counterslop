@@ -48,12 +48,15 @@ func weighScenarios(dir string, names []string, secs map[string]float64) map[str
 // time; callTimeout: heavy; runScenarios' phases), not beside the shard's
 // other lockstep pages.
 func serialScenario(dir, name string) bool {
-	var sc struct {
-		Realtime    bool `json:"realtime"`
-		CallTimeout int  `json:"callTimeout"`
-	}
+	var sc Scenario
 	b, err := os.ReadFile(filepath.Join(dir, name+".json"))
-	return err == nil && json.Unmarshal(b, &sc) == nil && (sc.Realtime || sc.CallTimeout > 0) && !gpuScenario(dir, name)
+	if err != nil || json.Unmarshal(b, &sc) != nil {
+		return false
+	}
+	if *perfLockstep && perfBench(&sc) {
+		sc.Realtime = false // runs with the lockstep ones (-perf-lockstep)
+	}
+	return (sc.Realtime || sc.CallTimeout > 0) && !gpuScenario(dir, name)
 }
 
 // weighScenariosSerial is weighScenarios with a serial scenario's seconds
