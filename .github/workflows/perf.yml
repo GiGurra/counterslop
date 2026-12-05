@@ -1,0 +1,52 @@
+# Perf: the render and prediction benches (Makefile PERF: sim/scenarios/perf-*
+# and *-perf), by hand from the Actions tab (workflow_dispatch). They left the
+# nightly (tk_45809c54): their asserts are structural (counts, labels, maps,
+# frames), so the nightly lost no check it needs, and on a CI runner they time
+# SwiftShader, not a GPU (one frame of a map is 1-5 s): numbers worth reading
+# come from a run with -gpu hw on a machine with a GPU (TESTING.md). Here they
+# run as written (every frame, real time), one job; each scenario's profile.md
+# goes in the artifact.
+name: perf
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "scenarios to run (space-separated); empty: every perf bench (make perf-list)"
+        type: string
+        default: ""
+      frames:
+        description: "draw at most this many frames per bench/profile call (cmd/sim -perf-frames; 0: as written)"
+        type: string
+        default: "0"
+
+permissions:
+  contents: read
+
+jobs:
+  perf:
+    runs-on: ubuntu-latest
+    # As written the whole set is ~1-2 h of software rendering.
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: perf benches
+        env:
+          CHROME: /usr/bin/google-chrome
+          SCENARIOS: ${{ inputs.scenarios }}
+          FRAMES: ${{ inputs.frames }}
+        run: |
+          list="${SCENARIOS:-$(make -s perf-list)}"
+          echo "perf: $list (frames: $FRAMES)"
+          go run ./cmd/sim -net-codec json -perf-frames "$FRAMES" -out out/perf $list
+      - name: profiles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: perf
+          path: out/perf
+          if-no-files-found: ignore
+          retention-days: 30

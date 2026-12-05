@@ -53,9 +53,6 @@ func serialScenario(dir, name string) bool {
 	if err != nil || json.Unmarshal(b, &sc) != nil {
 		return false
 	}
-	if *perfLockstep && perfBench(&sc) {
-		sc.Realtime = false // runs with the lockstep ones (-perf-lockstep)
-	}
 	return (sc.Realtime || sc.CallTimeout > 0) && !gpuScenario(dir, name)
 }
 

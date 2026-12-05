@@ -122,27 +122,6 @@ func without(names []string, skip map[string]string) []string {
 	return out
 }
 
-// perfBench: a realtime WebGL scenario that profiles the renderer (profile,
-// flashBench) and doesn't bench it on the wall clock (bench, sprayLoad: their
-// frame times, asserted > 0, are 0 on game time). -perf-lockstep runs it in
-// lockstep: no profile assert is about time (counts, labels, maps, frames),
-// and on game time it skips the wall-clock waits and pacing (tk_45809c54).
-func perfBench(sc *Scenario) bool {
-	if !sc.Realtime || sc.Renderer != "" {
-		return false
-	}
-	profiles := false
-	for _, st := range sc.Steps {
-		switch st.Call {
-		case "bench", "sprayLoad":
-			return false
-		case "profile", "flashBench":
-			profiles = true
-		}
-	}
-	return profiles
-}
-
 // keepsHalf: scenarios with a renderer of their own whose lum checks don't
 // hold at -gpu-pixel-scale 0.25; they keep -pixel-scale. Measured over the 9
 // such nightly scenarios (tk_45809c54): every value moved by ~0.002 (median)

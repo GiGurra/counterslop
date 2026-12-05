@@ -126,7 +126,8 @@ jobs:
       fail-fast: false
       matrix:
         codec: ["delta"]
-        shard: ["1/3", "2/3", "3/3"]
+        # full: 2 (the nightly's 12 jobs: 9 sim shards; tk_45809c54)
+        shard: ${{ fromJSON(inputs.scope == 'full' && '["1/2","2/2"]' || '["1/3","2/3","3/3"]') }}
     name: cases (${{ matrix.codec }}, ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v4
@@ -176,7 +177,7 @@ jobs:
   # ~10 min of software GL.
   sim:
     runs-on: ubuntu-latest
-    # full: 8 shards of every scenario with screenshots, < 10 min wall each
+    # full: 9 shards of every scenario but the smoke set and the perf benches, < 10 min wall each
     # (tk_45809c54: 6 shards of 35, then 90 min never finished); 15 the hang guard.
     timeout-minutes: ${{ inputs.scope == 'full' && 15 || 10 }}
     permissions:
@@ -189,9 +190,9 @@ jobs:
         # gate: 5 shards, the fifth with 0.3 of a full one's share (SHARD_CAPS) and
         # the short throttled set and the behaviour diff beside it (no job of
         # their own: 12 jobs, tk_da7702b6).
-        # full: 8 shards (test and test-ai don't run there: 12 jobs), the eighth with
+        # full: 9 shards (test and test-ai don't run there; cases in 2: 12 jobs), the ninth with
         # SHARD_CAPS' share beside the long throttled set (no sim-throttled job).
-        shard: ${{ fromJSON(inputs.scope == 'full' && '["1/8","2/8","3/8","4/8","5/8","6/8","7/8","8/8"]' || '["1/5","2/5","3/5","4/5","5/5"]') }}
+        shard: ${{ fromJSON(inputs.scope == 'full' && '["1/9","2/9","3/9","4/9","5/9","6/9","7/9","8/9","9/9"]' || '["1/5","2/5","3/5","4/5","5/5"]') }}
         # gate: the json codec, then the shard's quarter of SMOKE_DELTA on delta (one
         # scenario of each kind of snapshot state; the cases run on delta). full:
         # json only, every scenario once (the delta codec: the cases on both codecs
@@ -200,9 +201,9 @@ jobs:
         codec: ["json"]
     name: sim (${{ matrix.shard }}, ${{ matrix.codec }})
     env:
-      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '1,1,1,1,1,1,1,0.25' }}
+      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '1,1,1,1,1,1,1,1,0.25' }}
       LAST_SHARD: ${{ inputs.scope != 'full' && matrix.shard == '5/5' }}
-      LAST_FULL_SHARD: ${{ inputs.scope == 'full' && matrix.shard == '8/8' }}
+      LAST_FULL_SHARD: ${{ inputs.scope == 'full' && matrix.shard == '9/9' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -280,13 +281,12 @@ jobs:
       # about looks, at half the pixels, a quarter for WebGPU and the ray tracer
       # (cmd/sim/shots.go); -skip: the ray tracer's scenarios that duplicate a
       # WebGPU one (sim/nightly-skip.json); -except: the gate's smoke set (every
-      # commit runs it); -perf-lockstep: the WebGL perf benches on game time
-      # (no perf assert is about time).
+      # commit runs it) and the perf benches (perf.yml runs them, by hand).
       - name: every scenario (shard ${{ matrix.shard }}) + golden diff
         if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.7 -gpu-weight 3.7 -shots visual -pixel-scale 0.5 -gpu-pixel-scale 0.25 -perf-lockstep -skip sim/nightly-skip.json -except "$(make -s smoke-list)" -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.7 -gpu-weight 3.7 -shots visual -pixel-scale 0.5 -gpu-pixel-scale 0.25 -skip sim/nightly-skip.json -except "$(make -s smoke-list) $(make -s perf-list)" -diff -diff-advisory -golden baseline
       # full's last shard: the long timing-sensitive scenarios with every page's CPU
       # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
       - name: long scenarios, CPU throttled 6x

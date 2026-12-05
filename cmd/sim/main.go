@@ -217,7 +217,6 @@ var (
 	perfFrames   = flag.Int("perf-frames", 0, "the perf benches' short profile (the nightly): every bench/profile call draws at most this many frames, and an expectation of a profile's frame count expects that many (perf.go); 0: as written")
 	shotsMode    = flag.String("shots", "all", "which scenarios' snapshots draw a PNG: all, or visual (the nightly: those with a lum check, a draw step, a renderer of their own or listed in sim/nightly-shots.json; the rest write only the JSON, as -no-shots; shots.go)")
 	except       = flag.String("except", "", "leave out these scenarios (space-separated), when none are given as args (the nightly: the gate's smoke set, which every commit runs)")
-	perfLockstep = flag.Bool("perf-lockstep", false, "a realtime WebGL perf scenario that profiles (profile/flashBench, no wall-clock bench/sprayLoad) runs in lockstep (the nightly: no profile assert is about time; shots.go perfBench)")
 	gpuScale     = flag.Float64("gpu-pixel-scale", 0, "-pixel-scale for the scenarios with a renderer of their own (WebGPU, the ray tracer; the nightly: 0.25); 0: -pixel-scale")
 	skipFile     = flag.String("skip", "", "leave out the scenarios this JSON file names (name: reason), when none are given as args (the nightly: sim/nightly-skip.json; shots.go)")
 	pixelScale   = flag.Float64("pixel-scale", 1, "the pages' device pixel ratio (the nightly: 0.5, a quarter of the pixels for SwiftShader to draw); a scenario with a lum check keeps 1 (shots.go)")
@@ -438,9 +437,6 @@ func loadScenario(name string) (*Scenario, error) {
 	}
 	if sc.CallTimeout > 0 && sc.CallTimeoutReason == "" {
 		return nil, fmt.Errorf("%s: callTimeout needs a callTimeoutReason", name)
-	}
-	if *perfLockstep && perfBench(&sc) {
-		sc.Realtime = false // its phase, clocks and the split's weight all follow
 	}
 	return &sc, nil
 }

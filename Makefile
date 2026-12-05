@@ -1,4 +1,4 @@
-.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta smoke-list sim-throttled sim-throttled-nightly simdiff coverage
+.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta smoke-list perf-list sim-throttled sim-throttled-nightly simdiff coverage
 
 # The CI gate's scenarios (lockstep, see TESTING.md); nightly runs every scenario.
 # Nightly only, for CI time (tk_da7702b6), each with its quick check here: lamp-shadows-rackmount
@@ -57,6 +57,11 @@ sim-smoke:
 # The smoke list, for CI's ci job (every scenario in exactly one shard: -timings-merge -expect).
 smoke-list:
 	@echo $(SMOKE)
+
+# The perf benches (perf-*, *-perf): the perf workflow's (perf.yml, by hand), not the nightly's.
+PERF = $(sort $(basename $(notdir $(wildcard sim/scenarios/perf-*.json sim/scenarios/*-perf.json))))
+perf-list:
+	@echo $(PERF)
 
 # The gate's delta-codec check (CI's sim jobs run the smoke set on json, then their quarter of this
 # on delta, -out out/delta): one scenario of each kind of state the snapshots carry (net faults,
