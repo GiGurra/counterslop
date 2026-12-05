@@ -4,5 +4,8 @@
  "spawn-marks-shadow-pathtrace": "spawn-marks-shadow-webgpu checks the same scene and the same asserts; nothing ray-tracer only (tk_45809c54)",
  "renderer-pathtrace": "in the gate's smoke set: it runs on every commit (tk_45809c54)",
  "perf-profile-pathtrace": "perf-profile-webgpu profiles the same maps and views with the same asserts; perf-profile-pathtrace-accel, -overlay and -shadows profile the ray tracer; run it by hand for the frame-time table (docs/raytrace.md) (tk_45809c54)",
- "renderer-pathtrace-lights": "renderer-webgpu-lights checks the same lights; renderer-pathtrace-shadows asserts the traced lamps (renderer.rt.lampsTraced) (tk_45809c54)"
+ "renderer-pathtrace-lights": "renderer-webgpu-lights checks the same lights; renderer-pathtrace-shadows asserts the traced lamps (renderer.rt.lampsTraced) (tk_45809c54)",
+ "perf-profile-pathtrace-accel": "its asserts are structural (labels, maps, frames, frameMs > 0) and its numbers mean nothing on SwiftShader (docs/raytrace.md's tables come from hand runs on a GPU); renderer-pathtrace-accel walks the same ray-tracer variants and asserts their behaviour (tk_45809c54)",
+ "perf-profile-pathtrace-overlay": "its asserts are structural (labels, maps, frames, frameMs > 0) and its numbers mean nothing on SwiftShader (docs/raytrace.md's tables come from hand runs on a GPU); overlay-shadows-pathtrace walks the same ray-tracer variants and asserts their behaviour (tk_45809c54)",
+ "perf-profile-pathtrace-shadows": "its asserts are structural (labels, maps, frames, frameMs > 0) and its numbers mean nothing on SwiftShader (docs/raytrace.md's tables come from hand runs on a GPU); renderer-pathtrace-shadows walks the same ray-tracer variants and asserts their behaviour (tk_45809c54)"
 }

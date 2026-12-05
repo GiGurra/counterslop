@@ -272,7 +272,8 @@ export function installTestApi(g) {
     // addMs, plus the cube shadows rendered once and the shading), then frozen frames
     // with them lit (lit: shading alone). Every frame waited for on the GPU (sync).
     // Medians over reps; pushed to the bench log.
-    async flashBench(n = 1, reps = 3, id = "prompt") {
+    // litFrames: the frames averaged for litMs (cmd/sim's short profile: 1).
+    async flashBench(n = 1, reps = 3, id = "prompt", litFrames = 3) {
       const v = g.testCtl.camera || g.testCtl.view, med = (a) => round([...a].sort((x, y) => x - y)[a.length >> 1]);
       const timed = async (dt) => { const t = performance.now(); g.frame(performance.now(), dt, true); await g.gfx.sync(); return performance.now() - t; }; // WebGPU's sync: a promise
       const base = [], start = [], lit = [], add = [];
@@ -284,7 +285,9 @@ export function installTestApi(g) {
         for (let i = 0; i < n; i++) g.muzzleLight(id, [v.eye[0] + (i % 4) * 0.7 - 1, v.eye[1], v.eye[2] + (i >> 2) * 0.7], v.yaw, v.pitch);
         add.push(performance.now() - t);
         start.push(await timed(0));
-        lit.push(((await timed(0)) + (await timed(0)) + (await timed(0))) / 3);
+        let sum = 0;
+        for (let i = 0; i < litFrames; i++) sum += await timed(0);
+        lit.push(sum / Math.max(litFrames, 1));
       }
       const r = g.gfx.stats();
       const out = { flashes: n, flood: r.dynFlood, lit: r.dynLights, shadows: r.dynShadows, addCpuMs: med(add), baseMs: med(base), startMs: med(start), litMs: med(lit), shadowSize: r.dynShadowSize, mapDraws: r.dynShadowMapDraws, gpu: g.gfx.info().gpu };

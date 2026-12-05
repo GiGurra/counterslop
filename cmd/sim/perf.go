@@ -34,8 +34,8 @@ func gearStorm(args []any) bool {
 
 // shortProfile caps sc's bench/profile/sprayLoad calls at n frames (their
 // first argument; the default when it has none: testapi's 30, 60 and 10), a
-// flashBench at one rep (of 3) and its expectations of a profile's frames to
-// match.
+// flashBench at one rep (of 3) averaging one lit frame (of 3), and its
+// expectations of a profile's frames to match.
 func shortProfile(sc *Scenario, n int) {
 	var profCaps []float64 // each profile call's cap, in prof.log order
 	for i := range sc.Steps {
@@ -54,16 +54,15 @@ func shortProfile(sc *Scenario, n int) {
 			if st.Call == "profile" {
 				profCaps = append(profCaps, c)
 			}
-		case "flashBench": // (n flashes, reps = 3, weapon): 5 drawn frames a rep; one rep
-			for len(st.Args) < 2 {
-				if len(st.Args) == 0 {
-					st.Args = append(st.Args, float64(1))
-				} else {
-					st.Args = append(st.Args, float64(3))
-				}
+		case "flashBench": // (n flashes, reps = 3, weapon, litFrames = 3): 2 + litFrames drawn frames a rep; one rep, one lit frame
+			defaults := []any{float64(1), float64(3), "prompt", float64(3)}
+			for len(st.Args) < len(defaults) {
+				st.Args = append(st.Args, defaults[len(st.Args)])
 			}
-			if v, ok := st.Args[1].(float64); ok && v > 1 {
-				st.Args[1] = float64(1)
+			for _, k := range []int{1, 3} {
+				if v, ok := st.Args[k].(float64); ok && v > 1 {
+					st.Args[k] = float64(1)
+				}
 			}
 		case "sprayLoad": // (n frames, opts): the shooters' shots come every 6 frames each
 			if len(st.Args) == 0 {
