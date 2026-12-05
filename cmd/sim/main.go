@@ -216,6 +216,7 @@ var (
 	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
 	perfFrames   = flag.Int("perf-frames", 0, "the perf benches' short profile (the nightly): every bench/profile call draws at most this many frames, and an expectation of a profile's frame count expects that many (perf.go); 0: as written")
 	shotsMode    = flag.String("shots", "all", "which scenarios' snapshots draw a PNG: all, or visual (the nightly: those with a lum check, a draw step, a renderer of their own or listed in sim/nightly-shots.json; the rest write only the JSON, as -no-shots; shots.go)")
+	skipFile     = flag.String("skip", "", "leave out the scenarios this JSON file names (name: reason), when none are given as args (the nightly: sim/nightly-skip.json; shots.go)")
 	pixelScale   = flag.Float64("pixel-scale", 1, "the pages' device pixel ratio (the nightly: 0.5, a quarter of the pixels for SwiftShader to draw); a scenario with a lum check keeps 1 (shots.go)")
 	serialWeight = flag.Float64("serial-weight", 1, "with -shard: a realtime or heavy (callTimeout) scenario's seconds weigh this many times in the split: they run one at a time, the lockstep ones -j at a time (the nightly: 3.3, as a WebGPU one's 4.3 over WebGL's)")
 	shardCaps    = flag.String("shard-caps", "", "with -shard i/n: each shard's capacity, comma-separated (default 1 each): a shard of 0.3 gets ~0.3 of a full one's share (CI: the fifth sim shard also runs the throttled set)")
@@ -255,6 +256,13 @@ func main() {
 	}
 	if flag.NArg() > 0 {
 		names = flag.Args()
+	} else if *skipFile != "" {
+		skip, err := loadSkipList(*skipFile, *dir)
+		if err != nil {
+			log.Fatalf("-skip: %v", err)
+		}
+		names = without(names, skip)
+		log.Printf("skipped (%s): %d scenarios", *skipFile, len(skip))
 	}
 	if *shard != "" { // "i/n": shard i of n (1-based) by sim/timings.json, for parallel CI jobs (shard.go)
 		var i, n int

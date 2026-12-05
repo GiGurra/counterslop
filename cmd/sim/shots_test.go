@@ -41,8 +41,8 @@ func TestPixelScaleFor(t *testing.T) {
 	if got := pixelScaleFor(plain, 0.5); got != 0.5 {
 		t.Errorf("plain at 0.5: %v", got)
 	}
-	if got := pixelScaleFor(lum, 0.5); got != 1 {
-		t.Errorf("a lum check keeps 1, got %v", got)
+	if got := pixelScaleFor(lum, 0.5); got != 0.5 {
+		t.Errorf("a lum check scales too, got %v", got)
 	}
 	if got := pixelScaleFor(plain, 0); got != 1 {
 		t.Errorf("scale 0 is 1, got %v", got)
@@ -89,5 +89,26 @@ func TestPixelDiffSize(t *testing.T) {
 	}
 	if frac, err := pixelDiff(a, c); err != nil || frac != 0 {
 		t.Errorf("same size, same pixels: %v %v", frac, err)
+	}
+}
+
+// TestNightlySkipList: sim/nightly-skip.json names scenarios that exist, each
+// with a reason, and none of them is one the nightly's shots list keeps.
+func TestNightlySkipList(t *testing.T) {
+	skip, err := loadSkipList("../../sim/nightly-skip.json", "../../sim/scenarios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	vis, err := loadVisualList("../../sim/scenarios")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for n := range skip {
+		if vis[n] {
+			t.Errorf("%s is both skipped and listed for shots", n)
+		}
+	}
+	if got := without([]string{"a", "b", "c"}, map[string]string{"b": "why"}); len(got) != 2 || got[0] != "a" || got[1] != "c" {
+		t.Errorf("without: %v", got)
 	}
 }

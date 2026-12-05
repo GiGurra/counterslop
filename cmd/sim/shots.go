@@ -76,11 +76,48 @@ func shotsFor(name string, sc *Scenario, mode string, listed map[string]bool) bo
 }
 
 // pixelScaleFor: the device pixel ratio the scenario's pages get. -pixel-scale
-// below 1 draws fewer pixels (SwiftShader's cost goes with them); a scenario
-// with a lum check keeps 1, so its brightness bounds see what the gate sees.
+// below 1 draws fewer pixels (SwiftShader's cost goes with them), lum checks
+// included: a mean over a rect given as fractions of the picture moves by
+// thousandths at half the pixels (tk_45809c54: every lum scenario measured at
+// both). At 1, a ray-traced lum shot of 1280x720 on a CI runner took 16-46 s
+// and some went past the 60 s CDP guard (Page.captureScreenshot waits for the
+// GPU to finish the frame that draw only queued).
 func pixelScaleFor(sc *Scenario, scale float64) float64 {
-	if scale <= 0 || hasLum(sc) {
+	if scale <= 0 {
 		return 1
 	}
 	return scale
+}
+
+// loadSkipList: a -skip file, {"scenario": "why it is left out", ...}. Every
+// name must be a scenario and every reason given.
+func loadSkipList(path, dir string) (map[string]string, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	var m map[string]string
+	if err := json.Unmarshal(b, &m); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	for n, why := range m {
+		if _, err := os.Stat(filepath.Join(dir, n+".json")); err != nil {
+			return nil, fmt.Errorf("%s lists %s: no such scenario", path, n)
+		}
+		if why == "" {
+			return nil, fmt.Errorf("%s: %s needs a reason", path, n)
+		}
+	}
+	return m, nil
+}
+
+// without: names minus the skipped ones, in order.
+func without(names []string, skip map[string]string) []string {
+	var out []string
+	for _, n := range names {
+		if _, ok := skip[n]; !ok {
+			out = append(out, n)
+		}
+	}
+	return out
 }

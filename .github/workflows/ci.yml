@@ -274,13 +274,16 @@ jobs:
           done
           echo "baseline: $(find baseline -name '*.png' | wc -l) images from run ${id:-none}"
       # -perf-frames: the perf benches' short profile (cmd/sim/perf.go: every call and
-      # expectation, 4 frames a call); -serial-weight: a realtime or heavy scenario
-      # runs alone, so it weighs its whole seconds against the lockstep ones' -j 4.
+      # expectation, 2 frames a call, a storm 28); -serial-weight: a realtime or heavy
+      # scenario runs alone, so it weighs its whole seconds against the lockstep
+      # ones' -j 4; -shots visual, -pixel-scale 0.5: PNGs only of the scenarios
+      # about looks, at half the pixels (cmd/sim/shots.go); -skip: the ray tracer's
+      # scenarios that duplicate a WebGPU one (sim/nightly-skip.json).
       - name: every scenario (shard ${{ matrix.shard }}) + golden diff
         if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 4 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -skip sim/nightly-skip.json -diff -diff-advisory -golden baseline
       # full's last shard: the long timing-sensitive scenarios with every page's CPU
       # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
       - name: long scenarios, CPU throttled 6x

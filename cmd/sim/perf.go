@@ -1,6 +1,9 @@
 package main
 
-import "regexp"
+import (
+	"regexp"
+	"strconv"
+)
 
 // The perf benches' short profile (-perf-frames n; the nightly, tk_45809c54):
 // a perf scenario's bench and profile calls each draw frames under software GL,
@@ -10,11 +13,15 @@ import "regexp"
 // a scenario still fails on what its long run checks: a call that throws, a
 // renderer or shader error, lights, shadows or marks that are not there, a
 // count of calls. A profile's frame count is expected as the frames drawn.
-// A car-weapon storm (profile's opts.storm) runs as written: its shots come
-// every 27 frames a car, so 4 frames would be no storm (perf-fx-lights' lights
-// would not be there to check); the fire pools (opts.fires) burn from frame 1.
+// A car-weapon storm (profile's opts.storm) draws at least stormFrames: car k
+// fires when (frame + 3k) % 27 is 0, so by frame 27 every car has fired once
+// and its shot is still in the air (1.2 s), as perf-fx-lights' light counts
+// need; the fire pools (opts.fires) burn from frame 1.
 
-var profFramesKey = regexp.MustCompile(`^prof\.log\.\d+\.frames$`)
+// stormFrames: the frames a gearStorm call needs for every car to have fired.
+const stormFrames = 28
+
+var profFramesKey = regexp.MustCompile(`^prof\.log\.(\d+)\.frames$`)
 
 // gearStorm: a profile call's options ask for testapi's gearStorm (opts.storm).
 func gearStorm(args []any) bool {
@@ -30,17 +37,22 @@ func gearStorm(args []any) bool {
 // flashBench at one rep (of 3) and its expectations of a profile's frames to
 // match.
 func shortProfile(sc *Scenario, n int) {
+	var profCaps []float64 // each profile call's cap, in prof.log order
 	for i := range sc.Steps {
 		st := &sc.Steps[i]
 		switch st.Call {
 		case "bench", "profile":
+			c := float64(n)
 			if gearStorm(st.Args) {
-				continue // the car-weapon storm builds over its frames (a shot every 27 a car): as written
+				c = max(c, stormFrames) // the car-weapon storm builds over its frames (a shot every 27 a car)
 			}
 			if len(st.Args) == 0 {
-				st.Args = []any{float64(n)}
-			} else if v, ok := st.Args[0].(float64); ok && v > float64(n) {
-				st.Args[0] = float64(n)
+				st.Args = []any{c}
+			} else if v, ok := st.Args[0].(float64); ok && v > c {
+				st.Args[0] = c
+			}
+			if st.Call == "profile" {
+				profCaps = append(profCaps, c)
 			}
 		case "flashBench": // (n flashes, reps = 3, weapon): 5 drawn frames a rep; one rep
 			for len(st.Args) < 2 {
@@ -68,8 +80,17 @@ func shortProfile(sc *Scenario, n int) {
 				continue
 			}
 			for k, v := range m {
-				if f, ok := v.(float64); ok && profFramesKey.MatchString(k) && f > float64(n) {
-					m[k] = float64(n)
+				f, ok := v.(float64)
+				sm := profFramesKey.FindStringSubmatch(k)
+				if !ok || sm == nil {
+					continue
+				}
+				c := float64(n)
+				if j, err := strconv.Atoi(sm[1]); err == nil && j < len(profCaps) {
+					c = profCaps[j] // the profile call that wrote prof.log[j] (one earlier in the script)
+				}
+				if f > c {
+					m[k] = c
 				}
 			}
 		}
