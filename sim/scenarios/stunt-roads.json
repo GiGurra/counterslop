@@ -75,6 +75,10 @@
   },
   {
    "client": "alice",
+   "draw": true
+  },
+  {
+   "client": "alice",
    "call": "expectState",
    "args": [
     {

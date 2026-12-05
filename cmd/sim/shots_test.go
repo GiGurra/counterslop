@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"image"
 	"image/png"
@@ -125,6 +126,40 @@ func TestKeepsHalf(t *testing.T) {
 		}
 		if sc.Renderer == "" {
 			t.Errorf("%s has no renderer of its own: -gpu-pixel-scale never applies", n)
+		}
+	}
+}
+
+// TestDrawnNeedsADraw: a scenario that expects gfx.drawn (frames drawn on the
+// GPU) draws one itself (a draw step, or a lum check's snapshot) before it.
+// Under -no-shots or the nightly's -shots visual a plain snapshot draws
+// nothing, so the expectation would see 0 (stunt-roads, tk_45809c54).
+func TestDrawnNeedsADraw(t *testing.T) {
+	files, _ := filepath.Glob("../../sim/scenarios/*.json")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var sc Scenario
+		if err := json.Unmarshal(b, &sc); err != nil {
+			t.Fatal(err)
+		}
+		drawn := sc.Renderer != "" // WebGPU / the ray tracer draw every frame
+		for i, st := range sc.Steps {
+			if st.Draw || st.Lum != nil || len(st.Lums) > 0 {
+				drawn = true
+			}
+			if st.Call != "expectState" || drawn {
+				continue
+			}
+			for _, a := range st.Args {
+				if m, ok := a.(map[string]any); ok {
+					if v, ok := m["gfx.drawn"]; ok && v != float64(0) { // 0: nothing drawn yet, asserted on purpose (anti-aliasing)
+						t.Errorf("%s step %d expects gfx.drawn with no draw step before it", filepath.Base(f), i)
+					}
+				}
+			}
 		}
 	}
 }
