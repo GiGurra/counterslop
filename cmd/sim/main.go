@@ -221,6 +221,7 @@ var (
 	gpuScale     = flag.Float64("gpu-pixel-scale", 0, "-pixel-scale for the scenarios with a renderer of their own (WebGPU, the ray tracer; the nightly: 0.25); 0: -pixel-scale")
 	skipFile     = flag.String("skip", "", "leave out the scenarios this JSON file names (name: reason), when none are given as args (the nightly: sim/nightly-skip.json; shots.go)")
 	pixelScale   = flag.Float64("pixel-scale", 1, "the pages' device pixel ratio (the nightly: 0.5, a quarter of the pixels for SwiftShader to draw); a scenario with a lum check keeps 1 (shots.go)")
+	gpuWeight    = flag.Float64("gpu-weight", gpuShardWeight, "with -shard: a WebGPU or ray-traced scenario's seconds weigh this many times in the split (default: fitted to the gate's WebGL timings; the nightly, on its own timings measured alone: as -serial-weight)")
 	serialWeight = flag.Float64("serial-weight", 1, "with -shard: a realtime or heavy (callTimeout) scenario's seconds weigh this many times in the split: they run one at a time, the lockstep ones -j at a time (the nightly: 3.3, as a WebGPU one's 4.3 over WebGL's)")
 	shardCaps    = flag.String("shard-caps", "", "with -shard i/n: each shard's capacity, comma-separated (default 1 each): a shard of 0.3 gets ~0.3 of a full one's share (CI: the fifth sim shard also runs the throttled set)")
 	timingsCache = flag.String("timings-cache", "", "with -shard: seconds per scenario over sim/timings.json for the split (CI: the latest main run's, from the cache the ci job saves); and the previous timings for -timings-merge")
@@ -294,7 +295,7 @@ func main() {
 					log.Fatalf("-shard-caps %q: want numbers, comma-separated", *shardCaps)
 				}
 			}
-			names = shardOfCaps(names, i, n, weighScenariosSerial(*dir, names, secs, *serialWeight), caps)
+			names = shardOfCaps(names, i, n, weighScenariosSerial(*dir, names, secs, *serialWeight, *gpuWeight), caps)
 			log.Printf("shard %d/%d (timings: %s): %s", i, n, src, strings.Join(names, " "))
 		}
 	}
@@ -558,9 +559,9 @@ func runScenarios(names []string, j int) (failed int, took map[string]float64) {
 		close(next)
 		wg.Wait()
 	}
-	work(lock, j, true, gpuFlags(*gpuMode, false)...)       // nothing drawn unless asked: software compositing (launchBrowser)
-	work(alone, 1, true, gpuFlags(*gpuMode, false)...)      // heavy (callTimeout): one at a time
-	work(real, 1, false, gpuFlags(*gpuMode, false)...)      // drawing every frame: GPU compositing
+	work(lock, j, true, gpuFlags(*gpuMode, false)...)  // nothing drawn unless asked: software compositing (launchBrowser)
+	work(alone, 1, true, gpuFlags(*gpuMode, false)...) // heavy (callTimeout): one at a time
+	work(real, 1, false, gpuFlags(*gpuMode, false)...) // drawing every frame: GPU compositing
 	work(gpu, 1, false, gpuFlags(*gpuMode, true)...)   // renderer "webgpu": a browser of their own, GPU compositing (software compositing shows no WebGPU canvas)
 	return failed, took
 }

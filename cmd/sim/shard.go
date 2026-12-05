@@ -41,7 +41,7 @@ func gpuScenario(dir, name string) bool {
 // if it has none), times gpuShardWeight for a scenario in dir whose renderer
 // is webgpu or pathtrace.
 func weighScenarios(dir string, names []string, secs map[string]float64) map[string]float64 {
-	return weighScenariosSerial(dir, names, secs, 1)
+	return weighScenariosSerial(dir, names, secs, 1, gpuShardWeight)
 }
 
 // serialScenario: scenario name in dir runs one at a time (realtime: wall
@@ -65,7 +65,9 @@ func serialScenario(dir, name string) bool {
 // of the shard's wall) but its perf benches and realtime rides alone, a
 // second of wall each, so a shard that drew several of them ran past the
 // others (12-01: 13 to 25 min for the same share; tk_45809c54).
-func weighScenariosSerial(dir string, names []string, secs map[string]float64, serial float64) map[string]float64 {
+// A WebGPU or ray-traced scenario weighs gpu times (-gpu-weight; gpuShardWeight
+// for the gate's timings; the nightly's own, measured alone, weigh as serial).
+func weighScenariosSerial(dir string, names []string, secs map[string]float64, serial, gpu float64) map[string]float64 {
 	w := map[string]float64{}
 	for _, s := range names {
 		d, ok := secs[s]
@@ -73,7 +75,7 @@ func weighScenariosSerial(dir string, names []string, secs map[string]float64, s
 			d = defaultScenarioSecs
 		}
 		if gpuScenario(dir, s) {
-			d *= gpuShardWeight
+			d *= gpu
 		} else if serial != 1 && serialScenario(dir, s) {
 			d *= serial
 		}

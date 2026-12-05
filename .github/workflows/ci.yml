@@ -200,7 +200,7 @@ jobs:
         codec: ["json"]
     name: sim (${{ matrix.shard }}, ${{ matrix.codec }})
     env:
-      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '1,1,1,1,1,1,1,0.4' }}
+      SHARD_CAPS: ${{ inputs.scope != 'full' && '1,1,1,1,0.3' || '1,1,1,1,1,1,1,0.25' }}
       LAST_SHARD: ${{ inputs.scope != 'full' && matrix.shard == '5/5' }}
       LAST_FULL_SHARD: ${{ inputs.scope == 'full' && matrix.shard == '8/8' }}
     steps:
@@ -286,7 +286,7 @@ jobs:
         if: inputs.scope == 'full'
         env:
           CHROME: /usr/bin/google-chrome
-        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.3 -shots visual -pixel-scale 0.5 -gpu-pixel-scale 0.25 -perf-lockstep -skip sim/nightly-skip.json -except "$(make -s smoke-list)" -diff -diff-advisory -golden baseline
+        run: go run ./cmd/sim -shard ${{ matrix.shard }} -shard-caps $SHARD_CAPS -timings-cache sim-timings-full.json -net-codec json -perf-frames 2 -serial-weight 3.7 -gpu-weight 3.7 -shots visual -pixel-scale 0.5 -gpu-pixel-scale 0.25 -perf-lockstep -skip sim/nightly-skip.json -except "$(make -s smoke-list)" -diff -diff-advisory -golden baseline
       # full's last shard: the long timing-sensitive scenarios with every page's CPU
       # 6x slower (Makefile SMOKE_THROTTLED_NIGHTLY; was the sim-throttled job).
       - name: long scenarios, CPU throttled 6x

@@ -173,11 +173,15 @@ func TestSerialWeight(t *testing.T) {
 	}
 	names := []string{"rt", "heavy", "gl", "gpu"}
 	secs := map[string]float64{"rt": 10, "heavy": 10, "gl": 10, "gpu": 10}
-	w := weighScenariosSerial(dir, names, secs, 3)
+	w := weighScenariosSerial(dir, names, secs, 3, gpuShardWeight)
 	if w["rt"] != 30 || w["heavy"] != 30 || w["gl"] != 10 || w["gpu"] != 10*gpuShardWeight {
 		t.Fatalf("weights %v", w)
 	}
-	if w1 := weighScenariosSerial(dir, names, secs, 1); w1["rt"] != 10 || w1["heavy"] != 10 {
+	if w1 := weighScenariosSerial(dir, names, secs, 1, gpuShardWeight); w1["rt"] != 10 || w1["heavy"] != 10 {
 		t.Fatalf("serial 1: %v", w1)
+	}
+	// The nightly, on its own timings: a WebGPU scenario weighs as a serial one.
+	if wn := weighScenariosSerial(dir, names, secs, 3.7, 3.7); wn["gpu"] != 37 || wn["rt"] != 37 || wn["gl"] != 10 {
+		t.Fatalf("nightly weights %v", wn)
 	}
 }
