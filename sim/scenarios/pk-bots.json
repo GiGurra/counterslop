@@ -1,5 +1,5 @@
 {
- "description": "Bots on a parkour course (ai_parkour.go: Map.Route): alice spectates four playing bots race pk_happy_path: the leader flying build's pad chain, walking up the wall-run tower, driving a buggy down deploy's road",
+ "description": "Bots on a parkour course (ai_parkour.go, Map.Route): alice spectates four playing bots race pk_happy_path: the leader flying build's pad chain, walking up the wall-run tower, driving a buggy down deploy's road",
  "clients": [
   "alice"
  ],

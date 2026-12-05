@@ -7,6 +7,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 )
 
@@ -160,6 +161,25 @@ func TestDrawnNeedsADraw(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// TestDescriptionsNoGoMatcher: no scenario description holds "<file>.go: ".
+// cmd/sim logs "== name: description", and setup-go's problem matcher reads
+// such a line as a Go error, so CI annotated a passing scenario as ##[error]
+// (pk-bots, tk_45809c54).
+func TestDescriptionsNoGoMatcher(t *testing.T) {
+	re := regexp.MustCompile(`\S\.go: `)
+	files, _ := filepath.Glob("../../sim/scenarios/*.json")
+	for _, f := range files {
+		var sc Scenario
+		b, _ := os.ReadFile(f)
+		if err := json.Unmarshal(b, &sc); err != nil {
+			t.Fatal(err)
+		}
+		if m := re.FindString(sc.Description); m != "" {
+			t.Errorf("%s: description has %q (write \".go, \" or \".go (\")", filepath.Base(f), m)
 		}
 	}
 }
