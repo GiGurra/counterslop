@@ -22,12 +22,14 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gigurra/counterslop/internal/app"
@@ -232,6 +234,17 @@ var (
 func main() {
 	flag.Parse()
 	log.SetFlags(0)
+	// Ctrl-C or a CI cancel's SIGTERM: end every browser (its whole process
+	// group and its user-data-dir) before exiting; Chrome never outlives the
+	// harness (tk_680ac905; a SIGKILL is chromeproc_linux.go's watchdog).
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		s := <-sigs
+		log.Printf("%v: closing every browser", s)
+		endAllBrowsers()
+		os.Exit(128 + int(s.(syscall.Signal)))
+	}()
 	if *gpuMode != "swiftshader" && *gpuMode != "hw" {
 		log.Fatalf("-gpu %q: want swiftshader or hw", *gpuMode)
 	}

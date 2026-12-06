@@ -150,3 +150,11 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
   (the server's wall clock only for socket deadlines, the production ticker and the harness's
   waits). A test helper waits on state in game time (`until`, `gameSleep`), never on a fixed wall
   time. `go run ./cmd/sim -cases -trace DIR` writes per-tick server state to compare two runs.
+- **Headless Chrome never outlives the harness** (cmd/sim/chromeproc_linux.go). Each browser runs
+  in its own process group, and closing, killing or a failed launch ends the whole group and
+  removes its `cs-sim-chrome-*` user-data-dir. SIGINT/SIGTERM close every browser first. A SIGKILLed
+  harness (a go test timeout, a CI cancel) can't clean up, so a watchdog `sh` holds a pipe only the
+  harness writes to: on EOF it kills Chrome's group and removes the dir. Pdeathsig is not used
+  because Chrome clears its own. Every launch also sweeps dirs no harness holds (a free lock). On
+  Linux only: elsewhere the main process is killed and the dir removed on close.
+  `TestChromeDiesWithTheHarness` SIGKILLs a harness with a browser open.

@@ -24,6 +24,9 @@ type browser struct {
 	cmd     *exec.Cmd
 	conn    *websocket.Conn
 	dataDir string
+	lock    *os.File // flocked while the browser lives (chromeproc_linux.go)
+	unwatch func()   // ends the watchdog that ends Chrome if the harness dies
+	ended   sync.Once
 
 	mu      sync.Mutex
 	nextID  int
@@ -129,8 +132,16 @@ func launchBrowserOnce(width, height int, softCompositing bool, flags []string) 
 	if err != nil {
 		return nil, err
 	}
+	if n := sweepChromeDirs(os.TempDir()); n > 0 {
+		log.Printf("removed %d stale Chrome profile dir(s) (no harness left)", n)
+	}
 	dir, err := os.MkdirTemp("", "cs-sim-chrome-")
 	if err != nil {
+		return nil, err
+	}
+	lock, err := lockChromeDir(dir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
 		return nil, err
 	}
 	cmd := exec.Command(bin,
@@ -143,13 +154,22 @@ func launchBrowserOnce(width, height int, softCompositing bool, flags []string) 
 	if softCompositing { // WebGL still renders in the GPU process; only putting the page together moves
 		cmd.Args = append(cmd.Args[:len(cmd.Args)-1], "--disable-gpu-compositing", "about:blank")
 	}
+	cmd.SysProcAttr = chromeSysProcAttr()
+	b := &browser{cmd: cmd, dataDir: dir, lock: lock, pending: map[int]chan cdpResp{}, logs: map[string][]string{}}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
+		b.end()
 		return nil, err
 	}
 	if err := cmd.Start(); err != nil {
+		b.end()
 		return nil, err
 	}
+	if b.unwatch, err = watchChrome(cmd.Process, dir); err != nil {
+		b.end()
+		return nil, err
+	}
+	trackBrowser(b, true)
 	// Chrome prints its DevTools websocket URL on stderr.
 	urlCh := make(chan string, 1)
 	go func() {
@@ -165,16 +185,15 @@ func launchBrowserOnce(width, height int, softCompositing bool, flags []string) 
 	select {
 	case wsURL = <-urlCh:
 	case <-time.After(20 * time.Second): // wall: hang guard (Chrome start)
-		_ = cmd.Process.Kill()
-		_ = os.RemoveAll(dir)
+		b.end()
 		return nil, errors.New("chrome did not start")
 	}
 	conn, _, err := websocket.DefaultDialer.Dial(wsURL, nil)
 	if err != nil {
-		_ = cmd.Process.Kill()
+		b.end()
 		return nil, err
 	}
-	b := &browser{cmd: cmd, conn: conn, dataDir: dir, pending: map[int]chan cdpResp{}, logs: map[string][]string{}}
+	b.conn = conn
 	go b.readLoop()
 	return b, nil
 }
@@ -409,12 +428,11 @@ const cdpTimeout = 60 * time.Second
 // kill ends Chrome at once, without a CDP call (a stuck one may hold b.mu):
 // every call in flight or to come on it fails instead of waiting.
 func (b *browser) kill() {
-	if b.cmd.Process != nil {
-		_ = b.cmd.Process.Kill()
-	}
+	killChrome(b.cmd.Process)
 	_ = b.conn.Close()
 }
 
+// close asks Chrome to exit, then ends it for good (end).
 func (b *browser) close() {
 	_ = b.call("", "Browser.close", map[string]any{}, nil)
 	_ = b.conn.Close()
@@ -423,9 +441,68 @@ func (b *browser) close() {
 	select {
 	case <-done:
 	case <-time.After(5 * time.Second): // wall: hang guard (Chrome exit)
-		_ = b.cmd.Process.Kill()
 	}
-	_ = os.RemoveAll(b.dataDir)
+	b.end()
+}
+
+// end kills Chrome's whole process group (what Browser.close left too), reaps
+// it, and removes its user-data-dir. Safe to call more than once and from the
+// signal handler.
+func (b *browser) end() {
+	b.ended.Do(func() {
+		if b.unwatch != nil {
+			b.unwatch()
+		}
+		killChrome(b.cmd.Process)
+		if b.conn != nil {
+			_ = b.conn.Close()
+		}
+		if b.cmd.Process != nil {
+			done := make(chan struct{})
+			go func() { _, _ = b.cmd.Process.Wait(); close(done) }()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second): // wall: hang guard (reaping Chrome)
+			}
+		}
+		if b.lock != nil {
+			_ = b.lock.Close()
+		}
+		_ = os.RemoveAll(b.dataDir)
+		trackBrowser(b, false)
+	})
+}
+
+// The browsers alive now, so a SIGINT/SIGTERM can end them all (endAllBrowsers).
+var (
+	liveMu       sync.Mutex
+	liveBrowsers = map[*browser]bool{}
+)
+
+func trackBrowser(b *browser, live bool) {
+	liveMu.Lock()
+	defer liveMu.Unlock()
+	if live {
+		liveBrowsers[b] = true
+	} else {
+		delete(liveBrowsers, b)
+	}
+}
+
+// endAllBrowsers ends every live browser (the harness is about to exit).
+func endAllBrowsers() {
+	liveMu.Lock()
+	bs := make([]*browser, 0, len(liveBrowsers))
+	for b := range liveBrowsers {
+		bs = append(bs, b)
+	}
+	liveMu.Unlock()
+	var wg sync.WaitGroup
+	for _, b := range bs {
+		wg.Add(1)
+		go func() { defer wg.Done(); b.end() }()
+	}
+	wg.Wait()
 }
 
 // click presses and releases the left mouse button at (x, y): a trusted input
