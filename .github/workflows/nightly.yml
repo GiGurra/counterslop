@@ -1,11 +1,11 @@
 # Nightly: the CI workflow (ci.yml) with scope full, in under 10 min wall
 # (tk_45809c54; run it by hand from the Actions tab: workflow_dispatch). The
-# jobs then run every sim scenario once (9 shards) but the gate's smoke set
+# jobs then run every sim scenario once (8 shards) but the gate's smoke set
 # (every commit runs it) and the perf benches (perf.yml, by hand), with
 # screenshots of the ones about looks and a golden-image diff against the
 # previous nightly's snapshots (advisory, in the summary), the long
 # timing-sensitive scenarios at 6x CPU, and every lockstep case on both codecs
-# (2 shards); not the unit tests (the gate ran them on that commit). The snapshots of this run (snapshots-nightly-<i>) become
+# (3 shards); not the unit tests (the gate ran them on that commit). The snapshots of this run (snapshots-nightly-<i>) become
 # the next run's baseline. Not a deploy gate, and never a release: release.yml
 # listens for runs of workflow `ci`, and this run is workflow `nightly`.
 name: nightly

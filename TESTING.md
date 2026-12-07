@@ -21,12 +21,12 @@ shards, the fifth with 0.3 of a share (`-shard-caps`) plus the short throttled s
 and the action registry over every cases part, `-cases-merge`; locally `make coverage` runs everything at once). The
 nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
 `gh workflow run ci.yml -f scope=full`), in under 10 min and the gate's 12 jobs (tk_45809c54): no test or
-test-ai (the gate ran them on that commit), every case on both codecs (2 jobs, json then delta), every scenario
+test-ai (the gate ran them on that commit), every case on both codecs (3 jobs, delta then json), every scenario
 once on the json codec except the gate's smoke set, which every commit runs, and the perf benches (`-except`; sim,
-in nine shards balanced by the last nightly's measured times, a realtime, heavy or WebGPU scenario weighed 3.7x
+in eight shards balanced by the last nightly's measured times, a realtime, heavy or WebGPU scenario weighed 3.7x
 as it runs alone: `-serial-weight`, `-gpu-weight`), a profile call's short profile (`-perf-frames 2`: every call
 and expectation, 2 drawn frames a call, a car-weapon storm 28, a flashBench rep one lit frame),
-the long timing-sensitive scenarios at 6x CPU in the ninth shard (`make sim-throttled-nightly`: 45-160 s
+the long timing-sensitive scenarios at 6x CPU in the eighth shard (`make sim-throttled-nightly`: 45-160 s
 each throttled, too slow for the gate), plus a golden-image diff against the previous
 nightly's snapshots. That diff is advisory and goes in the summary. Screenshots cost: under SwiftShader on a
 4-core runner a frame of a map is 1-5 s, so the nightly draws its pages at half the pixels (`-pixel-scale 0.5`;
