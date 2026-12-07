@@ -14,6 +14,7 @@ import (
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"html"
@@ -101,6 +102,14 @@ type Scenario struct {
 	// the page picks as a player's would (WebGPU where it starts, else WebGL with
 	// the fallback notice), in the WebGPU browser.
 	Renderer string `json:"renderer,omitempty"`
+	// RendererClients: only these clients run Renderer; the others run WebGL.
+	// For a scenario that draws and asserts on some clients only: every page on
+	// the WebGPU browser shares one GPU process, and a page that ray-traces a big
+	// map builds its scene and compiles its pipelines there too, for nothing (4
+	// pathtrace pages on rc_hotfix_highway: one 30-frame step took 35 s, and over
+	// the 60 s call guard on a slower runner; tk: the 12-06 nightly's red).
+	// Empty: every client.
+	RendererClients []string `json:"rendererClients,omitempty"`
 	// Touch: the pages are a phone's: touch emulation on (navigator.maxTouchPoints,
 	// the (pointer: coarse) media query, so cl_touch auto turns the touch controls
 	// on) and a mobile viewport; "touch" steps put fingers down (touch.go).
@@ -659,7 +668,9 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 	if sc.Renderer != "" && *gpuScale > 0 && !keepsHalf[name] {
 		init.scale = *gpuScale
 	}
-	init.scripts = append(init.scripts, pinRenderer(sc.Renderer)...)
+	if err := checkRendererClients(*sc); err != nil {
+		return err
+	}
 	pages := map[string]*page{}
 	// Lockstep from before the first page boots: a lockstep page's keepalive
 	// runs on its virtual clock, stopped while the others boot, and outside
@@ -675,7 +686,9 @@ func run(base string, a *app.App, b *browser, name string, log *log.Logger) (err
 		pageBase = strings.Replace(base, "127.0.0.1", insecureHost, 1)
 	}
 	for _, c := range sc.Clients {
-		p, err := b.newPage(pageBase+"/?test=1", *width, *height, init)
+		ci := init
+		ci.scripts = append(append([]string(nil), init.scripts...), pinRenderer(rendererFor(*sc, c))...)
+		p, err := b.newPage(pageBase+"/?test=1", *width, *height, ci)
 		if err != nil {
 			return err
 		}
@@ -1033,6 +1046,29 @@ func failRecap(res []caseResult) string {
 // game reads them (the cvar applies on load).
 func rendererJS(r string) string {
 	return fmt.Sprintf(`try { const k = "cs.settings", s = JSON.parse(localStorage.getItem(k) || "{}"); s.r_renderer = %q; localStorage.setItem(k, JSON.stringify(s)); } catch {}`, r)
+}
+
+// rendererFor: the renderer client c runs in scenario sc (RendererClients: the
+// others run WebGL).
+func rendererFor(sc Scenario, c string) string {
+	if len(sc.RendererClients) == 0 || slices.Contains(sc.RendererClients, c) {
+		return sc.Renderer
+	}
+	return ""
+}
+
+// checkRendererClients: RendererClients names clients of the scenario, and only
+// with a Renderer to run.
+func checkRendererClients(sc Scenario) error {
+	if len(sc.RendererClients) > 0 && sc.Renderer == "" {
+		return errors.New("rendererClients without a renderer")
+	}
+	for _, c := range sc.RendererClients {
+		if !slices.Contains(sc.Clients, c) {
+			return fmt.Errorf("rendererClients: %q is not one of the clients %v", c, sc.Clients)
+		}
+	}
+	return nil
 }
 
 // pinRenderer: the page scripts that pin r_renderer for a scenario's renderer

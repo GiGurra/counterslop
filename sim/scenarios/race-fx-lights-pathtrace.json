@@ -1,5 +1,5 @@
 {
- "description": "race-fx-lights drawn by r_renderer pathtrace: Vehicle weapon lights (web/game/cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) on rc_hotfix_highway at dusk: alice (Intern Buggy), bob (Senior Racecar), carol (Legacy Tank) and dave (hovercraft) on the grid all fire their front weapons: the Linter Beam lights the road along its length (a line light), Hotfix Missiles and Rollback Rockets flash at launch and burn behind them in flight (a flickering light at the exhaust, seeded per shot), carol's rocket bursts on alice's car just ahead (a blast flash), dave's Synergy Orb glows blue as it flies; the same moment with r_fx_lights 0 for comparison; then bob's missile flying under the dark interchange deck",
+ "description": "race-fx-lights drawn by r_renderer pathtrace: Vehicle weapon lights (web/game/cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) on rc_hotfix_highway at dusk: alice (Intern Buggy), bob (Senior Racecar), carol (Legacy Tank) and dave (hovercraft) on the grid all fire their front weapons: the Linter Beam lights the road along its length (a line light), Hotfix Missiles and Rollback Rockets flash at launch and burn behind them in flight (a flickering light at the exhaust, seeded per shot), carol's rocket bursts on alice's car just ahead (a blast flash), dave's Synergy Orb glows blue as it flies; the same moment with r_fx_lights 0 for comparison; then bob's missile flying under the dark interchange deck. Only alice ray-traces (rendererClients; bob, carol and dave drive and fire on WebGL): four tracers on one software GPU process built the map's scene and pipelines four times, and the first 30 frames on rc_hotfix_highway went over the 60 s call guard on a slower runner (the 12-06 nightly)",
  "clients": [
   "alice",
   "bob",
@@ -584,5 +584,8 @@
    ]
   }
  ],
- "renderer": "pathtrace"
+ "renderer": "pathtrace",
+ "rendererClients": [
+  "alice"
+ ]
 }
