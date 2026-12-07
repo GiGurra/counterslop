@@ -401,5 +401,6 @@
    ]
   }
  ],
- "renderer": "pathtrace"
+ "renderer": "pathtrace",
+ "rendererClients": ["alice"]
 }

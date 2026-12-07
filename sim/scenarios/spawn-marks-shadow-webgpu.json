@@ -267,5 +267,6 @@
    ]
   }
  ],
- "renderer": "webgpu"
+ "renderer": "webgpu",
+ "rendererClients": ["alice"]
 }

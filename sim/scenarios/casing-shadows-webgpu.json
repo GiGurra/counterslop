@@ -994,5 +994,6 @@
    "wait": 400
   }
  ],
- "renderer": "webgpu"
+ "renderer": "webgpu",
+ "rendererClients": ["alice"]
 }
