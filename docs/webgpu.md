@@ -17,6 +17,15 @@ values that differ from the default, so a saved `webgl` stays WebGL. (Before Web
 default, WebGL was the default and so never saved: those players now start on WebGPU too.)
 The switch is live: the match, the connection and the player carry on (below).
 
+Plain http on a LAN address or a hostname (friends playing at `http://<lan-ip>:<port>`) is not a
+secure context, and browsers expose `navigator.gpu` only in one: there the page runs WebGL 2 even in
+a browser with WebGPU. The reason says so and what helps: "WebGPU needs HTTPS or localhost (this
+page is plain http on <host>)" (`noWebGpuReason`, `engine/renderer.js`), not "this browser has no
+WebGPU", which is kept for a secure page whose browser lacks it. `r_renderer` is not rewritten: only
+what runs falls back, so the same browser gets WebGPU again over https or on localhost.
+Scenarios `renderer-insecure-fallback` (saved webgpu: the player joins, moves, wins a round on WebGL)
+and `renderer-insecure-fallback-pathtrace` (saved pathtrace) run on cmd/sim's `"insecure"` origin.
+
 What hinges on the backend, with WebGPU the default: `r_aa auto` means our MSAA 4x target +
 the post pass (WebGL: the canvas's own MSAA); frames in flight default to 2
 (`engine/inflight.js`, WebGL's context blocks instead); the phone defaults
@@ -162,13 +171,23 @@ unless the loss is its own `destroy()` (a live switch retiring it: not a loss); 
 (`onGpuLost`) then makes the renderer anew as a live switch (`swapRenderer`): a fresh canvas, a
 new adapter and device, the options and the map rebuilt; the socket, prediction and the player
 carry on. The console says so and why. A renderer lost while it was still being made is made
-once more.
+once more, and that loss counts like any other: in a real browser the new renderer takes frames to
+make, so its device's loss comes before the handover (`onGpuLost` passes over a device not in play
+yet) and the handover counts it (`countGpuLoss`). Uncounted, a GPU that resets as it starts would
+restart forever and never reach the WebGL fallback below. A recovery that finds no adapter
+(`requestAdapter()` null) is a WebGPU that can't start: WebGL, with that reason.
 
 A GPU that keeps losing it: the third loss within a minute (`GPU_LOSS_MAX`, `GPU_LOSS_WINDOW_MS`)
 falls back to WebGL instead, with the same notice as a WebGPU that can't start (console, Options,
 the overlay's "WebGPU didn't start: WebGPU device lost 3x in 60 s ..."); `r_renderer` keeps what
 was asked for. Asking again (changing `r_renderer`) gives WebGPU another chance. The overlay's
 renderer lines count the losses: "WebGPU device lost Nx (last: ...), recovered Mx".
+
+Scenario `renderer-device-lost-fail`: recoveries that fail (testapi `gpuFaults`: the next
+requestAdapter() finds none, or the next devices are lost as they are made): no adapter -> WebGL
+with "requestAdapter() found no GPU adapter" and the same player; a device lost while its renderer
+is still being made (held: real time's order) counts, and the third loss within the minute ends on
+WebGL, "now WebGL: lost too often", `r_renderer` unchanged.
 
 Scenario `renderer-device-lost`: alice plays on WebGPU; `loseDevice` (testapi: `destroy()` on the
 live device outside a swap, as a crash would end it) -> a new renderer on WebGPU, the same player

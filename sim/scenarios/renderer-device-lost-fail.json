@@ -1,0 +1,245 @@
+{
+  "description": "A WebGPU recovery that fails (tk_6d6ff614; renderer-device-lost covers the ones that work). testapi gpuFaults: the next requestAdapter() finds none, or the next devices are lost as they are made. (A) The device is lost and the recovery finds no adapter: WebGL 2 in game, the reason in the Options readout ('WebGPU didn't start: requestAdapter() found no GPU adapter'), the same player, one canvas, r_renderer still webgpu; asking again brings WebGPU back. (B) A device lost while its renderer is still being made (held, as a real browser takes frames: its loss comes before the handover, which onGpuLost passes over) counts as a loss at the handover (countGpuLoss in game/main.js): uncounted, a GPU that resets as it starts restarted forever. With the earlier two, the third loss within a minute ends on WebGL with 'now WebGL: lost too often', the same player, frames drawn, r_renderer unchanged (docs/webgpu.md 'A lost device')",
+  "clients": [
+    "alice"
+  ],
+  "renderer": "webgpu",
+  "steps": [
+    {
+      "client": "*",
+      "call": "time",
+      "args": [
+        40
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "join",
+      "args": [
+        "alice",
+        "vibe"
+      ]
+    },
+    {
+      "wait": 300
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "renderer.backend": "webgpu",
+          "renderer.gpuLost.count": 0
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "markState",
+      "args": [
+        [
+          "id",
+          "team",
+          "sockets",
+          "arsenal",
+          "me.pos",
+          "me.yaw",
+          "hud.money",
+          "hud.ammo",
+          "hud.weapon",
+          "hud.hp"
+        ]
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "gpuFaults",
+      "args": [
+        {
+          "noAdapter": 1
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "loseDevice",
+      "args": []
+    },
+    {
+      "client": "alice",
+      "call": "drawUntil",
+      "args": [
+        {
+          "renderer.gpuLost.count": 1,
+          "renderer.backend": "webgl"
+        }
+      ]
+    },
+    {
+      "step": 3
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "renderer.canvases": 1,
+          "renderer.retiredLive": 0,
+          "renderer.glErrors.length": 0,
+          "settings.r_renderer": "webgpu",
+          "renderer.readout": [
+            "has",
+            "WebGPU didn't start: requestAdapter() found no GPU adapter"
+          ]
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "expectMarked",
+      "args": []
+    },
+    {
+      "draw": true
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "gfx.drawn": [
+            ">",
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "snapshot": "no-adapter-webgl"
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "r_renderer webgl"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "r_renderer webgpu"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "drawUntil",
+      "args": [
+        {
+          "renderer.backend": "webgpu"
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "holdSwap",
+      "args": [
+        true
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "gpuFaults",
+      "args": [
+        {
+          "deadDevices": 1
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "loseDevice",
+      "args": []
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "renderer.held": true,
+          "renderer.gpuLost.count": 2
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "holdSwap",
+      "args": [
+        false
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "drawUntil",
+      "args": [
+        {
+          "renderer.backend": "webgl",
+          "renderer.held": false
+        }
+      ]
+    },
+    {
+      "step": 3
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "renderer.gpuLost.count": 3,
+          "renderer.gpuLost.fallback": [
+            "has",
+            "WebGPU device lost 3x"
+          ],
+          "renderer.canvases": 1,
+          "renderer.retiredLive": 0,
+          "renderer.glErrors.length": 0,
+          "settings.r_renderer": "webgpu",
+          "renderer.readout": [
+            "has",
+            "now WebGL: lost too often"
+          ]
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "expectMarked",
+      "args": []
+    },
+    {
+      "draw": true
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "gfx.drawn": [
+            ">",
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "snapshot": "dead-device-webgl"
+    }
+  ]
+}

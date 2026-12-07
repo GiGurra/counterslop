@@ -125,14 +125,19 @@ const gpuLost = { count: 0, recovered: 0, last: null, fallback: null, times: [],
 const gfxLost = { count: 0, restored: 0, last: null, pending: false };
 let recoverGpu = null; // set with the live switch below (a loss before then waits for it)
 function onGpuLost(device, reason) {
-  if (device !== gfx?.device) return; // a renderer already swapped out (or not adopted yet: the swap checks lost())
+  if (device !== gfx?.device) return; // a renderer already swapped out (or not adopted yet: the swap counts its loss at the handover)
+  countGpuLoss(reason);
+  recoverGpu?.();
+}
+// One loss of the WebGPU device in play: counted, and after GPU_LOSS_MAX within the window
+// the page runs WebGL (gpuLost.fallback); pending: a recovery is due.
+function countGpuLoss(reason) {
   gpuLost.count++;
   gpuLost.last = reason;
   const now = performance.now();
   gpuLost.times = [...gpuLost.times.filter((t) => now - t < GPU_LOSS_WINDOW_MS), now];
   if (gpuLost.times.length >= GPU_LOSS_MAX) gpuLost.fallback = `WebGPU device lost ${gpuLost.times.length}x in ${GPU_LOSS_WINDOW_MS / 1000} s (last: ${reason})`;
   gpuLost.pending = true;
-  recoverGpu?.();
 }
 const gfxCtx = () => ({ ...ctxFlags, syncLoad: !!globalThis.__vclock, onLost: onGpuLost });
 let gfxStart = await createRendererFor(canvas, look, gfxCtx(), gfxWanted);
@@ -2670,7 +2675,10 @@ async function swapRenderer() {
     gfxSwap.count++;
     gfxSwap.last = { want, backend: r.backend, fallback: r.fallback, ms: Math.round(performance.now() - t0) };
     if (recovering) gpuLost.recovered++;
-    if (gfx.lost?.()) gpuLost.pending = true; // lost while it was being made: once more
+    // Lost while it was being made (a real browser takes frames to make one: its loss came
+    // before the handover, which onGpuLost passed over): a loss like any other, counted, so a
+    // GPU that keeps resetting as it starts ends on WebGL too, not in endless restarts (tk_6d6ff614).
+    if (gfx.lost?.()) countGpuLoss(gfx.lost());
     if (gpuLost.pending) gfxSwap.key = null;
     gfxLoad = { phase: "frame", backend: r.backend, why: gfxSwap.lastWhy, step: null };
     showGfxLoad();

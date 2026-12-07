@@ -2191,6 +2191,32 @@ export function installTestApi(g) {
       if (!d) throw new Error("no WebGPU device to lose (WebGL runs?)");
       d.destroy(); return true;
     },
+    // Faults on the next WebGPU starts (a recovery that fails, tk_6d6ff614): noAdapter: the next
+    // n requestAdapter() calls find none; deadDevices: the next n devices are lost as they are
+    // made (a GPU that keeps resetting). Returns what is left of both.
+    gpuFaults({ noAdapter = 0, deadDevices = 0 } = {}) {
+      const gpu = navigator.gpu;
+      if (!gpu) throw new Error("gpuFaults: no navigator.gpu");
+      const f = (g.testCtl.gpuFaults ??= { noAdapter: 0, deadDevices: 0 });
+      f.noAdapter += noAdapter; f.deadDevices += deadDevices;
+      if (!f.wrapped) {
+        f.wrapped = true;
+        const requestAdapter = gpu.requestAdapter.bind(gpu);
+        gpu.requestAdapter = async (...a) => {
+          if (f.noAdapter > 0) { f.noAdapter--; return null; }
+          const ad = await requestAdapter(...a);
+          if (!ad) return ad;
+          const requestDevice = ad.requestDevice.bind(ad);
+          ad.requestDevice = async (...d) => {
+            const dev = await requestDevice(...d);
+            if (f.deadDevices > 0) { f.deadDevices--; dev.destroy(); }
+            return dev;
+          };
+          return ad;
+        };
+      }
+      return { noAdapter: f.noAdapter, deadDevices: f.deadDevices };
+    },
     // Click a visible <button> by its text, as a player would (with focus).
     async clickButton(text) {
       const b = [...document.querySelectorAll("button")].find((e) => e.textContent.trim() === text && e.offsetParent && getComputedStyle(e).visibility !== "hidden");
