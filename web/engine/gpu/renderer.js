@@ -34,6 +34,7 @@ import { drawnMoverParts, replacedByMover, moverCasters } from "../movers.js";
 import { splitCut, boxMesh, undersideHidden } from "../boxmesh.js";
 import { roadHulls, roadMesh, joinMesh } from "../roadmesh.js";
 import { translateProgram, writeUniform } from "./wgsl.js";
+import { noWebGpuReason } from "../renderer.js";
 import { inWater } from "../gl.js";
 import { buildStatic, staticBoxes, buildDynamic, overlayRect, rtUniforms, rtSource, RT_UNIFORM_BYTES, RT_WG, PT_ACCELS, PT_ACCELS_DYN, ACCEL_DEBUG_MAX, heatShadowMode, walkOf, accelFor } from "./raytrace.js";
 import { PT_SHADOWS, CONTACT_WGSL, CONTACT_WG, CONE_DEBUG, CONE_DBG_KINDS, MAX_SHADOW_LIGHTS, DENOISE, DN_PASSES, DN_WG, denoiseFilterWgsl, denoiseRays } from "./rtshadow.js";
@@ -52,7 +53,7 @@ const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 // Asks for a device first: the canvas is only claimed (getContext("webgpu"), which
 // rules WebGL out on it) once there is one. Throws with the reason when there isn't.
 export async function createGpuRenderer(canvas, look, ctx = {}) {
-  if (!globalThis.navigator?.gpu) throw new Error("this browser has no WebGPU (navigator.gpu)");
+  if (!globalThis.navigator?.gpu) throw new Error(noWebGpuReason());
   const pp = ctx.powerPreference && ctx.powerPreference !== "default" ? { powerPreference: ctx.powerPreference } : {};
   const adapter = await navigator.gpu.requestAdapter(pp);
   if (!adapter) throw new Error("requestAdapter() found no GPU adapter");

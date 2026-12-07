@@ -7,6 +7,15 @@
 export const RENDERER_API = ["setMap", "setOptions", "frame", "project", "stats", "canRender", "info", "sync", "addDynamicLight", "bakeLightShadows", "loading", "loadStep", "pollGpu", "destroy", "destroyed"];
 export const BACKENDS = ["webgl", "webgpu", "pathtrace"];
 
+// Why there is no navigator.gpu (createGpuRenderer's error): WebGPU exists only in a secure
+// context, so a page over plain http on a LAN address or a hostname (friends playing at
+// http://<lan-ip>:<port>) has none even in a browser that has it; HTTPS or localhost brings it
+// back (tk_6d6ff614). isSecureContext unknown (an old browser): no claim about the origin.
+export function noWebGpuReason(g = globalThis) {
+  if (g.isSecureContext === false) return `WebGPU needs HTTPS or localhost (this page is plain ${String(g.location?.protocol ?? "http:").replace(/:$/, "")} on ${g.location?.host ?? "this address"})`;
+  return "this browser has no WebGPU (navigator.gpu)";
+}
+
 // want: "webgl" | "webgpu" | "pathtrace" (WebGPU's, tracing the scene). WebGPU that can't start (no navigator.gpu, no adapter or
 // device, a throw while building) falls back to WebGL; the result says why:
 // {gfx, backend, fallback: null | reason}. The canvas a failed WebGPU attempt claimed

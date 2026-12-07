@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { RENDERER_API, BACKENDS, createRendererFor } from "./renderer.js";
+import { RENDERER_API, BACKENDS, createRendererFor, noWebGpuReason } from "./renderer.js";
 import { CVARS } from "../ui/settings.js";
 
 // The object each backend's factory returns: its last `return { ... };` of the factory
@@ -44,4 +44,16 @@ test("createRendererFor: WebGPU by default, WebGL with the reason where it can't
   r = await createRendererFor(canvas, {}, {}, "webgpu", { gl, gpu: claimed });
   assert.equal(r.backend, "webgl");
   assert.ok(r.canvas.fresh, "a canvas WebGPU claimed is replaced for WebGL");
+});
+
+// tk_6d6ff614: over plain http on a LAN address the page is no secure context, so the
+// browser hides navigator.gpu: the reason says that (HTTPS or localhost brings WebGPU
+// back), not that the browser lacks WebGPU.
+test("noWebGpuReason: no secure context vs a browser without WebGPU", () => {
+  assert.equal(noWebGpuReason({ isSecureContext: false, location: { protocol: "http:", host: "192.168.1.20:8080" } }),
+    "WebGPU needs HTTPS or localhost (this page is plain http on 192.168.1.20:8080)");
+  assert.equal(noWebGpuReason({ isSecureContext: true, location: { protocol: "https:", host: "slop.example" } }),
+    "this browser has no WebGPU (navigator.gpu)");
+  assert.equal(noWebGpuReason({ location: { protocol: "http:", host: "127.0.0.1:8080" } }), "this browser has no WebGPU (navigator.gpu)",
+    "isSecureContext unknown (an old browser): no claim about the origin");
 });

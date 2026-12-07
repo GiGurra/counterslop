@@ -1,0 +1,196 @@
+{
+  "description": "Plain http on a LAN address (tk_6d6ff614: friends playing at http://<lan-ip>:<port>; here insecure.test, not a secure context): the browser hides navigator.gpu there, so a saved r_renderer webgpu starts WebGL 2 (engine/renderer.js createRendererFor). The reason says why and what helps: 'WebGPU needs HTTPS or localhost (this page is plain http on <host>)' (noWebGpuReason, not 'this browser has no WebGPU'), in the console and the Options renderer readout. r_renderer stays webgpu (only what runs falls back: on https or localhost it is WebGPU again). The player joins, moves, shoots a bot in the head and wins the round on WebGL, no page or GL errors",
+  "clients": [
+    "alice"
+  ],
+  "renderer": "webgpu",
+  "insecure": true,
+  "steps": [
+    {
+      "client": "*",
+      "call": "time",
+      "args": [
+        40
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "clip.secure": false,
+          "renderer.backend": "webgl",
+          "settings.r_renderer": "webgpu",
+          "renderer.readout": [
+            "has",
+            "WebGPU didn't start: WebGPU needs HTTPS or localhost (this page is plain http on insecure.test:"
+          ],
+          "consoleLog.text": [
+            "has",
+            "r_renderer webgpu: WebGPU needs HTTPS or localhost (this page is plain http on insecure.test:"
+          ],
+          "renderer.glErrors.length": 0
+        }
+      ]
+    },
+    {
+      "snapshot": "menu"
+    },
+    {
+      "client": "alice",
+      "call": "join",
+      "args": [
+        "alice",
+        "vibe"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "bot_kick; bot_add_artisan"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "rcon bot_freeze 1"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "rcon weapon_spread 0"
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "exec",
+      "args": [
+        "mp_respawn 0; mp_freezetime 0; mp_roundtime 600; mp_round_restart_delay 30; mp_warmup_end"
+      ]
+    },
+    {
+      "wait": 400
+    },
+    {
+      "step": 10
+    },
+    {
+      "client": "alice",
+      "call": "waitState",
+      "args": [
+        {
+          "round.ph": "live"
+        },
+        60000
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "set",
+      "args": [
+        {
+          "pos": [
+            0,
+            0,
+            0
+          ],
+          "yaw": 0,
+          "pitch": 0
+        }
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "client": "alice",
+      "call": "hold",
+      "args": [
+        [
+          "KeyW"
+        ]
+      ]
+    },
+    {
+      "step": 30
+    },
+    {
+      "client": "alice",
+      "call": "hold",
+      "args": [
+        []
+      ]
+    },
+    {
+      "wait": 200
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "me.pos.2": [
+            "<",
+            -1
+          ]
+        }
+      ]
+    },
+    {
+      "client": "alice",
+      "call": "shootMovingBot",
+      "args": [
+        {
+          "region": "head",
+          "dist": 5,
+          "shots": 2,
+          "minHits": 1,
+          "target": "\\[bot\\]"
+        }
+      ]
+    },
+    {
+      "step": 5
+    },
+    {
+      "client": "alice",
+      "call": "waitState",
+      "args": [
+        {
+          "round.ph": "over",
+          "round.sc.vibe": 1
+        },
+        30000
+      ]
+    },
+    {
+      "draw": true
+    },
+    {
+      "client": "alice",
+      "call": "expectState",
+      "args": [
+        {
+          "gfx.drawn": [
+            ">",
+            0
+          ],
+          "renderer.backend": "webgl",
+          "settings.r_renderer": "webgpu",
+          "renderer.glErrors.length": 0,
+          "renderer.canvases": 1
+        }
+      ]
+    },
+    {
+      "snapshot": "played"
+    }
+  ]
+}
