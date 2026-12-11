@@ -85,6 +85,11 @@ type Cmd struct {
 	ShotView  bool    `json:"sv,omitempty"`
 	ShotYaw   float64 `json:"sy,omitempty"`
 	ShotPitch float64 `json:"sp,omitempty"`
+	// UseT: something is in use range (useTarget), for a USE that may fire the hook
+	// (UseHook). The server sets it on every command it runs (what the client sent is
+	// not believed); the client's prediction keeps the newest snapshot's (me.ut) on
+	// the command for its replays.
+	UseT bool `json:"ut,omitempty"`
 }
 
 // maxShotViewOff: a click-time view further than this from the command's own
@@ -364,7 +369,9 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 			HoldBoost(p.inv, p.cmdTicks) // the drink's countdown starts with the round
 		}
 	}
-	in := MoveInput(c, p.lastCmd.B, p.body) // shared with the client (cmd_shared.go)
+	c.UseT = s.useTarget(p)                    // the touch USE fires the hook only with nothing to use (UseHook)
+	useB := UseButtons(c, p.lastCmd.B, p.body) // the buttons the use rules see: no USE while it works the hook
+	in := MoveInput(c, p.lastCmd.B, p.body)    // shared with the client (cmd_shared.go)
 	in.Speed = s.heldSpeed(p)
 	p.body.Yaw, p.body.Pitch = c.Yaw, c.Pitch
 	w.T = p.cmdTime(c.Seq)
@@ -410,7 +417,7 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 	// E pressed on a floor weapon in sight takes it (defusing comes first):
 	// server only, the client adopts the new inventory from the snapshot.
 	aimed := -1
-	if p.inv != nil && c.B&BtnUse != 0 && p.lastCmd.B&BtnUse == 0 {
+	if p.inv != nil && useB&BtnUse != 0 && p.lastCmd.B&BtnUse == 0 {
 		aimed = s.aimedItem(p)
 		if aimed >= 0 && !s.canDefuse(p) {
 			s.takeItem(p, s.items[aimed])
@@ -429,7 +436,7 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 	if p.inv != nil && c.W != "" && s.Weapons.switchTo(p.inv, c.W, p.cmdTicks) {
 		s.sendInv(p)
 	}
-	if p.inv != nil && s.Weapons.UseDraw(p.inv, c.B, p.lastCmd.B, s.inSite(p.Pos), aimed >= 0, p.cmdTicks) {
+	if p.inv != nil && s.Weapons.UseDraw(p.inv, useB, p.lastCmd.B, s.inSite(p.Pos), aimed >= 0, p.cmdTicks) {
 		s.sendInv(p) // E in a site drew The Big Diff, or letting go put it back
 	}
 	if p.inv != nil && c.B&BtnReload != 0 {
@@ -455,7 +462,9 @@ func (s *Server) runCmd(w *sim.World, p *Player, c Cmd) {
 			trySend(p, b)
 		}
 	}
-	s.roundUse(p, c)
+	uc := c
+	uc.B = useB
+	s.roundUse(p, uc)
 	p.lastCmd = c
 	if fellOut && !p.Dead {
 		s.fellIn(p, outOfWorldName) // the feed says where it went; dead, burst where it left the world

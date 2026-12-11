@@ -4,7 +4,7 @@
 // so sim/cases replays it in Node (web/game/cases.js).
 import { nums } from "../engine/nums.js";
 import { BTN, moveInput } from "../engine/cmd.js";
-import { AimedItemG, CarLeaves, RideLeaves, RideGetUp, DeckLeaves, DeckCarry, SeatDeck } from "./shared.gen.js";
+import { AimedItemG, UseButtons, CarLeaves, RideLeaves, RideGetUp, DeckLeaves, DeckCarry, SeatDeck } from "./shared.gen.js";
 import { LandOnBoat, OnHull, DeckWorld } from "../engine/sim.gen.js";
 import { above } from "../engine/gravity.js";
 import { carSpec } from "./cars.js";
@@ -76,6 +76,7 @@ export function stepLocal({ phys, arsenal, me, cmd, prevB, dt, t = 0, peers = nu
   const viewYaw = me.yaw;
   me.yaw = cmd.yaw;
   const inp = moveInput(cmd, prevB, me);
+  const useB = UseButtons(cmd, prevB, me); // no USE while the touch USE works the hook (as the server: before the move)
   // The weapon in hand sets the max speed (= server heldSpeed); kept on the
   // command so the reconciliation replay (predict.js) moves at the same speed.
   inp.speed = cmd.speed = arsenal.moveSpeed();
@@ -87,8 +88,8 @@ export function stepLocal({ phys, arsenal, me, cmd, prevB, dt, t = 0, peers = nu
   me.yaw = viewYaw;
   if (ev.jumped) me.jumps = (me.jumps || 0) + 1;
   // +use's inputs, as the server sees them after the move (kept on the command for replays).
-  const down = !!(cmd.b & BTN.USE) && !(prevB & BTN.USE);
-  cmd.use = { b: cmd.b, prevB, site: sites.some((s) => inZone(s, me.pos)),
+  const down = !!(useB & BTN.USE) && !(prevB & BTN.USE);
+  cmd.use = { b: useB, prevB, site: sites.some((s) => inZone(s, me.pos)),
     aim: down && items.length > 0 && AimedItemG(me.grav | 0, me.grav ? above(me.pos, me.grav, me.eyeH + me.eyeOff) : [me.pos[0], me.pos[1] + me.eyeH + me.eyeOff, me.pos[2]], cmd.yaw, cmd.pitch, items) >= 0 }; // as the server: the eye out of its floor, the view in its frame
   const vm = arsenal.tick(dt, !!(cmd.b & BTN.FIRE), me, shoot, zoomHeld, { w: cmd.w, reload: !!(cmd.b & BTN.RELOAD), frozen: !!cmd.frozen, use: cmd.use, alt: !!(cmd.b & BTN.ALT) });
   return { ev, vm };

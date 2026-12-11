@@ -424,6 +424,7 @@ type meState struct {
 	MapRev   int          `json:"mr,omitempty" net:"cold,self"`      // the map's edit revision (mapedit.go): behind it, the client asks for the map
 	Energy   float64      `json:"en,omitempty" net:"hot,self,exact"` // its hook's energy
 	Hook     *hookState   `json:"hk,omitempty" net:"hot,self"`       // its hook, latched (nil: not)
+	UseT     bool         `json:"ut,omitempty" net:"hot,self"`       // something is in use range (useTarget): the touch USE uses it, else fires the hook (UseHook)
 	Crouched bool         `json:"c" net:"hot,self"`
 	HP       int          `json:"hp" net:"cold,self"`
 	Dead     bool         `json:"dead,omitempty" net:"cold,self"`
@@ -518,7 +519,7 @@ func (s *Server) meStateOf(p *Player) *meState {
 		return nil
 	}
 	b := p.body
-	return &meState{Ack: p.ackSeq, TB: p.tickBase, Pos: b.Pos, Vel: b.Vel, OnGround: b.OnGround, Grav: b.Grav, Boots: b.Boots, Noclip: b.Noclip, MapRev: s.mapRev(), Energy: b.Energy, Hook: hookStateOf(&b.Hook), Crouched: b.Crouched, HP: p.HP, Dead: p.Dead, Queue: len(p.cmds), Dropped: p.cmdsDropped, Team: p.Team, Money: p.Money, Armor: p.Armor, Helmet: p.Helmet, Kit: p.Kit, Shades: p.Shades, Buy: canBuyNow(s, p), Weapons: weaponStateOf(p),
+	return &meState{Ack: p.ackSeq, TB: p.tickBase, Pos: b.Pos, Vel: b.Vel, OnGround: b.OnGround, Grav: b.Grav, Boots: b.Boots, Noclip: b.Noclip, MapRev: s.mapRev(), Energy: b.Energy, Hook: hookStateOf(&b.Hook), UseT: s.useTarget(p), Crouched: b.Crouched, HP: p.HP, Dead: p.Dead, Queue: len(p.cmds), Dropped: p.cmdsDropped, Team: p.Team, Money: p.Money, Armor: p.Armor, Helmet: p.Helmet, Kit: p.Kit, Shades: p.Shades, Buy: canBuyNow(s, p), Weapons: weaponStateOf(p),
 		Flash: p.flashLeft(s.clock()), FlashDur: p.flashDur, Ride: p.ride, Seat: p.seat, Boat: s.rideExact(p), Deck: s.deckExact(p), Car: p.car, CarState: s.carExactOf(p), CarLock: s.carLocked(p), Garage: s.garageMsg(p), Pit: p.pit, PitSeq: p.pitSeq,
 		SpawnPick: p.spawnPick, KitID: p.kit, SpawnAt: s.deployAuto(p), Respawn: s.respawnLeft(p)}
 }

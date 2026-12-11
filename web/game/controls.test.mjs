@@ -239,6 +239,21 @@ test("touch codes hold their command, bound or not", () => {
   assert.equal(c.down("+boost"), false, "on foot the car's actions are off, touch or not");
 });
 
+// The touch USE holds +usehook (tk_84f95075): USE with the flag that lets it fire the hook
+// when nothing is in use range (Go UseHook); E stays the plain USE; a quick tap still lands.
+test("the touch USE: +usehook is USE + USEHOOK, E is USE alone, a tap reaches one command", () => {
+  const r = rig();
+  r.held.add(TOUCH + "+usehook"); r.c.pressHeld("+usehook");
+  assert.equal(r.next().b & (BTN.USE | BTN.USEHOOK), BTN.USE | BTN.USEHOOK);
+  r.held.delete(TOUCH + "+usehook");
+  assert.equal(r.next().b & (BTN.USE | BTN.USEHOOK), 0);
+  r.c.pressHeld("+usehook"); // down and up between two commands
+  assert.equal(r.next().b & (BTN.USE | BTN.USEHOOK), BTN.USE | BTN.USEHOOK);
+  r.press("KeyE");
+  assert.equal(r.next().b & (BTN.USE | BTN.USEHOOK), BTN.USE, "E: no hook flag");
+  assert.ok(!ACTIONS.some((a) => a.cmd === "+usehook"), "a touch control's command, not a bindable action");
+});
+
 test("touch driving: the car's buttons from the drive layer, the analog steer when no key steers", () => {
   const r = rig();
   const held = new Set([TOUCH + "+boost", TOUCH + "+carfront", TOUCH + "+forward"]);

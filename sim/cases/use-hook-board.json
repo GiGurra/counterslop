@@ -1,0 +1,13 @@
+{
+  "name": "The touch USE next to something to use uses it (tk_84f95075): on lab_harbor alice, in the Gravity Override boots at the quay beside the dinghy, presses the touch USE (usehook): she takes its tiller as E does (use-target: the server's useTarget), no hook fired, the meter full. Server only: the client's prediction takes 'something in use range' from the snapshots (me.ut), which a case's predictor has none of",
+  "levels": ["go"],
+  "map": "lab_harbor",
+  "players": {
+    "alice": { "team": "vibe", "pos": [-12, 0, 10.5], "yaw": 0, "pitch": 0.25, "boots": true, "cur": "melee" }
+  },
+  "script": [
+    { "n": 5 },
+    { "n": 2, "alice": { "b": ["usehook"] } },
+    { "expect": { "alice": { "ride": 1, "seat": 0, "hooked": false, "energy": 100 } } }
+  ]
+}

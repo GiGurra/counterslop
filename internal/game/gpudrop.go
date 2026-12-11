@@ -184,30 +184,42 @@ func (s *Server) secureGPU(i int, c *Player) {
 	}
 }
 
+// gpuInReach: the GPU p's +use would work on (gpuUse: the nearest p's team
+// may grab or restock, in reach, nobody else on it), or -1. Callers hold s.mu.
+func (s *Server) gpuInReach(p *Player) int {
+	r := &s.round
+	target := -1
+	if r.Phase != PhaseLive {
+		return -1
+	}
+	best := math.Inf(1)
+	for i, g := range r.GPUs {
+		ok := false
+		switch p.Team {
+		case content.Vibe:
+			ok = (g.State == GPUShelf || g.State == GPUDropped) && s.carriedBy(p) < 0
+		case content.Artisan:
+			ok = g.State == GPUDropped
+		}
+		if !ok || (g.Worker != 0 && g.Worker != p.ID) {
+			continue // someone else is on that one
+		}
+		d := math.Hypot(p.Pos[0]-g.Pos[0], p.Pos[2]-g.Pos[2])
+		if content.InGrabReach([3]float64(p.Pos), [3]float64(g.Pos)) && d < best {
+			target, best = i, d
+		}
+	}
+	return target
+}
+
 // gpuUse runs after each of p's commands in GPU Drop (roundUse): +use held
 // standing still grabs (Vibe Coder) or restocks (Artisan) the nearest GPU in
 // reach. Letting go, moving or walking out of reach resets the progress.
 func (s *Server) gpuUse(p *Player, still bool) {
 	r := &s.round
 	target := -1
-	if still && r.Phase == PhaseLive {
-		best := math.Inf(1)
-		for i, g := range r.GPUs {
-			ok := false
-			switch p.Team {
-			case content.Vibe:
-				ok = (g.State == GPUShelf || g.State == GPUDropped) && s.carriedBy(p) < 0
-			case content.Artisan:
-				ok = g.State == GPUDropped
-			}
-			if !ok || (g.Worker != 0 && g.Worker != p.ID) {
-				continue // someone else is on that one
-			}
-			d := math.Hypot(p.Pos[0]-g.Pos[0], p.Pos[2]-g.Pos[2])
-			if content.InGrabReach([3]float64(p.Pos), [3]float64(g.Pos)) && d < best {
-				target, best = i, d
-			}
-		}
+	if still {
+		target = s.gpuInReach(p)
 	}
 	for i := range r.GPUs { // one job at a time: anything else p was doing stops
 		if g := &r.GPUs[i]; g.Worker == p.ID && i != target {

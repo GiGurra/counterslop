@@ -144,7 +144,7 @@
     {"step": 20},
     {"client": "alice", "touch": [{"id": 4, "on": ".t-use"}]},
     {"step": 30},
-    {"client": "alice", "call": "expectState", "args": [{"touch.held": "+use"}]},
+    {"client": "alice", "call": "expectState", "args": [{"touch.held": "+usehook"}]},
     {"snapshot": "touch-planting", "clients": ["alice"]},
     {"step": 200},
     {"client": "alice", "touchUp": [4]},

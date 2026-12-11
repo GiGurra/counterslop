@@ -67,7 +67,7 @@ import { carSpec, carFields, CAR_SHOP } from "./cars.js";
 import FIELDS from "../../sim/case-fields.json" with { type: "json" };
 export { FIELDS };
 const BUTTONS = { jump: BTN.JUMP, crouch: BTN.CROUCH, walk: BTN.WALK, fire: BTN.FIRE, scope: BTN.SCOPE, reload: BTN.RELOAD, use: BTN.USE, alt: BTN.ALT, hook: BTN.HOOK, seat: BTN.SEAT,
-  carfront: BTN.CARFRONT, carrear: BTN.CARREAR, boost: BTN.BOOST };
+  carfront: BTN.CARFRONT, carrear: BTN.CARREAR, boost: BTN.BOOST, usehook: BTN.USE | BTN.USEHOOK }; // usehook: the touch USE (USE that hooks with nothing to use)
 // = internal/game Registry.Loadout, from the weapon data
 import WEAPONS from "../assets/weapons/weapons.json" with { type: "json" };
 const full = (id) => { const w = WEAPONS.weapons.find((x) => x.id === id); return { id, ammo: w.mag, reserve: w.reserve }; };

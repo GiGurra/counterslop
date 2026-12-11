@@ -16,7 +16,7 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   follows a finger dragged past its rim. Right half: drag to look,
   `touch_sensitivity` degrees per px (`lookCounts`). Fire without the FIRE
   button (`touch_fire_mode`, below). Buttons: hold, tap, toggle
-  (DUCK), and `aim` (FIRE: hold and drag to spray). JUMP with DUCK toggled
+  (DUCK), and `aim` (FIRE: hold and drag to spray; USE: steer the hook's swing). JUMP with DUCK toggled
   lets go of the toggle (DUCK shows off) and jumps standing: one thumb can't
   hold both, and the rules never jump crouched on the ground (`MoveInput`,
   internal/game/cmd_shared.go; Ctrl+Space doesn't either). The command that
@@ -51,6 +51,33 @@ the server and the sim/cases see nothing new (simdiff shows no change):
   (slot taps), ☰ (the Esc menu), TAB; spectating: NEXT, CAM, TEAM. The HUD's
   buy badge is the buy button. It shows only in play with no menu, console or
   chat up (`touchShown`); hiding it lets go of everything (`pad.reset`).
+
+## USE: use, or the hook
+
+The touch USE (on foot) holds `+usehook`, a touch control's own command (no key, not in
+the binds): the command carries USE plus `BtnUseHook` (controls.js). With something in use
+range it is E: take the weapon in sight, get into a car or a boat, draw and plant The Big
+Diff in a site, defuse, grab or restock a GPU. With nothing in range it fires the Gravity
+Override's hook instead, held while held, so a phone has the hook without a button of its
+own (tk_84f95075). It is an `aim` button like FIRE: hold and drag to steer the swing (the
+same look path and `touch_sensitivity`). The keyboard's E and F stay apart (no flag).
+
+- Who decides "nothing in range": the server, with the checks the use actions themselves
+  make (`useTarget`, internal/game/usetarget.go). It sets `Cmd.UseT` on every command it runs
+  and sends its verdict in every self-snapshot (`me.ut`); the prediction keeps the newest one
+  on each command (main.js `cmd.ut`, local, not on the wire) for the shared rule `UseHook`
+  (cmd_shared.go, generated to the client): fire on USE's down edge with nothing in range,
+  hold while the hook is latched. A use target coming into range mid-swing doesn't drop it,
+  and the held USE doesn't start using it then (`UseButtons`: the use rules don't see a USE
+  that works the hook). Without the boots (a map without the hook) USE is E; out of energy
+  the press fires nothing, as +hook's doesn't. A target that appears or goes within a
+  snapshot's lag of the press is mispredicted once and corrected (reconcile).
+- No cvar: the hook had no touch control before, and with something to use USE does
+  exactly what it did.
+- Tests: usetarget_test.go (the rule, a site, mid-swing, no boots), sim/cases `use-hook`
+  (go + js: E doesn't hook, USE hooks and flips onto the wall) and `use-hook-board` (go: a
+  boat in reach boards), controls.test.mjs, scenario `touch-use-hook` (de_serverless: the
+  hook from USE, a drag turning the view, letting go; a weapon in sight taken).
 
 ## Firing without moving the aim thumb
 

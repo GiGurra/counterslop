@@ -525,11 +525,10 @@ func (s *Server) carTaken(id int) bool {
 	return false
 }
 
-// boardCar puts p in the driver's seat of the nearest free car within
-// CarBoardReach (feet, x and z; within 2.5 m up or down). Callers hold s.mu.
-func (s *Server) boardCar(p *Player) bool {
+// carToBoard: the free car p would get into (boardCar), or nil. Callers hold s.mu.
+func (s *Server) carToBoard(p *Player) *Car {
 	if p.car != 0 || p.ride != 0 || p.body == nil || p.Dead {
-		return false
+		return nil
 	}
 	var best *Car
 	bestD := CarBoardReach
@@ -539,6 +538,13 @@ func (s *Server) boardCar(p *Player) bool {
 			best, bestD = c, d
 		}
 	}
+	return best
+}
+
+// boardCar puts p in the driver's seat of the nearest free car within
+// CarBoardReach (feet, x and z; within 2.5 m up or down). Callers hold s.mu.
+func (s *Server) boardCar(p *Player) bool {
+	best := s.carToBoard(p)
 	if best == nil {
 		return false
 	}

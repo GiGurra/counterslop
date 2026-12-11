@@ -153,29 +153,35 @@ func (s *Server) seatTaken(id, seat int) bool {
 // a free seat. The driver's seat if it is free, else the free passenger seat
 // nearest to p. Callers hold s.mu.
 func (s *Server) boardBoat(p *Player) bool {
-	if (p.ride != 0 && p.seat != SeatDeck) || p.body == nil || p.Dead {
-		return false
-	}
-	var best *Boat
-	if p.ride != 0 {
-		best = s.boatByID(p.ride)
-		if best == nil || s.freeSeat(best, p.body.Pos) < 0 {
-			return false
-		}
-	} else {
-		bestD := BoardReach
-		for _, b := range s.boats {
-			d := math.Hypot(b.sim.Pos[0]-p.body.Pos[0], b.sim.Pos[2]-p.body.Pos[2])
-			if d < bestD && math.Abs(b.sim.Pos[1]-p.body.Pos[1]) < 2 && s.freeSeat(b, p.body.Pos) >= 0 {
-				best, bestD = b, d
-			}
-		}
-	}
+	best := s.boatToBoard(p)
 	if best == nil {
 		return false
 	}
 	s.sit(p, best, s.freeSeat(best, p.body.Pos))
 	return true
+}
+
+// boatToBoard: the boat p would sit down in (boardBoat), or nil. Callers hold s.mu.
+func (s *Server) boatToBoard(p *Player) *Boat {
+	if (p.ride != 0 && p.seat != SeatDeck) || p.body == nil || p.Dead {
+		return nil
+	}
+	if p.ride != 0 {
+		b := s.boatByID(p.ride)
+		if b == nil || s.freeSeat(b, p.body.Pos) < 0 {
+			return nil
+		}
+		return b
+	}
+	var best *Boat
+	bestD := BoardReach
+	for _, b := range s.boats {
+		d := math.Hypot(b.sim.Pos[0]-p.body.Pos[0], b.sim.Pos[2]-p.body.Pos[2])
+		if d < bestD && math.Abs(b.sim.Pos[1]-p.body.Pos[1]) < 2 && s.freeSeat(b, p.body.Pos) >= 0 {
+			best, bestD = b, d
+		}
+	}
+	return best
 }
 
 // freeSeat is the seat of boat b someone at pos would sit down in: the

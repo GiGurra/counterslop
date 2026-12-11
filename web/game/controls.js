@@ -11,7 +11,7 @@ import { TOUCH } from "../engine/touch.js";
 
 // Held actions whose press must never be lost between two commands: a jump, a
 // shot (a semi-auto click is an edge), a use (plant/defuse start).
-export const LATCHED = ["+jump", "+attack", "+use", "+zoom", "+hook", "+seat", "+carfront", "+carrear"]; // +zoom: attack2, a grenade's lob
+export const LATCHED = ["+jump", "+attack", "+use", "+usehook", "+zoom", "+hook", "+seat", "+carfront", "+carrear"]; // +zoom: attack2, a grenade's lob; +usehook: the touch USE
 
 // One latched button. sample(held) gives its state for one command: a press since
 // the last command shows up even if already released (a wheel notch, a click
@@ -80,12 +80,14 @@ export function createControls({ binds, isDown, arsenal, playing = () => true, z
     buildCmd({ play, me, seq, dt, frozen = false }) {
       const d = (cmd) => (play && down(cmd) ? 1 : 0);
       const jump = latched("+jump", play && !frozen), fire = latched("+attack", play && !frozen), use = latched("+use", play && !frozen), alt = latched("+zoom", play && !frozen), hook = latched("+hook", play && !frozen), seat = latched("+seat", play && !frozen);
+      // The touch USE (+usehook, engine/touch.js): a USE that fires the hook when nothing is in use range (Go UseHook).
+      const usehook = latched("+usehook", play && !frozen);
       const car = driving(), front = latched("+carfront", play && !frozen && car), rear = latched("+carrear", play && !frozen && car), boost = !frozen && car && d("+boost");
       const crouch = play ? d("+duck") : me.crouched;
       const wc = arsenal.takeCmd(); // weapon switch / reload asked for since the last tick
       const b = (jump ? BTN.JUMP : 0) | (crouch ? BTN.CROUCH : 0) | (d("+speed") ? BTN.WALK : 0) | (fire ? BTN.FIRE : 0)
         | (arsenal.scoped ? BTN.SCOPE : 0) | (wc.reload ? BTN.RELOAD : 0) | (use ? BTN.USE : 0) | (alt ? BTN.ALT : 0) | (hook ? BTN.HOOK : 0) | (seat ? BTN.SEAT : 0)
-        | (front ? BTN.CARFRONT : 0) | (rear ? BTN.CARREAR : 0) | (boost ? BTN.BOOST : 0);
+        | (front ? BTN.CARFRONT : 0) | (rear ? BTN.CARREAR : 0) | (boost ? BTN.BOOST : 0) | (usehook ? BTN.USE | BTN.USEHOOK : 0);
       const f = frozen ? 0 : d("+forward") - d("+back");
       let r = frozen ? 0 : d("+moveright") - d("+moveleft");
       const ax = !r && play && !frozen && car ? axes() : null; // the keys first; else the touch steer, analog

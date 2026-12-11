@@ -140,7 +140,7 @@ export function TouchControls({ s, pad, menu, editDone = () => {} }) {
       <${Btn} cmd="+duck" cls="t-duck" label="DUCK" mv="duck" pos=${at("duck")} />
       <${Btn} cmd="+zoom" cls="t-zoom" label="SCOPE" mv="zoom" pos=${at("zoom")} />
       <${Btn} cmd="reload" cls="t-reload" label="R" mv="reload" pos=${at("reload")} />
-      <${Btn} cmd="+use" cls="t-use" label="USE" mv="use" pos=${at("use")} />
+      <${Btn} cmd="+usehook" cls="t-use" label="USE" mv="use" pos=${at("use")} />
     </div>`;
   }
   const crouched = pad.toggled("+duck");
@@ -160,7 +160,7 @@ export function TouchControls({ s, pad, menu, editDone = () => {} }) {
       <${Btn} pad=${pad} cmd="+duck" mode="toggle" cls="t-duck" label="DUCK" on=${crouched} pos=${at("duck")} />
       <${Btn} pad=${pad} cmd="+zoom" cls="t-zoom" label="SCOPE" on=${!!s.scoped} pos=${at("zoom")} />
       <${Btn} pad=${pad} cmd="reload" mode="tap" cls="t-reload" label="R" pos=${at("reload")} />
-      <${Btn} pad=${pad} cmd="+use" cls="t-use" label="USE" pos=${at("use")} />
+      <${Btn} pad=${pad} cmd="+usehook" aim=${true} cls="t-use" label="USE" pos=${at("use")} />
       ${s.take && html`<${Btn} pad=${pad} cmd="+use" mode="tap" cls="t-swap" label=${html`${s.take.swap ? "SWAP" : "TAKE"} <b>${short(s.take.name)}</b>`} />`}
       <div class=${`t-slots${slots.length > 3 ? " many" : ""}`}>${slots.map((x) => html`<${Btn} key=${x.slot} cmd=${`slot${x.key}`} mode="tap" long="drop" cls=${`t-slot${x.cur ? " cur" : ""}`}
         label=${html`<b>${x.key}</b> ${short(x.items ? x.items.find((n) => n.cur)?.name || x.items[0].name : x.name)}`} />`)}</div>`}

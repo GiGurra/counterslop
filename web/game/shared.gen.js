@@ -20,6 +20,7 @@ export const BtnSeat = 512;
 export const BtnCarFront = 1024;
 export const BtnCarRear = 2048;
 export const BtnBoost = 4096;
+export const BtnUseHook = 8192;
 export const cmdHz = 100;
 export const gaitTeleport = 150;
 export const gaitRun = 7;
@@ -108,6 +109,7 @@ export const accurateFrac = 0.34;
 
 /** @typedef {{slots: Object<string, ?Held>, cur: string, nextShot: number, cycleEnd: number, reloadEnd: number, trigger: boolean, boostEnd: number, carry: boolean, burstLeft: number, prev: string, recoil: number, lastShot: number, shotIdx: number, useBack: string, pin: number, thrown: number}} Inventory */
 const CarNose$r = [];
+const UseHook$r = [];
 const ShotView$r = [];
 const Model_Seeded$r = [];
 const ModelPart_box$r = [];
@@ -424,19 +426,76 @@ export function CarBoxRayT(size, pos, yaw, o, d) {
 // jump button's down edge (holding it never re-jumps on landing) and never
 // while crouching on the ground; crouching in the air (the crouch-jump) is
 // untouched. Speed (the held weapon's) is the caller's.
-// cmd_shared.go:33
+// cmd_shared.go:36
 export function MoveInput(c, prevB, body) {
   let crouch = (c.b & BtnCrouch) !== 0;
   let held = (c.b & BtnJump) !== 0 && !(body.onGround && (crouch || body.crouched));
   let jump = held && (prevB & BtnJump) === 0;
   let hook = (c.b & BtnHook) !== 0;
-  return { f: c.f, r: c.r, walk: (c.b & BtnWalk) !== 0, jump: jump, crouch: crouch, speed: 0, jumpHeld: held, pitch: c.p, hook: hook, hookPress: hook && (prevB & BtnHook) === 0 };
+  let press = hook && (prevB & BtnHook) === 0;
+  {
+    const $1 = UseHook(c, prevB, body);
+    let useHold = $1[0];
+    let usePress = $1[1];
+    if (useHold) {
+      const $2 = true;
+      const $3 = press || usePress;
+      hook = $2;
+      press = $3;
+    }
+  }
+  return { f: c.f, r: c.r, walk: (c.b & BtnWalk) !== 0, jump: jump, crouch: crouch, speed: 0, jumpHeld: held, pitch: c.p, hook: hook, hookPress: press };
+}
+
+// UseHook: a USE that may fire the hook (BtnUseHook, the touch USE) works the
+// Gravity Override's hook instead of a use. Pressed with nothing in use range
+// (c.UseT: the server's verdict, useTarget; the prediction takes the newest
+// snapshot's), it fires the hook (press); held, it holds the hook while that is
+// latched, so a use target coming into range mid-swing doesn't drop it. Without
+// the boots (a map without the hook) never: USE is the plain use. body: before
+// the command's move. hold: the USE is the hook's this command (the use rules
+// don't see it: UseButtons).
+// cmd_shared.go:56
+export function UseHook(c, prevB, body) {
+  if ((c.b & BtnUseHook) === 0 || (c.b & BtnUse) === 0 || !body.boots) {
+    {
+      const $1 = false;
+      const $2 = false;
+      UseHook$r[0] = $1;
+      UseHook$r[1] = $2;
+      return UseHook$r;
+    }
+  }
+  let press = (prevB & BtnUse) === 0 && !c.ut;
+  {
+    const $3 = press || body.hook.on;
+    const $4 = press;
+    UseHook$r[0] = $3;
+    UseHook$r[1] = $4;
+    return UseHook$r;
+  }
+}
+
+// UseButtons: c's buttons as the use rules see them (take, board, plant, defuse,
+// draw The Big Diff): without USE while it works the hook (UseHook). body: before
+// the command's move.
+// cmd_shared.go:67
+export function UseButtons(c, prevB, body) {
+  {
+    const $1 = UseHook(c, prevB, body);
+    let hold = $1[0];
+    $1[1];
+    if (hold) {
+      return c.b & ~BtnUse;
+    }
+  }
+  return c.b;
 }
 
 // ShotView is the view a shot of command c goes along: where it was at the
 // click when the command carries it (CS2 subtick: a flick keeps moving after
 // the click, within the tick), else the command's view.
-// cmd_shared.go:44
+// cmd_shared.go:77
 export function ShotView(c) {
   if (c.sv) {
     {
@@ -459,7 +518,7 @@ export function ShotView(c) {
 // CmdTime is when command seq starts on its player's command clock (tickBase:
 // me.tb in the self-snapshot), in seconds: the time the movers are at for it
 // (sim.World.T), on the server and in the client's prediction and replays.
-// cmd_shared.go:54
+// cmd_shared.go:87
 export function CmdTime(tickBase, seq) {
   return (tickBase + seq) / cmdHz;
 }

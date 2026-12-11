@@ -512,7 +512,7 @@ type puppetCmd struct {
 	W       string   `json:"w"`       // switch to this slot (primary, sidearm, melee, grenade, bomb) at its first tick
 }
 
-var mcpButtons = map[string]int{"jump": BtnJump, "crouch": BtnCrouch, "walk": BtnWalk, "fire": BtnFire, "scope": BtnScope, "reload": BtnReload, "use": BtnUse, "alt": BtnAlt, "hook": BtnHook, "seat": BtnSeat, "carfront": BtnCarFront, "carrear": BtnCarRear, "boost": BtnBoost}
+var mcpButtons = map[string]int{"jump": BtnJump, "crouch": BtnCrouch, "walk": BtnWalk, "fire": BtnFire, "scope": BtnScope, "reload": BtnReload, "use": BtnUse, "alt": BtnAlt, "hook": BtnHook, "seat": BtnSeat, "carfront": BtnCarFront, "carrear": BtnCarRear, "boost": BtnBoost, "usehook": BtnUse | BtnUseHook}
 
 // tickPuppets queues each puppet's next scripted command (or an idle one:
 // a body without commands is not simulated). Callers hold s.mu.
