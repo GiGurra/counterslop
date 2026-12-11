@@ -598,6 +598,9 @@ func runECase(base string, srv *game.Server, b *browser, name string, c ecase) (
 				axis(in.R, "+moveright", "+moveleft")
 				for _, bn := range in.B {
 					cmd := buttonAction[bn]
+					if keys[cmd] == "" { // nothing to press: the case would run without it
+						return append(fails, fmt.Sprintf("step %d: button %q: no key bound to its action %q (a touch-only button: leave e2e out of the case's levels)", si, bn, cmd))
+					}
 					if cmd == "reload" {
 						tap = append(tap, keys[cmd])
 					} else {

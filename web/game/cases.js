@@ -7,7 +7,7 @@
 // A case (sim/cases/<name>.json):
 // {
 //   "name": "what it checks",
-//   "levels": ["go", "js"],            optional; default go + js
+//   "levels": ["go", "js"],            optional; default go + js + e2e
 //   "map": "gs_kiosk",                 the map it is played on, at every level (default de_slop)
 //   "players": {                       sorted by name = join order on the server
 //     "alice": { "team": "vibe", "pos": [x, y, z], "yaw": 0, "pitch": 0, "crouch": false, "grav": 0, "boots": false,
