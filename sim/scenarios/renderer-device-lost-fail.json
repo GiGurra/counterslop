@@ -165,11 +165,8 @@
       "args": []
     },
     {
-      "step": 5
-    },
-    {
       "client": "alice",
-      "call": "expectState",
+      "call": "drawUntil",
       "args": [
         {
           "renderer.held": true,
