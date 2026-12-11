@@ -74,7 +74,7 @@ func TestIndexLinksTheManifest(t *testing.T) {
 	a := newApp(t, Options{})
 	_, body := get(t, a.Handler, "/")
 	for _, re := range []string{
-		`<link rel="manifest" href="/manifest.webmanifest">`,
+		`<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">`, // behind cookie auth (e.g. Cloudflare Access) the manifest fetch must carry cookies
 		`<meta name="theme-color" content="` + pwaColor + `">`,
 		`<link rel="apple-touch-icon" href="/pwa/v-[0-9a-f]{16}/apple-touch-icon.png">`,
 	} {
