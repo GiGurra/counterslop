@@ -40,6 +40,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
+import { createScreenMode, INSTALLED_QUERY } from "../engine/screenmode.js";
 import { TOUCH, createTouchPad, createTilt, lookCounts, createGyro, createAutoFire } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
@@ -249,7 +250,13 @@ const touchPad = createTouchPad({
 let touchDrive = null;
 const tilt = createTilt();
 const screenAngle = () => screen.orientation?.angle ?? globalThis.orientation ?? 0;
-function lockOrientation(type) { try { screen.orientation?.lock?.(type)?.catch?.(() => {}); } catch { /* not here (iOS Safari has no lock, a desktop) */ } }
+// Fullscreen and the orientation lock: a browser tab's own, or the installed app's manifest (engine/screenmode.js).
+const installedQuery = globalThis.matchMedia?.(INSTALLED_QUERY);
+const screenMode = createScreenMode({
+  installed: () => testCtl.installed ?? !!installedQuery?.matches,
+  orientation: screen.orientation,
+  fullscreen: { element: () => document.fullscreenElement, enter: () => input.enterFullscreen(), exit: () => document.exitFullscreen().catch(() => {}) },
+});
 // Every frame: in a car or out of it, the drive layer and the screen's lock follow.
 function updateTouchDrive() {
   const mode = input.touch && me && me.car && !me.dead ? settings.get().touch_steer : null;
@@ -262,8 +269,9 @@ function updateTouchDrive() {
   document.body.classList.toggle("touch-drive", !!mode); // the HUD makes room for the pedals and the steering (style.css)
   // Seated: the screen keeps the landscape it has (tilting to steer must not turn it; Android
   // locks in fullscreen, the request is refused otherwise); out: the game's landscape again.
-  if (mode && !was) lockOrientation(screen.orientation?.type?.startsWith("landscape") ? screen.orientation.type : "landscape");
-  else if (!mode && was) { if (document.fullscreenElement) lockOrientation("landscape"); else try { screen.orientation?.unlock?.(); } catch { /* no lock here */ } }
+  // (The installed app: landscape again, never unlocked: screenmode.js.)
+  if (mode && !was) screenMode.seated(true);
+  else if (!mode && was) screenMode.seated(false);
 }
 // Gyro aiming (touch_gyro): the phone's turn while the touch controls have the screen.
 // DeviceMotionEvent.interval is ms (older Safari: s); the screen's angle says which axis is yaw.
@@ -427,11 +435,12 @@ function answerCrouchNotice(moveToC) {
 function lockIn() {
   if (crouchNoticeDue()) { hud.set({ crouchNotice: true }); return; }
   input.lock();
-  if (!settings.get().cl_fullscreen || document.fullscreenElement) return;
+  const going = screenMode.play({ touch: input.touch, wantFullscreen: settings.get().cl_fullscreen }); // the installed app: the manifest's fullscreen and landscape (screenmode.js)
+  if (!going) return;
   lockingUntil = performance.now() + 1500;
-  input.enterFullscreen().then((ok) => {
-    if (input.touch) { try { screen.orientation?.lock?.("landscape")?.catch?.(() => {}); } catch { /* not here (iOS, a desktop) */ } } // a phone: landscape where the browser lets us (fullscreen Android)
-    else if (!ok && !warnedNoKbLock) {
+  going.then(({ kbLock: ok }) => {
+    if (input.touch) return;
+    if (!ok && !warnedNoKbLock) {
       warnedNoKbLock = true;
       hud.feed(`No fullscreen keyboard lock: Ctrl+W asks before leaving${/^Control/.test(keyFor("+duck")) ? " (Options → Controls: crouch on another key)" : ""}`);
     }
@@ -474,7 +483,7 @@ function observeFromMenu() {
 function leaveMatch(observe = true) {
   wantPlay = false;
   net.disconnect();
-  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  screenMode.leave(); // a tab's fullscreen; the installed app's stays the manifest's
   input.unlock();
   me = null; myId = 0;
   hud.set({ screen: "menu", connected: false, players: [] });

@@ -250,6 +250,12 @@ no-cache). With it Chrome on Android installs the game as an app (own window, no
 badge on the icon); without it "Add to Home screen" was a tab shortcut. No service worker:
 the game needs its server anyway, and a worker could pin an old build. A home-screen
 shortcut made before the manifest doesn't upgrade itself: remove it and install again.
+In the installed app (display-mode fullscreen or standalone) the manifest owns fullscreen and
+the landscape lock: the page never asks for the Fullscreen API, never exits it and never
+unlocks the orientation (leaving a car locks landscape again; seated, the current landscape
+side as in a tab). An unlock or a fullscreen exit there dropped the manifest's lock and the
+app turned to portrait (tk_a086c089). A browser tab is as before: Play goes fullscreen
+(`cl_fullscreen`) and locks landscape on a phone. `web/engine/screenmode.js`, screenmode.test.mjs.
 Tests: `internal/app/pwa_test.go`, scenario `pwa-install` (`expectInstallable`).
 
 ## Tests
