@@ -256,6 +256,14 @@ unlocks the orientation (leaving a car locks landscape again; seated, the curren
 side as in a tab). An unlock or a fullscreen exit there dropped the manifest's lock and the
 app turned to portrait (tk_a086c089). A browser tab is as before: Play goes fullscreen
 (`cl_fullscreen`) and locks landscape on a phone. `web/engine/screenmode.js`, screenmode.test.mjs.
+
+EXIT (tk_c0a17029, as Kai Force's): installed on Android (display-mode fullscreen, standalone
+or minimal-ui: `installedAs`) the title menu and the ☰/Esc menu have EXIT. In a match it leaves
+first (the LEAVE MATCH path), then `window.close()`; if the window is still there 500 ms later
+(`EXIT_FALLBACK_MS`: a platform that won't close it) a goodbye says to swipe the game away, with
+BACK TO THE MENU, never a dead button. Installed on iOS (`navigator.standalone`) there is no EXIT
+(nothing can close an iOS web app), nor in a browser tab (`exitKind`). Tests: screenmode.test.mjs,
+scenario `installed-exit` (testapi `fakeInstalled`: display-mode or iOS faked, window.close counted).
 Tests: `internal/app/pwa_test.go`, scenario `pwa-install` (`expectInstallable`).
 
 ## Tests

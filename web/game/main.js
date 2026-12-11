@@ -40,7 +40,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { createScreenMode, INSTALLED_QUERY } from "../engine/screenmode.js";
+import { createScreenMode, INSTALLED_QUERY, installedAs, exitKind, EXIT_FALLBACK_MS } from "../engine/screenmode.js";
 import { TOUCH, createTouchPad, createTilt, lookCounts, createGyro, createAutoFire } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
@@ -333,6 +333,14 @@ const hud = mountHud(document.getElementById("hud"), {
   get replay() { return replayCtl; }, // the bar's buttons (defined below)
   crouchNotice(moveToC) { answerCrouchNotice(moveToC); },
   leave() { if (replay) stopReplay(); else leaveMatch(); },
+  // EXIT (the installed app on Android, tk_c0a17029): out of the match the way Leave goes, then
+  // the window closes; still here after EXIT_FALLBACK_MS (the platform wouldn't), a goodbye.
+  exitApp() {
+    if (replay) stopReplay(); else if (me || wantPlay) leaveMatch();
+    try { window.close(); } catch { /* not allowed here */ }
+    setTimeout(() => hud.set({ bye: true }), EXIT_FALLBACK_MS);
+  },
+  byeBack() { hud.set({ bye: false }); },
   // The connection-lost overlay's buttons.
   retryNow() { net.retryNow(); },
   teamMenu() { openTeamMenu(); },
@@ -406,6 +414,10 @@ function castVote(v) {
   net.send({ t: "vote", map: name });
   return true;
 }
+
+// The menus' EXIT: only where it can close the window (the installed app on Android; screenmode.js exitKind).
+const exitNow = () => exitKind(installedAs((q) => globalThis.matchMedia?.(q), navigator));
+hud.set({ exit: exitNow() });
 
 // Capture the mouse, first going fullscreen with keyboard lock if that option is on.
 let warnedNoKbLock = false;
@@ -2798,7 +2810,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get lastSelf() { return lastSelf; }, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get lastSelf() { return lastSelf; }, exitNow, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

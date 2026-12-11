@@ -19,7 +19,23 @@
 //   installed(): the page runs as the installed app
 //   orientation: screen.orientation (or null): {type, lock(type) -> Promise, unlock()}
 //   fullscreen: {element(), enter() -> Promise<ok: keyboard lock held>, exit()}
-export const INSTALLED_QUERY = "(display-mode: fullscreen), (display-mode: standalone)";
+export const INSTALLED_QUERY = "(display-mode: fullscreen), (display-mode: standalone), (display-mode: minimal-ui)";
+
+// Where the game runs: null in a browser tab, "ios" installed on an iPhone or iPad (Safari's
+// navigator.standalone), "app" installed elsewhere (Android: the manifest's display-mode
+// fullscreen; standalone or minimal-ui where a browser gives that instead). As Kai Force's.
+export function installedAs(matchMedia, nav) {
+  if (nav?.standalone === true) return "ios";
+  for (const m of ["fullscreen", "standalone", "minimal-ui"]) if (matchMedia?.(`(display-mode: ${m})`)?.matches) return "app";
+  return null;
+}
+
+// The menus' EXIT (tk_c0a17029), by where the game runs: "close" installed on Android (the
+// window closes; where the platform won't let it, a goodbye after EXIT_FALLBACK_MS, never a
+// dead button); none on iOS (nothing can close an iOS web app) or in a tab (a script can't
+// close a tab it didn't open; the tab has its own X).
+export function exitKind(installed) { return installed === "app" ? "close" : null; }
+export const EXIT_FALLBACK_MS = 500;
 
 export function createScreenMode({ installed, orientation, fullscreen }) {
   const lock = (type) => { try { orientation?.lock?.(type)?.catch?.(() => {}); } catch { /* not here (iOS Safari has no lock, a desktop) */ } };

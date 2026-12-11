@@ -121,7 +121,10 @@ export function mountHud(el, actions) {
       ${s.editor && s.screen === "playing" && !s.scoreboard && editorPanel(html, s.editor)}
       ${s.radioOpen && s.screen === "playing" && !s.chatOpen && html`<${RadioMenu} pick=${actions.radio} close=${actions.closeRadio} closeKey=${s.radioKey} />`}
       ${s.buyMenu && s.screen === "playing" && !s.console && !s.teamMenu && html`<${BuyMenu} s=${s} buy=${actions.buy} buyAmmo=${actions.buyAmmo} close=${actions.closeBuyMenu} closeOnBuy=${!!settings.get().cl_buy_close} />`}
-      ${(s.screen === "menu" || s.screen === "ingame") && !s.console && !s.teamMenu && html`<${Menu} s=${s} />`}
+      ${s.bye ? html`<div class="overlay bye"><div class="panel"><h2>GOODBYE</h2>
+          <p>The app couldn't close itself: swipe the game away to close it.</p>
+          <button type="button" onClick=${() => actions.byeBack()}>BACK TO THE MENU</button></div></div>`
+        : (s.screen === "menu" || s.screen === "ingame") && !s.console && !s.teamMenu && html`<${Menu} s=${s} />`}
       ${s.crouchNotice && s.screen === "playing" && !s.console && !s.teamMenu && html`<${CrouchNotice} />`}
       ${s.tickets?.spawn && s.screen === "playing" && !s.console && !s.teamMenu && !s.scoreboard && html`<${SpawnScreen} s=${s} map=${actions.currentMap?.()} deploy=${actions.deploy} kit=${actions.kit} />`}
       ${aimHint(s) && html`<div class="aim-hint">click or press any key to aim</div>`}
@@ -266,7 +269,8 @@ export function mountHud(el, actions) {
       return html`<div class="overlay" onClick=${() => { actions.closeMenu(); actions.aim(); }}>
         <div class="panel main-menu"><h2>MENU</h2><p>the match keeps going · ${s.touch ? "tap" : "Esc or click"} outside to get back in</p>${opts}
           <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.teamMenu(); }}>CHANGE TEAM${s.touch ? "" : " (M)"}</button>
-          <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE MATCH</button>${help}</div></div>`;
+          <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE MATCH</button>
+          ${s.exit === "close" && html`<button type="button" class="secondary exit-app" onClick=${(e) => { e.stopPropagation(); actions.exitApp(); }}>EXIT</button>`}${help}</div></div>`;
     }
     return html`<div class="overlay">
       <form class="panel main-menu title-menu" onSubmit=${go}>
@@ -275,6 +279,7 @@ export function mountHud(el, actions) {
         <input ref=${input} maxlength="16" placeholder="your name" defaultValue=${s.name} autofocus />
         <button type="submit">PLAY</button>
         ${opts}
+        ${s.exit === "close" && html`<button type="button" class="secondary exit-app" onClick=${() => actions.exitApp()}>EXIT</button>`}
         ${s.rendererLoad && html`<${RendererLoad} v=${s.rendererLoad} inline=${true} />`}
         ${s.touch ? html`<${TouchHelp} />` : help}
       </form></div>`;

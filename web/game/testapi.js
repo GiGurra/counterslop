@@ -538,6 +538,19 @@ export function installTestApi(g) {
       if (bad.length) throw new Error(`expectInstallable: ${bad.join("; ")}`);
       return { manifest: href, display: m.display, icons: [...have] };
     },
+    // Run as an installed app (tk_c0a17029): mode "fullscreen" (Android's, the manifest's
+    // display-mode), "ios" (Safari's navigator.standalone) or null (a tab). window.close is
+    // stubbed to count its calls (testCtl.closed) and leave the window where it is, as a
+    // platform that won't close it; the menus' EXIT follows (exitNow).
+    fakeInstalled(mode = "fullscreen") {
+      const mm = (g.testCtl.realMatchMedia ??= globalThis.matchMedia.bind(globalThis));
+      globalThis.matchMedia = (q) => (mode && mode !== "ios" && q === `(display-mode: ${mode})` ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));
+      Object.defineProperty(navigator, "standalone", { value: mode === "ios" ? true : undefined, configurable: true });
+      g.testCtl.closed = 0;
+      globalThis.close = () => { g.testCtl.closed++; };
+      g.hud.set({ exit: g.exitNow(), bye: false });
+      return g.hud.get().exit ?? null;
+    },
     // Drop and re-open the server connection (a redeploy) without reloading.
     reconnect() { g.net.disconnect(); g.net.connect(g.hud.get().name || "slopper"); return true; },
     // What the browser said about raw input on the last capture (headless has no
@@ -2395,6 +2408,7 @@ export function installTestApi(g) {
         latency: latencyState(),
         // The touch controls (cl_touch; engine/touch.js, ui/touch.js): on, the commands they hold, the layer and its buttons.
         moneyPop: document.querySelector(".money-pop")?.textContent.replace(/\s+/g, " ").trim() ?? "", // the money line's pop (+$300 planted the Big Diff)
+        exit: { kind: g.hud.get().exit ?? null, buttons: document.querySelectorAll(".exit-app").length, bye: !!document.querySelector(".bye"), closed: g.testCtl.closed ?? 0 }, // the installed app's EXIT (tk_c0a17029)
         touch: { on: !!g.input.touch, angle: screen.orientation?.angle ?? 0, captured: !!g.input.locked, aiming: !!g.hud.get().aiming, aimHint: document.querySelector(".aim-hint")?.textContent ?? "", held: g.input.held().filter((c) => c.startsWith("Touch:")).map((c) => c.slice(6)).join(" "), layer: !!document.querySelector(".touch-layer"), tapFiring: g.touchPad.tapFiring(), autoFiring: g.touchPad.autoFiring(), help: document.querySelector(".touch-help")?.textContent.replace(/\s+/g, " ").trim() ?? "", edit: !!document.querySelector(".touch-layer.editing"), swap: document.querySelector(".t-swap")?.textContent.replace(/\s+/g, " ").trim() ?? "", outLocked: !!document.querySelector(".t-out.t-locked"), // OUT greyed: a race is on (cars.js carHud locked)
           buttons: [...document.querySelectorAll(".touch-layer [data-cmd]")].map((e) => e.dataset.cmd).join(" "), drive: g.hud.get().drive ?? null, steer: g.touchPad.axes()?.r ?? null, thumb: g.testCtl.thumbResult ?? null, // the drive layer's steer mode, its analog steer
           pedals: !!document.querySelector(".t-gas"), stick: !!document.querySelector(".t-stick.live"), ducked: !!document.querySelector(".t-duck.on"), // DUCK lit (toggled on)

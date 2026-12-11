@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createScreenMode } from "./screenmode.js";
+import { createScreenMode, installedAs, exitKind, INSTALLED_QUERY } from "./screenmode.js";
 
 // A page: the calls it got, in order. installed: display-mode fullscreen (the WebAPK).
 function rig({ installed, type = "landscape-primary" }) {
@@ -41,4 +41,20 @@ test("a browser tab: as before (fullscreen on Play, landscape in it, out of the 
   t.sm.seated(true); t.sm.seated(false); // no fullscreen (cl_fullscreen off): the seated lock is let go
   assert.deepEqual(t.calls, ["lock landscape-primary", "unlock"]);
   assert.equal(t.sm.play({ touch: true, wantFullscreen: false }), null, "the option off: nothing asked");
+});
+
+// EXIT (tk_c0a17029): only the installed Android app gets it (the window can close there);
+// iOS (nothing closes it) and a tab (not ours to close) get none.
+test("where the game runs, and whether its menus have EXIT", () => {
+  const mm = (on) => (q) => ({ matches: q === `(display-mode: ${on})` });
+  assert.equal(installedAs(mm("browser"), {}), null, "a tab");
+  assert.equal(installedAs(mm("fullscreen"), {}), "app", "Android: the manifest's fullscreen");
+  assert.equal(installedAs(mm("standalone"), {}), "app");
+  assert.equal(installedAs(mm("minimal-ui"), {}), "app");
+  assert.equal(installedAs(mm("standalone"), { standalone: true }), "ios", "iOS home-screen app");
+  assert.equal(installedAs(undefined, undefined), null, "no matchMedia (node)");
+  assert.equal(exitKind("app"), "close");
+  assert.equal(exitKind("ios"), null);
+  assert.equal(exitKind(null), null);
+  for (const m of ["fullscreen", "standalone", "minimal-ui"]) assert.ok(INSTALLED_QUERY.includes(`(display-mode: ${m})`), `the orientation rules see ${m} as installed too`);
 });
