@@ -39,6 +39,8 @@ On a phone or a tablet (landscape) the touch controls come up by themselves: a s
 left thumb lands (a light push sneaks), drag on the right to look, FIRE (hold and drag to spray),
 JUMP, DUCK, SCOPE, R, USE (plant, defuse), the weapon strip, the buy badge to buy, ☰ for the menu.
 Options → Controls → Touch: on/off, look speed, gyro aiming (turn the phone to aim).
+Install it as an app: Chrome's menu → Add to Home screen → Install (Android; Safari: Share → Add to
+Home Screen). It then opens fullscreen in its own window, in landscape.
 
 ## Graphics
 

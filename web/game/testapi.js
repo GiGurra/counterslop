@@ -507,6 +507,37 @@ export function installTestApi(g) {
       }
       return { build: page, assets: assets.length };
     },
+    // Fail unless the page installs as an app (internal/app/pwa.go): it links a manifest
+    // that parses, opens fullscreen or standalone at "/", and names icons at 192 and 512 px
+    // plus a maskable one, each served as a PNG of its stated size; theme-color and the
+    // iOS icon are linked too. (What Chrome checks before it installs instead of making a
+    // tab shortcut with its badge on the icon.)
+    async expectInstallable() {
+      const href = document.querySelector('link[rel="manifest"]')?.href;
+      const theme = document.querySelector('meta[name="theme-color"]')?.content;
+      const apple = document.querySelector('link[rel="apple-touch-icon"]')?.href;
+      if (!href || !theme || !apple) throw new Error(`expectInstallable: manifest ${href}, theme-color ${theme}, apple-touch-icon ${apple}`);
+      const res = await fetch(href);
+      if (!res.ok || res.headers.get("content-type") !== "application/manifest+json") throw new Error(`expectInstallable: ${href} ${res.status} ${res.headers.get("content-type")}`);
+      const m = await res.json();
+      const bad = [];
+      if (!m.name || !m.short_name) bad.push("no name");
+      if (new URL(m.start_url, href).href !== new URL("/", location.href).href) bad.push(`start_url ${m.start_url}`);
+      if (!["fullscreen", "standalone"].includes(m.display)) bad.push(`display ${m.display}`);
+      if (m.theme_color !== theme) bad.push(`theme_color ${m.theme_color} != page ${theme}`);
+      const have = new Set();
+      for (const ic of [...m.icons, { src: apple, sizes: "180x180", purpose: "apple" }]) {
+        const r = await fetch(new URL(ic.src, href));
+        const size = r.ok && r.headers.get("content-type") === "image/png"
+          ? await createImageBitmap(await r.blob()).then((b) => `${b.width}x${b.height}`)
+          : `${r.status} ${r.headers.get("content-type")}`;
+        if (size !== ic.sizes) bad.push(`${ic.src}: ${size}, manifest says ${ic.sizes}`);
+        have.add(`${ic.sizes} ${ic.purpose || "any"}`);
+      }
+      for (const k of ["192x192 any", "512x512 any", "512x512 maskable"]) if (!have.has(k)) bad.push(`no ${k} icon`);
+      if (bad.length) throw new Error(`expectInstallable: ${bad.join("; ")}`);
+      return { manifest: href, display: m.display, icons: [...have] };
+    },
     // Drop and re-open the server connection (a redeploy) without reloading.
     reconnect() { g.net.disconnect(); g.net.connect(g.hud.get().name || "slopper"); return true; },
     // What the browser said about raw input on the last capture (headless has no

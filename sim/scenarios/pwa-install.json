@@ -1,0 +1,11 @@
+{
+  "description": "The page installs as an app (Android Chrome: its own fullscreen window, no Chrome badge on the icon): it links /manifest.webmanifest, theme-color and the iOS icon, the manifest is complete and every icon it names is a PNG of its size; the page plays with no errors",
+  "clients": ["alice"],
+  "steps": [
+    {"client": "alice", "call": "expectInstallable"},
+    {"join": true},
+    {"wait": 300},
+    {"client": "alice", "call": "expectInstallable"},
+    {"snapshot": "installable"}
+  ]
+}

@@ -221,6 +221,7 @@ func New(o Options) (*App, error) {
 		r2.URL.Path, r2.URL.RawPath = "/"+path, ""
 		static.ServeHTTP(w, r2)
 	})
+	pwa().register(mux)
 	mux.Handle("/", noCache(static))
 
 	a.Handler = mux
@@ -283,8 +284,11 @@ func serveIndex(w http.ResponseWriter, _ *http.Request, fsys fs.FS, build string
 		return
 	}
 	b = bytes.Replace(b, []byte("__BUILD__"), []byte(build), 1)
+	b = pwa().versionRefs(b)
 	pre := strings.TrimSuffix(BuildPrefix(build), "/")
 	b = []byte(strings.NewReplacer(
+		`href="/manifest.webmanifest"`, `href="/manifest.webmanifest"`, // the app's own routes,
+		`href="/pwa/`, `href="/pwa/`, // not client files: no build prefix
 		`src="/`, `src="`+pre+`/`, // the entry module
 		`href="/`, `href="`+pre+`/`, // the stylesheet
 		`": "/`, `": "`+pre+`/`, // import map entries

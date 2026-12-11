@@ -212,6 +212,19 @@ graphics on a coarse-pointer device, only for what the player hasn't set:
 costs +40-65 % GPU time on an iGPU: docs/profiling.md "Default graphics"), no casing
 shadows, lamp shadows only where the map flags them, no lamp shadows of players.
 
+## Installed as an app
+
+The server serves a web app manifest (`/manifest.webmanifest`, internal/app/pwa.go):
+`display: fullscreen`, `orientation: landscape`, the page's background as theme and splash
+colour, and icons drawn in Go at startup (the favicon's green square and cross: 192/512 px,
+maskable ones with the cross inside the safe zone, a 180 px apple-touch-icon), served under
+content-hashed `/pwa/v-<hash>/` URLs with an immutable cache (the manifest itself is
+no-cache). With it Chrome on Android installs the game as an app (own window, no Chrome
+badge on the icon); without it "Add to Home screen" was a tab shortcut. No service worker:
+the game needs its server anyway, and a worker could pin an old build. A home-screen
+shortcut made before the manifest doesn't upgrade itself: remove it and install again.
+Tests: `internal/app/pwa_test.go`, scenario `pwa-install` (`expectInstallable`).
+
 ## Tests
 
 - Unit: `web/engine/touch.test.mjs` (stick, look, gyro, pad), input.test.mjs
