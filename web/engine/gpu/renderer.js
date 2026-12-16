@@ -248,19 +248,24 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const p = {
       name, t, module, layout, bgl0, bgl1, vbufs, pipes: new Map(), ready: !async, failed: null, compileMs: performance.now() - t0,
       U: { f32: new Float32Array(Ub), i32: new Int32Array(Ub), u8: new Uint8Array(Ub) }, D: { f32: new Float32Array(Db), i32: new Int32Array(Db), u8: new Uint8Array(Db) },
-      uOff: -1, uFrame: -1, dirty: true, bg0: null, bg0Gen: -1, bg1: null, bg1Key: "", async,
+      uOff: -1, uFrame: -1, dirty: true, dOff: -1, dFrame: -1, dDirty: true, bg0: null, bg0Gen: -1, bg1: null, bg1Key: "", async,
       set(n, v) { if (writeUniform(t.U, p.U.f32, p.U.i32, n, v)) p.dirty = true; },
       setAll(o) { for (const k in o) p.set(k, o[k]); },
-      dset(n, v) { writeUniform(t.D, p.D.f32, p.D.i32, n, v); },
+      dset(n, v) { if (writeUniform(t.D, p.D.f32, p.D.i32, n, v)) p.dDirty = true; },
     };
     progs.push(p);
     return p;
   }
   // st: {color (format | null), samples, depth (format | null), depthWrite, depthCompare, blend, bias: [units, slope]}
+  // Per draw: the last (program, state) pair answers at once, a state's key is built once
+  // (stKeys): the key string built every draw was a fifth of a draw's JS (tk_9cc620db).
+  const stKeys = new WeakMap();
   function pipeline(p, st) {
-    const key = `${st.color}|${st.samples}|${st.depth}|${st.depthWrite}|${st.depthCompare}|${st.blend}|${st.bias}`;
+    if (p.lastSt === st && p.lastPipe) return p.lastPipe;
+    let key = stKeys.get(st);
+    if (key === undefined) { key = `${st.color}|${st.samples}|${st.depth}|${st.depthWrite}|${st.depthCompare}|${st.blend}|${st.bias}`; stKeys.set(st, key); }
     let e = p.pipes.get(key);
-    if (e) return e.pipe;
+    if (e) { if (e.pipe) { p.lastSt = st; p.lastPipe = e.pipe; } return e.pipe; }
     const desc = {
       label: p.name, layout: p.layout,
       vertex: { module: p.module, entryPoint: "_vs", buffers: p.vbufs },
@@ -304,8 +309,15 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (key !== p.bg1Key) { p.bg1 = device.createBindGroup({ layout: p.bgl1, entries }); p.bg1Key = key; }
     return p.bg1;
   }
+  // What the render pass being recorded has bound (draw sets only what changed: the pipeline,
+  // group 1, the vertex and index buffers; each call is a binding crossing with validation,
+  // and per draw they cost several times WebGL's uniform + drawElements: tk_9cc620db). Group 0
+  // takes the draw's dynamic offsets every time, from one reused array.
+  const bound = { pass: null, pipe: null, bg0: null, uOff: -1, dOff: -1, bg1: null, ib: null, vb: [] };
+  const dynOffs = new Uint32Array(2);
+  const NO_RES = {};
   // One draw: the program's U (copied into the arena when it changed this frame) and D.
-  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, instances = 1, firstInstance = 0, res = {} }) {
+  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, instances = 1, firstInstance = 0, res = NO_RES }) {
     const pipe = pipeline(p, st);
     if (!pipe || !count || !instances) return false;
     if (p.dirty || p.uFrame !== frameNo) {
@@ -314,14 +326,28 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       arena.data.set(p.U.u8, off);
       p.uOff = off; p.uFrame = frameNo; p.dirty = false;
     }
-    const dOff = alloc(p.t.D.size);
-    if (dOff < 0) return false;
-    arena.data.set(p.D.u8, dOff);
-    pass.setPipeline(pipe);
-    pass.setBindGroup(0, bind0(p), [p.uOff, dOff]);
-    if (p.bgl1) pass.setBindGroup(1, bind1(p, res));
-    vbufs.forEach((b, i) => pass.setVertexBuffer(i, b));
-    if (ibuf) { pass.setIndexBuffer(ibuf, "uint32"); pass.drawIndexed(count, instances, first, 0, firstInstance); } else pass.draw(count, instances, first, firstInstance);
+    // D (the per-draw uniforms) copied only when dset changed it since its last copy this frame:
+    // a run of draws with the same model (the map's chunks) shares one copy and one group-0 bind.
+    if (p.dDirty || p.dFrame !== frameNo) {
+      const off = alloc(p.t.D.size);
+      if (off < 0) return false;
+      arena.data.set(p.D.u8, off);
+      p.dOff = off; p.dFrame = frameNo; p.dDirty = false;
+    }
+    if (bound.pass !== pass) { bound.pass = pass; bound.pipe = bound.bg0 = bound.bg1 = bound.ib = null; bound.vb.length = 0; }
+    if (bound.pipe !== pipe) { pass.setPipeline(pipe); bound.pipe = pipe; }
+    const bg0 = bind0(p);
+    if (bound.bg0 !== bg0 || bound.uOff !== p.uOff || bound.dOff !== p.dOff) {
+      dynOffs[0] = p.uOff; dynOffs[1] = p.dOff;
+      pass.setBindGroup(0, bg0, dynOffs, 0, 2);
+      bound.bg0 = bg0; bound.uOff = p.uOff; bound.dOff = p.dOff;
+    }
+    if (p.bgl1) { const bg = bind1(p, res); if (bound.bg1 !== bg) { pass.setBindGroup(1, bg); bound.bg1 = bg; } }
+    for (let i = 0; i < vbufs.length; i++) if (bound.vb[i] !== vbufs[i]) { pass.setVertexBuffer(i, vbufs[i]); bound.vb[i] = vbufs[i]; }
+    if (ibuf) {
+      if (bound.ib !== ibuf) { pass.setIndexBuffer(ibuf, "uint32"); bound.ib = ibuf; }
+      pass.drawIndexed(count, instances, first, 0, firstInstance);
+    } else pass.draw(count, instances, first, firstInstance);
     draws++;
     return true;
   }
@@ -517,10 +543,18 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       if (draw(pass, depthInstProg, st, { vbufs: [cubeB.pos, inst.buf], ibuf: cubeB.idx, count: cubeB.n, instances: solids.length, firstInstance: at })) { inst.draws++; return; }
     }
     inst.solo += solids.length;
+    cubeDraw.vbufs[0] = cubeB.pos; cubeDraw.ibuf = cubeB.idx; cubeDraw.count = cubeB.n;
     for (const sd of solids) { // no room this frame (grown for the next) or the pipeline not ready yet
       depthProg.dset("uModel", sd.m);
-      draw(pass, depthProg, st, { vbufs: [cubeB.pos], ibuf: cubeB.idx, count: cubeB.n });
+      draw(pass, depthProg, st, cubeDraw);
     }
+  }
+  // Draw descriptors reused across a loop's draws (an object and an array per draw otherwise).
+  const cubeDraw = { vbufs: [null], ibuf: null, count: 0 };
+  const chunkDraw = { vbufs: [null], ibuf: null, count: 0, first: 0 };
+  function drawChunks(pass, st, map) {
+    chunkDraw.vbufs[0] = mapB.pos; chunkDraw.ibuf = chunkB;
+    for (let k = 0; k < map.length; k += 2) { chunkDraw.first = map[k]; chunkDraw.count = map[k + 1]; draw(pass, depthProg, st, chunkDraw); }
   }
 
   // ---- local lights and sky visibility (engine/lightstate.js) ----
@@ -634,7 +668,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
         clearTile(pass);
         depthProg.set("uVP", v.vp);
         depthProg.dset("uModel", ID);
-        if (map) for (let k = 0; k < map.length; k += 2) draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: chunkB, count: map[k + 1], first: map[k] });
+        if (map) drawChunks(pass, st, map);
         else draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
         ds.draws += map ? map.length / 2 : 1;
         depthSolids(pass, casters, st, v.vp);
@@ -643,7 +677,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       ds.renders++;
     }
     endTiles();
-    ds.frameDraws = draws - d0;
+    ds.frameDraws = draws - d0; ds.drawsTotal = (ds.drawsTotal ?? 0) + ds.frameDraws;
     device.queue.writeTexture({ texture: ds.mat.tex }, ds.mats, { bytesPerRow: 80 }, [5, ds.cap * 6, 1]);
   }
 
@@ -1443,7 +1477,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       lateCompiles: [...lateCompiles],
       ...lg.stats(), ...fl.stats(),
       casterDraws: { instanced: inst.draws, perSolid: inst.solo }, // shadow casters into depth since load: one instanced draw per pass; per solid only as a fallback (tk_9cc620db)
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings, depthStale: bitDepth.ver !== null && rings.cast.version !== bitDepth.ver }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       ...(PT ? rtStatsOf() : {}),

@@ -190,6 +190,12 @@
    ]
   },
   {
+   "snapshot": "start-per-solid-before",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
    "client": "alice",
    "cpuProfile": "start"
   },

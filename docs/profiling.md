@@ -252,6 +252,17 @@ matrices (`depthSolids`, `DEPTH_INST_VS`; `casterDraws` in the stats, asserted b
 race-fx-lights-webgpu): 1,245 draws, `dynshadow` 1.0 ms, an 18.2 ms frame (vsync). The server
 stayed at 0.7 ms of its 10 ms tick.
 
+A WebGPU draw's own CPU cost (the per-solid run: `dynshadow` ms over `dynShadowDrawsTotal`): it
+was 2.73 µs (our JS 1.91, the API calls 0.68) against WebGL's 0.21. The pipeline's key string was
+built every draw, `writeUniform` parsed its type string every call, the pipeline, index and vertex
+buffers were set again every draw and each `setBindGroup` got a new offsets array. Now the pipeline
+is cached per (program, state), `writeUniform` keeps a writer per field (a mat4 is one `set`),
+`draw` sets only what changed in the pass (one reused `Uint32Array` of offsets; D copied and group
+0 bound again only when it changed): 0.38 µs (JS 0.17, API 0.14). The rest is `setBindGroup` with
+dynamic offsets on every draw whose per-draw uniforms change (WebGL: `uniformMatrix4fv`, 0.09);
+per-draw data in a storage buffer indexed by `instance_index` would remove it (not done: at ~1.2k
+draws a frame it is ~0.2 ms).
+
 ## Server: `sv_prof`
 
 `rcon sv_prof` (admin; the MCP's `server_profile` tool returns the same as JSON) prints the

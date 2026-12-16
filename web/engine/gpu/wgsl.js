@@ -511,14 +511,17 @@ export function uniformLayout(fields) {
 // Write a uniform's value into a layout's buffer (an ArrayBuffer of layout.size):
 // numbers for scalars, arrays (any array-like of floats/ints) for the rest; an
 // array uniform takes all its elements packed (as gl.uniform4fv takes them).
+// Per field, its type read once (f.w): a draw's uniforms are written per draw (tk_9cc620db).
 export function writeUniform(L, f32, i32, name, v) {
   const f = L.fields[name];
   if (!f) return false;
-  const s = scal(f.type), view = s === "float" ? f32 : i32; // uint as int bits
-  let o = f.off >> 2;
+  const w = f.w ??= { float: scal(f.type) === "float", mat: isMat(f.type) ? dim(f.type) : 0 };
+  const view = w.float ? f32 : i32; // uint as int bits
+  const o = f.off >> 2;
   if (typeof v === "number" || typeof v === "boolean") { view[o] = +v; return true; }
-  if (isMat(f.type)) {
-    const N = dim(f.type), colStride = N === 2 ? 2 : 4;
+  if (w.mat === 4 && v.length === 16) { view.set(v, o); return true; } // mat4: columns already 4 apart
+  if (w.mat) {
+    const N = w.mat, colStride = N === 2 ? 2 : 4;
     for (let c = 0; c < N; c++) for (let r = 0; r < N; r++) view[o + c * colStride + r] = v[c * N + r];
     return true;
   }
