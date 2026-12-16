@@ -85,7 +85,12 @@ buffers (`engine/gpu/renderer.js`).
 
 - `__cs.prof()`: the current window (`table()` rows, verdict, the `cl_showprof 2` text).
 - `__cs.profile(n, {dt, label})`: n drawn frames, each waited for on the GPU, over every
-  frame (not the 1.5 s window); pushed to `state().prof.log`. `state().prof` also has the
+  frame (not the 1.5 s window); pushed to `state().prof.log`.
+  `{live: true}`: the game's own loop draws the n frames instead (requestAnimationFrame, its
+  pacing, nothing waiting on the GPU): `frameMs` is the presented frame interval, what a player
+  gets. Waiting on the GPU after every frame overstates a frame, on WebGPU most
+  (`onSubmittedWorkDone` resolves late): read the benched run for where the time goes, the live
+  one for the frame rate (tk_9cc620db). `state().prof` also has the
   overlay's text and the sections measured.
 - `go run ./cmd/sim perf-profile` (realtime, nightly): profiles every competitive map from
   vibe's spawn and writes `out/snapshots/perf-profile/profile.md`, also printed to the log
@@ -267,6 +272,9 @@ WebGL 2 draws the casters the same way (`gl.js depthCasters`: the matrices into 
 attribute buffer once a frame, `drawElementsInstanced`): off the grid 25.8 -> 18.8 ms a frame,
 `dynshadow` 3.0 ms CPU + 5.8 ms GPU -> 1.3 + 1.4 (medians of three runs; race-fx-lights asserts
 `casterDraws`).
+
+Live (`profile` `live`), after these: both renderers hold the display's 60 Hz on the grid, off it and
+mid-race (WebGPU 54-71 % of the frame used, WebGL 47-70 %), where the benched runs said 18-25 ms.
 
 ## Server: `sv_prof`
 

@@ -1,5 +1,5 @@
 {
- "description": "tk_9cc620db: perf-race-grid on WebGL 2 (the legacy renderer): the same grid, start (and its one-draw-per-caster run: WebGL's per-draw cost to compare) and mid-race profiles and sv_prof",
+ "description": "tk_9cc620db: perf-race-grid on WebGL 2 (the legacy renderer): the same grid, start (and its one-draw-per-caster run: WebGL's per-draw cost to compare) and mid-race profiles and sv_prof; each profile again live (the game's own loop)",
  "realtime": true,
  "callTimeout": 300,
  "callTimeoutReason": "a live race and three 120-frame profiles (wall time), slow under software rendering",
@@ -112,6 +112,17 @@
   },
   {
    "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "grid: 8 cars at the start line (countdown), WebGL 2, live (the game's own loop: the presented frame interval)",
+     "live": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "exec",
    "args": [
     "rcon sv_prof"
@@ -162,6 +173,17 @@
     120,
     {
      "label": "off the grid: 8 cars in the first corner, WebGL 2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "off the grid: 8 cars in the first corner, WebGL 2, live (the game's own loop: the presented frame interval)",
+     "live": true
     }
    ]
   },
@@ -246,6 +268,17 @@
     120,
     {
      "label": "mid-race (20 s in), WebGL 2"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "mid-race (20 s in), WebGL 2, live (the game's own loop: the presented frame interval)",
+     "live": true
     }
    ]
   },

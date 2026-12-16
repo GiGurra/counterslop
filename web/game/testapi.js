@@ -406,26 +406,37 @@ export function installTestApi(g) {
       // we predicted (predict.js skipReplays off): the cost of a correction on every one.
       const skipWas = g.predictor.skipReplays;
       if (opts.replayAll) g.predictor.skipReplays = false;
-      g.frame(performance.now(), 0, true); // a frame boundary: the profiler turns on here
-      await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
-      g.prof.reset();
-      for (let i = 0; i < n; i++) {
-        if (opts.storm) { g.testCtl.stormF = (g.testCtl.stormF ?? 0) + 1; api.gearStorm(g.testCtl.stormF, opts.storm); } // a car-weapon load (gearStorm)
-        if (opts.fires) { g.testCtl.fireF = (g.testCtl.fireF ?? 0) + 1; api.fireStorm(g.testCtl.fireF, opts.fires); } // burning pools (fireStorm)
-        g.frame(performance.now(), dt, true);
-        g.prof.begin("gpu-wait");
-        await g.gfx.sync();
-        g.prof.end();
-        await yieldTask();
+      if (opts.live) {
+        // live: the game's own loop (requestAnimationFrame, its pacing and frames in flight) draws
+        // the n frames, nothing waits on the GPU: frameMs is the presented frame interval, what a
+        // player gets. The benched run (no live) waits on the GPU after every frame, which on
+        // WebGPU (onSubmittedWorkDone resolving late) overstates a frame (tk_9cc620db).
+        g.prof.reset();
+        const drawn0 = g.gfx.stats().drawn;
+        g.testCtl.live = true;
+        try { await until(() => g.gfx.stats().drawn - drawn0 >= n, opts.ms ?? 60000); } finally { g.testCtl.live = false; }
+      } else {
+        g.frame(performance.now(), 0, true); // a frame boundary: the profiler turns on here
+        await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
+        g.prof.reset();
+        for (let i = 0; i < n; i++) {
+          if (opts.storm) { g.testCtl.stormF = (g.testCtl.stormF ?? 0) + 1; api.gearStorm(g.testCtl.stormF, opts.storm); } // a car-weapon load (gearStorm)
+          if (opts.fires) { g.testCtl.fireF = (g.testCtl.fireF ?? 0) + 1; api.fireStorm(g.testCtl.fireF, opts.fires); } // burning pools (fireStorm)
+          g.frame(performance.now(), dt, true);
+          g.prof.begin("gpu-wait");
+          await g.gfx.sync();
+          g.prof.end();
+          await yieldTask();
+        }
+        g.prof.frame(); // closes the last frame
       }
-      g.prof.frame(); // closes the last frame
       g.predictor.skipReplays = skipWas;
       for (let i = 0; i < 20 && g.gfx.pollGpu(); i++) await yieldTask(); // the last frames' GPU times
       const t = g.prof.table(undefined, Infinity), e = g.profEnv();
       g.profBench(false);
       const r2 = (v) => Math.round(v * 100) / 100;
       const out = {
-        map: g.map?.name, label: opts.label ?? "", frames: t.frames, gpu: e.gpu, res: e.res, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
+        map: g.map?.name, label: opts.label ?? "", live: !!opts.live, frames: t.frames, gpu: e.gpu, res: e.res, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
         frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: verdict(t, e).text,
         rows: t.rows.map((r) => ({ path: r.path, mean: r2(r.mean), self: r2(r.self), p95: r2(r.p95), max: r2(r.max), calls: r2(r.calls), gpu: r.gpu ? r2(r.gpu.mean) : null })),
         ...(opts.storm || opts.fires ? { storm: { ...opts.storm, ...opts.fires, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>

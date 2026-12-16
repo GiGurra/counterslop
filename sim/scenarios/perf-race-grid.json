@@ -1,5 +1,5 @@
 {
- "description": "tk_9cc620db: rc_infinite_loop with a full grid (alice and 7 bots, 8 cars: the grid's two columns of four), WebGPU: 120-frame profiles on the grid in the countdown, just off the grid (alice flat out, the pack together), again with one draw per shadow caster (gfxOptions instancedCasters false: the per-draw CPU cost, gfx dynShadowCpuMs / dynShadowFrameDraws, with a V8 CPU profile cpu-alice.cpuprofile) and 20 s into the race; after each, rcon sv_prof (the server's tick, in the snapshot's consoleText). Numbers worth reading come from a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-race-grid perf-race-grid-webgl (docs/profiling.md)",
+ "description": "tk_9cc620db: rc_infinite_loop with a full grid (alice and 7 bots, 8 cars: the grid's two columns of four), WebGPU: 120-frame profiles on the grid in the countdown, just off the grid (alice flat out, the pack together), again with one draw per shadow caster (gfxOptions instancedCasters false: the per-draw CPU cost, gfx dynShadowCpuMs / dynShadowFrameDraws, with a V8 CPU profile cpu-alice.cpuprofile) and 20 s into the race; after each, rcon sv_prof (the server's tick, in the snapshot's consoleText). Numbers worth reading come from a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-race-grid perf-race-grid-webgl (docs/profiling.md); each profile again live (profile live: the game's own requestAnimationFrame loop, nothing waiting on the GPU: the presented frame interval, what a player gets; the benched one waits on the GPU after each frame, which on WebGPU's onSubmittedWorkDone overstates it)",
  "realtime": true,
  "callTimeout": 300,
  "callTimeoutReason": "a live race and three 120-frame profiles (wall time), slow under software rendering",
@@ -113,6 +113,17 @@
   },
   {
    "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "grid: 8 cars at the start line (countdown), WebGPU, live (the game's own loop: the presented frame interval)",
+     "live": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
    "call": "exec",
    "args": [
     "rcon sv_prof"
@@ -163,6 +174,17 @@
     120,
     {
      "label": "off the grid: 8 cars in the first corner, WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "off the grid: 8 cars in the first corner, WebGPU, live (the game's own loop: the presented frame interval)",
+     "live": true
     }
    ]
   },
@@ -247,6 +269,17 @@
     120,
     {
      "label": "mid-race (20 s in), WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "mid-race (20 s in), WebGPU, live (the game's own loop: the presented frame interval)",
+     "live": true
     }
    ]
   },
