@@ -263,6 +263,11 @@ dynamic offsets on every draw whose per-draw uniforms change (WebGL: `uniformMat
 per-draw data in a storage buffer indexed by `instance_index` would remove it (not done: at ~1.2k
 draws a frame it is ~0.2 ms).
 
+WebGL 2 draws the casters the same way (`gl.js depthCasters`: the matrices into an instanced
+attribute buffer once a frame, `drawElementsInstanced`): off the grid 25.8 -> 18.8 ms a frame,
+`dynshadow` 3.0 ms CPU + 5.8 ms GPU -> 1.3 + 1.4 (medians of three runs; race-fx-lights asserts
+`casterDraws`).
+
 ## Server: `sv_prof`
 
 `rcon sv_prof` (admin; the MCP's `server_profile` tool returns the same as JSON) prints the

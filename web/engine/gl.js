@@ -2,7 +2,7 @@
 // sky) is passed in, and everything besides the map is drawn as "solids":
 // unit cubes with a model matrix, a colour and an emissive amount. No textures.
 import { perspective, mul, fpsView, basis, identity, fogFor } from "./math.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_INST_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
@@ -131,6 +131,62 @@ export function createRenderer(canvas, look, ctx = {}) {
   attrib(gl, 0, 3, cube.pos);
   attrib(gl, 1, 3, cube.nrm);
   indexBuf(gl, cube.idx);
+
+  // The shadow casters into a depth pass as one instanced draw over their model matrices
+  // (DEPTH_INST_VS, as the WebGPU renderer's depthSolids; tk_9cc620db): one draw call per solid
+  // per face cost a pack of cars in moving lights' cube shadows ~2.7 ms CPU and ~4.8 ms GPU.
+  // A list's matrices go into the buffer once a frame (a light's six faces share them), appended;
+  // full: orphaned and started again (GL keeps the draws already issued on the old storage).
+  const depthInstProg = program(gl, DEPTH_INST_VS, DEPTH_FS);
+  const casterVao = gl.createVertexArray();
+  gl.bindVertexArray(casterVao);
+  attrib(gl, 0, 3, cube.pos);
+  indexBuf(gl, cube.idx);
+  const caster = { buf: gl.createBuffer(), cap: 0, used: 0, data: new Float32Array(0), lists: new WeakMap(), frame: 0, draws: 0, solo: 0 };
+  gl.bindBuffer(gl.ARRAY_BUFFER, caster.buf);
+  for (let i = 1; i <= 4; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribDivisor(i, 1); }
+  gl.bindVertexArray(null);
+  // The list's byte offset in caster.buf this frame (uploaded if it isn't yet).
+  function casterMats(list) {
+    const hit = caster.lists.get(list);
+    if (hit && hit.frame === caster.frame && hit.gen === caster.gen) return hit.off;
+    const bytes = list.length * 64;
+    gl.bindBuffer(gl.ARRAY_BUFFER, caster.buf);
+    if (caster.used + bytes > caster.cap) {
+      caster.cap = Math.max(1 << 18, caster.cap, bytes) * 2;
+      gl.bufferData(gl.ARRAY_BUFFER, caster.cap, gl.DYNAMIC_DRAW); // orphan: a fresh store
+      caster.used = 0; caster.gen = (caster.gen ?? 0) + 1;
+    }
+    if (caster.data.length < list.length * 16) caster.data = new Float32Array(list.length * 32);
+    for (let i = 0; i < list.length; i++) caster.data.set(list[i].m, i * 16);
+    const off = caster.used;
+    gl.bufferSubData(gl.ARRAY_BUFFER, off, caster.data, 0, list.length * 16);
+    caster.used += bytes;
+    caster.lists.set(list, { frame: caster.frame, gen: caster.gen, off });
+    return off;
+  }
+  // solids into the bound depth target with vp; leaves depthProg in use (the callers' program).
+  function depthCasters(solids, vp) {
+    if (!solids.length) return;
+    if (opts.instancedCasters === false) { // one draw per solid (testapi gfxOptions: the per-draw cost measured)
+      caster.solo += solids.length;
+      gl.bindVertexArray(cubeVao);
+      for (const sd of solids) {
+        gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, sd.m);
+        gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
+      }
+      return;
+    }
+    const off = casterMats(solids);
+    gl.useProgram(depthInstProg);
+    gl.uniformMatrix4fv(loc(gl, depthInstProg, "uVP"), false, vp);
+    gl.bindVertexArray(casterVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, caster.buf);
+    for (let i = 0; i < 4; i++) gl.vertexAttribPointer(i + 1, 4, gl.FLOAT, false, 64, off + i * 16);
+    gl.drawElementsInstanced(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0, solids.length);
+    caster.draws++;
+    gl.useProgram(depthProg);
+  }
 
   let mapVao = null, mapCount = 0, mapBounds = null, roadTris = 0; // roadTris: the map mesh's road triangles (roadmesh.js)
   // The map's triangles again, sorted into xz columns (engine/meshchunks.js), for the
@@ -348,6 +404,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.enable(gl.POLYGON_OFFSET_FILL);
     gl.polygonOffset(1.5, 2.0);
     gl.useProgram(depthProg);
+    const casters = solids.filter((s) => !(s.emit >= 1 || s.alpha < 1)); // glowing debug lines, muzzle flashes, puffs, see-through (a ghost): no shadow
     sh.cs.forEach((c, i) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, sh.fbos[i]);
       gl.clear(gl.DEPTH_BUFFER_BIT);
@@ -355,12 +412,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, ID);
       gl.bindVertexArray(mapVao);
       gl.drawElements(gl.TRIANGLES, drawCount, gl.UNSIGNED_INT, 0);
-      gl.bindVertexArray(cubeVao);
-      for (const s of solids) {
-        if (s.emit >= 1 || s.alpha < 1) continue; // glowing debug lines, muzzle flashes, puffs, see-through (a ghost): no shadow
-        gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, s.m);
-        gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
-      }
+      depthCasters(casters, c.vp);
       if (casings && inst.drawDepth(casings, c.vp, null, [sun[0], sun[1], sun[2], sunPull(c.texel, sh.cs[sh.cs.length - 1].texel, opts.shadowQuality, opts.shadowFilter | 0)])) gl.useProgram(depthProg);
     });
     gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -556,13 +608,7 @@ export function createRenderer(canvas, look, ctx = {}) {
         gl.drawElements(gl.TRIANGLES, mapCount, gl.UNSIGNED_INT, 0);
       }
     }
-    if (solids?.length) {
-      gl.bindVertexArray(cubeVao);
-      for (const sd of solids) {
-        gl.uniformMatrix4fv(loc(gl, depthProg, "uModel"), false, sd.m);
-        gl.drawElements(gl.TRIANGLES, cube.idx.length, gl.UNSIGNED_INT, 0);
-      }
-    }
+    if (solids?.length) depthCasters(solids, vp);
   }
   // ---- shadowed lamps: engine/lightstate.js createLampShadows decides, these draw ----
   const lsd = { stat: null, statFbo: null, matTex: null, dyn: null, dynFbo: null, dummy: depthTex(1, 1, true) };
@@ -657,8 +703,8 @@ export function createRenderer(canvas, look, ctx = {}) {
         ds.mats[(s * 6 + f) * 20 + 16] = v.texel;
         drawDepth(ds.fbo, v.vp, f * S, s * S, S, map, casters);
         ds.draws += map === true ? 1 : map.length / 2;
-        ds.frameDraws += (map === true ? 1 : map.length / 2) + casters.length; // the map, each solid (the clear is no draw here)
-        ds.drawsTotal = (ds.drawsTotal ?? 0) + (map === true ? 1 : map.length / 2) + casters.length;
+        const n = (map === true ? 1 : map.length / 2) + (!casters.length ? 0 : opts.instancedCasters === false ? casters.length : 1); // the map, the solids (the clear is no draw here)
+        ds.frameDraws += n; ds.drawsTotal = (ds.drawsTotal ?? 0) + n;
         if (casings && inst.drawDepth(casings, v.vp, [l.pos[0], l.pos[1], l.pos[2], l.range], pointPull(v.texel))) gl.useProgram(depthProg);
       });
       ds.renders++;
@@ -716,7 +762,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo }, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
       casingShadows: !!opts.casingShadows, // r_casing_shadows
       lampShadowProgram: litDefs.includes("HAS_LIGHT_SHADOWS"), // the lamps' shadows are in the program drawing now (it compiles in the background)
@@ -961,6 +1007,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       return;
     }
     drawn++;
+    caster.frame++;
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount; // the lid off from above
     gpuFrameBegin();

@@ -1,5 +1,5 @@
 {
- "description": "Vehicle weapon lights (web/game/cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) on rc_hotfix_highway at dusk: alice (Intern Buggy), bob (Senior Racecar), carol (Legacy Tank) and dave (hovercraft) on the grid all fire their front weapons: the Linter Beam lights the road along its length (a line light), Hotfix Missiles and Rollback Rockets flash at launch and burn behind them in flight (a flickering light at the exhaust, seeded per shot), carol's rocket bursts on alice's car just ahead (a blast flash), dave's Synergy Orb glows blue as it flies; the same moment with r_fx_lights 0 for comparison; then bob's missile flying under the dark interchange deck",
+ "description": "Vehicle weapon lights (web/game/cargear.js GEAR_LIGHT, engine/dynlights.js moving lights; r_fx_lights) on rc_hotfix_highway at dusk: alice (Intern Buggy), bob (Senior Racecar), carol (Legacy Tank) and dave (hovercraft) on the grid all fire their front weapons: the Linter Beam lights the road along its length (a line light), Hotfix Missiles and Rollback Rockets flash at launch and burn behind them in flight (a flickering light at the exhaust, seeded per shot), carol's rocket bursts on alice's car just ahead (a blast flash), dave's Synergy Orb glows blue as it flies; the same moment with r_fx_lights 0 for comparison; then bob's missile flying under the dark interchange deck The shadow casters go into the sun's cascades and the lights' cube faces as one instanced draw a pass (gfx casterDraws; tk_9cc620db).",
  "clients": [
   "alice",
   "bob",
@@ -381,7 +381,12 @@
      "gfx.dynLights": [
       ">",
       2
-     ]
+     ],
+     "gfx.casterDraws.instanced": [
+      ">",
+      0
+     ],
+     "gfx.casterDraws.perSolid": 0
     }
    ]
   },
@@ -579,7 +584,8 @@
      "gfx.dynShadows": [
       ">",
       0
-     ]
+     ],
+     "gfx.casterDraws.perSolid": 0
     }
    ]
   }
