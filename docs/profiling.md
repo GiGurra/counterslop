@@ -234,6 +234,24 @@ Lamps cost nothing while the casings lie still; the CPU side is under 0.1 ms. Sw
 rasterises in software, so 512 × 32 triangles per cascade show up; compare off and on on a
 real GPU (`cl_showprof 2`, the same views) before reading anything into these.
 
+## A pack of cars: `perf-race-grid`, `perf-race-grid-webgl` (tk_9cc620db)
+
+rc_infinite_loop with a full grid (alice and 7 bots, 8 cars), 1280×720: 120-frame profiles on
+the grid in the countdown, just off it (the pack together over the start straight's boost
+pad), the same with one draw per shadow caster (`gfxOptions({instancedCasters: false})`: the
+per-draw cost, `dynShadowCpuMs / dynShadowFrameDraws`, with a V8 `cpuProfile`) and 20 s into the
+race; `rcon sv_prof` after each (the snapshot's `consoleText`). Manual: `go run ./cmd/sim -gpu hw
+-j 1 perf-race-grid perf-race-grid-webgl` (or the perf workflow), never in the gate.
+
+What it found (the Vega iGPU, WebGPU): the boost pads' lights move, so up to 8 cube shadows
+were drawn again every frame, and each solid went into each cube face as a draw of its own:
+~26,000 draws a frame off the grid, `gfx/dynshadow` 22.8 ms of CPU against 2.9 ms of GPU, a
+62.7 ms frame. The shadow casters now go into every depth pass (the sun's cascades, lamps'
+tiles, the lights' cube faces) as one instanced draw over a frame's buffer of their model
+matrices (`depthSolids`, `DEPTH_INST_VS`; `casterDraws` in the stats, asserted by
+race-fx-lights-webgpu): 1,245 draws, `dynshadow` 1.0 ms, an 18.2 ms frame (vsync). The server
+stayed at 0.7 ms of its 10 ms tick.
+
 ## Server: `sv_prof`
 
 `rcon sv_prof` (admin; the MCP's `server_profile` tool returns the same as JSON) prints the

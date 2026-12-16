@@ -148,6 +148,13 @@ export const DEPTH_VS = `#version 300 es
 layout(location=0) in vec3 aPos;
 uniform mat4 uVP; uniform mat4 uModel;
 void main(){ gl_Position = uVP * uModel * vec4(aPos, 1.0); }`;
+// DEPTH_VS for many solids in one draw (WebGPU's shadow casters, tk_9cc620db): each instance's
+// model matrix from an instance buffer (columns aM0..aM3), the same product as DEPTH_VS's.
+export const DEPTH_INST_VS = `#version 300 es
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec4 aM0; layout(location=2) in vec4 aM1; layout(location=3) in vec4 aM2; layout(location=4) in vec4 aM3;
+uniform mat4 uVP;
+void main(){ mat4 model = mat4(aM0, aM1, aM2, aM3); gl_Position = uVP * model * vec4(aPos, 1.0); }`;
 export const DEPTH_FS = `#version 300 es
 precision mediump float;
 out vec4 o;

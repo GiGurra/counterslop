@@ -1,0 +1,287 @@
+{
+ "description": "tk_9cc620db: rc_infinite_loop with a full grid (alice and 7 bots, 8 cars: the grid's two columns of four), WebGPU: 120-frame profiles on the grid in the countdown, just off the grid (alice flat out, the pack together), again with one draw per shadow caster (gfxOptions instancedCasters false: the per-draw CPU cost, gfx dynShadowCpuMs / dynShadowFrameDraws, with a V8 CPU profile cpu-alice.cpuprofile) and 20 s into the race; after each, rcon sv_prof (the server's tick, in the snapshot's consoleText). Numbers worth reading come from a real GPU: go run ./cmd/sim -gpu hw -j 1 perf-race-grid perf-race-grid-webgl (docs/profiling.md)",
+ "realtime": true,
+ "callTimeout": 300,
+ "callTimeoutReason": "a live race and three 120-frame profiles (wall time), slow under software rendering",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "webgpu",
+ "steps": [
+  {
+   "viewport": [
+    1280,
+    720
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_freezetime 20; mp_round_restart_delay 30; mp_respawn 0; bot_difficulty 3; bot_add_artisan; bot_add_vibe; bot_add_artisan; bot_add_vibe; bot_add_artisan; bot_add_vibe; bot_add_artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    },
+    60000
+   ]
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "rc_infinite_loop",
+     "round.race.7.car": [
+      ">",
+      0
+     ],
+     "me.car": [
+      ">",
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof reset"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "grid: 8 cars at the start line (countdown), WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "snapshot": "grid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    },
+    60000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof reset"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "off the grid: 8 cars in the first corner, WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "snapshot": "start",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gfxOptions",
+   "args": [
+    {
+     "instancedCasters": false
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "cpuProfile": "start"
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "off the grid, one draw per shadow caster (instancing off: the per-draw cost), WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "cpuProfile": "stop"
+  },
+  {
+   "snapshot": "start-per-solid",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gfxOptions",
+   "args": [
+    {
+     "instancedCasters": true
+    }
+   ]
+  },
+  {
+   "wait": 15000
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof reset"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    120,
+    {
+     "label": "mid-race (20 s in), WebGPU"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "rcon sv_prof"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "snapshot": "mid-race",
+   "clients": [
+    "alice"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.0.frames": 120,
+     "prof.log.2.frames": 120
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "bot_kick"
+   ]
+  }
+ ]
+}

@@ -21,7 +21,7 @@ import { perspective, mul, fpsView, basis, fogFor } from "../math.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "../shadowfit.js";
 import { MOM_H_WGSL, MOM_V_WGSL, MOM_WG, momRadius, momParams } from "../shadowmoments.js";
 import { PCSS_MIN_WGSL, PCSS_WG, pcssSize, pcssParams } from "../shadowpcss.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_INST_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS, DEPTH_FILL_VS, DEPTH_COPY_FS } from "../shaders.js";
 import { DECAL_VS, decalFS, BIT_VS, bitFS, BIT_DEPTH_VS, kindUniforms, prism, sunPull, pointPull } from "../instanced.js";
 import { aaPlan, scaledSize } from "../aa.js";
 import { contactBlobs, sphereInFrustum, insideBox } from "../lights.js";
@@ -305,7 +305,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     return p.bg1;
   }
   // One draw: the program's U (copied into the arena when it changed this frame) and D.
-  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, instances = 1, res = {} }) {
+  function draw(pass, p, st, { vbufs, ibuf, count, first = 0, instances = 1, firstInstance = 0, res = {} }) {
     const pipe = pipeline(p, st);
     if (!pipe || !count || !instances) return false;
     if (p.dirty || p.uFrame !== frameNo) {
@@ -321,7 +321,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     pass.setBindGroup(0, bind0(p), [p.uOff, dOff]);
     if (p.bgl1) pass.setBindGroup(1, bind1(p, res));
     vbufs.forEach((b, i) => pass.setVertexBuffer(i, b));
-    if (ibuf) { pass.setIndexBuffer(ibuf, "uint32"); pass.drawIndexed(count, instances, first); } else pass.draw(count, instances, first);
+    if (ibuf) { pass.setIndexBuffer(ibuf, "uint32"); pass.drawIndexed(count, instances, first, 0, firstInstance); } else pass.draw(count, instances, first, firstInstance);
     draws++;
     return true;
   }
@@ -386,6 +386,29 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
 
   const loadMs = { mesh: 0, lights: 0, shadows: 0, compile: 0, ready: 0 };
   const depthProg = program("depth", DEPTH_VS, DEPTH_FS, { draw: ["uModel"] });
+  const depthInstProg = program("depth-inst", DEPTH_INST_VS, DEPTH_FS, { buffers: [{ stride: 12, attrs: { aPos: 0 } }, { stride: 64, step: "instance", attrs: { aM0: 0, aM1: 16, aM2: 32, aM3: 48 } }] });
+  // The shadow casters' model matrices, a frame's worth (depthSolids): each list written once a
+  // frame (a light's six faces share it), appended, never rewritten (writeBuffer lands before
+  // the whole submit: a region reused mid-frame would race), uploaded at the submit.
+  const inst = { cap: 1 << 20, buf: null, data: null, used: 0, overflow: false, lists: new WeakMap(), draws: 0, solo: 0 }; // draws: instanced, solo: per-solid fallbacks (stats casterDraws)
+  function instAlloc() {
+    inst.buf?.destroy();
+    inst.buf = device.createBuffer({ size: inst.cap, usage: VB | GPUBufferUsage.COPY_DST });
+    inst.data = new Float32Array(inst.cap / 4);
+  }
+  instAlloc();
+  // The list's first instance this frame, or -1 (no room: grown next frame).
+  function instMats(list) {
+    const hit = inst.lists.get(list);
+    if (hit && hit.frame === frameNo) return hit.at;
+    const bytes = list.length * 64;
+    if (inst.used + bytes > inst.cap) { inst.overflow = true; return -1; }
+    const at = inst.used / 64, d = inst.data;
+    for (let i = 0; i < list.length; i++) d.set(list[i].m, (at + i) * 16);
+    inst.used += bytes;
+    inst.lists.set(list, { frame: frameNo, at });
+    return at;
+  }
   const fillProg = program("depth-fill", DEPTH_FILL_VS, DEPTH_FS);
   const copyProg = program("depth-copy", DEPTH_FILL_VS, DEPTH_COPY_FS, { draw: ["uCopyOff"] });
   const skyProg = program("sky", SKY_VS, skyFS(pal, look.sky));
@@ -482,8 +505,19 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     bitDepthProg.set("uPull", pull ?? [0, 0, 0, 0]);
     if (draw(pass, bitDepthProg, st, { vbufs: [prismB.pos, ringBuffer(rings.cast, m.bits)], count: prismMesh.n, instances: m.bits.count })) { bitDepth.draws++; bitDepth.casings += m.bits.count; }
   }
-  function depthSolids(pass, solids, st) {
-    for (const sd of solids) {
+  // The solids into a depth pass (the sun's cascades, a lamp's tile, a dynamic light's cube
+  // faces): one instanced draw of the cube over their model matrices (tk_9cc620db). One draw
+  // each cost ~1 µs of JS: a pack of cars in 8 moving lights' cubes was ~23,000 draws and
+  // 23 ms a frame. vp: the view (depthProg's uVP, which the per-solid fallback draws with).
+  function depthSolids(pass, solids, st, vp) {
+    if (!solids.length) return;
+    const at = opts.instancedCasters === false ? -1 : instMats(solids); // false: one draw per solid (testapi gfxOptions: the per-draw cost measured on its own)
+    if (at >= 0) {
+      depthInstProg.set("uVP", vp);
+      if (draw(pass, depthInstProg, st, { vbufs: [cubeB.pos, inst.buf], ibuf: cubeB.idx, count: cubeB.n, instances: solids.length, firstInstance: at })) { inst.draws++; return; }
+    }
+    inst.solo += solids.length;
+    for (const sd of solids) { // no room this frame (grown for the next) or the pipeline not ready yet
       depthProg.dset("uModel", sd.m);
       draw(pass, depthProg, st, { vbufs: [cubeB.pos], ibuf: cubeB.idx, count: cubeB.n });
     }
@@ -559,7 +593,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       const pass = tilePass(lsd.dynView);
       tile(pass, x, y, size);
       depthProg.set("uVP", v);
-      depthSolids(pass, solids, LAMP_ST);
+      depthSolids(pass, solids, LAMP_ST, v);
     },
     mats(m, base, count) {
       device.queue.writeTexture({ texture: lsd.mat.tex, origin: [0, base, 0] }, m, { offset: base * 80, bytesPerRow: 80 }, [5, count, 1]);
@@ -580,13 +614,14 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     ds.mat = texture("rgba32float", 5, n * 6, 1, ds.mats, 80);
   }
   function dynShadowPass(solids, casings) {
+    ds.frameDraws = 0;
     if (!fl.lit()) return;
     const n = !mapB || !opts.lights ? 0 : opts.dynFlood ? Math.max(0, Math.min(4, opts.dynShadows | 0)) : MAX_DYN_LIGHTS;
     ensureDynShadows(n, opts.dynShadowSize | 0 || 128);
     const onScreen = (l) => !vp || sphereInFrustum(vp, l.pos, l.range * 0.5);
     const jobs = fl.plan(n, onScreen);
     if (!jobs.length) return;
-    const S = ds.size, st = { ...DEPTH_ST, bias: [4, 2] };
+    const S = ds.size, st = { ...DEPTH_ST, bias: [4, 2] }, d0 = draws;
     for (const { light } of jobs) {
       const l = { kind: "point", pos: light.pos, range: light.range }, s = light.sh;
       const casters = dynCasters(l, solids);
@@ -602,12 +637,13 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
         if (map) for (let k = 0; k < map.length; k += 2) draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: chunkB, count: map[k + 1], first: map[k] });
         else draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: mapCount });
         ds.draws += map ? map.length / 2 : 1;
-        depthSolids(pass, casters, st);
+        depthSolids(pass, casters, st, v.vp);
         if (casings) depthBits(pass, casings, v.vp, st, [l.pos[0], l.pos[1], l.pos[2], l.range], pointPull(v.texel));
       });
       ds.renders++;
     }
     endTiles();
+    ds.frameDraws = draws - d0;
     device.queue.writeTexture({ texture: ds.mat.tex }, ds.mats, { bytesPerRow: 80 }, [5, ds.cap * 6, 1]);
   }
 
@@ -667,7 +703,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       depthProg.set("uVP", c.vp);
       depthProg.dset("uModel", ID);
       draw(pass, depthProg, st, { vbufs: [mapB.pos], ibuf: mapB.idx, count: drawCount });
-      depthSolids(pass, casters, st);
+      depthSolids(pass, casters, st, c.vp);
       if (casings) depthBits(pass, casings, c.vp, st, null, [sun[0], sun[1], sun[2], sunPull(c.texel, sh.cs[sh.cs.length - 1].texel, opts.shadowQuality, opts.shadowFilter | 0)]);
       pass.end();
     });
@@ -835,6 +871,9 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     const t2 = performance.now();
     if (PT) rtMarkLamps(); else lamps.setup(lg.lights());
     if (!preview) Object.assign(loadMs, { mesh: loadMs.mesh || t1 - t0, lights: t2 - t1, shadows: performance.now() - t2 });
+    // The shadow casters' depth pipelines (the sun's bias; lamps' and dynamic lights'), made
+    // while the map loads: the first boost pad or muzzle flash must not wait on the driver.
+    if (!preview) for (const st of [{ ...DEPTH_ST, bias: [2, 1.5] }, LAMP_ST]) { pipeline(depthProg, st); pipeline(depthInstProg, st); }
   }
   // The map's pipeline compiled (async): the map is drawn from now on.
   function isLoading() {
@@ -1247,6 +1286,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     if (lost) return;
     if (arena.overflow) { arena.cap *= 2; arenaAlloc(); arena.overflow = false; }
     arena.used = 0;
+    if (inst.overflow) { inst.cap *= 2; instAlloc(); inst.overflow = false; }
+    inst.used = 0;
     frameNo++; drawn++; draws = 0;
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount;
@@ -1360,6 +1401,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     }
     prof.begin("submit");
     device.queue.writeBuffer(arena.buf, 0, arena.data.buffer, 0, arena.used);
+    if (inst.used) device.queue.writeBuffer(inst.buf, 0, inst.data.buffer, 0, inst.used);
     const timedQ = timerResolve();
     const rtRead = PT ? rtStatsCopy() : false;
     device.queue.submit([enc.finish()]);
@@ -1400,7 +1442,8 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       lateCompiles: [...lateCompiles],
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
+      casterDraws: { instanced: inst.draws, perSolid: inst.solo }, // shadow casters into depth since load: one instanced draw per pass; per solid only as a fallback (tk_9cc620db)
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings, depthStale: bitDepth.ver !== null && rings.cast.version !== bitDepth.ver }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),
       ...(PT ? rtStatsOf() : {}),

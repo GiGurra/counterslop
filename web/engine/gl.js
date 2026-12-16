@@ -636,6 +636,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   function dynShadowPass(solids, casings) {
+    ds.frameDraws = 0; // the last frame's draw calls in it (stats dynShadowFrameDraws: the per-draw cost, against WebGPU's)
     if (!fl.lit()) return; // nothing lit: no atlas either (r_muzzle_light 0 never allocates one)
     const n = !mapVao || !opts.lights ? 0 : opts.dynFlood ? Math.max(0, Math.min(4, opts.dynShadows | 0)) : MAX_DYN_LIGHTS;
     ensureDynShadows(n, opts.dynShadowSize | 0 || 128);
@@ -656,6 +657,7 @@ export function createRenderer(canvas, look, ctx = {}) {
         ds.mats[(s * 6 + f) * 20 + 16] = v.texel;
         drawDepth(ds.fbo, v.vp, f * S, s * S, S, map, casters);
         ds.draws += map === true ? 1 : map.length / 2;
+        ds.frameDraws += (map === true ? 1 : map.length / 2) + casters.length; // the map, each solid (the clear is no draw here)
         if (casings && inst.drawDepth(casings, v.vp, [l.pos[0], l.pos[1], l.pos[2], l.range], pointPull(v.texel))) gl.useProgram(depthProg);
       });
       ds.renders++;
@@ -713,7 +715,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
       casingShadows: !!opts.casingShadows, // r_casing_shadows
       lampShadowProgram: litDefs.includes("HAS_LIGHT_SHADOWS"), // the lamps' shadows are in the program drawing now (it compiles in the background)
