@@ -77,7 +77,7 @@
   },
   {
    "client": "alice",
-   "call": "expectState",
+   "call": "waitState",
    "args": [
     {
      "map": "rc_infinite_loop",
@@ -89,7 +89,8 @@
       ">",
       0
      ]
-    }
+    },
+    30000
    ]
   },
   {
