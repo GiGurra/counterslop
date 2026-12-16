@@ -33,7 +33,7 @@ Endpoints: `/` client, `/ws` game socket, `/map.json`, `/healthz`, `/version`.
 
 ## Controls
 
-WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload · Tab scores · Esc pause
+WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload · Tab scores · Esc pause · F11 fullscreen
 
 On a phone or a tablet (landscape) the touch controls come up by themselves: a stick where your
 left thumb lands (a light push sneaks), drag on the right to look, FIRE (hold and drag to spray),

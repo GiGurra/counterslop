@@ -269,7 +269,7 @@ export function mountHud(el, actions) {
       return html`<div class="overlay" onClick=${() => { actions.closeMenu(); actions.aim(); }}>
         <div class="panel main-menu"><h2>MENU</h2><p>the match keeps going · ${s.touch ? "tap" : "Esc or click"} outside to get back in</p>${opts}
           <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.teamMenu(); }}>CHANGE TEAM${s.touch ? "" : " (M)"}</button>
-          <button type="button" class="secondary" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE MATCH</button>
+          <button type="button" class="secondary leave-match" onClick=${(e) => { e.stopPropagation(); actions.leave(); }}>LEAVE MATCH</button>
           ${s.exit === "close" && html`<button type="button" class="secondary exit-app" onClick=${(e) => { e.stopPropagation(); actions.exitApp(); }}>EXIT</button>`}${help}</div></div>`;
     }
     return html`<div class="overlay">

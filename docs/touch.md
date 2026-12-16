@@ -250,7 +250,15 @@ no-cache). With it Chrome on Android installs the game as an app (own window, no
 badge on the icon); without it "Add to Home screen" was a tab shortcut. No service worker:
 the game needs its server anyway, and a worker could pin an old build. A home-screen
 shortcut made before the manifest doesn't upgrade itself: remove it and install again.
-In the installed app (display-mode fullscreen or standalone) the manifest owns fullscreen and
+The installed app is the window opened at the manifest's `start_url`, `/?app=1` (`id` stays
+`/`, the same install), in a display-mode the manifest gives; the mark is kept in
+sessionStorage for reloads and taken out of the address bar. Decided once at load
+(`launchedAs`). display-mode alone can't tell: a desktop tab in fullscreen (the Fullscreen API
+after Play, or the browser's F11 mode) matches `(display-mode: fullscreen)` too, so the tab was
+taken for the app after Play and LEAVE kept fullscreen (tk_994759ba). Installs made before the
+mark open at `/` until Chrome refreshes the WebAPK from the manifest: a phone (coarse pointer)
+in the app's display-mode at load, with no Fullscreen API element, counts as the app for those.
+In the installed app the manifest owns fullscreen and
 the landscape lock: the page never asks for the Fullscreen API, never exits it and never
 unlocks the orientation (leaving a car locks landscape again; seated, the current landscape
 side as in a tab). An unlock or a fullscreen exit there dropped the manifest's lock and the
@@ -258,12 +266,19 @@ app turned to portrait (tk_a086c089). A browser tab is as before: Play goes full
 (`cl_fullscreen`) and locks landscape on a phone. `web/engine/screenmode.js`, screenmode.test.mjs.
 
 EXIT (tk_c0a17029, as Kai Force's): installed on Android (display-mode fullscreen, standalone
-or minimal-ui: `installedAs`) the title menu and the ☰/Esc menu have EXIT. In a match it leaves
+or minimal-ui, opened at the start_url: `launchedAs`) the title menu and the ☰/Esc menu have EXIT. In a match it leaves
 first (the LEAVE MATCH path), then `window.close()`; if the window is still there 500 ms later
 (`EXIT_FALLBACK_MS`: a platform that won't close it) a goodbye says to swipe the game away, with
 BACK TO THE MENU, never a dead button. Installed on iOS (`navigator.standalone`) there is no EXIT
 (nothing can close an iOS web app), nor in a browser tab (`exitKind`). Tests: screenmode.test.mjs,
 scenario `installed-exit` (testapi `fakeInstalled`: display-mode or iOS faked, window.close counted).
+F11 in a desktop tab (tk_994759ba, `fullscreenKey`): in our fullscreen the Keyboard Lock gives
+the page every key, F11 too, so the browser's F11 never ran; the game toggles the document's
+fullscreen instead: out of it from play or the menus, into it from play (the mouse stays
+captured), so LEAVE can leave it. The browser's own F11 everywhere else (the menus outside
+fullscreen, the browser's F11 mode). Scenario `desktop-fullscreen` (testapi
+`fullscreenDisplayMode`: display-mode as a real Chrome window has it, which the harness's
+emulated viewport doesn't).
 Tests: `internal/app/pwa_test.go`, scenario `pwa-install` (`expectInstallable`).
 
 ## Tests

@@ -40,7 +40,7 @@ import { createPhysics, newBody, R, H, H_CROUCH, EYE, EYE_CROUCH } from "../engi
 import { BTN } from "../engine/cmd.js";
 import { keyFor as keyForBind, keyName, ACTIONS, bindKey, CAR } from "../ui/binds.js";
 import { createInput } from "../engine/input.js";
-import { createScreenMode, INSTALLED_QUERY, installedAs, exitKind, EXIT_FALLBACK_MS } from "../engine/screenmode.js";
+import { createScreenMode, launchedAs, exitKind, fullscreenKey, EXIT_FALLBACK_MS, APP_PARAM } from "../engine/screenmode.js";
 import { TOUCH, createTouchPad, createTilt, lookCounts, createGyro, createAutoFire } from "../engine/touch.js";
 import { createNet, createRemotes, unpackPoses } from "../engine/net.js";
 import { createLink, linkView, sameView, STALL_MS } from "./link.js";
@@ -250,10 +250,20 @@ const touchPad = createTouchPad({
 let touchDrive = null;
 const tilt = createTilt();
 const screenAngle = () => screen.orientation?.angle ?? globalThis.orientation ?? 0;
+// Where the game runs (a tab, the installed app, iOS's), decided once at load: a fullscreen
+// desktop tab matches the app's display-mode too (engine/screenmode.js launchedAs, tk_994759ba).
+const session = (() => { try { return sessionStorage; } catch { return null; } })();
+const detectLaunch = () => launchedAs({ search: location.search, storage: session, matchMedia: (q) => globalThis.matchMedia?.(q), nav: navigator, fullscreenElement: document.fullscreenElement });
+let launched = detectLaunch();
+// The start_url's mark out of the address (the session keeps it): a link copied from the app,
+// or the app's page opened in the browser, is the plain one.
+try {
+  const u = new URL(location.href);
+  if (u.searchParams.has(APP_PARAM)) { u.searchParams.delete(APP_PARAM); history.replaceState(history.state, "", u); }
+} catch { /* no history here */ }
 // Fullscreen and the orientation lock: a browser tab's own, or the installed app's manifest (engine/screenmode.js).
-const installedQuery = globalThis.matchMedia?.(INSTALLED_QUERY);
 const screenMode = createScreenMode({
-  installed: () => testCtl.installed ?? !!installedQuery?.matches,
+  installed: () => launched === "app",
   orientation: screen.orientation,
   fullscreen: { element: () => document.fullscreenElement, enter: () => input.enterFullscreen(), exit: () => document.exitFullscreen().catch(() => {}) },
 });
@@ -416,8 +426,10 @@ function castVote(v) {
 }
 
 // The menus' EXIT: only where it can close the window (the installed app on Android; screenmode.js exitKind).
-const exitNow = () => exitKind(installedAs((q) => globalThis.matchMedia?.(q), navigator));
+const exitNow = () => exitKind(launched);
 hud.set({ exit: exitNow() });
+// The test API's fakeInstalled: where the game runs, decided again as at load.
+const relaunch = () => { launched = detectLaunch(); return launched; };
 
 // Capture the mouse, first going fullscreen with keyboard lock if that option is on.
 let warnedNoKbLock = false;
@@ -459,6 +471,24 @@ function lockIn() {
   }).finally(() => input.lock()); // fullscreen documents may lock without a fresh gesture
 }
 document.addEventListener("fullscreenchange", () => { if (wantPlay && hud.get().screen === "playing") input.lock(); });
+// F11 in a desktop tab (tk_994759ba; screenmode.js fullscreenKey): in our fullscreen the Keyboard
+// Lock gives the page every key, F11 too, so the browser's F11 never ran. The game toggles the
+// document's fullscreen (LEAVE can leave it) and play goes on (the pointer stays or comes back
+// as when Play entered it); elsewhere the browser's own F11.
+let relockUntil = 0;
+addEventListener("keydown", (e) => { if (e.code === "Escape") lockingUntil = relockUntil = 0; }, true); // Esc lets the mouse go: the menu, as always
+input.onFullscreenKey = () => {
+  const what = fullscreenKey({
+    installed: screenMode.installed(), touch: input.touch, element: !!document.fullscreenElement,
+    playing: wantPlay && hud.get().screen === "playing",
+    browserFullscreen: !!globalThis.matchMedia?.("(display-mode: fullscreen)")?.matches,
+  });
+  if (!what) return false;
+  lockingUntil = relockUntil = performance.now() + 1500; // the switch drops the pointer lock: not Esc, take it again
+  if (what === "exit") document.exitFullscreen().catch(() => {});
+  else input.enterFullscreen().finally(() => input.lock());
+  return true;
+};
 
 // Closing, reloading or navigating away always asks first, on every screen, for
 // the page's whole life (Ctrl+W in a window can't be blocked any other way).
@@ -1100,6 +1130,8 @@ input.onLock = (locked) => {
   hud.set({ aiming: locked });
   if (locked) hud.set({ screen: "playing" });
   else if (wantPlay && performance.now() > lockingUntil && unlockOpensMenu(hud.get(), performance.now())) openMenu();
+  // F11's fullscreen switch drops the lock after its change event: take it again (not after Esc).
+  else if (wantPlay && hud.get().screen === "playing" && performance.now() <= relockUntil) input.lock();
 };
 
 // Tickets mode: dead in a live round, the spawn screen is up (rounds.js sets
@@ -2810,7 +2842,7 @@ if (TEST) {
   installTestApi({
     frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
-    get me() { return me; }, get myId() { return myId; }, get lastSelf() { return lastSelf; }, exitNow, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
+    get me() { return me; }, get myId() { return myId; }, get lastSelf() { return lastSelf; }, exitNow, relaunch, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,
     moverClock: () => { const now = performance.now(); return { t: moverTime(now, 0), view: remotes.viewTick(now) * simDt, tb: predictor.tickBase }; },
     // What the next command packet would repeat (the unacknowledged commands), without a new one:

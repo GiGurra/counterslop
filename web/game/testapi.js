@@ -18,6 +18,7 @@ import { CarQOf, CarBoxRay } from "./shared.gen.js";
 import { verdict, formatProf } from "../engine/prof.js";
 import { statusText } from "../engine/loop.js";
 import { probeWebGL, probeWebGPU } from "../engine/hashprobe.js";
+import { APP_SESSION_KEY } from "../engine/screenmode.js";
 import { DRIVE } from "../engine/touch.js";
 
 // The harness's own waits run on real timers: in a lockstep run the page's
@@ -508,7 +509,7 @@ export function installTestApi(g) {
       return { build: page, assets: assets.length };
     },
     // Fail unless the page installs as an app (internal/app/pwa.go): it links a manifest
-    // that parses, opens fullscreen or standalone at "/", and names icons at 192 and 512 px
+    // that parses, opens fullscreen or standalone at "/?app=1" (id "/"), and names icons at 192 and 512 px
     // plus a maskable one, each served as a PNG of its stated size; theme-color and the
     // iOS icon are linked too. (What Chrome checks before it installs instead of making a
     // tab shortcut with its badge on the icon.)
@@ -522,7 +523,8 @@ export function installTestApi(g) {
       const m = await res.json();
       const bad = [];
       if (!m.name || !m.short_name) bad.push("no name");
-      if (new URL(m.start_url, href).href !== new URL("/", location.href).href) bad.push(`start_url ${m.start_url}`);
+      if (new URL(m.start_url, href).href !== new URL("/?app=1", location.href).href) bad.push(`start_url ${m.start_url}`);
+      if (new URL(m.id, href).href !== new URL("/", location.href).href) bad.push(`id ${m.id}`);
       if (!["fullscreen", "standalone"].includes(m.display)) bad.push(`display ${m.display}`);
       if (m.theme_color !== theme) bad.push(`theme_color ${m.theme_color} != page ${theme}`);
       const have = new Set();
@@ -538,14 +540,25 @@ export function installTestApi(g) {
       if (bad.length) throw new Error(`expectInstallable: ${bad.join("; ")}`);
       return { manifest: href, display: m.display, icons: [...have] };
     },
+    // (display-mode: fullscreen) as a real Chrome window has it: it matches while the document
+    // is fullscreen (the Fullscreen API's, a desktop tab after Play; tk_994759ba). The harness's
+    // emulated viewport (Emulation.setDeviceMetricsOverride) keeps it at browser.
+    fullscreenDisplayMode() {
+      const mm = (g.testCtl.realMatchMedia ??= globalThis.matchMedia.bind(globalThis));
+      globalThis.matchMedia = (q) => (q === "(display-mode: fullscreen)" ? { matches: !!document.fullscreenElement, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));
+      return true;
+    },
     // Run as an installed app (tk_c0a17029): mode "fullscreen" (Android's, the manifest's
-    // display-mode), "ios" (Safari's navigator.standalone) or null (a tab). window.close is
+    // display-mode, opened at its start_url), "ios" (Safari's navigator.standalone) or null (a tab). window.close is
     // stubbed to count its calls (testCtl.closed) and leave the window where it is, as a
     // platform that won't close it; the menus' EXIT follows (exitNow).
     fakeInstalled(mode = "fullscreen") {
       const mm = (g.testCtl.realMatchMedia ??= globalThis.matchMedia.bind(globalThis));
       globalThis.matchMedia = (q) => (mode && mode !== "ios" && q === `(display-mode: ${mode})` ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q));
       Object.defineProperty(navigator, "standalone", { value: mode === "ios" ? true : undefined, configurable: true });
+      // Launched at the manifest's start_url (its ?app=1 mark, kept for the session); a tab: none.
+      try { if (mode && mode !== "ios") sessionStorage.setItem(APP_SESSION_KEY, "1"); else sessionStorage.removeItem(APP_SESSION_KEY); } catch { /* none */ }
+      g.relaunch();
       g.testCtl.closed = 0;
       globalThis.close = () => { g.testCtl.closed++; };
       g.hud.set({ exit: g.exitNow(), bye: false });
@@ -2286,6 +2299,7 @@ export function installTestApi(g) {
       return {
         tags: g.testCtl.tags ?? [], // name tags drawn last frame (tags.js)
         pointerLocked: !!document.pointerLockElement, // a real lock (a trusted click on the canvas: cmd/sim clickOn)
+        fullscreen: !!document.fullscreenElement, // the document's (Play with cl_fullscreen after a trusted click, F11 in play: tk_994759ba)
         spawnOnly: document.querySelector(".spawn-screen .ss-only")?.textContent.replace(/\s+/g, " ").trim() ?? "", // the tickets spawn screen's "Deploying at ..." (one point: no choice)
         deployButtons: [...document.querySelectorAll(".spawn-screen .ss-row button")].map((b) => b.dataset.pt || "auto").join(","),
         tagDom: [...document.querySelectorAll(".tags > div")].filter((e) => e.textContent && +e.style.opacity > 0).map((e) => e.textContent), // the name tags on screen (the DOM main.js updateTags wrote)

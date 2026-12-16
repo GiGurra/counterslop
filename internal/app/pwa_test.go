@@ -33,7 +33,7 @@ func TestManifestMakesTheGameInstallable(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &m); err != nil {
 		t.Fatalf("manifest is not JSON: %v\n%s", err, body)
 	}
-	if m.Name == "" || m.ShortName == "" || m.StartURL != "/" || m.Scope != "/" || m.ID != "/" {
+	if m.Name == "" || m.ShortName == "" || m.StartURL != "/?app=1" || m.Scope != "/" || m.ID != "/" {
 		t.Errorf("names/urls: %+v", m)
 	}
 	if m.Display != "fullscreen" && m.Display != "standalone" {

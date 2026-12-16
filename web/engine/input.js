@@ -22,6 +22,8 @@ export function createInput(canvas, wantRaw = () => true) {
   const release = (code) => { if (keys.delete(code)) st.onKey?.(code, false); };
 
   addEventListener("keydown", (e) => {
+    // F11: the game's fullscreen toggle where the game takes it (main.js onFullscreenKey), else the browser's.
+    if (e.code === "F11" && !e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey && st.onFullscreenKey?.()) { e.preventDefault(); return; }
     if (e.target.tagName === "INPUT") return;
     if (e.code === "Tab") e.preventDefault();
     // In game, Ctrl/Meta+key is crouch-strafing, not a shortcut (Ctrl+D bookmark, Ctrl+S save...).

@@ -19,6 +19,7 @@ func TestParseCombo(t *testing.T) {
 		{"enter", 0, "Enter", "Enter", 13},
 		{"space", 0, " ", "Space", 32},
 		{"1", 0, "1", "Digit1", '1'},
+		{"f11", 0, "F11", "F11", 122},
 	} {
 		mods, k, err := parseCombo(c.in)
 		if err != nil || mods != c.mods || k.key != c.key || k.code != c.code || k.vk != c.vk {

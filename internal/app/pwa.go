@@ -87,8 +87,11 @@ func drawPWA() *pwaIcons {
 		"name":        "counterslop",
 		"short_name":  "counterslop",
 		"description": "A browser parody shooter.",
-		"start_url":   "/",
-		"scope":       "/",
+		// The mark tells the app's window from a fullscreen desktop tab, which matches
+		// (display-mode: fullscreen) too (tk_994759ba; web/engine/screenmode.js launchedAs).
+		// "id" stays "/": installs made before the mark are the same app.
+		"start_url": "/?app=1",
+		"scope":     "/",
 		// A shooter on a phone: the whole screen, held sideways (the touch UI asks to turn
 		// an upright phone; docs/touch.md "Phone size").
 		"display":          "fullscreen",
