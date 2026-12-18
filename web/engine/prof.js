@@ -176,6 +176,12 @@ export function verdict(t, env = {}) {
   const gpuRoot = t.rows.find((r) => r.gpu && !t.rows.some((q) => q.gpu && r.path.startsWith(q.path + "/"))); // the renderer's frame
   const draws = Math.min(1, gpuRoot?.calls ?? 1);
   const timed = t.gpu ? t.gpu.mean * draws : null;
+  const span = wait ? null : spanningPasses(t);
+  if (span) { // per-pass times are not per pass here: judge on one frame estimate, the largest of them, and say so
+    const est = span.ms * draws;
+    const v = verdict({ ...t, gpu: { ...t.gpu, mean: est }, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true });
+    return { ...v, text: `${v.text} · per-pass GPU times not available on this driver: ${span.n} passes each read ~${span.ms.toFixed(1)} ms (the timer spans the frame), GPU ≈ ${est.toFixed(1)} ms a frame`, gpuPerPass: false, gpuEstimate: est };
+  }
   if (!wait && !gpuPlausible(timed, t.interval.mean)) { // the timer is wrong: judge on the rest (no GPU-bound, not even a guess), and say so
     const v = verdict({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true });
     return { ...v, text: `${v.text} · GPU timer unreliable: ${timed.toFixed(1)} ms a frame at ${t.interval.mean.toFixed(1)} ms between frames`, gpuUnreliable: true };
@@ -195,6 +201,22 @@ export function verdict(t, env = {}) {
   }
   if (!gpuTimer) return { kind: "gpu", text: `Probably GPU-bound: ${fps(frame)} fps, the CPU idle ${pct(frame - cpu)}% of the frame (this browser can't time the GPU)`, guess: true };
   return { kind: "unknown", text: `${fps(frame)} fps: CPU ${cpu.toFixed(1)} ms${gpu != null ? `, GPU ${gpu.toFixed(1)} ms` : ""} of ${frame.toFixed(1)} ms (the browser's own work, compositing?)` };
+}
+
+// Pass timers that measure the frame, not the pass (WebGL 2 on ANGLE/Metal: a TIME_ELAPSED query
+// reads the whole Metal command buffer, so world, marks, solids and the viewmodel each read ~13 ms
+// in an 18 ms frame; tk_8293f5b9): two or more leaf GPU sections, each at least half the frame
+// interval and within 15% of each other, adding up to more than the interval could hold.
+// {n, ms: the largest} or null.
+export function spanningPasses(t) {
+  const frame = t.interval?.mean;
+  if (!(frame > 0)) return null;
+  const leaves = t.rows.filter((r) => r.gpu && !t.rows.some((k) => k.gpu && k.path.startsWith(r.path + "/")));
+  const big = leaves.map((r) => r.gpu.mean).filter((ms) => ms >= 0.5 * frame);
+  if (big.length < 2) return null;
+  const hi = Math.max(...big), lo = Math.min(...big), sum = big.reduce((a, b) => a + b, 0);
+  if (lo < 0.85 * hi || sum <= 1.2 * frame + 1) return null;
+  return { n: big.length, ms: hi };
 }
 
 // The leaf (or self time) costing the most CPU.
@@ -218,7 +240,8 @@ export function formatProf(t, level, info = {}) {
   const lines = [v.text];
   const ctx = [info.gpu, info.res, info.hz ? `${Math.round(info.hz)} Hz` : ""].filter(Boolean).join(" · ");
   if (ctx) lines.push(ctx);
-  const g = t.gpu ? `${t.gpu.mean.toFixed(2)} ms (p95 ${t.gpu.p95.toFixed(2)})${v.gpuUnreliable ? " (unreliable: more than the frame interval)" : ""}` : "n/a";
+  const g = !t.gpu ? "n/a" : v.gpuPerPass === false ? `≈ ${v.gpuEstimate.toFixed(2)} ms (the passes span the frame: their sum ${t.gpu.mean.toFixed(2)} ms is no measure)`
+    : `${t.gpu.mean.toFixed(2)} ms (p95 ${t.gpu.p95.toFixed(2)})${v.gpuUnreliable ? " (unreliable: more than the frame interval)" : ""}`;
   lines.push(`frame ${t.interval.mean.toFixed(2)} ms (p95 ${t.interval.p95.toFixed(2)}, max ${t.interval.max.toFixed(1)}) · cpu ${t.busy.mean.toFixed(2)} · idle ${t.idle.mean.toFixed(2)} · gpu ${g}`);
   if (level <= 1) {
     const top = [...t.rows].sort((a, b) => (b.self ?? 0) - (a.self ?? 0)).slice(0, 6);

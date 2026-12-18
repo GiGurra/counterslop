@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createProf, stat, verdict, formatProf, gpuPlausible } from "./prof.js";
+import { createProf, stat, verdict, formatProf, gpuPlausible, spanningPasses } from "./prof.js";
 
 // A scripted clock: t advances only when told.
 function clock() {
@@ -220,6 +220,33 @@ test("verdict: a GPU time longer than the frame interval is a broken timer, neve
   assert.equal(gpuPlausible(58, 15.9), false);
   assert.equal(gpuPlausible(null, 15.9), true);
   assert.equal(verdict(fake(33, 3, 30, rows), { refreshMs: 16.7 }).gpuUnreliable, undefined);
+});
+
+test("verdict: pass timers that each read the whole frame give one frame estimate, not their sum (tk_8293f5b9)", () => {
+  // the operator's Mac, WebGL 2, fence 1: 56 fps, world/marks/solids/viewmodel ~12.5-13 ms each, sum 53.9
+  const g = (path, ms) => ({ path: `frame/render/gfx/${path}`, name: path, depth: 3, self: 0.1, mean: 0.1, calls: 1, gpu: stat([ms]) });
+  const rows = [
+    { path: "frame", name: "frame", depth: 0, self: 0.3, mean: 0.8, calls: 1, gpu: null },
+    { path: "frame/render/gfx", name: "gfx", depth: 2, self: 0, mean: 0.5, calls: 1, gpu: stat([53.9]) },
+    g("solids", 12.47), g("marks", 13.0), g("world", 12.52), g("viewmodel", 13.1), g("sky", 1.09), g("shadow", 1.21), g("setup", 0.5),
+  ];
+  const t = fake(17.9, 0.77, 53.9, rows);
+  assert.deepEqual(spanningPasses(t), { n: 4, ms: 13.1 });
+  const v = verdict(t, { refreshMs: 8.33 });
+  assert.equal(v.gpuPerPass, false);
+  assert.equal(v.gpuEstimate, 13.1);
+  assert.notEqual(v.kind, "gpu"); // 13.1 of 17.9 ms: under the GPU-bound bar
+  assert.match(v.text, /per-pass GPU times not available on this driver: 4 passes each read ~13\.1 ms .* GPU ≈ 13\.1 ms a frame/);
+  assert.match(v.text, /GPU 13\.1 ms of 17\.9 ms/);
+  assert.doesNotMatch(v.text, /53\.9/);
+  assert.match(formatProf({ ...t, idle: stat([17]) }, 1, { refreshMs: 8.33 }), /gpu ≈ 13\.10 ms \(the passes span the frame/);
+  // the same estimate GPU-bound when the frame is that long
+  assert.equal(verdict(fake(14, 0.8, 53.9, rows), { refreshMs: 8.33 }).kind, "gpu");
+  // real per-pass times (they add up inside the frame): no note
+  assert.equal(spanningPasses(fake(33, 3, 30, [g("world", 14), g("solids", 13)])), null);
+  assert.equal(spanningPasses(fake(17, 3, 12, [g("world", 9), g("solids", 3)])), null);
+  assert.equal(spanningPasses(fake(17, 3, 22, [g("world", 13), g("solids", 9)])), null); // not alike
+  assert.equal(verdict(fake(33, 3, 30, [g("world", 20), g("shadow", 8)]), { refreshMs: 16.7 }).gpuPerPass, undefined);
 });
 
 test("formatProf: level 1 compact, level 2 the tree with a GPU column", () => {
