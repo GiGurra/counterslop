@@ -33,6 +33,8 @@ export const inWater = (ws, e) => ws.some((w) => e[0] >= w.min[0] && e[0] <= w.m
 // muzzle-light cubes): an instanced depth draw each (engine/instanced.js BIT_DEPTH_VS).
 // ctx: context creation flags {desynchronized, powerPreference, antialias (default true: the
 // browser's MSAA, what aa "auto" uses)}; changing them needs a new renderer.
+const VM_DEPTH = 1 / 64; // the viewmodel's share of the depth range (as gpu/renderer.js)
+
 export function createRenderer(canvas, look, ctx = {}) {
   const gl = canvas.getContext("webgl2", {
     antialias: ctx.antialias ?? true, desynchronized: !!ctx.desynchronized, powerPreference: ctx.powerPreference || "default",
@@ -1069,7 +1071,16 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     passEnd();
 
-    pass("sky");
+    // The main pass, as the WebGPU renderer's: one GPU time (sky, world, marks, solids and the
+    // viewmodel are CPU sections in it), and the viewmodel lands in front through the depth range
+    // (VM_DEPTH: the world's depth in [VM_DEPTH, 1], the viewmodel's in [0, VM_DEPTH]), not a depth
+    // clear. On a tile-based GPU (Apple's, under ANGLE/Metal) a mid-frame clear or a timer query
+    // ends the render pass: the multisampled colour and depth stored and loaded back (tk_8293f5b9).
+    // gfxOptions vmClear: the depth clear as before (the A/B).
+    pass("scene");
+    const vmRange = !!f.overlay?.length && !opts.vmClear;
+    if (vmRange) gl.depthRange(VM_DEPTH, 1);
+    prof.begin("sky");
     gl.disable(gl.DEPTH_TEST);
     common(skyProg, f.eye, f.time);
     const b = basis(f.yaw, f.pitch, f.frame);
@@ -1083,9 +1094,9 @@ export function createRenderer(canvas, look, ctx = {}) {
     gl.uniform1i(loc(gl, skyProg, "uSkyMode"), fm >= 0 ? fm : skyMode);
     gl.bindVertexArray(skyVao);
     if (!underwater) gl.drawArrays(gl.TRIANGLES, 0, 3); // under water: only the water's fog
-    passEnd();
+    prof.end();
 
-    pass("world");
+    prof.begin("world");
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     if (mapVao && mapProg) {
@@ -1095,23 +1106,25 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.drawElements(gl.TRIANGLES, drawCount, gl.UNSIGNED_INT, 0);
       drawBelts(f.moverTime ?? f.time);
     }
-    passEnd();
-    pass("marks");
+    prof.end();
+    prof.begin("marks");
     inst.draw(f.marks, litDefs, vp, (p) => common(p, f.eye, f.time), { eye: f.eye, pxAngle: (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height) }, !!casings); // bullet holes, casings: one draw each
-
-    passEnd();
-    pass("solids");
+    prof.end();
+    prof.begin("solids");
     common(solidProg, f.eye, f.time);
     gl.uniformMatrix4fv(loc(gl, solidProg, "uVP"), false, vp);
     gl.bindVertexArray(cubeVao);
     drawSolids(f.solids || []);
-    passEnd();
+    prof.end();
     if (f.overlay?.length) {
-      pass("viewmodel");
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+      prof.begin("viewmodel");
+      if (vmRange) gl.depthRange(0, VM_DEPTH);
+      else gl.clear(gl.DEPTH_BUFFER_BIT);
       drawSolids(f.overlay);
-      passEnd();
+      prof.end();
     }
+    if (vmRange) gl.depthRange(0, 1);
+    passEnd(); // scene
     if (!pl.direct) { pass("post"); post(pl); passEnd(); }
     gpuFrameEnd();
     pass("submit");
