@@ -1,0 +1,45 @@
+{
+ "description": "Material probe on r_renderer webgpu (dev/matprobe.js, also /dev/matprobe.html): each material on a wall that fills a 1280x720 canvas, drawn by a renderer of its own 24 frames a display refresh for 0.8 s, and the frame time per material and over the sky alone. Run it with -gpu hw on a real GPU and compare it with the other renderer's (perf-matprobe, perf-matprobe-webgpu): where a material costs more per pixel on one (WebGL on a Mac: tk_8293f5b9). A bench, never in the gate.",
+ "realtime": true,
+ "callTimeout": 600000,
+ "callTimeoutReason": "wall: the probe measures every material for 0.8 s plus its shader compile",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "webgpu",
+ "steps": [
+  {
+   "viewport": [
+    1280,
+    720
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "matProbe",
+   "args": [
+    {
+     "ms": 800,
+     "reps": 24,
+     "renderer": "webgpu"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "matProbe.rows.0.material": "(sky only)",
+     "matProbe.backend": "webgpu"
+    }
+   ]
+  },
+  {
+   "snapshot": "done",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

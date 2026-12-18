@@ -1086,6 +1086,23 @@ export function installTestApi(g) {
     // The peak at the master (after the volume, compressor, limiter) of these sounds
     // played together, rendered offline: [name, ...args] each (assets/sounds W, the
     // recipes). State sfxPeak: {peak, unlimited} (unlimited: the same without the limiter).
+    // The material probe (dev/matprobe.js; /dev/matprobe.html): each material on a wall that fills
+    // a canvas of its own over the game, drawn by a renderer of its own (renderer: webgl | webgpu,
+    // default the running one) at the game page's size, the frame rate per material. A bench:
+    // wall time (realtime perf scenarios only). State matProbe: {backend, gpu, res, rows}.
+    async matProbe({ renderer, only, ms = 1500, reps = 4 } = {}) {
+      const [{ createRendererFor }, { probeMaterials }, { PALETTE }, { MATERIALS }, { SKY, SKIES, SUN_DIR }] = await Promise.all([
+        import("../engine/renderer.js"), import("../dev/matprobe.js"), import("../assets/palette.js"), import("../assets/materials/index.js"), import("../assets/sky.js")]);
+      const c = document.createElement("canvas");
+      c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:50";
+      document.body.appendChild(c);
+      const started = await createRendererFor(c, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, {}, renderer || g.settings?.get?.().r_renderer || "webgl");
+      try {
+        const rows = await probeMaterials(started.gfx, only ?? MATERIALS.map((m) => m.name), { ms, reps });
+        g.testCtl.matProbe = { backend: started.backend, gpu: started.gfx.info?.().gpu ?? null, res: `${started.canvas.width}×${started.canvas.height}`, reps, rows };
+        return g.testCtl.matProbe;
+      } finally { started.gfx.destroy?.(); started.canvas.remove(); c.remove(); }
+    },
     async sfxPeak(list, volume = 1) {
       const core = await import("../gen/synth/core.js"), { W } = await import("../assets/sounds/index.js");
       const all = () => { for (const [n, ...a] of list) W[n].recipe(...a); };
@@ -2378,6 +2395,7 @@ export function installTestApi(g) {
         driveProbe: g.testCtl.driveProbe ?? null, // driveProbe's samples (tk_e6e1b1f1)
         driveSummary: g.testCtl.driveSummary ?? null, // ... and their totals
         sfxPeak: g.testCtl.sfxPeak ?? null, // sfxPeak's last measure
+        matProbe: g.testCtl.matProbe ?? null, // matProbe's last run (dev/matprobe.js)
         lateCompiles: g.gfx?.stats?.().lateCompiles ?? null, // WebGPU: pipelines made mid-game (a frame waits on the driver: a spike)
         oneShots: { ...oneShotStats, pending: pendingRenders(), cacheBytes: cacheBytes() }, // gen/synth/oneshot.js: cached/live plays, renders (by recipe, max in flight), the cache's bytes
         carAim: g.testCtl.carAim ?? null, // the car front weapon's aim reticle (main.js updateCarReticle): {at, t, hit, item, screen, rayOff, elOff, px}

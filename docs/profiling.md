@@ -276,6 +276,14 @@ attribute buffer once a frame, `drawElementsInstanced`): off the grid 25.8 -> 18
 `dynshadow` 3.0 ms CPU + 5.8 ms GPU -> 1.3 + 1.4 (medians of three runs; race-fx-lights asserts
 `casterDraws`).
 
+**Where the GPU can't time passes** (WebGL 2 on ANGLE/Metal: every pass reads ~the same, the whole
+command buffer; tk_8293f5b9): `r_debug_skip <pass>` leaves one pass out of every frame on either raster
+renderer, so its cost reads off the fps; `/dev/matprobe.html?renderer=webgl|webgpu` (and the benches
+`perf-matprobe`, `perf-matprobe-webgpu`) puts each material on a wall filling the screen, drawn 16 frames a
+refresh, and lists ms a frame per material and over the sky alone: the two renderers side by side show
+a material that costs more per pixel on one. On the Vega at 1280×720 they are within ±0.3 ms of each
+other for every material (24 frames a refresh).
+
 Live (`profile` `live`), after these: both renderers hold the display's 60 Hz on the grid, off it and
 mid-race (WebGPU 54-71 % of the frame used, WebGL 47-70 %), where the benched runs said 18-25 ms.
 

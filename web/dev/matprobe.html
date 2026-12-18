@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Material Probe</title>
+  <link rel="icon" href="data:,">
+  <script type="importmap">
+  { "imports": { "preact": "/third_party/preact/preact.module.js", "preact/hooks": "/third_party/preact/hooks.module.js", "htm": "/third_party/preact/htm.module.js" } }
+  </script>
+  <style>
+    :root { color-scheme: dark; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: #eee; font: 14px system-ui, sans-serif; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+    .panel { position: fixed; left: 16px; top: 16px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto; background: #000c; padding: 12px 14px; border-radius: 8px; }
+    h1 { margin: 0 0 6px; font-size: 16px; color: #8bff4f; }
+    p { margin: 0 0 8px; opacity: 0.75; font-size: 12px; max-width: 560px; }
+    table { border-collapse: collapse; font: 12px ui-monospace, monospace; }
+    td, th { padding: 1px 8px; text-align: right; }
+    td:first-child, th:first-child { text-align: left; }
+    textarea { width: 100%; height: 80px; font: 11px ui-monospace, monospace; background: #222; color: #eee; border: 1px solid #fff4; }
+  </style>
+</head>
+<body>
+  <canvas id="gl"></canvas>
+  <div class="panel">
+    <h1>Material probe</h1>
+    <p>Each material on a wall that fills the screen, drawn by the real renderer, <span id="reps"></span> frames a display refresh.
+      Open it with <code>?renderer=webgl</code> and <code>?renderer=webgpu</code> in the same window size and compare the
+      <b>ms/frame</b> column (its cost over the sky alone: <b>over sky</b>). <code>?ms=1500</code> per material,
+      <code>?reps=16</code> (every row at the display refresh rate: raise it), <code>?only=sand,brick</code>.</p>
+    <div id="who"></div>
+    <table><thead><tr><th>material</th><th>fps</th><th>ms/frame</th><th>over sky</th></tr></thead><tbody id="rows"></tbody></table>
+    <p>Results (copy them into the task):</p>
+    <textarea id="out" readonly></textarea>
+  </div>
+  <script type="module" src="/dev/matprobe.page.js"></script>
+</body>
+</html>
