@@ -974,13 +974,14 @@ export function mountHud(el, actions) {
           <code>--disable-frame-rate-limit --disable-gpu-vsync</code>.</div>
         <div class="row" data-k="r_gpu_fence reflex"><span>GPU queue limit</span>
           <select value=${String(v.r_gpu_fence)} onChange=${(e) => set("r_gpu_fence", e.target.value)}>
-            <option value="0">Default (driver decides; 1 with late latch on WebGPU)</option>
+            <option value="0">Default (1 on desktop WebGL; else the driver decides, 1 with late latch on WebGPU)</option>
             <option value="1">1 frame in flight</option>
             <option value="2">2 frames in flight</option>
           </select></div>
         <div class="hint">A Reflex-like limiter: a GPU fence per frame; while too many frames are still queued on the GPU the
-          frame is skipped (the game keeps simulating), so the driver queue never grows. Default: the driver's own queue on every
-          renderer, except 1 frame with late input latch on WebGPU and the ray tracer (late latch submits off the display's pacing).
+          frame is skipped (the game keeps simulating), so the driver queue never grows. Default: 1 frame on WebGL on a desktop (its
+          driver queue can run 4 frames deep); phones and tablets, WebGPU and the ray tracer keep the driver's own queue, except 1 frame
+          with late input latch on WebGPU and the ray tracer (late latch submits off the display's pacing).
           GPU-bound, 1 frame cuts input lag several times over for a few fps.</div>
         ${check("r_late_input", "Late input latch (VSync mode: render as late as possible before the display deadline; on WebGPU the GPU queue limit then defaults to 1)")}
         ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)", "gl-finish")}

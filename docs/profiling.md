@@ -137,8 +137,11 @@ What carries over from SwiftShader and what doesn't:
   +0.8 ms on the Vega, inside any frame budget: `near` stays the hardware default.
   (WebGPU gs_megabyte: its lamp bake stalls after switching from `near` on another map to
   `flagged`, on SwiftShader too; a bug of its own, not a cost.)
-- **Frames in flight** (`r_gpu_fence`, engine/inflight.js). The default is the driver's own queue
-  (no fence) on every renderer, `cl_loop unlocked` included; the one exception is `r_late_input` on
+- **Frames in flight** (`r_gpu_fence`, engine/inflight.js). Desktop WebGL 2 keeps 1 frame in flight by
+  default (tk_8293f5b9: on the operator's Mac, ANGLE on Metal, the driver's queue was 4 frames deep,
+  ~120 ms input to photon; fence 1 cut it with the frame rate unchanged). Phones and tablets
+  (`pointer: coarse`) never get a fence by default: limiting their queue broke things. Otherwise the
+  default is the driver's own queue (no fence), `cl_loop unlocked` included; the one exception is `r_late_input` on
   WebGPU and the ray tracer, which keeps 1 (late latch submits off rAF's pacing, and that is where
   the tracer's queue once ran away on de_rackmount until the page stalled: tk_e3d15604). An
   explicit `r_gpu_fence` 1 or 2 always wins.
