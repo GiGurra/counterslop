@@ -50,6 +50,20 @@ export function createRenderer(canvas, look, ctx = {}) {
     const e = gl.getError();
     if (e && e !== gl.CONTEXT_LOST_WEBGL && glErrors.length < 16) { glErrors.push(`${what}: 0x${e.toString(16)}`); console.warn(`WebGL error after ${what}: 0x${e.toString(16)}`); }
   };
+  // GL calls per frame by name (gfxOptions countCalls, testapi; tk_8293f5b9): ANGLE on Metal pays per
+  // call far more than on Linux, so the count is what carries over to a Mac. Off: no wrapper at all.
+  const calls = { on: false, n: {}, frames: 0 };
+  function countCalls(on) {
+    if (on === calls.on) return;
+    calls.on = on; calls.n = {}; calls.frames = 0;
+    for (const k of Object.getOwnPropertyNames(WebGL2RenderingContext.prototype)) {
+      const d = Object.getOwnPropertyDescriptor(WebGL2RenderingContext.prototype, k);
+      if (k === "constructor" || typeof d.value !== "function") continue;
+      if (!on) { delete gl[k]; continue; }
+      const fn = d.value;
+      gl[k] = function (...a) { calls.n[k] = (calls.n[k] || 0) + 1; return fn.apply(gl, a); };
+    }
+  }
   const limit = (text) => { if (!limits.includes(text)) { limits.push(text); console.warn(`WebGL limit: ${text}`); } };
   gl.vertexAttrib3f(4, 0, 0, 0); // aOrg where a VAO has no buffer for it (the map's boxes): the world's patterns
   const pal = look.palette, sun = norm(look.sun), fogCol = pal.fog;
@@ -292,7 +306,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     return infoCache;
   }
 
-  function setOptions(o) { Object.assign(opts, o); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount, filter: opts.lampShadowFilter === "tent" }); }
+  function setOptions(o) { Object.assign(opts, o); if ("countCalls" in o) countCalls(!!o.countCalls); lamps.select({ mode: opts.lampShadows, n: opts.lampShadowCount, filter: opts.lampShadowFilter === "tent" }); }
 
   // Sample counts the GPU can do for an RGBA8 renderbuffer (descending), read once.
   let samplesCache = null;
@@ -764,7 +778,8 @@ export function createRenderer(canvas, look, ctx = {}) {
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo }, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo },
+      glCalls: calls.on ? { frames: calls.frames, perFrame: Object.fromEntries(Object.entries(calls.n).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v / Math.max(1, calls.frames))])) } : null, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
       casingShadows: !!opts.casingShadows, // r_casing_shadows
       lampShadowProgram: litDefs.includes("HAS_LIGHT_SHADOWS"), // the lamps' shadows are in the program drawing now (it compiles in the background)
@@ -1010,6 +1025,7 @@ export function createRenderer(canvas, look, ctx = {}) {
     }
     drawn++;
     caster.frame++;
+    if (calls.on) calls.frames++;
     underwater = inWater(waterVols, f.eye);
     drawCount = mapCutCount && f.eye[1] > mapCut ? mapCutCount : mapCount; // the lid off from above
     gpuFrameBegin();
