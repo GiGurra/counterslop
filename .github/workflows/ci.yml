@@ -26,15 +26,15 @@ on:
         type: string
         default: gate
 
-# One run per ref at a time. On main a run in progress always finishes (so
-# a test env following main keeps deploying under rapid pushes) and only the newest push waits
-# behind it: GitHub replaces a pending run with a newer one, so queued runs in
-# between are cancelled. Elsewhere (PRs) a new push cancels the running one.
-# A full run (the nightly, also on main) has a group of its own, so it never
-# replaces a pending push run on main (that commit would then not deploy).
+# One run per ref at a time, and a newer push cancels the running one, on main
+# too (tk_8338c680: waiting behind the run before it cost a push ~2 min; the
+# operator's call): only the newest commit of a burst gets a verdict, and so
+# deploys and releases (release.yml tags only green push runs; a cancelled
+# run is neither). A full run (the nightly, also on main) has a group of its
+# own and is never cancelled by a push, nor cancels one.
 concurrency:
   group: ci-${{ inputs.scope == 'full' && 'full-' || '' }}${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  cancel-in-progress: ${{ inputs.scope != 'full' }}
 
 jobs:
   test:

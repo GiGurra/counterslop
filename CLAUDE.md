@@ -135,8 +135,9 @@ or at build time by a generator script checked into this repo.
   GiGurra/homebrew-tap. It does not re-run the tests. For a minor/major bump, push a higher `v*` tag
   on a green commit by hand; the next release counts on from it. `v*` tags never deploy. Keep the
   workflow name `ci` (release.yml listens for it).
-- A commit whose CI run was cancelled (superseded by a newer push) won't deploy; if it really
-  must go out, re-run its CI in GitHub first.
+- A newer push cancels the running gate on main too: only the newest commit of a burst gets a
+  verdict. A commit whose CI run was cancelled won't deploy or release; if it really must go out,
+  re-run its CI in GitHub first.
 - Build: `go build -ldflags "-X main.version=$(git rev-parse --short HEAD)" -o counterslop .`
 - Dev: `go run . --addr 127.0.0.1:8080 --dev web` serves `web/` from disk for live edits.
   The CLI is a boa struct (`Params` in main.go): long flags take two dashes, there are no
