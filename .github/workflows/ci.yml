@@ -48,6 +48,18 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      # The Go build and module caches of the newest main run that saved them (gocache-test):
+      # setup-go's own (cache: false here) is keyed on go.sum, so it is as old as the last
+      # dependency change and every package recompiled each run (~16 s of a sim job). Content-
+      # addressed: a stale entry is never used for a changed source (tk_8338c680).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-test-${{ github.sha }}
+          restore-keys: gocache-test-
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -82,6 +94,14 @@ jobs:
         run: go run ./cmd/balance -md "$GITHUB_STEP_SUMMARY" > /dev/null
       - name: build
         run: go build -ldflags "-X main.version=${GITHUB_SHA::7}" -o counterslop .
+      # test saves gocache-test for the next run (main pushes; the other jobs of its kind restore it).
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-test-${{ github.sha }}
 
 
   # internal/game's long tests (^(TestAI|TestRideRealtime|TestBotRuns): whole bot
@@ -102,6 +122,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      # The Go caches of the newest main run (gocache-ai; see test).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-ai-${{ github.sha }}
+          restore-keys: gocache-ai-
       - name: go test (bots, realtime rides) + coverage profile
         run: COVERAGE_PART=ai AI_SHARD=${{ matrix.shard }} ./scripts/coverage.sh
       - uses: actions/upload-artifact@v4
@@ -109,6 +138,14 @@ jobs:
           name: cover-ai-${{ matrix.shard }}
           path: cover-ai-${{ matrix.shard }}.out
           retention-days: 3
+      # test-ai b (the shorter half) saves gocache-ai for the next run (main pushes; the other jobs of its kind restore it).
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && matrix.shard == 'b' }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-ai-${{ github.sha }}
 
   # sim/cases end to end: the real server and headless clients in lockstep,
   # tick by tick, with real input events. Fails if any case fails, or if any
@@ -135,6 +172,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      # The Go caches of the newest main run (gocache-sim; see test).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-sim-${{ github.sha }}
+          restore-keys: gocache-sim-
       - name: build the harness
         run: go build -o simbin ./cmd/sim
       - name: lockstep cases (shard ${{ matrix.shard }})
@@ -161,6 +207,14 @@ jobs:
           name: simbin
           path: simbin
           retention-days: 1
+      # The last cases shard (the shortest job building the harness) saves gocache-sim for the next run (main pushes; the other jobs of its kind restore it).
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' && strategy.job-index == 2 }}
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-sim-${{ github.sha }}
 
   # Headless Chrome (preinstalled on the runner) drives the real client through
   # the sim scenarios; a failed expectation, step error or uncaught page
@@ -212,6 +266,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          cache: false
+      # The Go caches of the newest main run (gocache-sim; see test).
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: gocache-sim-${{ github.sha }}
+          restore-keys: gocache-sim-
       - uses: actions/setup-node@v4
         if: env.LAST_SHARD == 'true'
         with:
