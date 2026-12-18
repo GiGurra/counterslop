@@ -174,22 +174,29 @@ export function verdict(t, env = {}) {
   const wait = t.rows.find((r) => r.path === WAIT)?.mean ?? 0;
   // GPU time is per drawn frame: frames that drew nothing (r_gpu_fence, stepped test frames) scale it down.
   const gpuRoot = t.rows.find((r) => r.gpu && !t.rows.some((q) => q.gpu && r.path.startsWith(q.path + "/"))); // the renderer's frame
-  const draws = Math.min(1, gpuRoot?.calls ?? 1);
+  const draws = env.draws ?? Math.min(1, gpuRoot?.calls ?? 1); // env.draws: kept through the re-judging below
   const timed = t.gpu ? t.gpu.mean * draws : null;
   const span = wait ? null : spanningPasses(t);
   if (span) { // per-pass times are not per pass here: judge on one frame estimate, the largest of them, and say so
-    const est = span.ms * draws;
-    const v = verdict({ ...t, gpu: { ...t.gpu, mean: est }, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true });
+    const est = span.ms; // per drawn frame, as the pass times
+    const v = verdict({ ...t, gpu: { ...t.gpu, mean: est }, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
     return { ...v, text: `${v.text} · per-pass GPU times not available on this driver: ${span.n} passes each read ~${span.ms.toFixed(1)} ms (the timer spans the frame), GPU ≈ ${est.toFixed(1)} ms a frame`, gpuPerPass: false, gpuEstimate: est };
   }
   if (!wait && !gpuPlausible(timed, t.interval.mean)) { // the timer is wrong: judge on the rest (no GPU-bound, not even a guess), and say so
-    const v = verdict({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true });
+    const v = verdict({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
     return { ...v, text: `${v.text} · GPU timer unreliable: ${timed.toFixed(1)} ms a frame at ${t.interval.mean.toFixed(1)} ms between frames`, gpuUnreliable: true };
   }
   const frame = t.interval.mean, cpu = t.busy.mean - wait, gpu = timed == null && !wait ? null : Math.max(timed ?? 0, wait);
   const fps = (ms) => (ms > 0 ? Math.round(1000 / ms) : 0);
   const top = topCpu(t), topG = topGpu(t);
   const pct = (a) => Math.round((100 * a) / frame);
+  // Some loop ticks drew nothing (r_gpu_fence skipped them: the GPU still busy): judge a drawn frame's GPU
+  // time against the interval between drawn frames, and say what the refresh needs (the operator's Mac:
+  // 13.6 ms a drawn frame, every 2nd refresh at 120 Hz; tk_8293f5b9).
+  if (t.gpu && draws < 1 && draws > 0 && !wait) {
+    const per = t.gpu.mean, drawnMs = frame / draws;
+    if (per >= 0.8 * drawnMs) return { kind: "gpu", text: `GPU-bound: ~${per.toFixed(1)} ms of GPU per drawn frame (${fps(drawnMs)} fps drawn); ${fps(refreshMs)} Hz needs ${refreshMs.toFixed(1)} ms${topG ? ` (most: ${topG.name} ${topG.ms.toFixed(1)} ms)` : ""}`, top: topG?.name };
+  }
   if (gpu != null && gpu >= 0.8 * frame) return { kind: "gpu", text: `GPU-bound: the GPU needs ${gpu.toFixed(1)} ms of the ${frame.toFixed(1)} ms frame${topG ? ` (most: ${topG.name} ${topG.ms.toFixed(1)} ms)` : ""}`, top: topG?.name };
   if (cpu >= 0.8 * frame) return { kind: "cpu", text: `CPU-bound: the main thread works ${cpu.toFixed(1)} ms of the ${frame.toFixed(1)} ms frame${top ? ` (most: ${top.path} ${top.ms.toFixed(1)} ms)` : ""}`, top: top?.path };
   const near = (a, b) => Math.abs(a - b) <= 0.1 * b;

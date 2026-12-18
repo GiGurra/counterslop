@@ -249,6 +249,24 @@ test("verdict: pass timers that each read the whole frame give one frame estimat
   assert.equal(verdict(fake(33, 3, 30, [g("world", 20), g("shadow", 8)]), { refreshMs: 16.7 }).gpuPerPass, undefined);
 });
 
+test("verdict: frames the fence skipped: a drawn frame's GPU time against the drawn-frame interval (tk_8293f5b9)", () => {
+  // the operator's Mac, WebGL 2, fence 1, 120 Hz: drawn every 2nd tick, 13.6 ms of GPU a drawn frame
+  const rows = [
+    { path: "frame", name: "frame", depth: 0, self: 0.2, mean: 0.56, calls: 1, gpu: null },
+    { path: "frame/render/gfx", name: "gfx", depth: 2, self: 0, mean: 0.3, calls: 0.5, gpu: stat([13.6]) },
+    { path: "frame/render/gfx/scene", name: "scene", depth: 3, self: 0.1, mean: 0.1, calls: 0.5, gpu: stat([12.6]) },
+    { path: "frame/render/gfx/shadow", name: "shadow", depth: 3, self: 0.1, mean: 0.1, calls: 0.5, gpu: stat([1.08]) },
+  ];
+  const v = verdict(fake(8.33, 0.56, 13.6, rows), { refreshMs: 8.33 });
+  assert.equal(v.kind, "gpu");
+  assert.equal(v.top, "scene");
+  assert.match(v.text, /^GPU-bound: ~13\.6 ms of GPU per drawn frame \(60 fps drawn\); 120 Hz needs 8\.3 ms/);
+  assert.doesNotMatch(v.text, /6\.8|6\.9/);
+  // a drawn frame that fits between drawn frames (stepped test frames, a cap): not GPU-bound
+  const cheap = rows.map((r) => (r.gpu ? { ...r, gpu: stat([4]) } : r));
+  assert.notEqual(verdict(fake(8.33, 0.56, 4, cheap), { refreshMs: 8.33 }).kind, "gpu");
+});
+
 test("formatProf: level 1 compact, level 2 the tree with a GPU column", () => {
   const { c, p } = on();
   for (let f = 0; f < 5; f++) { p.begin("frame"); p.begin("render"); c.add(2); p.end(); c.add(1); p.end(); c.add(13.7); p.frame(); }
