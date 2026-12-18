@@ -26,9 +26,13 @@ const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 // WebGPU translator's errors (engine/gpu/wgsl.js).
 // defines: names #defined before the chunks (HAS_LIGHTS, HAS_LIGHT_SHADOWS: gen/glsl/lights.js).
 export function prelude(pal, defines = []) {
+  const src = preludeIn(pal, defines);
+  return probe?.highpInt === false ? src.replace(/^precision highp int;.*$/m, "") : src; // the probe's no-highp-int variant only
+}
+function preludeIn(pal, defines) {
   return `#version 300 es
 precision highp float;
-${probe?.highpInt === false ? "" : "precision highp int; // a fragment shader's ints default to mediump: 16 bits on mobile GPUs (light-list offsets overflowed)"}
+precision highp int; // a fragment shader's ints default to mediump: 16 bits on mobile GPUs (light-list offsets overflowed)
 ${defines.map((d) => `#define ${d}`).join("\n")}
 //@file assets/palette.js
 ${paletteGlsl(pal)}
