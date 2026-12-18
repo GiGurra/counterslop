@@ -50,7 +50,7 @@ import { escClosedOverlay, menuClosesOnMapChange, menuWantsCursor, touchRecaptur
 import { basis, zoomSensitivity, lerpAngle } from "../engine/math.js";
 import { createRoll, frameOf, above, turn } from "../engine/gravity.js";
 import * as sfxRecipes from "../assets/sounds/index.js";
-import { prof, formatProf, verdict } from "../engine/prof.js";
+import { prof, formatProf, verdict, gpuPlausible } from "../engine/prof.js";
 import { createHums } from "./hum.js";
 import * as voice from "../assets/voice/index.js";
 import { chatPrefix } from "../ui/chat.js";
@@ -2607,7 +2607,7 @@ function latencyReadout() {
   const dyn = `dynamic lights (${r.dynFlood ? "flood + mask" : "shadow maps only"}) ${r.dynLights ?? 0} lit · ${r.dynLightsAdded ?? 0} added (${r.dynLightsDropped ?? 0} dropped, ${r.dynLightsUnshadowed ?? 0} without a shadow slot) · add ${ms(r.dynLightAddMs)} (peak ${ms(r.dynLightAddPeakMs)}, worst frame ${ms(r.dynLightFrameMsMax)}) · floods ${r.dynLightFloods ?? 0}, mask hits ${r.dynLightMaskHits ?? 0}, skipped ${r.dynLightMaskSkips ?? 0} · shadows ${r.dynShadows ?? 0}/${r.dynShadowBudget ?? 0} ${r.dynShadowSize ?? 0}², ${r.dynShadowRenders ?? 0} rendered (${r.dynShadowMapDraws ?? 0} map draws), cpu ${ms(r.dynShadowCpuMs)} gpu ${ms(r.dynShadowGpuMs)}`;
   const flag = (req, got) => (req ? (got ? "on" : "REFUSED") : "off");
   return [
-    `rendered ${l.renderedFps} fps · shown ${l.presented.fps.toFixed(0)} fps · gpu frame ${ms(r.gpuFrameMs)} · ${shadows}`,
+    `rendered ${l.renderedFps} fps · shown ${l.presented.fps.toFixed(0)} fps · gpu frame ${ms(r.gpuFrameMs)}${gpuPlausible(r.gpuFrameMs, l.renderedFps > 0 ? 1000 / l.renderedFps : 0) ? "" : " (timer unreliable: more than the frame interval)"} · ${shadows}`,
     `in flight ${r.inFlight}${r.maxInFlight ? `/${r.maxInFlight} (skipped ${r.skipped})` : ""} · latch→gpu ${ms(r.latchToGpuMs)} · est. input→present ${ms(est)}`,
     lamps,
     dyn,

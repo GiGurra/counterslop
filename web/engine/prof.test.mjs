@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createProf, stat, verdict, formatProf } from "./prof.js";
+import { createProf, stat, verdict, formatProf, gpuPlausible } from "./prof.js";
 
 // A scripted clock: t advances only when told.
 function clock() {
@@ -193,6 +193,33 @@ test("verdict: vsync, the fps cap, throttling, background, no GPU timer", () => 
   // a GPU timer but no samples yet, frames slower than vsync for no clear reason
   assert.equal(verdict(fake(25, 12, null), { refreshMs: 16.7, gpuTimer: true }).kind, "unknown");
   assert.equal(verdict(fake(25, 12, 10), { refreshMs: 16.7 }).kind, "unknown");
+});
+
+test("verdict: a GPU time longer than the frame interval is a broken timer, never GPU-bound (tk_8293f5b9)", () => {
+  // ANGLE on Metal: 'rendered 63 fps' with 'gpu frame 58 ms'
+  const rows = [
+    { path: "frame", name: "frame", depth: 0, self: 1, mean: 4, calls: 1, gpu: null },
+    { path: "frame/render/gfx", name: "gfx", depth: 2, self: 0, mean: 3, calls: 1, gpu: stat([58]) },
+    { path: "frame/render/gfx/scene", name: "scene", depth: 3, self: 1, mean: 1, calls: 1, gpu: stat([50]) },
+  ];
+  const v = verdict(fake(15.9, 4, 58, rows), { refreshMs: 8.33 });
+  assert.notEqual(v.kind, "gpu");
+  assert.equal(v.gpuUnreliable, true);
+  assert.match(v.text, /GPU timer unreliable: 58\.0 ms a frame at 15\.9 ms between frames/);
+  assert.doesNotMatch(v.text, /GPU 58/);
+  // no guess either: half the refresh with the CPU idle is pacing or the GPU, the dump can't tell
+  assert.equal(v.kind, "unknown");
+  assert.match(v.text, /^63 fps: CPU 4\.0 ms of 15\.9 ms/);
+  // on vsync with a broken timer: vsync, flagged
+  const vs = verdict(fake(16.7, 4, 40, rows), { refreshMs: 16.7 });
+  assert.equal(vs.kind, "vsync"); assert.equal(vs.gpuUnreliable, true);
+  // the dump says so on its gpu line
+  assert.match(formatProf({ ...fake(15.9, 4, 58, rows), idle: stat([12]) }, 1, { refreshMs: 8.33 }), /gpu 58\.00 ms .*unreliable/);
+  // plausible: up to the frame (with slack); a bench's wait keeps the old rule
+  assert.equal(gpuPlausible(15, 15.9), true);
+  assert.equal(gpuPlausible(58, 15.9), false);
+  assert.equal(gpuPlausible(null, 15.9), true);
+  assert.equal(verdict(fake(33, 3, 30, rows), { refreshMs: 16.7 }).gpuUnreliable, undefined);
 });
 
 test("formatProf: level 1 compact, level 2 the tree with a GPU column", () => {

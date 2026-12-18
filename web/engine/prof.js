@@ -160,6 +160,11 @@ export function stat(v) {
 // the loop knows: {refreshMs (the display's interval), capMs (the fps cap's
 // interval, 0: none), hidden (a background tab), gpuTimer (the GPU can be timed)}.
 // kind: gpu | cpu | vsync | cap | throttled | background | unknown.
+// Whether a GPU frame time can be real at this frame interval (both means, ms): one GPU queue can't
+// do more work a frame than the time between frames for long, so a timer that says so (ANGLE on
+// Metal: 58 ms a frame at 63 fps, tk_8293f5b9) is measuring something else (command buffers that
+// span queue waits or several frames). Slack for jitter and for results that arrive frames late.
+export const gpuPlausible = (gpuMs, frameMs) => gpuMs == null || !(frameMs > 0) || gpuMs <= 1.2 * frameMs + 1;
 export const WAIT = "gpu-wait"; // a top-level section that waits for the GPU (benches: gl.finish / readPixels)
 export function verdict(t, env = {}) {
   const { refreshMs = 1000 / 60, capMs = 0, hidden = false, gpuTimer = t.gpu != null } = env;
@@ -171,6 +176,10 @@ export function verdict(t, env = {}) {
   const gpuRoot = t.rows.find((r) => r.gpu && !t.rows.some((q) => q.gpu && r.path.startsWith(q.path + "/"))); // the renderer's frame
   const draws = Math.min(1, gpuRoot?.calls ?? 1);
   const timed = t.gpu ? t.gpu.mean * draws : null;
+  if (!wait && !gpuPlausible(timed, t.interval.mean)) { // the timer is wrong: judge on the rest (no GPU-bound, not even a guess), and say so
+    const v = verdict({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true });
+    return { ...v, text: `${v.text} · GPU timer unreliable: ${timed.toFixed(1)} ms a frame at ${t.interval.mean.toFixed(1)} ms between frames`, gpuUnreliable: true };
+  }
   const frame = t.interval.mean, cpu = t.busy.mean - wait, gpu = timed == null && !wait ? null : Math.max(timed ?? 0, wait);
   const fps = (ms) => (ms > 0 ? Math.round(1000 / ms) : 0);
   const top = topCpu(t), topG = topGpu(t);
@@ -209,7 +218,7 @@ export function formatProf(t, level, info = {}) {
   const lines = [v.text];
   const ctx = [info.gpu, info.res, info.hz ? `${Math.round(info.hz)} Hz` : ""].filter(Boolean).join(" · ");
   if (ctx) lines.push(ctx);
-  const g = t.gpu ? `${t.gpu.mean.toFixed(2)} ms (p95 ${t.gpu.p95.toFixed(2)})` : "n/a";
+  const g = t.gpu ? `${t.gpu.mean.toFixed(2)} ms (p95 ${t.gpu.p95.toFixed(2)})${v.gpuUnreliable ? " (unreliable: more than the frame interval)" : ""}` : "n/a";
   lines.push(`frame ${t.interval.mean.toFixed(2)} ms (p95 ${t.interval.p95.toFixed(2)}, max ${t.interval.max.toFixed(1)}) · cpu ${t.busy.mean.toFixed(2)} · idle ${t.idle.mean.toFixed(2)} · gpu ${g}`);
   if (level <= 1) {
     const top = [...t.rows].sort((a, b) => (b.self ?? 0) - (a.self ?? 0)).slice(0, 6);
