@@ -64,6 +64,7 @@ test("no sin()-based hash anywhere in the client", () => {
   const bad = [];
   const pats = [/fract\s*\(\s*sin\s*\(/, /sin\s*\(\s*dot\s*\(/, /4375\d\.\d/];
   for (const f of files) readFileSync(f, "utf8").split("\n").forEach((l, i) => {
+    if (relative(WEB, f).startsWith("dev/") && l.includes("sin-hash-probe")) return; // the material probe's old-hash variant, to measure it (tk_8293f5b9): never a game shader
     if (pats.some((r) => r.test(l))) bad.push(`${relative(WEB, f)}:${i + 1}: ${l.trim()}`);
   });
   assert.deepEqual(bad, [], "use hash()/hash3() (gen/glsl/noise.js), not a sin hash");

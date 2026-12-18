@@ -1089,19 +1089,26 @@ export function installTestApi(g) {
     // The material probe (dev/matprobe.js; /dev/matprobe.html): each material on a wall that fills
     // a canvas of its own over the game, drawn by a renderer of its own (renderer: webgl | webgpu,
     // default the running one) at the game page's size, the frame rate per material. A bench:
-    // wall time (realtime perf scenarios only). State matProbe: {backend, gpu, res, rows}.
-    async matProbe({ renderer, only, ms = 1500, reps = 4 } = {}) {
-      const [{ createRendererFor }, { probeMaterials }, { PALETTE }, { MATERIALS }, { SKY, SKIES, SUN_DIR }] = await Promise.all([
+    // wall time (realtime perf scenarios only). variants: shader variants (dev/matprobe.js
+    // SHADER_VARIANTS: the hash, the int precision), a renderer each. State matProbe: {backend,
+    // gpu, res, reps, rows (the first variant's), variants: {name: rows}}.
+    async matProbe({ renderer, only, ms = 1500, reps = 4, variants = ["pcg"] } = {}) {
+      const [{ createRendererFor }, { probeVariants }, { PALETTE }, { MATERIALS }, { SKY, SKIES, SUN_DIR }] = await Promise.all([
         import("../engine/renderer.js"), import("../dev/matprobe.js"), import("../assets/palette.js"), import("../assets/materials/index.js"), import("../assets/sky.js")]);
-      const c = document.createElement("canvas");
-      c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:50";
-      document.body.appendChild(c);
-      const started = await createRendererFor(c, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, {}, renderer || g.settings?.get?.().r_renderer || "webgl");
+      let last = null;
+      const make = async () => {
+        const c = document.createElement("canvas");
+        c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:50";
+        document.body.appendChild(c);
+        last?.canvas.remove();
+        last = await createRendererFor(c, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, {}, renderer || g.settings?.get?.().r_renderer || "webgl");
+        return last;
+      };
       try {
-        const rows = await probeMaterials(started.gfx, only ?? MATERIALS.map((m) => m.name), { ms, reps });
-        g.testCtl.matProbe = { backend: started.backend, gpu: started.gfx.info?.().gpu ?? null, res: `${started.canvas.width}×${started.canvas.height}`, reps, rows };
+        const by = await probeVariants(make, only ?? MATERIALS.map((m) => m.name), variants, { ms, reps });
+        g.testCtl.matProbe = { backend: last.backend, gpu: last.gfx.info?.().gpu ?? null, res: `${last.canvas.width}×${last.canvas.height}`, reps, rows: by[variants[0]], variants: by };
         return g.testCtl.matProbe;
-      } finally { started.gfx.destroy?.(); started.canvas.remove(); c.remove(); }
+      } finally { last?.canvas.remove(); }
     },
     async sfxPeak(list, volume = 1) {
       const core = await import("../gen/synth/core.js"), { W } = await import("../assets/sounds/index.js");

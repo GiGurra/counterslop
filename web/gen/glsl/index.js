@@ -13,6 +13,12 @@ export function paletteGlsl(pal) {
     .join("\n");
 }
 
+// Dev only: shader variants to compare on one GPU (web/dev/matprobe.js: the hash, the fragment
+// int precision; tk_8293f5b9). {noise?: a NOISE replacement, highpInt?: false drops the int
+// precision line}. Read when a renderer builds its shaders; null (always, in the game) = as is.
+let probe = null;
+export function setShaderProbe(p) { probe = p; }
+
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 
 // Fragment shader prelude shared by every lit shader.
@@ -22,12 +28,12 @@ const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 export function prelude(pal, defines = []) {
   return `#version 300 es
 precision highp float;
-precision highp int; // a fragment shader's ints default to mediump: 16 bits on mobile GPUs (light-list offsets overflowed)
+${probe?.highpInt === false ? "" : "precision highp int; // a fragment shader's ints default to mediump: 16 bits on mobile GPUs (light-list offsets overflowed)"}
 ${defines.map((d) => `#define ${d}`).join("\n")}
 //@file assets/palette.js
 ${paletteGlsl(pal)}
 //@file gen/glsl/noise.js
-${NOISE}
+${probe?.noise ?? NOISE}
 //@file gen/glsl/patterns.js
 ${PATTERNS}
 //@file gen/glsl/lighting.js
