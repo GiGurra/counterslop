@@ -1,5 +1,5 @@
 {
- "description": "r_debug_skip drawn by r_renderer webgpu: one render pass left out of every frame, set from Options \u2192 Performance (Leave out a pass): the whole frame, then without the world (the map), the solids, the viewmodel, the sun's shadow and the sky, in first person on de_slop; for reading a pass's cost by the fps where the GPU can't time passes (WebGL on a Mac, tk_8293f5b9)",
+ "description": "r_debug_skip drawn by r_renderer webgpu: one render pass left out of every frame, set from Options \u2192 Performance (Leave out a pass): the whole frame, then without the world (the map), the solids, the viewmodel, the sun's shadow, the sky and the map's lights, in first person on de_slop; for reading a pass's cost by the fps where the GPU can't time passes (WebGL on a Mac, tk_8293f5b9)",
  "clients": [
   "alice"
  ],
@@ -233,6 +233,43 @@
   },
   {
    "snapshot": "skip-sky"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "lights"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "lights"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-lights"
   },
   {
    "client": "alice",

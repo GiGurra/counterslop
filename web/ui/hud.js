@@ -987,7 +987,7 @@ export function mountHud(el, actions) {
         ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)", "gl-finish")}
         <div ...${gate("r_debug_skip skip pass debug")}><span>Leave out a pass (debug)</span>
           <select class="debug-skip" value=${v.r_debug_skip} disabled=${!!na("r_debug_skip")} onChange=${(e) => set("r_debug_skip", e.target.value)}>
-            ${[["off", "None"], ["sky", "Sky"], ["world", "World (the map)"], ["marks", "Marks (decals, casings)"], ["solids", "Solids (players, cars, props)"], ["viewmodel", "Viewmodel"], ["shadow", "Sun shadow"], ["lamps", "Lamp shadows"], ["dynshadow", "Muzzle/fire light shadows"]].map(([k, l]) => html`<option value=${k}>${l}</option>`)}
+            ${[["off", "None"], ["sky", "Sky"], ["world", "World (the map)"], ["marks", "Marks (decals, casings)"], ["solids", "Solids (players, cars, props)"], ["viewmodel", "Viewmodel"], ["shadow", "Sun shadow"], ["lamps", "Lamp shadows"], ["dynshadow", "Muzzle/fire light shadows"], ["lights", "Map lights (the shaders without them)"]].map(([k, l]) => html`<option value=${k}>${l}</option>`)}
           </select>${whyOf("r_debug_skip")}</div>
         <div class="hint">Leaves one render pass out of every frame: read the fps with it and without it to see what that pass costs,
           where the GPU can't time passes (WebGL on a Mac). What it drew goes missing.</div>
