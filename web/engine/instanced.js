@@ -3,7 +3,7 @@
 // however many there are. Game-agnostic: the caller hands in rings of float
 // records ({data, count, version}, layouts below) and the kinds' look.
 import { prelude } from "../gen/glsl/index.js";
-import { DEPTH_FS } from "./shaders.js";
+import { DEPTH_ONLY_FS } from "./shaders.js";
 
 export const DECAL_MIN_PX = 4; // the smallest a hole's decal gets on screen (radius, px)
 
@@ -334,7 +334,7 @@ export function createInstanced(gl, pal, { program, loc, samplers }) {
   const depth = { draws: 0, casings: 0, ver: null };
   function drawDepth(m, vp, cull = null, pull = null) {
     if (!m?.bits?.count || !m.kinds) return false;
-    if (!depthProg) depthProg = program(gl, BIT_DEPTH_VS, DEPTH_FS);
+    if (!depthProg) depthProg = program(gl, BIT_DEPTH_VS, DEPTH_ONLY_FS);
     upload(cast, m.bits);
     depth.ver = m.bits.version;
     gl.useProgram(depthProg);

@@ -2,7 +2,7 @@
 // sky) is passed in, and everything besides the map is drawn as "solids":
 // unit cubes with a model matrix, a colour and an emissive amount. No textures.
 import { perspective, mul, fpsView, basis, identity, fogFor } from "./math.js";
-import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_INST_VS, DEPTH_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
+import { MAP_VS, mapFS, SOLID_VS, solidFS, DEPTH_VS, DEPTH_INST_VS, DEPTH_ONLY_FS, SKY_VS, skyFS, POST_FS } from "./shaders.js";
 import { aaPlan, scaledSize } from "./aa.js";
 import { shadowViews, sphereInFrustum, contactBlobs } from "./lights.js";
 import { createLightGridState, createDynLightState, createLampShadows, dynCasters, listRows } from "./lightstate.js";
@@ -115,7 +115,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   }
   let mapProg, solidProg;
   const skyProg = program(gl, SKY_VS, skyFS(pal, look.sky));
-  const depthProg = program(gl, DEPTH_VS, DEPTH_FS);
+  const depthProg = program(gl, DEPTH_VS, DEPTH_ONLY_FS);
   const postProg = program(gl, SKY_VS, POST_FS);
   const ID = identity();
   // Texture units: 0 sun shadow map, 1 post source, 2-5 the light grid (lights.js),
@@ -153,7 +153,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   // per face cost a pack of cars in moving lights' cube shadows ~2.7 ms CPU and ~4.8 ms GPU.
   // A list's matrices go into the buffer once a frame (a light's six faces share them), appended;
   // full: orphaned and started again (GL keeps the draws already issued on the old storage).
-  const depthInstProg = program(gl, DEPTH_INST_VS, DEPTH_FS);
+  const depthInstProg = program(gl, DEPTH_INST_VS, DEPTH_ONLY_FS);
   const casterVao = gl.createVertexArray();
   gl.bindVertexArray(casterVao);
   attrib(gl, 0, 3, cube.pos);
@@ -1143,6 +1143,9 @@ export function createRenderer(canvas, look, ctx = {}) {
       prof.end();
     }
     if (vmRange) gl.depthRange(0, 1);
+    // Nothing reads the scene's depth after it (the next frame clears it): not stored, as WebGPU's
+    // depthStoreOp "discard". A tile-based GPU (ANGLE on Metal) then skips writing it out.
+    gl.invalidateFramebuffer(gl.FRAMEBUFFER, [pl.direct ? gl.DEPTH : gl.DEPTH_ATTACHMENT]);
     passEnd(); // scene
     if (!pl.direct) { pass("post"); post(pl); passEnd(); }
     gpuFrameEnd();
@@ -1161,6 +1164,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gl.bindFramebuffer(gl.READ_FRAMEBUFFER, tg.msFbo);
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, tg.fbo);
       gl.blitFramebuffer(0, 0, tg.w, tg.h, 0, 0, tg.w, tg.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0]); // resolved: the multisampled colour is done with
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, canvas.width, canvas.height);

@@ -160,6 +160,14 @@ precision mediump float;
 out vec4 o;
 void main(){ o = vec4(1.0); }`;
 
+// The WebGL renderer's depth-only passes (sun cascades, lamp tiles, light cube faces, casings): no
+// output at all. Their targets have no colour attachment, and WebGPU runs them with no fragment
+// stage; a fragment shader that writes a colour nobody stores still runs per fragment on some
+// drivers (ANGLE on Metal: the sun's depth pass 5.7x WebGPU's on the operator's M4; tk_8293f5b9).
+export const DEPTH_ONLY_FS = `#version 300 es
+precision mediump float;
+void main(){}`;
+
 export const SKY_VS = `#version 300 es
 layout(location=0) in vec2 aPos;
 out vec2 vNdc;
