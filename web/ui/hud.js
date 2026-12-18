@@ -985,6 +985,12 @@ export function mountHud(el, actions) {
           GPU-bound, 1 frame cuts input lag several times over for a few fps.</div>
         ${check("r_late_input", "Late input latch (VSync mode: render as late as possible before the display deadline; on WebGPU the GPU queue limit then defaults to 1)")}
         ${check("r_finish", "gl.finish() after every frame (crude queue drain, for comparison)", "gl-finish")}
+        <div ...${gate("r_debug_skip skip pass debug")}><span>Leave out a pass (debug)</span>
+          <select class="debug-skip" value=${v.r_debug_skip} disabled=${!!na("r_debug_skip")} onChange=${(e) => set("r_debug_skip", e.target.value)}>
+            ${[["off", "None"], ["sky", "Sky"], ["world", "World (the map)"], ["marks", "Marks (decals, casings)"], ["solids", "Solids (players, cars, props)"], ["viewmodel", "Viewmodel"], ["shadow", "Sun shadow"], ["lamps", "Lamp shadows"], ["dynshadow", "Muzzle/fire light shadows"]].map(([k, l]) => html`<option value=${k}>${l}</option>`)}
+          </select>${whyOf("r_debug_skip")}</div>
+        <div class="hint">Leaves one render pass out of every frame: read the fps with it and without it to see what that pass costs,
+          where the GPU can't time passes (WebGL on a Mac). What it drew goes missing.</div>
         <${LatencyReadout} />
         <div class="hint">On Windows/NVIDIA, Chrome renders via D3D11: the driver's Low Latency Mode for chrome.exe also affects this.</div>`, html` <span class="exp">experimental</span>`)}
       <${CrosshairOptions} v=${v} check=${check} hidden=${!searching && tab !== SECTION_TAB.Crosshair} />

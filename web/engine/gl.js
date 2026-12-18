@@ -778,7 +778,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
-      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo },
+      dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo }, skipPass: opts.skipPass || "off",
       glCalls: calls.on ? { frames: calls.frames, perFrame: Object.fromEntries(Object.entries(calls.n).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, Math.round(v / Math.max(1, calls.frames))])) } : null, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: inst.stats(), // {decals, bits, draws, depthDraws, depthCasings: the casings' shadow draws}
       casingShadows: !!opts.casingShadows, // r_casing_shadows
@@ -1042,12 +1042,15 @@ export function createRenderer(canvas, look, ctx = {}) {
     inst.resetDepth();
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapVao ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
-    if (mapVao && opts.shadowQuality > 0) { pass("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
+    // r_debug_skip (opts.skipPass): one pass left out of every frame, to read what it costs by the fps
+    // where the GPU can't time passes (WebGL on ANGLE/Metal: tk_8293f5b9). Debug only: what reads it draws stale.
+    const skip = (n) => opts.skipPass === n;
+    if (mapVao && opts.shadowQuality > 0 && !skip("shadow")) { pass("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); passEnd(); }
     mom.on = false; pc.on = false;
     if (mapVao && opts.shadowQuality > 1 && opts.shadowAA === 1) { pass("moments"); momentsPass(); passEnd(); }
     if (mapVao && opts.shadowQuality > 1 && opts.shadowAA === 2) { pass("pcss"); pcssPass(); passEnd(); }
-    if (mapVao) { pass("lamps"); if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc); passEnd(); }
-    pass("dynshadow"); dynShadowPass(solids, casings); passEnd();
+    if (mapVao) { pass("lamps"); if (opts.lights && !skip("lamps")) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc); passEnd(); }
+    pass("dynshadow"); if (!skip("dynshadow")) dynShadowPass(solids, casings); passEnd();
     pass("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
@@ -1109,13 +1112,13 @@ export function createRenderer(canvas, look, ctx = {}) {
     const fm = f.sky == null ? -1 : (look.skies ?? [""]).indexOf(f.sky);
     gl.uniform1i(loc(gl, skyProg, "uSkyMode"), fm >= 0 ? fm : skyMode);
     gl.bindVertexArray(skyVao);
-    if (!underwater) gl.drawArrays(gl.TRIANGLES, 0, 3); // under water: only the water's fog
+    if (!underwater && !skip("sky")) gl.drawArrays(gl.TRIANGLES, 0, 3); // under water: only the water's fog
     prof.end();
 
     prof.begin("world");
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    if (mapVao && mapProg) {
+    if (mapVao && mapProg && !skip("world")) {
       common(mapProg, f.eye, f.time);
       gl.uniformMatrix4fv(loc(gl, mapProg, "uVP"), false, vp);
       gl.bindVertexArray(mapVao);
@@ -1124,19 +1127,19 @@ export function createRenderer(canvas, look, ctx = {}) {
     }
     prof.end();
     prof.begin("marks");
-    inst.draw(f.marks, litDefs, vp, (p) => common(p, f.eye, f.time), { eye: f.eye, pxAngle: (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height) }, !!casings); // bullet holes, casings: one draw each
+    if (!skip("marks")) inst.draw(f.marks, litDefs, vp, (p) => common(p, f.eye, f.time), { eye: f.eye, pxAngle: (2 * Math.tan(fov / 2)) / Math.max(1, canvas.height) }, !!casings); // bullet holes, casings: one draw each
     prof.end();
     prof.begin("solids");
     common(solidProg, f.eye, f.time);
     gl.uniformMatrix4fv(loc(gl, solidProg, "uVP"), false, vp);
     gl.bindVertexArray(cubeVao);
-    drawSolids(f.solids || []);
+    if (!skip("solids")) drawSolids(f.solids || []);
     prof.end();
     if (f.overlay?.length) {
       prof.begin("viewmodel");
       if (vmRange) gl.depthRange(0, VM_DEPTH);
       else gl.clear(gl.DEPTH_BUFFER_BIT);
-      drawSolids(f.overlay);
+      if (!skip("viewmodel")) drawSolids(f.overlay);
       prof.end();
     }
     if (vmRange) gl.depthRange(0, 1);

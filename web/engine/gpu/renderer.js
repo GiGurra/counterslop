@@ -1340,18 +1340,19 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     bitDepth.draws = bitDepth.casings = 0; bitDepth.ver = null;
     // The movers cast like any solid, where they are drawn (drawBelts): the map's mesh has none.
     const mvc = mapB ? moverCasters(belts.movers, f.moverTime ?? f.time) : [], solids = mvc.length ? [...(f.solids || []), ...mvc] : f.solids || [];
-    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid")) { prof.begin("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
+    const skip = (n) => opts.skipPass === n; // r_debug_skip: one pass left out (as gl.js; tk_8293f5b9)
+    if (mapB && opts.shadowQuality > 0 && (!PT || rt.prog?.mode === "hybrid") && !skip("shadow")) { prof.begin("shadow"); shadowPass(solids, shadowCam(f.eye, view, fov, aspect), casings); prof.end(); }
     mom.on = false; pc.on = false;
     if (mapB && !PT && opts.shadowQuality > 1 && opts.shadowAA === 1) { prof.begin("moments"); momentsPass(); prof.end(); }
     if (mapB && !PT && opts.shadowQuality > 1 && opts.shadowAA === 2) { prof.begin("pcss"); pcssPass(); prof.end(); }
     if (mapB && !PT) {
       prof.begin("lamps");
-      if (opts.lights) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc);
+      if (opts.lights && !skip("lamps")) lamps.frame(f.eye, f.solids || [], f.players || [], vp, opts.lightShadows, casings, mvc);
       endTiles();
       prof.end();
     }
     if (PT) fl.plan(MAX_DYN_LIGHTS, () => true); // every lit one gets a slot: the tracer shadows them all
-    else { prof.begin("dynshadow"); dynShadowPass(solids, casings); prof.end(); }
+    else { prof.begin("dynshadow"); if (!skip("dynshadow")) dynShadowPass(solids, casings); prof.end(); }
     prof.begin("setup");
     fl.pack();
     blobs = contactBlobs(f.players || [], f.eye, MAX_BLOBS, blobs.data);
@@ -1394,28 +1395,28 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
     skyProg.set("uTan", [ty * aspect, ty]);
     const fm = f.sky == null ? -1 : (look.skies ?? [""]).indexOf(f.sky);
     skyProg.set("uSkyMode", fm >= 0 ? fm : skyMode);
-    if (!underwater) draw(pass, skyProg, { ...st, depthWrite: false, depthCompare: "always" }, { vbufs: [skyBuf], count: 3 });
+    if (!underwater && !skip("sky")) draw(pass, skyProg, { ...st, depthWrite: false, depthCompare: "always" }, { vbufs: [skyBuf], count: 3 });
     prof.end();
 
     prof.begin("world");
-    if (mapB && mapProg) {
+    if (mapB && mapProg && !skip("world")) {
       common(mapProg, f.eye, f.time);
       mapProg.set("uVP", vp);
       if (draw(pass, mapProg, st, { vbufs: [mapB.pos, mapB.nrm, mapB.face, mapB.kind, mapB.org], ibuf: mapB.idx, count: drawCount, res })) drawBelts(pass, st, f.moverTime ?? f.time, res);
     }
     prof.end();
     prof.begin("marks");
-    drawMarks(pass, f.marks, st, f.eye, f.time);
+    if (!skip("marks")) drawMarks(pass, f.marks, st, f.eye, f.time);
     prof.end();
     prof.begin("solids");
     common(cur.solid, f.eye, f.time);
     cur.solid.set("uVP", vp);
-    drawSolids(pass, f.solids || [], st);
+    if (!skip("solids")) drawSolids(pass, f.solids || [], st);
     prof.end();
     if (hasOverlay) {
       prof.begin("viewmodel"); // CPU only: its GPU time is the scene's
       pass.setViewport(0, 0, w, h, 0, VM_DEPTH);
-      drawSolids(pass, f.overlay, st);
+      if (!skip("viewmodel")) drawSolids(pass, f.overlay, st);
       prof.end();
     }
     pass.end();
@@ -1476,7 +1477,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       lateCompiles: [...lateCompiles],
       ...lg.stats(), ...fl.stats(),
-      casterDraws: { instanced: inst.draws, perSolid: inst.solo }, // shadow casters into depth since load: one instanced draw per pass; per solid only as a fallback (tk_9cc620db)
+      casterDraws: { instanced: inst.draws, perSolid: inst.solo }, skipPass: opts.skipPass || "off", // shadow casters into depth since load: one instanced draw per pass; per solid only as a fallback (tk_9cc620db)
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, dynFlood: !!opts.dynFlood, dynShadowSize: ds.size, dynShadowCpuMs: cpuOf("dynshadow"), dynShadowGpuMs: gpuOf("dynshadow"),
       marks: { ...markStats, depthDraws: bitDepth.draws, depthCasings: bitDepth.casings, depthStale: bitDepth.ver !== null && rings.cast.version !== bitDepth.ver }, casingShadows: !!opts.casingShadows, lampShadowProgram: !!cur.v?.defs.includes("HAS_LIGHT_SHADOWS"), beltSteps: belts.steps, mapLoadMs: { ...loadMs }, mapLoading: isLoading(),
       ...lamps.stats(cpuOf("lamps"), gpuOf("lamps")),

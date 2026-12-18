@@ -1,0 +1,69 @@
+{
+  "name": "r_debug_skip from the console: leaves one render pass out of every frame (sky, world, marks, solids, viewmodel, shadow, lamps, dynshadow; default off), to read a pass's cost by the fps where the GPU can't time passes (WebGL on a Mac, tk_8293f5b9); back to off at the end (Options → Performance has it)",
+  "levels": [
+    "e2e"
+  ],
+  "players": {
+    "alice": {
+      "pos": [
+        -26,
+        0,
+        0
+      ],
+      "yaw": 1.57
+    }
+  },
+  "script": [
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_debug_skip"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_debug_skip\" = \"off\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_debug_skip world; r_debug_skip"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_debug_skip\" = \"world\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_debug_skip dynshadow; r_debug_skip"
+      }
+    },
+    {
+      "expect": {
+        "alice": {
+          "consoleText": {
+            "contains": "\"r_debug_skip\" = \"dynshadow\""
+          }
+        }
+      }
+    },
+    {
+      "n": 2,
+      "alice": {
+        "exec": "r_debug_skip off"
+      }
+    }
+  ]
+}

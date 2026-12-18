@@ -1,0 +1,257 @@
+{
+ "description": "r_debug_skip: one render pass left out of every frame, set from Options \u2192 Performance (Leave out a pass): the whole frame, then without the world (the map), the solids, the viewmodel, the sun's shadow and the sky, in first person on de_slop; for reading a pass's cost by the fps where the GPU can't time passes (WebGL on a Mac, tk_8293f5b9)",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "join": true
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      3,
+      0,
+      16
+     ],
+     "yaw": -0.6,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "de_slop",
+     "gfx.skipPass": "off"
+    }
+   ]
+  },
+  {
+   "snapshot": "all-passes"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "world"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "world"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-world"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "solids"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "solids"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-solids"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "viewmodel"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "viewmodel"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-viewmodel"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "shadow"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "shadow"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-shadow"
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "options"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "uiField",
+   "args": [
+    ".debug-skip",
+    "sky"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "ui",
+   "args": [
+    "play"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "sky"
+    }
+   ]
+  },
+  {
+   "snapshot": "skip-sky"
+  },
+  {
+   "client": "alice",
+   "call": "cvar",
+   "args": [
+    "r_debug_skip",
+    "off"
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "gfx.skipPass": "off"
+    }
+   ]
+  }
+ ]
+}
