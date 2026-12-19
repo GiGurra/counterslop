@@ -133,6 +133,7 @@ func TestStuntCorners(t *testing.T) {
 // climbing, never turned straight down (rc_infinite_loop's racecar: off the
 // lip at -12 m/s down, into the gap).
 func TestStuntLipEndFace(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	w, m := stuntWorld(t)
 	for _, typ := range carTypes {
 		sp := carSpecs(t)[typ]

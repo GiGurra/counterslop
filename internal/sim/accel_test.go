@@ -67,6 +67,7 @@ func TestRayBoxesIsRay(t *testing.T) {
 // went): bodies walking, jumping and crouching from the spawns of the maps
 // with the most boxes, one world with the tree, one without.
 func TestStepTreeIsScan(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	for _, name := range []string{"gs_megabyte", "cq_moonshot", "de_stack", "lab_stunt"} {
 		raw, err := os.ReadFile("../content/maps/testdata/" + name + ".json")
 		if err != nil {
@@ -104,6 +105,7 @@ func TestStepTreeIsScan(t *testing.T) {
 // wall): those are only met when the walk asks the tree again where the
 // body went.
 func TestStepTreeIsScanDense(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	r := rand.New(rand.NewSource(11))
 	steps := 0
 	for world := 0; world < 300; world++ {
@@ -191,6 +193,7 @@ func TestQueriesTreeIsScan(t *testing.T) {
 // worlds of boxes and wedges, every car type, throttle and steering
 // changing; a world without the tree beside each.
 func TestVehiclesTreeIsScan(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	specs := carSpecs(t)
 	var ids []string
 	for id := range specs {

@@ -132,6 +132,7 @@ func TestSolidOnARamp(t *testing.T) {
 // (its spawns can't walk to the other side: the pads are the way, so the walk
 // checks are left out).
 func TestLabMoonChecks(t *testing.T) {
+	t.Parallel()                            // pure: its own data (tk_8338c680: the CI gate's go job)
 	t.Run("every sky", func(t *testing.T) { // the client draws them all (web/assets/sky.js)
 		for _, sky := range c.Skies {
 			m := maps.LabMoon()

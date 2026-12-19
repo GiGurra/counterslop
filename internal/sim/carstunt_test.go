@@ -184,6 +184,7 @@ func TestStuntLoop(t *testing.T) {
 }
 
 func TestStuntLanes(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	w, m := stuntWorld(t)
 	for _, lane := range []struct {
 		name  string

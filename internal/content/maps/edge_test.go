@@ -16,6 +16,7 @@ import (
 // whose centre of mass is past the edge; one left on its roof on the curb is
 // righted by the server, Car.Flip, and one hung there by carHung).
 func TestCarsFallOffEdges(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	b, err := os.ReadFile("../../../web/assets/cars.json")
 	if err != nil {
 		t.Fatal(err)

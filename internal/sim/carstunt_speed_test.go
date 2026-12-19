@@ -58,6 +58,7 @@ func stuntFrom(t *testing.T, w *World, sp *CarSpec, fr []road.Frame, v, s0 float
 // physics' own predictions are checked against it: the wall's bank (v² ≥
 // g·r·(tanθ−μ)/(1+μ·tanθ)), the corkscrew upside down (v ≥ √(g·r)/sin al).
 func TestStuntMinSpeeds(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	specs := carSpecs(t)
 	update := os.Getenv("UPDATE") != ""
 	var pinned map[string]map[string][2]float64

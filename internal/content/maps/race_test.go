@@ -35,6 +35,7 @@ func raceMaps() map[string]c.Map {
 // from the first grid slot through every gate in order and over the line
 // again, never off the track (into the pit), never wrecked on its roof.
 func TestDriveTheTracks(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	b, err := os.ReadFile("../../../web/assets/cars.json")
 	if err != nil {
 		t.Fatal(err)
@@ -320,6 +321,7 @@ func TestInfiniteLoopStraights(t *testing.T) {
 // the deck (a straight slope under their arcs met the buggy 0.32 rad steeper;
 // the old glued cars on a 0.3 kicker onto a short landing: 9-14 m/s on the flat).
 func TestInfiniteLoopLandings(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	b, err := os.ReadFile("../../../web/assets/cars.json")
 	if err != nil {
 		t.Fatal(err)

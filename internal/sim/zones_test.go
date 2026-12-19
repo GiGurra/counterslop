@@ -492,6 +492,7 @@ func TestServerlessPadsLandOnPlatforms(t *testing.T) {
 // thrown out sideways), and a jumper, still at the walls' height, hit the
 // wall, lost its 24 m/s and landed in the middle's drop zone.
 func TestFlankPodsClearTheHull(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	m := maps.CqMoonshot()
 	d := m.Departures[0]
 	mv := &m.Movers[d.Mover-1]

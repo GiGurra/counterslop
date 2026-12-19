@@ -15,6 +15,7 @@ import (
 // too. Competitive and GPU Drop maps (those are the ones with lanes) and the
 // maps whose spawns are checked (coverChecked).
 func TestWalkEveryNavLink(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	for _, name := range Order {
 		m := All[name]()
 		if m.Category != c.Competitive && m.Category != c.GPUDrop && !coverChecked[name] {

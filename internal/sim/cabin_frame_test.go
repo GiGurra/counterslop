@@ -18,6 +18,7 @@ import (
 // cq_moonshot) kept its world velocity and the cabin's walls, floor and roof
 // ran into it at 60-90 m/s: thrown out of the rocket mid-flight.
 func TestCabinIsItsPassengersFrame(t *testing.T) {
+	t.Parallel() // pure: its own data (tk_8338c680: the CI gate's go job)
 	type rider struct {
 		name string
 		at   [3]float64 // from the Board spot
