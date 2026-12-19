@@ -1,5 +1,5 @@
 {
- "description": "Material probe on WebGL 2 (dev/matprobe.js, also /dev/matprobe.html): each material on a wall that fills a 1280x720 canvas, drawn by a renderer of its own 24 frames a display refresh for 0.8 s, and the frame time per material and over the sky alone. Run it with -gpu hw on a real GPU and compare it with the other renderer's (perf-matprobe, perf-matprobe-webgpu): where a material costs more per pixel on one (WebGL on a Mac: tk_8293f5b9). A bench, never in the gate. Then de_legacy's and de_slop's materials once per shader variant (the game's PCG hash, 460fad5's sine hash, two cheaper integer hashes, no fragment highp int): on the Mac, WebGL lost ~3 ms a frame since 460fad5.",
+ "description": "Material probe on WebGL 2 (dev/matprobe.js, also /dev/matprobe.html): each material on a wall that fills the canvas (1280x720 on a real GPU, -gpu hw; 640x360 under SwiftShader, where the numbers mean nothing), drawn by a renderer of its own 24 frames a display refresh for 0.8 s, and the frame time per material and over the sky alone. Run it with -gpu hw on a real GPU and compare it with the other renderer's (perf-matprobe, perf-matprobe-webgpu): where a material costs more per pixel on one (WebGL on a Mac: tk_8293f5b9). A bench, never in the gate. Then de_legacy's and de_slop's materials once per shader variant (the game's PCG hash, 460fad5's sine hash, two cheaper integer hashes, no fragment highp int): on the Mac, WebGL lost ~3 ms a frame since 460fad5.",
  "realtime": true,
  "callTimeout": 600000,
  "callTimeoutReason": "wall: the probe measures every material for 0.8 s plus its shader compile",
@@ -21,7 +21,11 @@
      "ms": 60,
      "reps": 2,
      "warmMs": 0,
-     "renderer": "webgl"
+     "renderer": "webgl",
+     "soft": [
+      640,
+      360
+     ]
     }
    ]
   },
@@ -32,7 +36,10 @@
     {
      "matProbe.rows.0.material": "(sky only)",
      "matProbe.backend": "webgl",
-     "matProbe.res": "1280×720"
+     "matProbe.res": [
+      "!=",
+      "300×150"
+     ]
     }
    ]
   },
@@ -61,6 +68,10 @@
       "lowbias32",
       "no-highp-int",
       "one-material"
+     ],
+     "soft": [
+      640,
+      360
      ]
     }
    ]

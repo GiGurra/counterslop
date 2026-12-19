@@ -1097,6 +1097,10 @@ func pageInitFor(lockstep bool, throttle float64) pageInit {
 	if lockstep {
 		in.scripts = []string{vclockJS, noGLJS}
 	}
+	// window.__csGpu: how this browser renders (-gpu: swiftshader or hw), for benches that size
+	// themselves to it (testapi matProbe's soft). The page can't tell reliably: a realtime page's
+	// WebGL reports no renderer name.
+	in.scripts = append(in.scripts, fmt.Sprintf("window.__csGpu = %q;", *gpuMode))
 	return in
 }
 

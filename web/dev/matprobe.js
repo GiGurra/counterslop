@@ -67,14 +67,18 @@ const MAX_BATCHES = 2000;
 // and no highp int (9f4b2d2, c891ba7: tk_8293f5b9).
 const line = (start) => NOISE.split("\n").find((l) => l.startsWith(start));
 const swap = (pairs) => pairs.reduce((s, [start, to]) => s.replace(line(start), to), NOISE);
-// A probe canvas's drawing buffer: its CSS box times the device pixel ratio, or w x h (device pixels)
-// when given. A canvas made in script is 300x150 until its width and height are set, whatever its CSS
-// size, and the renderers draw at canvas.width x height: the probe measured a 300x150 frame, overhead
-// rather than pixels (the Mac agent). Call it once the canvas is laid out; returns [width, height].
+// A probe canvas's drawing size, as the renderers draw it: its CSS box times the device pixel ratio
+// capped at 1.5 (engine/gl.js, gpu/renderer.js resize(), every frame), or w x h device pixels when
+// given: then fixed (the caller creates the renderer with { fixedSize: true }, which keeps it).
+// Sized here, the res line is right before the first frame too: a canvas made in script is 300x150
+// until then, which is what the probe page printed (the frames were always the window's size).
+// Returns { w, h, fixed }.
+export const MAX_DPR = 1.5;
 export function sizeCanvas(c, { w = 0, h = 0, dpr = globalThis.devicePixelRatio || 1 } = {}) {
-  c.width = Math.max(1, Math.round(w || c.clientWidth * dpr));
-  c.height = Math.max(1, Math.round(h || c.clientHeight * dpr));
-  return [c.width, c.height];
+  const fixed = !!(w && h), d = Math.min(dpr, MAX_DPR);
+  c.width = Math.max(1, fixed ? Math.round(w) : Math.floor(c.clientWidth * d));
+  c.height = Math.max(1, fixed ? Math.round(h) : Math.floor(c.clientHeight * d));
+  return { w: c.width, h: c.height, fixed };
 }
 
 export const SHADER_VARIANTS = {

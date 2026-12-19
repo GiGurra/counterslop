@@ -15,16 +15,16 @@ const only = q.get("only") === "all" ? MATERIALS.map((m) => m.name) : q.get("onl
 const variants = q.get("variants")?.split(",").filter(Boolean) ?? Object.keys(SHADER_VARIANTS);
 document.getElementById("reps").textContent = String(reps);
 const look = { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR };
-let who = "", res = "";
+let who = "", res = () => "";
 // One renderer per variant on a fresh canvas (its shaders built with the variant).
 const make = async () => {
   const c = document.createElement("canvas");
   c.id = "gl";
   document.getElementById("gl").replaceWith(c);
-  sizeCanvas(c, { w: +(q.get("w") || 0), h: +(q.get("h") || 0) }); // ?w=&h=: a fixed drawing size (device pixels)
-  const started = await createRendererFor(c, look, {}, want);
+  const size = sizeCanvas(c, { w: +(q.get("w") || 0), h: +(q.get("h") || 0) }); // ?w=&h=: a fixed drawing size (device pixels)
+  const started = await createRendererFor(c, look, { fixedSize: size.fixed }, want);
   who = `${started.backend}${started.fallback ? ` (WebGPU failed: ${started.fallback})` : ""} · ${started.gfx.info?.().gpu ?? ""}`;
-  res = `${started.canvas.width}×${started.canvas.height} px (${innerWidth}×${innerHeight} CSS @${+devicePixelRatio.toFixed(2)})`;
+  res = () => `${c.width}×${c.height} px (${innerWidth}×${innerHeight} CSS @${+devicePixelRatio.toFixed(2)}${size.fixed ? ", fixed" : ""})`; // read when shown: the renderer sizes the canvas each frame
   document.getElementById("who").textContent = `${who} · measuring…`;
   return started;
 };
@@ -34,7 +34,7 @@ thead.innerHTML = "";
 for (const h of ["material", ...variants.map((v) => `${v} ms`)]) { const th = document.createElement("th"); th.textContent = h; thead.appendChild(th); }
 const render = () => {
   tbody.innerHTML = "";
-  const lines = [`material probe · ${who} · ${res} · batches of ${reps} frames synced, ${ms} ms of GPU each · GPU ms a frame per shader variant`, `${"material".padEnd(16)} ${variants.map((v) => v.padStart(14)).join("")}`];
+  const lines = [`material probe · ${who} · ${res()} · batches of ${reps} frames synced, ${ms} ms of GPU each · GPU ms a frame per shader variant`, `${"material".padEnd(16)} ${variants.map((v) => v.padStart(14)).join("")}`];
   for (const [mat, row] of Object.entries(table)) {
     const tr = document.createElement("tr");
     for (const v of [mat, ...variants.map((x) => (row[x] == null ? "…" : row[x].toFixed(2)))]) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); }
@@ -45,4 +45,4 @@ const render = () => {
 };
 await new Promise((r) => setTimeout(r, 500)); // wall: the page settles (layout, the first frames) before measuring
 await probeVariants(make, only, variants, { ms, reps, onRow: (v, r) => { (table[r.material] ??= {})[v] = r.msPerFrame; render(); } });
-document.getElementById("who").textContent = `${who} · ${res} · done`;
+document.getElementById("who").textContent = `${who} · ${res()} · done`;

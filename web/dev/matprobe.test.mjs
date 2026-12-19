@@ -47,15 +47,16 @@ test("one-material: the probed material is called outright, no dispatch on its i
   }
 });
 
-// A fresh canvas draws at the HTML default 300x150 whatever its CSS box (the Mac agent: every probe
-// number before this was a 300x150 frame, overhead not pixels). The probe sizes it first.
-test("a probe canvas draws at its CSS box times the device pixel ratio, or at ?w=&h=", () => {
+// The probe's size as the renderers draw it (their resize(): the CSS box times the DPR capped at 1.5),
+// or a fixed w x h they keep (fixedSize). The page printed a fresh canvas's 300x150 before its first
+// frame (the Mac agent read it as the drawing size).
+test("a probe canvas is sized as the renderers draw it, or fixed at w x h", () => {
   const canvas = () => ({ width: 300, height: 150, clientWidth: 1280, clientHeight: 720 });
   const a = canvas();
-  assert.deepEqual(sizeCanvas(a, { dpr: 2 }), [2560, 1440]);
-  assert.equal(a.width, 2560);
-  assert.equal(a.height, 1440);
-  assert.deepEqual(sizeCanvas(canvas(), { dpr: 1.25 }), [1600, 900]);
-  assert.deepEqual(sizeCanvas(canvas(), { w: 640, h: 360, dpr: 2 }), [640, 360]); // the override, in device pixels
-  assert.deepEqual(sizeCanvas({ width: 300, height: 150, clientWidth: 0, clientHeight: 0 }, { dpr: 1 }), [1, 1]); // not laid out: never 0
+  assert.deepEqual(sizeCanvas(a, { dpr: 1 }), { w: 1280, h: 720, fixed: false });
+  assert.equal(a.width, 1280);
+  assert.deepEqual(sizeCanvas(canvas(), { dpr: 2 }), { w: 1920, h: 1080, fixed: false }); // the renderers' cap: 1.5
+  assert.deepEqual(sizeCanvas(canvas(), { dpr: 1.25 }), { w: 1600, h: 900, fixed: false });
+  assert.deepEqual(sizeCanvas(canvas(), { w: 640, h: 360, dpr: 2 }), { w: 640, h: 360, fixed: true }); // device pixels, kept
+  assert.deepEqual(sizeCanvas({ width: 300, height: 150, clientWidth: 0, clientHeight: 0 }, { dpr: 1 }), { w: 1, h: 1, fixed: false }); // never 0
 });

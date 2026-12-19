@@ -1104,7 +1104,10 @@ export function installTestApi(g) {
     // wall time (realtime perf scenarios only). variants: shader variants (dev/matprobe.js
     // SHADER_VARIANTS: the hash, the int precision), a renderer each. State matProbe: {backend,
     // gpu, res, reps, rows (the first variant's), variants: {name: rows}}.
-    async matProbe({ renderer, only, ms = 1500, reps = 48, warmMs = 1500, variants = ["pcg"], w = 0, h = 0 } = {}) {
+    // soft: [w, h], the drawing size under software GL (cmd/sim -gpu swiftshader, the default: the numbers mean nothing there,
+    // and real-size frames made perf-matprobe a 6-minute run); a real GPU draws at w x h or the window's.
+    async matProbe({ renderer, only, ms = 1500, reps = 48, warmMs = 1500, variants = ["pcg"], w = 0, h = 0, soft = null } = {}) {
+      if (soft && globalThis.__csGpu === "swiftshader" && !w && !h) [w, h] = soft; // cmd/sim's -gpu (the page can't tell: a realtime page's WebGL names no renderer)
       const [{ createRendererFor }, { probeVariants, sizeCanvas }, { PALETTE }, { MATERIALS }, { SKY, SKIES, SUN_DIR }] = await Promise.all([
         import("../engine/renderer.js"), import("../dev/matprobe.js"), import("../assets/palette.js"), import("../assets/materials/index.js"), import("../assets/sky.js")]);
       let last = null;
@@ -1112,9 +1115,9 @@ export function installTestApi(g) {
         const c = document.createElement("canvas");
         c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:50";
         document.body.appendChild(c);
-        sizeCanvas(c, { w, h }); // the window's size times the pixel ratio (w, h: device pixels instead); a fresh canvas is 300x150
+        const size = sizeCanvas(c, { w, h }); // as the renderer draws it (the window's size); w, h: fixed, in device pixels
         last?.canvas.remove();
-        last = await createRendererFor(c, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, {}, renderer || g.settings?.get?.().r_renderer || "webgl");
+        last = await createRendererFor(c, { palette: PALETTE, materials: MATERIALS, sky: SKY, skies: SKIES, sun: SUN_DIR }, { fixedSize: size.fixed }, renderer || g.settings?.get?.().r_renderer || "webgl");
         return last;
       };
       try {
