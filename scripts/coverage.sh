@@ -54,15 +54,23 @@ if [[ "$part" == game ]]; then
   echo "internal/game $(pkgcover "$dir/fan.out" "$dir/rest.out")" > "$out"
   rm -rf "$dir"
 else
+  # The JS unit tests run once, here, with coverage, beside go test (tk_8338c680): web's
+  # TestJS runs the same node --test, so go test skips it.
+  jsraw=$(mktemp)
+  node --test --experimental-test-coverage --test-coverage-exclude='**/*.test.mjs' 'web/**/*.test.mjs' > "$jsraw" 2>&1 &
+  jspid=$!
   # CI runs the tests only here (once, with coverage): a failing test fails the script.
-  go test -count=1 -timeout "$tmo" -cover "${args[@]}" "${pkgs[@]}" > "$raw" 2>&1 || { echo "go test failed"; fail=1; }
+  go test -count=1 -timeout "$tmo" -cover -skip '^TestJS$' "${args[@]}" "${pkgs[@]}" > "$raw" 2>&1 || { echo "go test failed"; fail=1; }
+  grep -E '^(ok|FAIL)[[:space:]]' "$raw" # each package's time, for the log
+  if ! wait $jspid; then echo "JS unit tests failed (node --test):"; grep -E '^not ok|^# (fail|pass)|Error' "$jsraw" | head -60; fail=1; fi
   sed -nE 's#^(ok|---)?[[:space:]]*github.com/gigurra/counterslop/?([^[:space:]]*)[[:space:]].*coverage: ([0-9.]+)% of statements.*#\2 \3#p' "$raw" > "$out"
 fi
 # A failing test reads as 0% coverage below: show which one, or the log hides it.
 grep -E -- '^(--- FAIL|FAIL|panic:)|_test\.go:[0-9]+:' "$raw" | head -200
 if [[ "$part" == all || "$part" == core ]]; then
-  js=$(node --test --experimental-test-coverage --test-coverage-exclude='**/*.test.mjs' 'web/**/*.test.mjs' 2>&1 | sed -nE 's/^ℹ all files +\| +([0-9.]+) .*/\1/p')
+  js=$(sed -nE 's/^ℹ all files +\| +([0-9.]+) .*/\1/p' "$jsraw")
   echo "web(js) ${js:-0}" >> "$out"
+  rm -f "$jsraw"
 fi
 rm -f "$raw"
 md="### Coverage\n\n| package | coverage | floor | |\n|---|---|---|---|\n"
