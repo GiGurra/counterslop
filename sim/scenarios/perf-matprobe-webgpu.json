@@ -32,7 +32,8 @@
    "args": [
     {
      "matProbe.rows.0.material": "(sky only)",
-     "matProbe.backend": "webgpu"
+     "matProbe.backend": "webgpu",
+     "matProbe.res": "1280×720"
     }
    ]
   },

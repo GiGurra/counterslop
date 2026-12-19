@@ -4,7 +4,7 @@ import { settings } from "../ui/settings.js";
 import { PALETTE } from "../assets/palette.js";
 import { MATERIALS } from "../assets/materials/index.js";
 import { SKY, SKIES, SUN_DIR } from "../assets/sky.js";
-import { probeVariants, SHADER_VARIANTS } from "./matprobe.js";
+import { probeVariants, SHADER_VARIANTS, sizeCanvas } from "./matprobe.js";
 
 // The default rows: de_legacy's materials (WebGL slower there on a Mac even before 9f4b2d2) and de_slop's.
 const DEFAULT_ONLY = ["stucco", "concrete", "metal", "brick", "crate", "sand", "hazard"];
@@ -21,6 +21,7 @@ const make = async () => {
   const c = document.createElement("canvas");
   c.id = "gl";
   document.getElementById("gl").replaceWith(c);
+  sizeCanvas(c, { w: +(q.get("w") || 0), h: +(q.get("h") || 0) }); // ?w=&h=: a fixed drawing size (device pixels)
   const started = await createRendererFor(c, look, {}, want);
   who = `${started.backend}${started.fallback ? ` (WebGPU failed: ${started.fallback})` : ""} · ${started.gfx.info?.().gpu ?? ""}`;
   res = `${started.canvas.width}×${started.canvas.height} px (${innerWidth}×${innerHeight} CSS @${+devicePixelRatio.toFixed(2)})`;

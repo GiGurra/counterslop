@@ -2,7 +2,7 @@
 // one-material shader variant calls the probed material outright.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { probeMaterials, SHADER_VARIANTS } from "./matprobe.js";
+import { probeMaterials, SHADER_VARIANTS, sizeCanvas } from "./matprobe.js";
 import { setShaderProbe } from "../gen/glsl/index.js";
 import { mapFS } from "../engine/shaders.js";
 import { PALETTE } from "../assets/palette.js";
@@ -45,4 +45,17 @@ test("one-material: the probed material is called outright, no dispatch on its i
   } finally {
     setShaderProbe(null);
   }
+});
+
+// A fresh canvas draws at the HTML default 300x150 whatever its CSS box (the Mac agent: every probe
+// number before this was a 300x150 frame, overhead not pixels). The probe sizes it first.
+test("a probe canvas draws at its CSS box times the device pixel ratio, or at ?w=&h=", () => {
+  const canvas = () => ({ width: 300, height: 150, clientWidth: 1280, clientHeight: 720 });
+  const a = canvas();
+  assert.deepEqual(sizeCanvas(a, { dpr: 2 }), [2560, 1440]);
+  assert.equal(a.width, 2560);
+  assert.equal(a.height, 1440);
+  assert.deepEqual(sizeCanvas(canvas(), { dpr: 1.25 }), [1600, 900]);
+  assert.deepEqual(sizeCanvas(canvas(), { w: 640, h: 360, dpr: 2 }), [640, 360]); // the override, in device pixels
+  assert.deepEqual(sizeCanvas({ width: 300, height: 150, clientWidth: 0, clientHeight: 0 }, { dpr: 1 }), [1, 1]); // not laid out: never 0
 });

@@ -28,7 +28,7 @@
     <p>Each material on a wall that fills the screen, drawn by the real renderer in batches of <span id="reps"></span> frames, each waited out on the GPU,
       once per shader variant (a renderer of its own each): <b>pcg</b> is the game's hash, <b>sin</b> the old one (460fad5),
       <b>pcg-constshift</b> and <b>lowbias32</b> cheaper integer hashes, <b>no-highp-int</b> without the fragment int precision line, <b>one-material</b> the probed material called outright (no dispatch on its id).
-      The numbers are GPU ms a frame (after a 1.5 s warm-up). Open it with <code>?renderer=webgl</code> and <code>?renderer=webgpu</code> in the same window size.
+      The numbers are GPU ms a frame (after a 1.5 s warm-up). Open it with <code>?renderer=webgl</code> and <code>?renderer=webgpu</code> in the same window size. It draws at the window's size times the pixel ratio (shown at the top); <code>?w=1920&amp;h=1080</code> fixes the drawing size in device pixels.
       <code>?only=all</code> (every material; default: de_legacy's and de_slop's), <code>?variants=pcg,sin</code>, <code>?ms=1500</code> (GPU time a row),
       <code>?reps=48</code> (frames a batch).</p>
     <div id="who"></div>

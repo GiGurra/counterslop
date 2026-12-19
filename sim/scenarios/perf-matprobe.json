@@ -31,7 +31,8 @@
    "args": [
     {
      "matProbe.rows.0.material": "(sky only)",
-     "matProbe.backend": "webgl"
+     "matProbe.backend": "webgl",
+     "matProbe.res": "1280×720"
     }
    ]
   },
