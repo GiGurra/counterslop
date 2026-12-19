@@ -478,3 +478,22 @@ func TestUnwritableReplayDirStartsWithoutReplays(t *testing.T) {
 		t.Fatalf("recording into %q", d)
 	}
 }
+
+// --tls's local CA: /ca.pem serves the public certificate it was given, as a
+// download a phone installs; without one there is no /ca.pem certificate.
+func TestCAPEM(t *testing.T) {
+	ca := []byte("-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n")
+	a := newApp(t, Options{Version: "v", Bots: -1, CAPEM: ca})
+	ca[0] = 'x' // the app keeps its own copy
+	res, body := get(t, a.Handler, "/ca.pem")
+	if res.StatusCode != 200 || !strings.HasPrefix(body, "-----BEGIN CERTIFICATE-----") {
+		t.Fatalf("/ca.pem: %d %q", res.StatusCode, body)
+	}
+	if ct, cd := res.Header.Get("Content-Type"), res.Header.Get("Content-Disposition"); ct != "application/x-x509-ca-cert" || !strings.Contains(cd, "counterslop-ca.pem") {
+		t.Fatalf("/ca.pem headers: %q %q", ct, cd)
+	}
+	plain := newApp(t, Options{Version: "v", Bots: -1})
+	if _, body := get(t, plain.Handler, "/ca.pem"); strings.Contains(body, "CERTIFICATE") {
+		t.Fatalf("/ca.pem without a CA: %q", body)
+	}
+}

@@ -11,6 +11,7 @@ internal/content/maps 99
 internal/content/prefabs 18
 internal/content/rng 99
 internal/game 95
+internal/tlscert 83
 # The CI gate's (job game): internal/game without its bot tests (scripts/coverage.sh $bots; the
 # nightly checks the full floor with them); measures 92.8-92.9 (tk_8338c680).
 internal/game:gate 92
