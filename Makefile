@@ -1,6 +1,15 @@
-.PHONY: balance netbw snapshots test test-fast cases sim-smoke sim-smoke-delta smoke-list perf-list sim-throttled sim-throttled-nightly simdiff coverage
+.PHONY: balance netbw snapshots test test-fast cases sim-sanity sim-smoke sim-smoke-delta smoke-list perf-list sim-throttled sim-throttled-nightly simdiff coverage
 
-# The CI gate's scenarios (lockstep, see TESTING.md); nightly runs every scenario.
+# The CI gate's browser sanity check (ci.yml job browser, tk_8338c680): the page loads, join and
+# play, prediction, a reload, WebGL drawing, WebGPU, a phone (touch, the default renderer). The
+# gate is about correctness (Go and JS unit tests, the cases through server and predictor); every
+# other scenario and the cases e2e run nightly.
+SANITY = shoot-the-bot prediction deploy-reload anti-aliasing renderer-webgpu renderer-default-touch
+
+sim-sanity:
+	go run ./cmd/sim $(SHOTS) -j $(J) $(SANITY)
+
+# A wider local check (scenarios that were the CI gate's before tk_8338c680); the nightly runs every scenario.
 # Nightly only, for CI time (tk_da7702b6), each with its quick check here: lamp-shadows-rackmount
 # and -webgpu (17 draws each, ~2 min; lamp-shadows-contact and -webgpu set the same Options fields
 # and bake a near pool of 4, web/engine/lightstate.test.mjs the modes and the push-out); renderer-pathtrace
@@ -12,18 +21,18 @@ SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merg
 	weapon-keys-migrated reload-indicator resync-faults maps-vote maps-menu maps-previews spawn-marks spawn-marks-shadow buy-menu ai-match ai-melee lag-compensation damage-direction weapons-roster grenades radar gear kill-feed chat-radio name-tags buy-edges buy-badge rounds match gpu-drop tickets-hud tickets-spawn-click moon-flight mvp1-boarding mvp1-frames options-controls touch-controls touch-menus touch-gyro touch-gyro-turn spray-pattern music corpses anti-aliasing buy-keys-keep-weapon escalator map-loading map-load-phase crosshair wysiwyg-own lockstep-link hit-feedback hud-grenade-row \
 	buy-chain bigdiff-no-countdown crosshair-options buy-details grenade-kinds sound-occlusion observer-audio server-settings movement-lab slopes-lab map-surf_scope_creep harbor-swim harbor-boat harbor-deck race-pitstop net-loss renderer-webgpu renderer-webgpu-lights mover-shadows mover-shadows-webgpu lamp-shadows-contact lamp-shadows-contact-webgpu renderer-webgpu-muzzle renderer-webgpu-previews renderer-webgpu-garage pathtrace-options pathtrace-viewmodel-wall renderer-default-touch renderer-context-loss
 
-# Timing-sensitive scenarios, run again with every page's CPU 6x slower (CI job sim-throttled):
-# lockstep runs on game time only, so a slow machine must not change a result. CI takes the
-# short ones (~85 s of scenario time); the long ones (each 45-160 s at 6x: whole matches,
-# rounds, map loads) run throttled nightly (ci.yml scope full: make sim-throttled-nightly).
+# Timing-sensitive scenarios, run again with every page's CPU 6x slower (the nightly's last sim shard):
+# lockstep runs on game time only, so a slow machine must not change a result. The short ones
+# (~85 s of scenario time) and the long ones (each 45-160 s at 6x: whole matches, rounds, map
+# loads; make sim-throttled-nightly).
 SMOKE_THROTTLED = kill-feed options-controls resync-faults shoot-the-bot weapon-keys-migrated weapons stunt-loop-replays touch-fire-sounds
 SMOKE_THROTTLED_NIGHTLY = buy-menu deathcam escalator gpu-drop maps-vote match name-tags rounds
 
 # Unit tests, sim/cases at the go + js levels, golden vectors, parity (seconds).
-# The long bot/realtime tests (AI_TESTS, as scripts/coverage.sh and CI's test-ai job)
+# The long bot tests (AI_TESTS, as scripts/coverage.sh; CI runs them nightly, job game-full)
 # run on their own with a longer timeout, so a loaded machine can't time the
 # whole internal/game package out at go test's default 10 minutes.
-AI_TESTS = ^(TestAI|TestRideRealtime|TestBotRuns)
+AI_TESTS = ^(TestAI|TestRideLink|TestBotRuns)
 test-fast:
 	go vet ./... && go test -timeout 20m -skip '$(AI_TESTS)' ./... && go test -timeout 30m -run '$(AI_TESTS)' ./internal/game
 
@@ -54,7 +63,7 @@ SHARD_CAPS ?=
 sim-smoke:
 	go run ./cmd/sim $(SHOTS) -j $(J) -net-codec $(NET_CODEC) $(if $(TIMINGS),-timings-cache $(TIMINGS)) $(if $(SHARD),-shard $(SHARD)) $(if $(SHARD_CAPS),-shard-caps $(SHARD_CAPS)) $(SMOKE)
 
-# The smoke list, for CI's ci job (every scenario in exactly one shard: -timings-merge -expect).
+# The smoke list (scripts and local runs).
 smoke-list:
 	@echo $(SMOKE)
 
@@ -63,10 +72,10 @@ PERF = $(sort $(basename $(notdir $(wildcard sim/scenarios/perf-*.json sim/scena
 perf-list:
 	@echo $(PERF)
 
-# The gate's delta-codec check (CI's sim jobs run the smoke set on json, then their quarter of this
+# The nightly's delta-codec check (each sim shard runs every scenario on json, then its part of this
 # on delta, -out out/delta): one scenario of each kind of state the snapshots carry (net faults,
 # prediction, grenades, frames and movers, boats, cars, rounds and the Big Diff, items, spawns,
-# tickets). The cases run on delta in CI; the nightly runs every scenario on both codecs.
+# tickets). The cases e2e run on both codecs nightly; the gate's sanity set on delta (the default).
 SMOKE_DELTA = resync-faults prediction grenades mvp1-frames harbor-boat race-pitstop bigdiff-no-countdown \
 	gpu-drop spawn-overview net-loss tickets-hud
 

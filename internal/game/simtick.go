@@ -897,7 +897,7 @@ func (s *Server) teleport(p *Player, pos Vec3, yaw float64, crouch bool, seq int
 // a ship carries its riders across them. Skipping them jumped the command
 // clock (each command runs at its own time on the movers' clock) and a
 // cabin climbing at 60-80 m/s left its rider metres below the floor:
-// MVP-1 threw players out on a prod server (TestRideRealtime). Off movers
+// MVP-1 threw players out on a prod server (TestRideLink). Off movers
 // nothing moves in the gap: skipped as ever (the client corrects itself).
 // Callers hold s.mu.
 func (s *Server) coast(w *sim.World, p *Player, seq, n int) {

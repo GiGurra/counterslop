@@ -24,7 +24,8 @@ type rideLink struct {
 // backlog trimmed, a queue overflowing, commands lost past the resend
 // window) jumped the rider's command clock, the cabin climbed metres in that
 // one step (60-80 m/s) and the body, not carried across the jump, fell.
-func TestRideRealtime(t *testing.T) {
+// Game time only: "link" is a prod-like client link (fake lag, loss, the real command budget), not the wall clock.
+func TestRideLink(t *testing.T) {
 	links := map[string]rideLink{
 		"steady":     {rate: 1},
 		"60fps":      {rate: 1, arrive: func(tick int) int { return tick / 5 * 5 / 3 * 3 }},

@@ -252,7 +252,7 @@ clock: the next command runs that much later. A rider near a mover is
 stepped through them first with no input (`coast`, `internal/game/simtick.go`),
 so the ship carries it across. Without that, MVP-1's climb (60-80 m/s) left a
 rider metres under its floor after one skipped tenth of a second: players
-were thrown out of the rocket on the test server (`TestRideRealtime`, the
+were thrown out of the rocket on the test server (`TestRideLink`, the
 realtime scenario `mvp1-ride-realtime`).
 
 ### What a ship carries (`GravZone.Mover`, `Launcher.Mover`, 1-based)

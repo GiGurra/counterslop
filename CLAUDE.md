@@ -124,11 +124,15 @@ or at build time by a generator script checked into this repo.
   environment follows main's newest green commit and prod is deployed by hand by its operator;
   agents never deploy prod. Hosting details (URLs, ports, deploy commands) are not part of this
   repo: they come with the operator's agent setup, not CLAUDE.md.
-- CI (`.github/workflows/ci.yml`, workflow `ci`: 12 jobs: `test` (every package), `test-ai` (2: the long bot tests and internal/game's slowest), `cases` (3 shards, delta codec), `sim` (5 shards, json codec + a small delta list; the fifth smaller, with the throttled set and the behaviour diff), and a final job `ci` that
-  needs them all and checks internal/game's coverage floor and the action registry over every shard) is the deploy gate. Keep it about 12 jobs and under 5 min: deploy only commits whose `ci` check run is green.
-  If main goes red, fixing it comes first. The nightly (`nightly.yml`) calls the same workflow with
-  `scope: full` (every scenario with screenshots + golden diff, the long throttled set); add a
-  check to ci.yml, not to the nightly.
+- CI (`.github/workflows/ci.yml`, workflow `ci`) is the deploy gate: 4 jobs: `go` (vet, govulncheck, every
+  package's tests but internal/game's: JS unit tests, parity, the generated-JS check, coverage floors), `game`
+  (internal/game without the long bot tests: every sim/case through server and predictor, no browser; floor
+  `internal/game:gate`), `browser` (`make sim-sanity`: a handful of headless-Chrome scenarios, and the behaviour
+  diff) and `ci` (every job passed). Keep it at 3-5 jobs and under 3 min wall: correctness in Go and JS, a browser
+  only for sanity. Deploy only commits whose `ci` check run is green. If main goes red, fixing it comes first.
+  The nightly (`nightly.yml`) calls the same workflow with `scope: full`: every scenario with screenshots +
+  golden diff, the throttled sets, the lockstep cases e2e on both codecs with the action registry check, and the
+  long bot tests against internal/game's full floor. A red nightly is main red too: fix it first.
 - Releases are automatic: every green `ci` run on a push to main triggers `.github/workflows/release.yml`
   (`workflow_run`), which tags that commit with the next patch version (latest `v*` + 1), builds
   linux/darwin amd64/arm64 binaries, makes a GitHub release and updates the Homebrew formula in
@@ -265,7 +269,7 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
 - `make test-fast` (seconds) before every push; `make test` for what CI runs.
 - **Every bug fix lands with a test that failed before the fix.** Every feature lands with unit
   tests, plus a scenario assertion or sim/case if it is user-visible. A new command, bind or cvar
-  needs a sim/case that exercises it (the CI action-registry check enforces this).
+  needs a sim/case that exercises it (the action-registry check in the nightly enforces this).
   A player-facing option (every renderer/video cvar included) also gets its control in the right tab of
   the Options menu (web/ui/hud.js; tabs and the section -> tab table in web/ui/optiontabs.js), checked by a
   `uiField` step in a scenario (it opens the field's tab first): never a console-only setting.
@@ -305,7 +309,7 @@ moved") before pushing. CI posts the same report against the previous commit.
   one has no passing case exercising it (coverage comes from the cases' inputs). A new
   action, command or cvar needs a case (or an entry with a reason in `sim/registry-exempt.json`);
   a case covers a cvar by setting it with `exec` (and restores it at the end).
-  The matrix is in the CI job summary.
+  The matrix is in the nightly's job summary.
 - Weapon rules also have shared golden vectors (`internal/game/testdata/weapons_golden.json`,
   `UPDATE=1 go test ./internal/game -run TestWeaponGolden` regenerates them on purpose).
 

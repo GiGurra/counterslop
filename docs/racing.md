@@ -192,7 +192,7 @@ on the server and in the prediction (`cmd.cars`, kept for the replays). Before, 
 client bumped into them where its newest snapshot had them (a one-way lag old) and
 the server into where they were now: every contact in a pack mispredicted, the
 driver's car was pulled back each snapshot (5-30 cm, a snap over 0.5 m), which the
-operator saw as the car jumping back now and then (TestCarPredictionRealtime: a race
+operator saw as the car jumping back now and then (TestCarPredictionLink: a race
 with four bots on rc_infinite_loop, 52-108 corrections up to 3 m before, none after).
 A contact only moves the car that steps: two drivers meeting each push themselves off
 the other's drawn (past) pose, never the other car, so there is no double push; they

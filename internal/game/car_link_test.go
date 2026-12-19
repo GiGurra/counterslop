@@ -58,7 +58,7 @@ func (cl *carClient) reconcile(w *sim.World, ack int, ce *carExact) float64 {
 // where they were now (carDiscsAt: the cars as the driver drew them).
 // Commands the server skips (a client clock over 3% fast, the backlog
 // trimmed; commands lost for good) are corrections by design and not here.
-func TestCarPredictionRealtime(t *testing.T) {
+func TestCarPredictionLink(t *testing.T) {
 	links := map[string]rideLink{
 		"steady":     {rate: 1},
 		"60fps":      {rate: 1, arrive: func(tick int) int { return tick / 5 * 5 / 3 * 3 }},

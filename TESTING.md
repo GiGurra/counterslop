@@ -5,35 +5,41 @@
 | `make test-fast` | `go vet` + `go test ./...`: Go unit tests, JS unit tests (`web/**/*.test.mjs`, run from Go), sim/cases at the go and js levels, server↔client trace agreement, weapon golden vectors, physics parity | ~10 s |
 | `make coverage` | the coverage ratchet: Go per package and JS lines vs `coverage-floors.txt` (raise a floor when you raise coverage, never lower one) | ~15 s |
 | `make cases` | sim/cases end to end in lockstep (real server + headless Chrome, real input) + the action registry check | ~25 s |
-| `make sim-smoke` | the CI subset of sim scenarios (assertions; `SHOTS=` for the screenshots too), 4 at a time (`J=4`), on the json codec (`NET_CODEC=delta` for the other; CI runs both) | ~2–3 min |
-| `make test` | all of the above (what CI runs) | |
+| `make sim-sanity` | the CI gate's browser sanity scenarios (`SANITY`) | ~30 s |
+| `make sim-smoke` | a wider set of sim scenarios (assertions; `SHOTS=` for the screenshots too), 4 at a time (`J=4`), on the delta codec (`NET_CODEC=json` for the other) | ~10 min |
+| `make test` | all of the above (more than the CI gate runs; the nightly runs every scenario) | |
 | `make netbw` | snapshot bandwidth per client, json vs delta codec, on scripted bot matches (race, cq_moonshot 8v8, de_slop 5v5), delta bytes by field (`docs/replication.md`) | ~1 min |
 | `make simdiff` | what your change does to gameplay, per case and tick, vs HEAD~1 (`BASE=main make simdiff`) | ~10 s |
 | `make snapshots` | every scenario, contact sheet at `out/snapshots/index.html` | minutes |
 
-CI (`.github/workflows/ci.yml`, gate check `ci`, 12 jobs) runs on every push: test (every package's unit tests once, with
-coverage), test-ai (internal/game's long bot and realtime tests, `^(TestAI|TestRideRealtime|TestBotRuns)`, and its slowest other
-tests, `$slowA`/`$slowB` in scripts/coverage.sh, which test skips, in two halves `AI_SHARD` a and b: in one run with the rest the
-package passed go test's 10 minute timeout), cases (lockstep e2e on the delta codec in three shards, `-cases -shard i/n` balanced
-by `sim/case-timings.json`, each writing its part with `-case-results`), sim (the smoke scenarios on the json codec in five
-shards, the fifth with 0.3 of a share (`-shard-caps`) plus the short throttled set and the behaviour diff, `-no-shots`, balanced by the latest main run's measured times over `sim/timings.json` (the ci job merges and caches them: `-timings-merge`; each shard reads them with `-timings-cache` and logs its split), WebGPU/ray-traced ones weighed 4.3x, then each shard's part of
-`SMOKE_DELTA` on delta) and ci (the gate: every job passed, internal/game's coverage floor over test's and test-ai's profiles, `COVERAGE_PART=merge`,
-and the action registry over every cases part, `-cases-merge`; locally `make coverage` runs everything at once). The
-nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
-`gh workflow run ci.yml -f scope=full`), in under 10 min and the gate's 12 jobs (tk_45809c54): no test or
-test-ai (the gate ran them on that commit), every case on both codecs (3 jobs, delta then json), every scenario
-once on the json codec except the gate's smoke set, which every commit runs, and the perf benches (`-except`; sim,
-in eight shards balanced by the last nightly's measured times, a realtime, heavy or WebGPU scenario weighed 3.7x
-as it runs alone: `-serial-weight`, `-gpu-weight`), a profile call's short profile (`-perf-frames 2`: every call
-and expectation, 2 drawn frames a call, a car-weapon storm 28, a flashBench rep one lit frame),
-the long timing-sensitive scenarios at 6x CPU in the eighth shard (`make sim-throttled-nightly`: 45-160 s
-each throttled, too slow for the gate), plus a golden-image diff against the previous
+CI (`.github/workflows/ci.yml`, gate check `ci`) runs on every push as the deploy gate: 4 jobs in under 3 min
+(tk_8338c680), about correctness, with little Chrome. go: gofmt, vet, govulncheck and every package's tests but
+internal/game's, once with coverage (the JS unit tests, the Go<->JS parity tests and the generated-JS check
+included; `COVERAGE_PART=core`), and the balance table. game: internal/game without its long bot tests
+(`^(TestAI|TestRideLink|TestBotRuns)`), so every sim/case through the server and the client predictor and their
+agreement (`TestCases`, `TestCasesAgree`, `TestCasesDelta`: no browser), against the gate floor
+`internal/game:gate` (`COVERAGE_PART=game`; the bots cover the rest of the full floor). browser: the sanity
+scenarios (`make sim-sanity`: the page loads, join and play, prediction, a reload, WebGL drawing, WebGPU, a phone)
+and the behaviour diff (simdiff vs the previous commit, in the summary). ci: every job passed. Locally
+`make coverage` runs every test against every floor.
+
+The nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
+`gh workflow run ci.yml -f scope=full`): every browser test the gate leaves out. game-full: every internal/game
+test, the long bot tests too, against the full floor (`COVERAGE_PART=gamefull`). cases: the lockstep e2e on both
+codecs (3 jobs, delta then json, `-cases -shard i/n` balanced by `sim/case-timings.json`, each writing its part
+with `-case-results`), and the ci job checks the **action registry** over every part (`-cases-merge`): a new
+command, bind or cvar without a case fails the nightly, not the push. sim: every scenario but the perf benches
+(`-except`) once on the json codec, in eight shards balanced by the last nightly's measured times, a realtime,
+heavy or WebGPU scenario weighed 3.7x as it runs alone (`-serial-weight`, `-gpu-weight`), a profile call's short
+profile (`-perf-frames 2`: every call and expectation, 2 drawn frames a call, a car-weapon storm 28, a flashBench
+rep one lit frame), each shard's part of `SMOKE_DELTA` on delta, the timing-sensitive scenarios at 6x CPU in the
+eighth shard (`make sim-throttled sim-throttled-nightly`), plus a golden-image diff against the previous
 nightly's snapshots. That diff is advisory and goes in the summary. Screenshots cost: under SwiftShader on a
 4-core runner a frame of a map is 1-5 s, so the nightly draws its pages at half the pixels (`-pixel-scale 0.5`;
 lum checks too: their means move by thousandths), WebGPU and the ray tracer at a quarter (`-gpu-pixel-scale 0.25`;
 overlay-shadows-pathtrace at a half: its decals are a few pixels at a quarter), and takes PNGs only of the
 scenarios about looks (`-shots visual`: a lum check, a draw step, a renderer of its own, or listed in
-`sim/nightly-shots.json`); the rest write the JSON state alone, as the gate does. A shot at another size than its
+`sim/nightly-shots.json`); the rest write the JSON state alone. A shot at another size than its
 golden image is a baseline reset, not a diff. The ray tracer's scenarios that check the same scene and asserts as
 a WebGPU one are left out of the nightly (`sim/nightly-skip.json`, `-skip`, a reason each); run them by name.
 
@@ -87,7 +93,7 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
    game time when a helper waits for the server (testapi's gate: one tick per request, so
    `waitState` takes exactly the ticks its state needs). The page's clocks and timers run on game
    time too (`cmd/sim/vclock.js`, injected into lockstep pages only). Nothing reads the wall clock,
-   so a run plays the same on a loaded machine: `-cpu-throttle 6` (CI job `sim-throttled`) checks
+   so a run plays the same on a loaded machine: `-cpu-throttle 6` (the nightly's last sim shard) checks
    that. Gameplay code on the server reads `s.clock()`, never `time.Now()` (`TestGameClockOnly`);
    helpers wait on state, never on a fixed time. Every tick's snapshot reaches the pages 10 ms
    after the last on their clocks (calls, waits and frames alike), so a page sees a clean link
@@ -95,7 +101,7 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
    (`__cs.live`, the probes) run on the virtual clock too, so lag compensation, what-you-see
    checks and bad-link probes are lockstep. Only scenarios about wall time itself set
    `"realtime": true`: frame pacing and the loop (pacing, frame-pacing, latency-knobs), audio
-   (audio-resume) and render cost (perf-*). They run nightly, not in the CI gate. A failed step writes
+   (audio-resume) and render cost (perf-*). They are not in the CI gate. A failed step writes
    `fail-<client>.png/.json`, the server's view (`-server.json`) and the last shot (`-testctl.json`).
    Precise gameplay rules still belong in sim/cases.
    **The browser's own behaviour** (copy, paste, text selection, the context menu) needs trusted
@@ -128,7 +134,7 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
 - **A bug fix lands with a test that fails without the fix.** Prefer a sim/case (it pins both sims
   and the e2e path at once); otherwise a unit test.
 - **A feature lands with unit tests**, plus a scenario assertion or case if it is user-visible.
-- A new command, bind or cvar needs a sim/case exercising it (CI enforces this).
+- A new command, bind or cvar needs a sim/case exercising it (the nightly's action registry check enforces this).
 - After a gameplay change run `make simdiff` and check that it shows only the intended effect.
 - **A Go test that runs node gets it from `nodetest.Node(t)`** (internal/nodetest): it opens every
   .js/.mjs and the JSON under web/ and sim/cases/ first, so go test's cache sees the JS node will

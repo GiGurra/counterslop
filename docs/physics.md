@@ -697,7 +697,7 @@ everyone's (`TestCommandClockBackInStepNearMovers`: 3000 ticks off after 30 s
 hidden, 0 now; `TestClockJump`).
 
 Tests:
-- `TestRideRealtime` (`internal/game/ride_realtime_test.go`): a rider through
+- `TestRideLink` (`internal/game/ride_link_test.go`): a rider through
   a whole flight on lab_moon and cq_moonshot, standing and walking, under
   eight link patterns, on a server with the real command budget;
 - the realtime scenario `mvp1-ride-realtime` (nightly): a browser at real
