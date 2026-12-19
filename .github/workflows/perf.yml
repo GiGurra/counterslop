@@ -1,26 +1,23 @@
-# Perf: the render and prediction benches (Makefile PERF: sim/scenarios/perf-*
-# and *-perf) and every realtime scenario (wall time is their subject: frame
-# pacing, audio, the server's real command budget; the gate and the nightly
-# run on game time only, tk_8338c680), by hand from the Actions tab
-# (workflow_dispatch). They left the
-# nightly (tk_45809c54): their asserts are structural (counts, labels, maps,
-# frames), so the nightly lost no check it needs, and on a CI runner they time
-# SwiftShader, not a GPU (one frame of a map is 1-5 s): numbers worth reading
-# come from a run with -gpu hw on a machine with a GPU (TESTING.md). Here they
-# run as written (every frame, real time) in 12 parallel shards, each under
-# cmd/sim -wall's 10 min cap (TESTING.md: a run aims at 2-3 min, 10 the cap; the
-# whole set as one job was ~1-2 h). The split is balanced on the last perf run's
-# measured times (the timings job caches them). Each shard's profile.md files go
-# in its artifact.
+# Perf, by hand from the Actions tab (workflow_dispatch). Numbers worth reading come from a
+# machine with a GPU: cmd/sim -gpu hw (TESTING.md: here under the caps, or the Mac). A CI
+# runner draws with SwiftShader on 4 vCPUs, so the benches and profiles (perf-*, *-perf) take
+# 250-600 s each there, and most never finish under cmd/sim -wall's 10 min (runs 50479944313,
+# 50481196234: even at 30 frames a profile). So the default here is the realtime set that means
+# something on a runner and stays well under 3 min a scenario: the server's real command budget
+# under lag (mvp1-*), lamp bakes through a map change and a slow GPU's fence, audio restarts. Two
+# shards, ~4-5 min each (realtime scenarios run one at a time). Left out: the frame-pacing and
+# latency scenarios (a runner's pacing isn't ours to judge) and the GPU timings. Any other list
+# is passed by name (`scenarios`). The timings job keeps each scenario's measured seconds for
+# the next split.
 name: perf
 
 on:
   workflow_dispatch:
     inputs:
       scenarios:
-        description: "scenarios to run (space-separated); empty: every perf bench and realtime scenario (make perf-list)"
+        description: "scenarios to run (space-separated); the default: the realtime set that fits a runner (make perf-list lists every perf scenario)"
         type: string
-        default: ""
+        default: "audio-resume lamp-shadows-fenced-webgpu lamp-shadows-mapchange lamp-shadows-mapchange-webgpu mvp1-frames-realtime mvp1-jump-realtime mvp1-ride-realtime"
       frames:
         description: "draw at most this many frames per bench/profile call (cmd/sim -perf-frames; 0: as written)"
         type: string
@@ -37,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]
+        shard: ["1/2", "2/2"]
     name: perf (${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +53,7 @@ jobs:
           SCENARIOS: ${{ inputs.scenarios }}
           FRAMES: ${{ inputs.frames }}
         run: |
-          list="${SCENARIOS:-$(make -s perf-list)}"
+          list="$SCENARIOS"
           cache=; [ -f sim-timings-perf.json ] && cache="-timings-cache sim-timings-perf.json"
           echo "perf: $list (frames: $FRAMES)"
           go run ./cmd/sim -shard ${{ matrix.shard }} $cache -net-codec json -perf-frames "$FRAMES" -out out/perf $list

@@ -73,7 +73,11 @@ every verification run is short and polite:
   exception: say why (an agent: to its lead) before starting it, run it in parallel shards under the cap,
   and keep it rare. If full runs become routine, the suite gets split, not the cap raised.
 - **The nightly is exempt from the 2-3 min target** (the operator's call): its jobs run up to ~8 min each, still
-  under the 10 min cap. perf.yml (by hand) runs in 12 shards, each under the cap.
+  under the 10 min cap.
+- **Real perf runs happen on a GPU**: `cmd/sim -gpu hw` here (under the caps above) or on the Mac. A CI
+  runner draws with SwiftShader on 4 vCPUs: a bench or profile scenario takes 250-600 s there and
+  most pass the 10 min cap even at `-perf-frames 30`. perf.yml (by hand) runs only the realtime set that
+  means something on a runner (mvp1-*, lamp bakes, audio restarts) in 2 shards; any other list by name.
 - `cmd/sim -wall` (default 10m) enforces the cap: past it every browser is closed and the run fails
   (exit 124). Wrap other runs yourself: `timeout 600`.
 - Locally, start every sim/browser run (background ones included) under `nice -n 19` and
