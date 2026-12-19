@@ -1,11 +1,48 @@
 # counterslop
 
-A browser parody of a certain tactical shooter. Everything you see is shaders and
-flat colours on boxes (no textures), everything you hear is synthesized with WebAudio
-(no sound files), and the guns are toys.
+A browser parody of a certain tactical shooter: Vibe Coders against Artisans, a bomb called
+The Big Diff, and guns named after developer habits. It runs in a browser tab, on phones too, served by one Go binary.
+Nothing in it is drawn or recorded by hand: every surface is a shader on boxes, every sound
+is synthesized.
 
-One Go binary serves the client (embedded `web/`, no JS build: Preact + htm via an
-import map) and a websocket game server at `/ws`.
+![A live round on de_slop](docs/screenshots/firefight.jpg)
+
+## What's in it
+
+- **Game modes:**
+  - bomb defuse (the `de_` maps: plant The Big Diff at site A or B, or defuse it);
+  - races and stunt racing in cars (`rc_`) and a parkour race on foot (`pk_happy_path`);
+  - surf (`surf_scope_creep`);
+  - Star Slop, Earth against the Moon in a tickets (conquest) mode: Earth boards rockets,
+    launches and storms the Moon's fortress (`cq_moonshot`);
+  - GPU Drop, where scalpers try to carry graphics cards out of a store (`gs_`);
+  - a grenades-only map (`he_merge_hell`).
+- **22 maps**, a map vote at the end of a match, and a Maps screen with previews drawn in the
+  browser.
+- **Bots** that buy, walk to the sites and fight (`bot_quota`, `bot_difficulty`), and drive the
+  races.
+- **Procedural everything:** no textures, models or sound files. Materials are GLSL, models are
+  boxes built in code, sounds and the announcer's voice are synthesized with WebAudio.
+- **Renderers:**
+  - WebGPU, the default;
+  - WebGL 2, the fallback;
+  - an experimental ray tracer (`r_renderer pathtrace`).
+- **Phones and tablets:** touch controls, gyro aiming, and an installable app.
+- **Maps as files:** custom maps load from a directory and reload when the files change. A live
+  map editor lets admins build a map together in a running match.
+- **Replays:** a server can record every round to watch again.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![The buy menu](docs/screenshots/buy-menu.jpg) the buy menu | ![Surfing on surf_scope_creep](docs/screenshots/surf.jpg) surf_scope_creep, mid-slide |
+| ![The grid on rc_infinite_loop](docs/screenshots/stunt-race.jpg) a race start on rc_infinite_loop | ![Earth over the Moon on cq_moonshot](docs/screenshots/star-slop.jpg) Star Slop on cq_moonshot |
+| ![GPU Drop on gs_kiosk](docs/screenshots/gpu-drop.jpg) GPU Drop: a dropped GPU and its beacon | ![Lamp shadows on de_rackmount](docs/screenshots/lamps.jpg) lamp shadows on de_rackmount |
+| ![The touch layout on a phone](docs/screenshots/phone.jpg) on a phone | |
+
+The screenshots are generated: `make readme-shots` plays scripted scenes (`sim/scenarios/readme-shots*.json`)
+in headless Chrome on this machine's GPU and writes them to `docs/screenshots/`.
 
 ## Install
 
@@ -18,14 +55,64 @@ Prebuilt binaries (linux/darwin, amd64/arm64) are on the
 [releases page](https://github.com/GiGurra/counterslop/releases). With Go:
 `go install github.com/gigurra/counterslop@latest`.
 
+## Try it
+
+**A server with bots.** Start it, open the page, and in the console (the key under Esc: `` ` ``):
+
+```sh
+counterslop --addr :8080
+```
+
+```
+bot_quota 8          // playing bots fill both teams up to 8 players (you replace one)
+bot_difficulty 2     // 0-3
+changelevel de_legacy
+```
+
+`counterslop --bots 4` starts with target-practice bots instead. `counterslop --help` lists every
+flag with its environment variable (`--addr` is `COUNTERSLOP_ADDR`, and so on).
+
+**A few console commands.** `help` lists them all; `rcon help` lists the server's.
+
+```
+changelevel rc_infinite_loop   // another map (or pick one on the Maps screen)
+mp_roundtime 60                // round length in seconds; mp_freezetime, mp_warmup_end, ...
+r_renderer webgl               // webgpu | webgl | pathtrace, switched live
+cl_showprof 1                  // the frame profiler
+vote 2                         // the end-of-match map vote (also F1-F3)
+```
+
+**A custom map.** Export a built-in map as JSON, edit it, and let the server pick it up:
+
+```sh
+mkdir maps
+counterslop map export de_slop --as de_mine --out ./maps
+counterslop map check ./maps/de_mine.json      # what the server would say about it
+counterslop --maps-dir ./maps                  # loads every <name>.json; edits reload live
+```
+
+Then `changelevel de_mine`. To build one in the game instead, use `map_edit new de_mine`, then
+`map_playtest`, then `map_save` (`docs/map-editor.md`). The format is in `docs/custom-maps.md`.
+
+**A LAN party.** Run it on one machine, and everyone opens `http://<that machine's LAN address>:8080`:
+
+```sh
+COUNTERSLOP_ADMIN_PASSWORD=pick-one counterslop --addr :8080 --replays
+```
+
+- Players who know the password type `admin_login <password>` to change maps and settings.
+  Without a password, everyone is an admin.
+- `--replays` records every round under `./replays`; `/replays` on the server lists them for
+  download.
+- Over plain http on a LAN address, browsers withhold WebGPU, so the game draws with WebGL 2
+  and says why. Use HTTPS (any reverse proxy, see Deploy) for WebGPU, and to install the app
+  on phones.
+
 ## Run from source
 
 ```sh
 go run . --addr 127.0.0.1:8080             # embedded client
 go run . --addr 127.0.0.1:8080 --dev web   # serve web/ from disk for live edits
-go run . --help                            # every flag and its env var (two dashes: --addr, --bots, ...)
-go run . --maps-dir ./maps                  # custom maps from <name>.json files, hot-reloaded (docs/custom-maps.md)
-go run . map export de_slop --as de_mine --out ./maps   # a built-in map as a file to edit; `map check` validates one
 go build -ldflags "-X main.version=$(git rev-parse --short HEAD)" -o counterslop .
 ```
 
@@ -33,56 +120,44 @@ Endpoints: `/` client, `/ws` game socket, `/map.json`, `/healthz`, `/version`.
 
 ## Controls
 
-WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload · Tab scores · Esc pause · F11 fullscreen
+WASD move · Shift sneak (silent) · Space jump · Mouse aim/shoot · R reload · B buy · Tab scores · `` ` `` console · Esc pause · F11 fullscreen
 
-On a phone or a tablet (landscape) the touch controls come up by themselves: a stick where your
-left thumb lands (a light push sneaks), drag on the right to look, FIRE (hold and drag to spray),
-JUMP, DUCK, SCOPE, R, USE (plant, defuse; with nothing to use, the Gravity Override's hook where you wear it: hold and drag to steer), the weapon strip, the buy badge to buy, ☰ for the menu.
-Options → Controls → Touch: on/off, look speed, gyro aiming (turn the phone to aim).
-Install it as an app: Chrome's menu → Add to Home screen → Install (Android; Safari: Share → Add to
-Home Screen). It then opens fullscreen in its own window, in landscape.
+On a phone or tablet in landscape, the touch controls come up by themselves:
+- a stick where your left thumb lands (a light push sneaks), and drag on the right to look;
+- FIRE (hold and drag to spray), JUMP, DUCK, SCOPE, R and USE;
+- the weapon strip, the buy badge, and ☰ for the menu.
+
+Options → Controls → Touch sets them on or off, the look speed, and gyro aiming (turn the
+phone to aim).
+
+To install it as an app: Chrome's menu → Add to Home screen → Install (on iPhone, Safari: Share →
+Add to Home Screen). On Android it then opens fullscreen in landscape.
 
 ## Graphics
 
-WebGPU is the renderer: the game picks it by itself wherever the browser gives it a GPU
-adapter and device. Where it can't (no WebGPU in the browser, no adapter), the game runs
-WebGL 2, the legacy renderer, and says why in the console and under Options → Renderer.
-Options → Renderer (or `r_renderer webgpu|webgl|pathtrace` in the console) switches live,
-without leaving the match; a choice you made is kept. The ray tracer (`pathtrace`, on
-WebGPU) is experimental. Details: `docs/webgpu.md`.
-
-Release note: WebGPU is now the default renderer on every device (before: WebGL, with
-WebGPU opt-in and experimental); WebGL stays selectable as "WebGL 2 (legacy)", for browsers
-without WebGPU.
-
-## Layout
-
-- `internal/game` – the authoritative game server: 100 Hz sim ticks; clients send their input
-  commands at 100 Hz (each packet repeats the unacknowledged ones) and get a snapshot every
-  3rd tick (~33 Hz). Rounds, economy, bots, grenades, GPU Drop.
-- `internal/sim` – movement and collision, written once in Go; the client runs the same code
-  translated to JS (`cmd/gojs`) to predict its own player.
-- `internal/content` – maps built from prefabs, sent to the client as data.
-- `web/engine` – the renderers: WebGPU (the default: `docs/webgpu.md`), WebGL 2 (legacy, the
-  fallback) and an experimental ray tracer on WebGPU behind `r_renderer pathtrace` (`docs/raytrace.md`), input, audio, the socket and remote-player interpolation.
-- `web/game` – client glue: prediction and reconciliation, weapons, HUD wiring.
-- `web/ui` – Preact HUD, menus and console. `web/gen`, `web/assets` – procedural shaders,
-  models, synthesized sounds and voice.
-
-Contributor notes: `CLAUDE.md` (architecture, rules), `TESTING.md`, `docs/`.
+The game uses WebGPU wherever the browser offers it, and WebGL 2 otherwise; Options → Renderer
+says which and why. `r_renderer webgpu|webgl|pathtrace` switches live, without leaving the
+match. The ray tracer (`pathtrace`) is experimental. Details: `docs/webgpu.md`,
+`docs/raytrace.md`.
 
 ## Deploy
 
-Run the binary (a release, or `go build`) behind any HTTPS reverse proxy that passes
-websockets through, and keep the `Host` header: the game socket only accepts its own origin.
+Run the binary behind any HTTPS reverse proxy that passes websockets through, and keep the
+`Host` header: the game socket only accepts its own origin.
 
 ```sh
 COUNTERSLOP_ADMIN_PASSWORD=... counterslop --addr 127.0.0.1:8080
 ```
 
-- No admin password (neither `--admin-password-file` nor `$COUNTERSLOP_ADMIN_PASSWORD`) means
-  every player is an admin.
-- `curl /version` shows what a server runs; `/healthz` is the health check.
-- Deploy only commits whose `ci` check is green; every green push to `main` is also released
-  (tag, binaries, Homebrew).
+- Without an admin password (`--admin-password-file` or `$COUNTERSLOP_ADMIN_PASSWORD`), every
+  player is an admin.
+- `/version` shows what a server runs; `/healthz` is the health check.
 - Never pass `--test` to a public server: it turns off the speed checks.
+
+## How it's built
+
+One Go binary: an authoritative game server (100 Hz ticks) and the embedded client (`web/`,
+Preact + htm, no JS build step). Movement and the weapon rules are written once in Go, and the
+client runs the same code translated to JS to predict its own player. Maps are Go, sent to the
+client as data. The architecture and the house rules are in `CLAUDE.md`. Tests are in
+`TESTING.md`, design notes in `docs/`.

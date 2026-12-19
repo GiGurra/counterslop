@@ -1,0 +1,107 @@
+{
+ "description": "The README's phone shot (make readme-shots): the touch layout at a phone's size, walking with the left stick.",
+ "touch": true,
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "steps": [
+  {
+   "viewport": [
+    844,
+    390
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "wait": 300
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.on": true,
+     "touch.layer": true
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "yaw": 0,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "touch": [
+    {
+     "id": 1,
+     "at": [
+      150,
+      280
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "touch": [
+    {
+     "id": 1,
+     "at": [
+      150,
+      180
+     ]
+    }
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "touch.stick": true
+    }
+   ]
+  },
+  {
+   "snapshot": "phone",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

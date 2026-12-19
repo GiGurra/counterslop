@@ -1,0 +1,114 @@
+{
+ "description": "The README's race shot (make readme-shots): rc_infinite_loop with a full grid, alice and 7 bots in 8 cars at the start line in the countdown, seen from alice's car with the HUD (START YOUR LINTERS!).",
+ "clients": [
+  "alice"
+ ],
+ "renderer": "webgpu",
+ "callTimeout": 120,
+ "callTimeoutReason": "mapReady on the stunt track's road mesh",
+ "steps": [
+  {
+   "viewport": [
+    1280,
+    720
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel rc_infinite_loop"
+   ]
+  },
+  {
+   "wait": 1500
+  },
+  {
+   "client": "alice",
+   "call": "mapReady",
+   "args": [
+    120000
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "wait": 800
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_warmup_time 0; mp_freezetime 20; mp_round_restart_delay 30; mp_respawn 0; bot_difficulty 3; bot_add_artisan; bot_add_vibe; bot_add_artisan; bot_add_vibe; bot_add_artisan; bot_add_vibe; bot_add_artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    },
+    60000
+   ]
+  },
+  {
+   "wait": 2500
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.race.7.car": [
+      ">",
+      0
+     ],
+     "me.car": [
+      ">",
+      0
+     ]
+    },
+    30000
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "round.ph": "freeze"
+    }
+   ]
+  },
+  {
+   "snapshot": "stunt-race",
+   "clients": [
+    "alice"
+   ]
+  }
+ ]
+}

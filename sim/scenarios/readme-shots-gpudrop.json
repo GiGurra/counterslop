@@ -1,0 +1,366 @@
+{
+ "description": "The README's GPU Drop shot (make readme-shots): gs_kiosk, the store's staff (bob) over a dropped GPU and its beacon while a scalper carries another (gpu-drop's flow, up to its dropped-beacon shot).",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "renderer": "webgpu",
+ "steps": [
+  {
+   "viewport": [
+    1280,
+    720
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel gs_kiosk"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "mp_freezetime 0; mp_warmup_time 0; mp_roundtime 600; mp_round_restart_delay 30; mp_respawn 0"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.ph": "live"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "gs_kiosk",
+     "hud.gpu.secured": 0,
+     "hud.gpu.toWin": 2,
+     "hud.gpu.stock": 4,
+     "hud.gpu.loose": 0,
+     "hud.gpuText": "0/2 secured4 in stock"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      17.2,
+      0,
+      -1.2
+     ],
+     "yaw": -2.1,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      2,
+      0,
+      7
+     ],
+     "yaw": -1.2,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.hint": ""
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      19.45,
+      0,
+      -3
+     ],
+     "yaw": -1.5708,
+     "pitch": -0.35
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.hint": "Hold E to grab the RTX 9090"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyE"
+    ]
+   ]
+  },
+  {
+   "step": 30
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.workText": "Grabbing the RTX 9090\u2026"
+    }
+   ]
+  },
+  {
+   "step": 40
+  },
+  {
+   "wait": 200
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.gpus.1.st": "carried"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.gpu.stock": 3,
+     "hud.gpu.loose": 1,
+     "hud.hint": [
+      "has",
+      "get it to an exit"
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      6,
+      0,
+      2
+     ],
+     "yaw": 2.6,
+     "pitch": -0.2
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -2,
+      0,
+      8
+     ],
+     "yaw": -2.4,
+     "pitch": 0
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    [
+     "Tab"
+    ]
+   ]
+  },
+  {
+   "step": 3
+  },
+  {
+   "client": "bob",
+   "call": "hold",
+   "args": [
+    []
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "Digit3"
+   ]
+  },
+  {
+   "step": 40
+  },
+  {
+   "client": "alice",
+   "call": "keyTap",
+   "args": [
+    "KeyG"
+   ]
+  },
+  {
+   "step": 5
+  },
+  {
+   "wait": 200
+  },
+  {
+   "client": "alice",
+   "call": "waitState",
+   "args": [
+    {
+     "round.gpus.1.st": "dropped"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      5.3,
+      0,
+      4.5
+     ],
+     "yaw": 0,
+     "pitch": -0.55
+    }
+   ]
+  },
+  {
+   "wait": 200
+  },
+  {
+   "step": 5
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "hud.hint": "Hold E to restock it"
+    }
+   ]
+  },
+  {
+   "snapshot": "gpu-drop",
+   "clients": [
+    "bob"
+   ]
+  }
+ ]
+}

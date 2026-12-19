@@ -1,4 +1,4 @@
-.PHONY: balance netbw snapshots test test-fast cases sim-sanity sim-smoke sim-smoke-delta smoke-list perf-list sim-throttled sim-throttled-nightly simdiff coverage
+.PHONY: balance netbw snapshots readme-shots test test-fast cases sim-sanity sim-smoke sim-smoke-delta smoke-list perf-list sim-throttled sim-throttled-nightly simdiff coverage
 
 # The CI gate's browser sanity check (ci.yml job browser, tk_8338c680): the page loads, join and
 # play, prediction, a reload, WebGL drawing, WebGPU, a phone (touch, the default renderer). The
@@ -104,6 +104,13 @@ netbw:
 # Hits and time to kill per weapon / armor / part / distance (from weapons.json).
 balance:
 	go run ./cmd/balance
+
+# The README's screenshots (docs/screenshots/*.jpg), on this machine's GPU (GPU=swiftshader without one).
+# Lockstep with the shader clock pinned: a rerun gives the same frames on the same GPU.
+GPU ?= hw
+readme-shots:
+	timeout 600 nice -n 19 taskset -c 0-3 go run ./cmd/sim -gpu $(GPU) -j 2 -out out/readme readme-shots readme-shots-surf readme-shots-race readme-shots-gpudrop readme-shots-phone
+	go run ./cmd/readmeshots -in out/readme -out docs/screenshots
 
 # Run every sim scenario and write out/snapshots/index.html.
 snapshots:

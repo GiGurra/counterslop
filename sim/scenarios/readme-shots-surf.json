@@ -1,0 +1,240 @@
+{
+ "description": "The README's surf shot (make readme-shots): surf_scope_creep, alice mid-slide on a ramp as bob sees her from behind and above (map-surf_scope_creep's slide).",
+ "clients": [
+  "alice",
+  "bob"
+ ],
+ "renderer": "webgpu",
+ "steps": [
+  {
+   "viewport": [
+    1280,
+    720
+   ]
+  },
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "join",
+   "args": [
+    "bob",
+    "artisan"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "changelevel surf_scope_creep"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "client": "alice",
+   "call": "team",
+   "args": [
+    "vibe"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "team",
+   "args": [
+    "artisan"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "surf_scope_creep",
+     "team": "vibe",
+     "screen": "playing"
+    }
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "expectState",
+   "args": [
+    {
+     "map": "surf_scope_creep",
+     "team": "artisan"
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "camera",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "set",
+   "args": [
+    {
+     "pos": [
+      -34,
+      12,
+      84
+     ],
+     "yaw": 0,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyW"
+    ]
+   ]
+  },
+  {
+   "step": 80
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.onGround": false,
+     "me.pos.2": [
+      "<",
+      77.6
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "hold",
+   "args": [
+    [
+     "KeyD"
+    ]
+   ]
+  },
+  {
+   "step": 90
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "me.onGround": false,
+     "me.pos.0": [
+      ">",
+      -39
+     ],
+     "me.pos.1": [
+      ">",
+      2
+     ],
+     "me.pos.2": [
+      "<",
+      70
+     ]
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectInSync"
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -44,
+      12,
+      72
+     ],
+     "yaw": -0.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "client": "*",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "cl_radar 0"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "camera",
+   "args": [
+    {
+     "eye": [
+      -44,
+      12,
+      72
+     ],
+     "yaw": -0.6,
+     "pitch": -0.25
+    }
+   ]
+  },
+  {
+   "step": 2
+  },
+  {
+   "snapshot": "surf",
+   "clients": [
+    "bob"
+   ]
+  },
+  {
+   "client": "bob",
+   "call": "exec",
+   "args": [
+    "cl_radar 1"
+   ]
+  }
+ ]
+}
