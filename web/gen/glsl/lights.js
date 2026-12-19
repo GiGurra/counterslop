@@ -68,54 +68,64 @@ ${shadowed ? `#ifdef RT_SHADOWS
 `}`;
 
 // The dynamic lights' sum; weights: each one's shadow weight instead (rtShadowWeight).
-const dynLightFn = (weights) => `${weights ? "void dynLightW" : "vec3 dynLight"}(vec3 world, vec3 n){
+// One light per call of dynOne (early returns, no continue in the loop): with the body inline
+// in the loop, ANGLE's Metal translation of the lit shaders ran every pixel of a heavy material
+// at about half speed on Apple GPUs, lights on or not, even with uDynN == 0 (the code's mere
+// presence: register allocation; tk_8293f5b9, de_legacy's GPU frame 15 -> 9.6 ms with the
+// shGrid fix). Dawn's translation was unaffected either way.
+const dynLightFn = (weights) => {
+  const one = weights ? "dynOneW" : "dynOne", none = weights ? "" : " vec3(0.0)";
+  return `${weights ? "void" : "vec3"} ${one}(int i, vec3 world, vec3 n, ivec3 c){
+  vec4 a = uDynPos[i];
+  vec3 fdir = uDynSh[i].yzw, lp = a.xyz;
+  if (a.w < 0.0) { // a line light (a beam): lit from the segment's closest point; no spread
+    lp += fdir * clamp(dot(world - lp, fdir) / max(dot(fdir, fdir), 1e-6), 0.0, 1.0);
+    fdir = vec3(0.0);
+  }
+  vec3 L = lp - world;
+  float d2 = dot(L, L), r2 = a.w*a.w;
+  if (d2 >= r2) return${none};
+  float d = sqrt(d2);
+  float ndl = dot(n, L / max(d, 1e-4));
+  if (ndl <= 0.0) return${none};
+  vec4 col = uDynCol[i];
+  if (col.w >= 0.0) { // a flood mask (r_dynflood): only the cells it reached
+    ivec3 m = c - uDynOff[i];
+    if (any(lessThan(m, ivec3(0))) || any(greaterThanEqual(m, ivec3(${MASK})))) return${none};
+    if (texelFetch(uDynMask, ivec3(int(col.w)*${MASK} + m.x, m.z, m.y), 0).r < 0.5) return${none};
+  }
+  float w = 1.0 - d2/r2, att = w*w / (1.0 + d2);
+  // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
+  if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
+${weights ? `  rtShadowWeight(rtWeight(col.rgb, ndl * att));
+}
+` : `#ifdef RT_SHADOWS
+  gRtLocU += col.rgb * (ndl * att);
+#ifdef RT_DENOISE
+  { float v = rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); gDnLoc += col.rgb * (ndl * att); att *= v; gDnLocS += col.rgb * (ndl * att); }
+#else
+  att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); // every one: a shadow ray (the shooter's own body aside)
+#endif
+#else
+#ifndef RT_OVERLAY
+  int sh = int(uDynSh[i].x);
+  if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d); // (the tracer renders no cube shadows: its overlays' come from rtOvBegin)
+#endif
+#endif
+  return col.rgb * (ndl * att);
+}
+`}${weights ? "void dynLightW" : "vec3 dynLight"}(vec3 world, vec3 n){
   vec3 sum = vec3(0.0);
   if (uDynN == 0) return${weights ? "" : " sum"};
   ivec3 c = ivec3(floor((world + n*uLGCell*0.5 - uLGOrigin)/uLGCell));
   for (int i = 0; i < ${MAX_DYN_LIGHTS}; i++) {
     if (i >= uDynN) break;
-    vec4 a = uDynPos[i];
-    vec3 fdir = uDynSh[i].yzw, lp = a.xyz;
-    if (a.w < 0.0) { // a line light (a beam): lit from the segment's closest point; no spread
-      lp += fdir * clamp(dot(world - lp, fdir) / max(dot(fdir, fdir), 1e-6), 0.0, 1.0);
-      fdir = vec3(0.0);
-    }
-    vec3 L = lp - world;
-    float d2 = dot(L, L), r2 = a.w*a.w;
-    if (d2 >= r2) continue;
-    float d = sqrt(d2);
-    float ndl = dot(n, L / max(d, 1e-4));
-    if (ndl <= 0.0) continue;
-    vec4 col = uDynCol[i];
-    if (col.w >= 0.0) { // a flood mask (r_dynflood): only the cells it reached
-      ivec3 m = c - uDynOff[i];
-      if (any(lessThan(m, ivec3(0))) || any(greaterThanEqual(m, ivec3(${MASK})))) continue;
-      if (texelFetch(uDynMask, ivec3(int(col.w)*${MASK} + m.x, m.z, m.y), 0).r < 0.5) continue;
-    }
-    float w = 1.0 - d2/r2, att = w*w / (1.0 + d2);
-    // Forward spread (game/muzzle.js flashSpread): full ahead of dir, a quarter behind.
-    if (dot(fdir, fdir) > 0.0) att *= mix(0.25, 1.0, smoothstep(-0.2, 0.8, dot(-L / max(d, 1e-4), fdir)));
-${weights ? `    rtShadowWeight(rtWeight(col.rgb, ndl * att));
-  }
+    ${weights ? `${one}(i, world, n, c);` : `sum += ${one}(i, world, n, c);`}
+  }${weights ? "" : `
+  return sum;`}
 }
-` : `#ifdef RT_SHADOWS
-    gRtLocU += col.rgb * (ndl * att);
-#ifdef RT_DENOISE
-    { float v = rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); gDnLoc += col.rgb * (ndl * att); att *= v; gDnLocS += col.rgb * (ndl * att); }
-#else
-    att *= rtShadowL(world + n*RT_EPS, L / max(d, 1e-4), d - 0.1, 2, rtWeight(col.rgb, ndl * att)); // every one: a shadow ray (the shooter's own body aside)
-#endif
-#else
-#ifndef RT_OVERLAY
-    int sh = int(uDynSh[i].x);
-    if (sh >= 0) att *= dynShadow(sh, world, n, L / max(d, 1e-4), d); // (the tracer renders no cube shadows: its overlays' come from rtOvBegin)
-#endif
-#endif
-    sum += col.rgb * (ndl * att);
-  }
-  return sum;
-}
-`}`;
+`;
+};
 // The ray tracer's shadow budget (r_pt_shadow_lights, engine/gpu/rtshadow.js shadowBudget):
 // a light's weight is its unshadowed contribution's luminance; rtShadowBudget hands every
 // shadowed light's to the tracer before the lighting runs, which then traces the N largest.

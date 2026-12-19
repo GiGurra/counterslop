@@ -166,10 +166,16 @@ float shDisc(vec2 uv, float L, float z, int r, vec2 sz){
   }
   return sum / float(n);
 }
+// r: 1 or 2 (uShadowQ - 1). Constant bounds, the cells beyond r skipped: the same cells in the
+// same order (the same sums, bit for bit) without a loop bound a compiler can't see. ANGLE on
+// Metal guards every variable-bound loop with a volatile store per iteration
+// (ANGLE_loopForwardProgress), and its mere presence cost the whole lit world shader on a Mac
+// (tk_8293f5b9: ~1.2 ms of 2.3 a frame for a stucco wall, with dynLight's loop).
 float shGrid(vec2 uv, float L, float z, int r, vec2 sz){
   vec2 tx = 1.0 / sz;
   float sum = 0.0, wsum = 0.0;
-  for (int y = -r; y <= r; y++) for (int x = -r; x <= r; x++) {
+  for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+    if (abs(x) > r || abs(y) > r) continue;
     vec2 o = vec2(x, y);
     float w = 1.0 - 0.5*length(o) / (float(r) + 1.0);
     sum += w * shTap(uv + o*tx*1.25, L, z);
