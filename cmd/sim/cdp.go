@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -57,7 +58,7 @@ func findChrome() (string, error) {
 	if p := os.Getenv("CHROME"); p != "" {
 		return p, nil
 	}
-	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "/opt/google/chrome/chrome"} {
+	for _, name := range []string{"google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "/opt/google/chrome/chrome", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"} {
 		if p, err := exec.LookPath(name); err == nil {
 			return p, nil
 		}
@@ -92,6 +93,10 @@ func launchBrowser(width, height int, softCompositing bool, flags ...string) (*b
 func gpuFlags(mode string, webgpu bool) []string {
 	if mode == "hw" {
 		f := []string{"--use-angle=vulkan", "--enable-features=Vulkan", "--ignore-gpu-blocklist"}
+		if runtime.GOOS == "darwin" {
+			// macOS: ANGLE on Metal, as a player's Chrome draws there (no Vulkan).
+			f = []string{"--use-angle=metal", "--ignore-gpu-blocklist"}
+		}
 		if webgpu {
 			f = append(f, "--enable-unsafe-webgpu")
 		}
