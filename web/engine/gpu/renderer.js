@@ -17,6 +17,7 @@
 // draws the scene in a compute pass instead (sky, map, movers, opaque solids, viewmodel);
 // decals, casings and see-through solids are rastered over it against its depth, then the
 // same post pass. No shadow maps are rendered then (the tracer casts shadow rays).
+import { mapLoaded } from "./mapready.js";
 import { perspective, mul, fpsView, basis, fogFor } from "../math.js";
 import { fitSun, fitCascades, cascadeUniforms, clampCascades, shadowCam } from "../shadowfit.js";
 import { MOM_H_WGSL, MOM_V_WGSL, MOM_WG, momRadius, momParams } from "../shadowmoments.js";
@@ -911,7 +912,7 @@ function build(canvas, look, ctx, adapter, device, gctx, canvasFormat) {
   }
   // The map's pipeline compiled (async): the map is drawn from now on.
   function isLoading() {
-    if (loading && (PT ? !!rt.prog : mapProg?.ready)) { loading = false; loadMs.ready = performance.now() - loadStart; }
+    if (loading && (PT ? !!rt.prog : mapLoaded(mapProg, mapProgKey, usedKey))) { loading = false; loadMs.ready = performance.now() - loadStart; }
     return loading || !!gridStep;
   }
   const GRID_STEPS = { grid: [0, 0.15], sky: [0.15, 0.2], lights: [0.35, 0.55], zones: [0.9, 0.1] };
