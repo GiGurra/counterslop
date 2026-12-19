@@ -60,6 +60,25 @@ its `fail-<client>.png`. A snapshot with `"lum": {"rect": [x0, y0, x1, y1], "min
 luminance of that part of its picture (what only the pixels show, e.g. the ray tracer's shading:
 `pathtrace-viewmodel-wall`); it is drawn and saved even under `-no-shots` (cmd/sim lum.go).
 
+## Verification runs: 2-3 minutes, 10 the cap
+
+The machines that run these are shared (the operator's, with other projects' timing runs on them), so
+every verification run is short and polite:
+
+- **2-3 min of wall time** for a normal run: what a change touches, not the whole suite. A pixel-parity
+  check is the one or two scenarios that show the changed code (a small viewport for the ray tracer),
+  before and after, not every scenario of a renderer.
+- **10 min is the hard cap**, for any one run: a local run, a CI job's step, a nightly shard. A *full*
+  verification (`make sim-smoke`, every case end to end, a whole renderer's scenarios) is a declared
+  exception: say why (an agent: to its lead) before starting it, run it in parallel shards under the cap,
+  and keep it rare. If full runs become routine, the suite gets split, not the cap raised.
+- `cmd/sim -wall` (default 10m) enforces the cap: past it every browser is closed and the run fails
+  (exit 124). Wrap other runs yourself: `timeout 600`.
+- Locally, start every sim/browser run (background ones included) under `nice -n 19` and
+  `taskset -c 0-3` (4 cores): headless Chrome's software GL takes every core it can get.
+
+    timeout 600 nice -n 19 taskset -c 0-3 go run ./cmd/sim <scenario...>
+
 ## The layers
 
 1. **Unit tests** next to the code: `*_test.go`, `web/**/*.test.mjs` (node `--test`, no browser).

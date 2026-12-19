@@ -227,6 +227,7 @@ var (
 	gpuMode      = flag.String("gpu", "swiftshader", "the browsers' GPU: swiftshader (software, deterministic: CI, golden images) or hw (this machine's GPU via ANGLE/Vulkan; a page that gets a software adapter fails; run -j 1)")
 	perfFrames   = flag.Int("perf-frames", 0, "the perf benches' short profile (the nightly): every bench/profile call draws at most this many frames, and an expectation of a profile's frame count expects that many (perf.go); 0: as written")
 	shotsMode    = flag.String("shots", "all", "which scenarios' snapshots draw a PNG: all, or visual (the nightly: those with a lum check, a draw step, a renderer of their own or listed in sim/nightly-shots.json; the rest write only the JSON, as -no-shots; shots.go)")
+	wallCap      = flag.Duration("wall", 10*time.Minute, "the whole run's wall-time cap: past it every browser is closed and the run fails (exit 124). A verification run aims at 2-3 min; 10 is the hard cap (TESTING.md): split a suite that needs more, don't raise it. 0: none")
 	except       = flag.String("except", "", "leave out these scenarios (space-separated), when none are given as args (the nightly: the gate's smoke set, which every commit runs)")
 	gpuScale     = flag.Float64("gpu-pixel-scale", 0, "-pixel-scale for the scenarios with a renderer of their own (WebGPU, the ray tracer; the nightly: 0.25); 0: -pixel-scale")
 	skipFile     = flag.String("skip", "", "leave out the scenarios this JSON file names (name: reason), when none are given as args (the nightly: sim/nightly-skip.json; shots.go)")
@@ -254,6 +255,14 @@ func main() {
 		endAllBrowsers()
 		os.Exit(128 + int(s.(syscall.Signal)))
 	}()
+	if *wallCap > 0 {
+		cap := *wallCap
+		time.AfterFunc(cap, func() { // wall: the run's hang/runaway cap (-wall), never a game-time step
+			log.Printf("FAIL: the run passed -wall %v: closing every browser (a verification run aims at 2-3 min, 10 the cap: split it; TESTING.md)", cap)
+			endAllBrowsers()
+			os.Exit(124)
+		})
+	}
 	if *gpuMode != "swiftshader" && *gpuMode != "hw" {
 		log.Fatalf("-gpu %q: want swiftshader or hw", *gpuMode)
 	}

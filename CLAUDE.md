@@ -274,6 +274,10 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
   the Options menu (web/ui/hud.js; tabs and the section -> tab table in web/ui/optiontabs.js), checked by a
   `uiField` step in a scenario (it opens the field's tab first): never a console-only setting.
   The ray tracer's own settings (`r_pt_*`) show there only while `r_renderer pathtrace` is selected.
+- **Verification runs take 2-3 min; 10 min is the hard cap** (TESTING.md): check what a change touches,
+  not the whole suite; a full run is a declared exception (say why first), in shards under the cap. Every
+  local sim/browser run under `timeout 600 nice -n 19 taskset -c 0-3` (the machine is shared); `cmd/sim
+  -wall` (default 10m) fails a run past it.
 - **Tests never depend on real-time clocks; every clock is scriptable.** The server runs on game
   time stepped by the harness (lockstep), every page on the virtual clock (`cmd/sim/vclock.js`).
   CI (the gate and the nightly) tests on simulated time only, so it fast-forwards: real time only
