@@ -1,0 +1,169 @@
+{
+ "description": "WebGL's GPU timer modes (engine/gputimer.js, tk_8293f5b9): a query per pass (every GPU but ANGLE on Metal), one round the whole frame (ANGLE on Metal: a query per pass split its command buffer), none (the fps overlay alone there). Each forced with __cs.gpuTimer and profiled: per-pass GPU rows only with pass, the GPU frame time with pass and frame, the verdict's caveat with frame; then the bench under the desktop fence (r_gpu_fence 1) draws every frame and puts the fence back. Realtime (profile measures wall time): perf.yml, not CI; the mode choice and the bench's fence are unit-tested (gputimer.test.mjs, benchrun.test.mjs).",
+ "realtime": true,
+ "callTimeout": 240,
+ "callTimeoutReason": "profiles and benches draw frames in real time: under software GL seconds each",
+ "clients": [
+  "alice"
+ ],
+ "steps": [
+  {
+   "client": "*",
+   "call": "time",
+   "args": [
+    40
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "join",
+   "args": [
+    "alice",
+    "vibe"
+   ]
+  },
+  {
+   "wait": 400
+  },
+  {
+   "step": 10
+  },
+  {
+   "client": "alice",
+   "call": "hud",
+   "args": [
+    false
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gpuTimer",
+   "args": [
+    "pass"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    8,
+    {
+     "label": "pass",
+     "warm": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gpuTimer",
+   "args": [
+    "frame"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    8,
+    {
+     "label": "frame",
+     "warm": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gpuTimer",
+   "args": [
+    "off"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "profile",
+   "args": [
+    8,
+    {
+     "label": "off",
+     "warm": 2
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "gpuTimer",
+   "args": [
+    null
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "prof.log.0.gpuTimerMode": "pass",
+     "prof.log.0.gpuMs": [
+      ">",
+      0
+     ],
+     "prof.log.0.text": [
+      "has",
+      "world"
+     ],
+     "prof.log.0.verdict": [
+      "lacks",
+      "one GPU timer a frame"
+     ],
+     "prof.log.1.gpuTimerMode": "frame",
+     "prof.log.1.gpuMs": [
+      ">",
+      0
+     ],
+     "prof.log.1.verdict": [
+      "has",
+      "one GPU timer a frame"
+     ],
+     "prof.log.2.gpuTimerMode": "off",
+     "prof.log.2.gpuMs": null,
+     "prof.log.0.warm": 2,
+     "prof.log.2.frames": 8
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 1"
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "bench",
+   "args": [
+    6,
+    {
+     "warm": 3
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "expectState",
+   "args": [
+    {
+     "bench.0.warm": 3,
+     "bench.0.drawn": 9,
+     "renderer.maxInFlight": 1
+    }
+   ]
+  },
+  {
+   "client": "alice",
+   "call": "exec",
+   "args": [
+    "r_gpu_fence 0"
+   ]
+  }
+ ]
+}

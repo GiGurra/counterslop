@@ -81,11 +81,28 @@ On WebGPU they come from `timestamp-query`: a begin/end pair per render pass, th
 time going to the section open when it began, read back through a small ring of map
 buffers (`engine/gpu/renderer.js`).
 
+**ANGLE on Metal (Chrome on a Mac) times a frame, not its passes** (`engine/gputimer.js`,
+tk_8293f5b9). There each timer query ends Metal's command buffer, so a query per pass split the frame
+into a buffer per pass and the profiler cost the frame it measured: de_legacy's WebGL frame on an M4
+read 14.8 ms with it, 8.3 with it off (WebGPU 8.9). So on ANGLE-Metal the profiler and the benches
+get one `TIME_ELAPSED` query round the whole frame (the GPU frame time, no per-pass GPU column; the
+verdict says so), and `cl_showfps` alone gets none: the fps overlay costs nothing there
+(`gpu frame n/a`). Every other GPU keeps a query per pass. `gfx.stats().gpuTimerMode` says which.
+
+**Apple GPUs ramp their clocks up under load (DVFS).** After idle, the first 20-80 frames ran at about
+twice the warm frame time on both APIs (rc_infinite_loop on an M4: ~10 ms, then ~4.7), so a short
+run, or alternating runs, read bimodal. `bench` and `profile` draw `WARM_FRAMES` (120) untimed,
+synced frames first (`opts.warm`, reported as `warm`; `web/game/benchrun.js`); the short nightly
+profile (`-perf-frames`) drops them. Compare warm numbers only.
+
 ## Headless: test API and `cmd/sim`
 
 - `__cs.prof()`: the current window (`table()` rows, verdict, the `cl_showprof 2` text).
-- `__cs.profile(n, {dt, label})`: n drawn frames, each waited for on the GPU, over every
-  frame (not the 1.5 s window); pushed to `state().prof.log`.
+- `__cs.profile(n, {dt, label, warm})`: n drawn frames, each waited for on the GPU, over every
+  frame (not the 1.5 s window), after `warm` untimed ones (default 120: DVFS above); pushed to
+  `state().prof.log`. `__cs.bench(n, {lights, dt, warm})` the same for the renderer's own counters.
+  Both lift the frames-in-flight fence (`r_gpu_fence`; desktop WebGL keeps 1): WebGL updates a fence
+  only between tasks, and under it a bench drew one frame of its n (tk_8293f5b9).
   `{live: true}`: the game's own loop draws the n frames instead (requestAnimationFrame, its
   pacing, nothing waiting on the GPU): `frameMs` is the presented frame interval, what a player
   gets. Waiting on the GPU after every frame overstates a frame, on WebGPU most

@@ -7,6 +7,7 @@ import { stats as oneShotStats, pendingRenders, cacheBytes } from "../gen/synth/
 import { mulberry32 } from "../gen/rng.js";
 import { gunzip, readReplay } from "../engine/replay.js";
 import { overview } from "./observer.js";
+import { timedFrames, warmUp, withoutFence, WARM_FRAMES } from "./benchrun.js";
 import { BTN } from "../engine/cmd.js";
 import { carFields, carSpec } from "./cars.js";
 import { segmentBlocked } from "./tags.js";
@@ -333,15 +334,21 @@ export function installTestApi(g) {
     async bench(n = 30, opts = {}) {
       g.gfx.setOptions({ lights: opts.lights ?? true });
       const dt = opts.dt ?? 0;
-      g.frame(performance.now(), 0, true); // warm up
-      await g.gfx.sync(); // WebGPU: a promise
-      const ms = [];
-      for (let i = 0; i < n; i++) { const t = performance.now(); g.frame(performance.now(), dt, true); await g.gfx.sync(); ms.push(performance.now() - t); }
+      // opts.warm: untimed, synced frames first (default WARM_FRAMES: the GPU's clocks ramp up, DVFS), the fence lifted (benchrun.js).
+      const warm = Math.max(1, opts.warm ?? WARM_FRAMES), drawn0 = g.gfx.stats().drawn;
+      const ms = await timedFrames(g.gfx, (i) => g.frame(performance.now(), i < 0 ? 0 : dt, true), n, { warm, now: () => performance.now() });
       const r = g.gfx.stats(), avg = ms.reduce((a, b) => a + b, 0) / n;
       g.gfx.setOptions({ lights: true });
-      const out = { avg: round(avg), min: round(Math.min(...ms)), max: round(Math.max(...ms)), lights: r.lights, active: r.lightsActive, shadows: r.lightShadows, shadowCpuMs: round(r.lightShadowCpuMs), buildMs: round(r.lightBuildMs), map: g.map?.name, on: opts.lights ?? true, marks: r.marks, median: round(ms.sort((a, b) => a - b)[n >> 1]), lightShadowBudget: r.lightShadowBudget, dynLights: r.dynLights, dynLightsAdded: r.dynLightsAdded, dynLightAddMs: round(r.dynLightAddMs ?? 0), dynLightAddPeakMs: round(r.dynLightAddPeakMs ?? 0), shots: g.testCtl.shots, gpu: g.gfx.info().gpu };
+      const out = { warm, drawn: r.drawn - drawn0, avg: round(avg), min: round(Math.min(...ms)), max: round(Math.max(...ms)), lights: r.lights, active: r.lightsActive, shadows: r.lightShadows, shadowCpuMs: round(r.lightShadowCpuMs), buildMs: round(r.lightBuildMs), map: g.map?.name, on: opts.lights ?? true, marks: r.marks, median: round(ms.sort((a, b) => a - b)[n >> 1]), lightShadowBudget: r.lightShadowBudget, dynLights: r.dynLights, dynLightsAdded: r.dynLightsAdded, dynLightAddMs: round(r.dynLightAddMs ?? 0), dynLightAddPeakMs: round(r.dynLightAddPeakMs ?? 0), shots: g.testCtl.shots, gpu: g.gfx.info().gpu };
       (g.benchLog ||= []).push(out);
       return out;
+    },
+    // WebGL's GPU timer mode (engine/gputimer.js) forced: "pass", "frame" (ANGLE on Metal's), "off";
+    // null: as the GPU and settings say. Returns the renderer's mode.
+    gpuTimer(mode = null) {
+      g.testCtl.gpuTimer = mode;
+      g.applyGfx();
+      return g.gfx.stats().gpuTimerMode;
     },
     // The frame profiler's current window (engine/prof.js): the table, the verdict and the
     // overlay's text (cl_showprof 2). Real time even here: it reports how long work took.
@@ -416,6 +423,11 @@ export function installTestApi(g) {
         g.testCtl.live = true;
         try { await until(() => g.gfx.stats().drawn - drawn0 >= n, opts.ms ?? 60000); } finally { g.testCtl.live = false; }
       } else {
+        // opts.warm: untimed, synced frozen frames first (default WARM_FRAMES: the GPU's clocks ramp up
+        // under load, DVFS; docs/profiling.md), the fence lifted (benchrun.js).
+        const warm = Math.max(0, opts.warm ?? WARM_FRAMES);
+        await withoutFence(g.gfx, () => warmUp(g.gfx, () => g.frame(performance.now(), 0, true), warm));
+        g.testCtl.profWarm = warm;
         g.frame(performance.now(), 0, true); // a frame boundary: the profiler turns on here
         await g.gfx.sync(); // WebGPU: a promise (it can't block); WebGL: blocks, undefined
         g.prof.reset();
@@ -432,11 +444,11 @@ export function installTestApi(g) {
       }
       g.predictor.skipReplays = skipWas;
       for (let i = 0; i < 20 && g.gfx.pollGpu(); i++) await yieldTask(); // the last frames' GPU times
-      const t = g.prof.table(undefined, Infinity), e = g.profEnv();
+      const t = g.prof.table(undefined, Infinity), e = g.profEnv(), timerMode = g.gfx.stats().gpuTimerMode ?? null; // (before profBench(false) puts the mode back)
       g.profBench(false);
       const r2 = (v) => Math.round(v * 100) / 100;
       const out = {
-        map: g.map?.name, label: opts.label ?? "", live: !!opts.live, frames: t.frames, gpu: e.gpu, res: e.res, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
+        map: g.map?.name, label: opts.label ?? "", live: !!opts.live, warm: opts.live ? 0 : g.testCtl.profWarm, frames: t.frames, gpu: e.gpu, res: e.res, gpuTimerMode: timerMode, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
         frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: verdict(t, e).text,
         rows: t.rows.map((r) => ({ path: r.path, mean: r2(r.mean), self: r2(r.self), p95: r2(r.p95), max: r2(r.max), calls: r2(r.calls), gpu: r.gpu ? r2(r.gpu.mean) : null })),
         ...(opts.storm || opts.fires ? { storm: { ...opts.storm, ...opts.fires, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>

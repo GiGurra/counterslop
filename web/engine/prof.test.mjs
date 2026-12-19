@@ -146,6 +146,17 @@ test("verdict: GPU-bound names the heaviest GPU pass", () => {
   assert.match(v.text, /GPU-bound/);
 });
 
+test("verdict: one GPU timer a frame (ANGLE on Metal) judges on the frame and says there are no pass times", () => {
+  const rows = [
+    { path: "frame", name: "frame", depth: 0, self: 1, mean: 3, gpu: null },
+    { path: "frame/render/gfx", name: "gfx", depth: 2, self: 0, mean: 2, gpu: stat([30]) },
+  ];
+  const v = verdict(fake(33, 3, 30, rows), { refreshMs: 16.7, gpuTimerMode: "frame" });
+  assert.equal(v.kind, "gpu");
+  assert.equal(v.text.match(/one GPU timer a frame/g)?.length, 1); // once, the re-judged paths included
+  assert.doesNotMatch(verdict(fake(33, 3, 30, rows), { refreshMs: 16.7, gpuTimerMode: "pass" }).text, /one GPU timer/);
+});
+
 test("verdict: CPU-bound names the heaviest section by self time", () => {
   const rows = [
     { path: "frame", name: "frame", depth: 0, self: 2, mean: 25, gpu: null },

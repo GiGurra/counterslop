@@ -229,21 +229,29 @@ export function createRenderer(canvas, look, ctx = {}) {
   // dynShadows of them get a cube shadow (r_dynlight_shadows, 0-4). Without the flood
   // (the default) the MAX_DYN_LIGHTS most important each get one and are lit through it
   // alone; dynShadowSize: texels per cube face.
-  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, shadowAA: 0, maxInFlight: 0, finish: false, fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
+  const opts = { shadowSize: 2048, shadowQuality: 2, shadowCascades: 1, shadowFilter: 1, shadowAA: 0, maxInFlight: 0, finish: false, gpuTimer: "pass", fog: FOG_DEFAULT, aa: "auto", renderScale: 1, lightShadows: 2, lightShadowSize: 512, lampShadows: "flagged", lampShadowCount: 16, lampShadowFilter: "tent", lights: true, lightDebug: 0, dynShadows: 2, dynShadowSize: 128, dynFlood: false, aaSharp: 0, casingShadows: false };
   const sh = { tex: null, fbos: [], size: 0, layers: 0, base: null, cs: [], vp: null };
   const timer = gl.getExtension("EXT_disjoint_timer_query_webgl2");
   // GPU pass timer (engine/prof.js sections): one TIME_ELAPSED query per pass, back to
   // back (queries can't nest), so the passes add up to the frame. Results arrive a few
   // frames later; at most GPU_FRAMES frames in flight, else that frame goes unmeasured.
-  // Only while the profiler is on (cl_showprof, cl_showfps, benches).
+  // Only while the profiler is on (cl_showprof, cl_showfps, benches), and as opts.gpuTimer says
+  // (engine/gputimer.js): "pass" as above, "frame" one query round the whole frame (ANGLE on
+  // Metal: a query per pass split its command buffer, tk_8293f5b9), "off" none.
   const GPU_FRAMES = 6;
   const gt = { pool: [], frames: [], cur: null, open: null, done: 0, disjoint: 0, skipped: 0 }; // done/disjoint/skipped: frames measured / thrown away / not measured (stats)
   function gpuFrameBegin() {
-    gt.cur = timer && prof.on && gt.frames.length < GPU_FRAMES ? { at: prof.now(), root: prof.cur(), parts: [] } : null;
-    if (timer && prof.on && !gt.cur) gt.skipped++;
+    const on = timer && prof.on && opts.gpuTimer !== "off";
+    gt.cur = on && gt.frames.length < GPU_FRAMES ? { at: prof.now(), root: prof.cur(), parts: [], whole: null } : null;
+    if (on && !gt.cur) gt.skipped++;
+    if (gt.cur && opts.gpuTimer === "frame") {
+      gt.cur.whole = gt.pool.pop() || gl.createQuery();
+      gl.beginQuery(timer.TIME_ELAPSED_EXT, gt.cur.whole);
+      gt.open = gt.cur.whole;
+    }
   }
   function gpuPass(node) { // what follows, up to the next pass, is this section's
-    if (!gt.cur) return;
+    if (!gt.cur || gt.cur.whole) return;
     gpuStop();
     const q = gt.pool.pop() || gl.createQuery();
     gl.beginQuery(timer.TIME_ELAPSED_EXT, q);
@@ -252,7 +260,7 @@ export function createRenderer(canvas, look, ctx = {}) {
   function gpuStop() { if (gt.open) { gl.endQuery(timer.TIME_ELAPSED_EXT); gt.open = null; } }
   function gpuFrameEnd() {
     gpuStop();
-    if (gt.cur?.parts.length) gt.frames.push(gt.cur);
+    if (gt.cur?.parts.length || gt.cur?.whole) gt.frames.push(gt.cur);
     gt.cur = null;
   }
   // A section of the frame: CPU time (prof) and, from here to the next one, GPU time.
@@ -749,12 +757,12 @@ export function createRenderer(canvas, look, ctx = {}) {
   }
   function pollTimersIn() {
     if (!timer || !gt.frames.length) return;
-    const recycle = (f) => { for (let i = 1; i < f.parts.length; i += 2) gt.pool.push(f.parts[i]); };
+    const recycle = (f) => { for (let i = 1; i < f.parts.length; i += 2) gt.pool.push(f.parts[i]); if (f.whole) gt.pool.push(f.whole); };
     if (gl.getParameter(timer.GPU_DISJOINT_EXT)) { gt.disjoint += gt.frames.length; gt.frames.forEach(recycle); gt.frames.length = 0; return; } // timings invalid
     while (gt.frames.length) {
       const f = gt.frames[0], parts = f.parts;
-      if (!gl.getQueryParameter(parts[parts.length - 1], gl.QUERY_RESULT_AVAILABLE)) break; // in order: the last done means all are
-      let total = 0;
+      if (!gl.getQueryParameter(f.whole || parts[parts.length - 1], gl.QUERY_RESULT_AVAILABLE)) break; // in order: the last done means all are
+      let total = f.whole ? gl.getQueryParameter(f.whole, gl.QUERY_RESULT) / 1e6 : 0; // "frame": the whole frame, no passes
       for (let i = 0; i < parts.length; i += 2) {
         const ms = gl.getQueryParameter(parts[i + 1], gl.QUERY_RESULT) / 1e6;
         total += ms;
@@ -775,7 +783,7 @@ export function createRenderer(canvas, look, ctx = {}) {
       shadowQuality: q, shadowSize: sh.size, shadowCascades: q ? sh.cs.length : 0, shadowFilter: opts.shadowFilter | 0, shadowAA: mom.on || pc.on ? opts.shadowAA | 0 : 0, shadowTexelsCm: q ? sh.cs.map((c) => +(c.texel * 100).toFixed(2)) : [], shadowCpuMs: q ? cpuOf("shadow") : 0, shadowGpuMs: q ? gpuOf("shadow") : null,
       mapPrograms: Object.values(variants).reduce((n, v) => n + Object.keys(v.maps).length, 0), lightGridBuilds: mapBuilds, roadTris, lateCompiles: [...lateCompiles],
       drawn, aa: lastPlan.label, renderScale: lastPlan.scale, target: lastPlan.direct ? null : [tg.w, tg.h],
-      gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
+      gpuFrameMs: prof.gpuFrameEma, gpuTimer: timer ? { done: gt.done, pending: gt.frames.length, disjoint: gt.disjoint, skipped: gt.skipped } : null, gpuTimerMode: timer ? opts.gpuTimer : null, inFlight: fences.length, maxInFlight: opts.maxInFlight, finish: opts.finish,
       latchToGpuMs: lat.latchToGpu, submitToGpuMs: lat.submitToGpu, skipped: lat.skipped,
       ...lg.stats(), ...fl.stats(),
       dynShadows: fl.shadowed(), dynShadowBudget: ds.cap, dynShadowRenders: ds.renders, dynShadowMapDraws: ds.draws, dynShadowFrameDraws: ds.frameDraws ?? 0, dynShadowDrawsTotal: ds.drawsTotal ?? 0, casterDraws: { instanced: caster.draws, perSolid: caster.solo }, skipPass: opts.skipPass || "off",

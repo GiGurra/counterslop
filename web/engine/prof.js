@@ -166,7 +166,13 @@ export function stat(v) {
 // span queue waits or several frames). Slack for jitter and for results that arrive frames late.
 export const gpuPlausible = (gpuMs, frameMs) => gpuMs == null || !(frameMs > 0) || gpuMs <= 1.2 * frameMs + 1;
 export const WAIT = "gpu-wait"; // a top-level section that waits for the GPU (benches: gl.finish / readPixels)
+// env.gpuTimerMode "frame" (gl.js, engine/gputimer.js: ANGLE on Metal): one GPU timer a frame, no
+// per-pass GPU times, and the verdict says so.
 export function verdict(t, env = {}) {
+  const v = judge(t, env);
+  return env.gpuTimerMode === "frame" ? { ...v, text: `${v.text} · one GPU timer a frame (ANGLE on Metal: a timer per pass splits the frame and costs it), no per-pass GPU times` } : v;
+}
+function judge(t, env = {}) {
   const { refreshMs = 1000 / 60, capMs = 0, hidden = false, gpuTimer = t.gpu != null } = env;
   if (hidden) return { kind: "background", text: "Background tab: the browser throttles it" };
   if (!t.frames) return { kind: "unknown", text: "Measuring…" };
@@ -179,11 +185,11 @@ export function verdict(t, env = {}) {
   const span = wait ? null : spanningPasses(t);
   if (span) { // per-pass times are not per pass here: judge on one frame estimate, the largest of them, and say so
     const est = span.ms; // per drawn frame, as the pass times
-    const v = verdict({ ...t, gpu: { ...t.gpu, mean: est }, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
+    const v = judge({ ...t, gpu: { ...t.gpu, mean: est }, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
     return { ...v, text: `${v.text} · per-pass GPU times not available on this driver: ${span.n} passes each read ~${span.ms.toFixed(1)} ms (the timer spans the frame), GPU ≈ ${est.toFixed(1)} ms a frame`, gpuPerPass: false, gpuEstimate: est };
   }
   if (!wait && !gpuPlausible(timed, t.interval.mean)) { // the timer is wrong: judge on the rest (no GPU-bound, not even a guess), and say so
-    const v = verdict({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
+    const v = judge({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
     return { ...v, text: `${v.text} · GPU timer unreliable: ${timed.toFixed(1)} ms a frame at ${t.interval.mean.toFixed(1)} ms between frames`, gpuUnreliable: true };
   }
   const frame = t.interval.mean, cpu = t.busy.mean - wait, gpu = timed == null && !wait ? null : Math.max(timed ?? 0, wait);

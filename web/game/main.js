@@ -1,4 +1,5 @@
 import { maxInFlightFor } from "../engine/inflight.js";
+import { gpuTimerMode } from "../engine/gputimer.js";
 import { nums } from "../engine/nums.js";
 import { createRendererFor } from "../engine/renderer.js";
 import { rendererLoadView, rendererLoadWhy } from "./rendererload.js";
@@ -2590,7 +2591,7 @@ settings.subscribe(syncProf);
 // What the verdict and the overlay's header need (gfx.info() is read once and cached).
 function profEnv() {
   const l = loop.stats(), i = gfx.info();
-  return { refreshMs: 1000 / l.hz, capMs: l.capMs, hidden: document.hidden, gpuTimer: i.timerQuery, gpu: i.gpu, hz: l.hz,
+  return { refreshMs: 1000 / l.hz, capMs: l.capMs, hidden: document.hidden, gpuTimer: i.timerQuery, gpuTimerMode: gfx.stats().gpuTimerMode, gpu: i.gpu, hz: l.hz,
     res: `${canvas.width}×${canvas.height} px (${innerWidth}×${innerHeight} CSS @${+devicePixelRatio.toFixed(2)})` };
 }
 const profView = createProfOverlay(prof, settings, profEnv);
@@ -2624,7 +2625,10 @@ sfx.setVolume(settings.get().volume);
 settings.subscribe((s) => sfx.setVolume(s.volume));
 sfx.setCaching(!!settings.get().snd_cache);
 settings.subscribe((s) => sfx.setCaching(!!s.snd_cache)); // snd_cache: one-shots cached on first use (tk_76079f44)
-const gfxOptions = (s, gfxBackend) => ({
+// gpuTimer: how WebGL times the GPU for the profiler and the fps overlay (engine/gputimer.js: one
+// query a frame on ANGLE-Metal, none for the fps overlay alone there); gpu: the renderer's info().gpu.
+const gfxOptions = (s, gfxBackend, gpu) => ({
+  gpuTimer: (TEST && testCtl.gpuTimer) || gpuTimerMode({ prof: !!s.cl_showprof || profWant.bench, fps: !!s.cl_showfps }, gpu), // testCtl.gpuTimer: __cs.gpuTimer (scenarios: the ANGLE-Metal mode anywhere)
   shadowQuality: s.r_shadow_quality, shadowSize: 2 ** Math.round(Math.log2(s.r_shadowmap_size)),
   shadowCascades: s.r_shadow_cascades, shadowFilter: { grid: 0, tent: 1, disc: 2 }[s.r_shadow_filter] ?? 1,
   shadowAA: { off: 0, moments: 1, pcss: 2 }[s.r_shadow_aa] ?? 0,
@@ -2633,7 +2637,7 @@ const gfxOptions = (s, gfxBackend) => ({
   aa: gfxBackend === "pathtrace" ? s.r_pt_antialias : s.r_aa, renderScale: s.r_render_scale / 100, lightShadows: s.r_light_shadows, lampShadows: s.r_lamp_shadows, lampShadowCount: s.r_lamp_shadow_count, lampShadowFilter: s.r_lamp_shadow_filter, dynShadows: s.r_dynlight_shadows,
   dynFlood: !!s.r_dynflood, casingShadows: !!s.r_casing_shadows && !!s.r_casings, aaSharp: s.r_pattern_sharpness / 125, ptAa: s.r_pt_aa, ptShadows: s.r_pt_shadows, ptShadowRays: s.r_pt_shadow_rays, ptDenoiseRays: s.r_pt_denoise_rays, ptShadowDebug: s.r_pt_shadow_debug, ptShadowLights: s.r_pt_shadow_lights, ptShadowRest: s.r_pt_shadow_rest, ptAccel: s.r_pt_accel, ptAccelDyn: s.r_pt_accel_dyn, ptAccelDebug: s.r_pt_accel_debug,
 });
-const applyGfx = (s) => gfx.setOptions(gfxOptions(s, gfxBackend));
+const applyGfx = (s) => gfx.setOptions(gfxOptions(s, gfxBackend, gfx.info().gpu));
 applyGfx(settings.get());
 settings.subscribe(applyGfx);
 settings.subscribe(applyTouch);
@@ -2699,7 +2703,7 @@ async function swapRenderer() {
       continue;
     }
     r.canvas.style.visibility = "hidden"; // (a failed WebGPU attempt's replacement too)
-    r.gfx.setOptions(gfxOptions(s, r.backend));
+    r.gfx.setOptions(gfxOptions(s, r.backend, r.gfx.info().gpu));
     const ready = await new Promise((done) => {
       gfxSwap.next = { r, key, map: null, phase: "map", why: rendererLoadWhy({ from, lost: lostWhy, restored, fallback: r.fallback }), done };
       stepSwap();
@@ -2840,7 +2844,7 @@ window.cs = { get me() { return me; }, remotes, net };
 
 if (TEST) {
   installTestApi({
-    frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); }, keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
+    frame, testCtl, input, touchPad, snapView, latencyReadout, prof, profEnv, profView, profBench(on) { profWant.bench = on; syncProf(); applyGfx(settings.get()); }, applyGfx: () => applyGfx(settings.get()), keyFor, muzzleLight, carGear, get simDt() { return simDt; }, loop,
     resetSim() { simAcc = 0; prevButtons = 0; controls.reset(); vmCur = vmPrev = null; snapView(); }, hud, con, settings, net, remotes, get gfx() { return gfx; }, gfxSwap, settleSwap, gfxLost, gpuLost, announcer, music, musicDir,
     get me() { return me; }, get myId() { return myId; }, get lastSelf() { return lastSelf; }, exitNow, relaunch, get map() { return map; }, get longFrames() { return longFrames; }, get skippedDraws() { return skippedDraws; }, sfxPlays, arsenal, phys, items: () => items, nades, boats, cars, segfault, editor, ghost, get ghostShown() { return ghostShown; }, debris, radar, get spot() { return spot; }, hitParts, observer, rounds, predictor, actions: ACTIONS, wkey: (w) => wkey(w), settingsKey: "cs.settings", audioState: () => sfx.audioState(), restartPage: () => { skipLeaveConfirm = true; location.reload(); }, get netDebug() { return netDebug; }, bumpSeq: () => ++cmdSeq,
     playReplay: (list) => playReplay(list, 0), get replay() { return replay; }, recorder, playRecording, saveRecording,

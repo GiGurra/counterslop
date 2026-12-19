@@ -18,6 +18,19 @@ import (
 // and its shot is still in the air (1.2 s), as perf-fx-lights' light counts
 // need; the fire pools (opts.fires) burn from frame 1.
 
+// noWarmUp: a bench/profile call without its warm-up (opts.warm 0: bench still draws its one
+// untimed frame, profile none, as before the warm-up; web/game/benchrun.js). The warm-up is
+// for a real GPU's clocks (DVFS), and costs WARM_FRAMES software-GL frames a call on a runner.
+// st.Args[0], the frame count, is set already (shortProfile caps it first).
+func noWarmUp(st *Step) {
+	if len(st.Args) == 1 {
+		st.Args = append(st.Args, map[string]any{})
+	}
+	if o, ok := st.Args[1].(map[string]any); ok {
+		o["warm"] = float64(0)
+	}
+}
+
 // stormFrames: the frames a gearStorm call needs for every car to have fired.
 const stormFrames = 28
 
@@ -54,6 +67,7 @@ func shortProfile(sc *Scenario, n int) {
 			if st.Call == "profile" {
 				profCaps = append(profCaps, c)
 			}
+			noWarmUp(st)
 		case "flashBench": // (n flashes, reps = 3, weapon, litFrames = 3): 2 + litFrames drawn frames a rep; one rep, one lit frame
 			defaults := []any{float64(1), float64(3), "prompt", float64(3)}
 			for len(st.Args) < len(defaults) {
