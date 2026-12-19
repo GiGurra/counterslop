@@ -829,7 +829,6 @@ function onServerMsg(m) {
       break;
     case "sync": // test harness (lockstep cases): everything sent before this has arrived
       testCtl.sync = m.n;
-      testCtl.onSync?.(); // testapi's syncTo: woken by the marker, not a poll (tk_8338c680)
       break;
     case "help": // rcon help: structured rows
       con.printSections(m.sections);
