@@ -104,11 +104,21 @@ COUNTERSLOP_ADMIN_PASSWORD=pick-one counterslop --addr :8080 --replays
   Without a password, everyone is an admin.
 - `--replays` records every round under `./replays`; `/replays` on the server lists them for
   download.
-- Over plain http on a LAN address, browsers withhold WebGPU, so the game draws with WebGL 2
-  and says why. For WebGPU, and to install the app on phones, add `--tls`: see
-  [HTTPS without a proxy](#https-without-a-proxy).
+- Over plain http on a LAN address, browsers withhold WebGPU, gyro aiming and installing the
+  app. Add `--tls` to get them back: see [HTTPS without a proxy](#https-without-a-proxy).
 
 ## HTTPS without a proxy
+
+**Why HTTPS.** Browsers give some features only to a secure origin: HTTPS, or the machine's own
+localhost. Over plain http from another machine (a LAN party, a phone), the game loses:
+- WebGPU, the intended renderer; it falls back to WebGL 2 and says why;
+- gyro aiming and tilt steering, because the motion sensors are off;
+- installing the app on a phone;
+- the clipboard API. The console's copy falls back to an older method, and paste still works
+  through the browser.
+
+Sound is plain WebAudio and works either way. `--tls` exists so that a LAN game gets all of these
+without setting up a proxy.
 
 `--tls` serves HTTPS on `--addr` with certificates the server makes itself:
 
@@ -182,7 +192,9 @@ Add to Home Screen). On Android it then opens fullscreen in landscape.
 ## Graphics
 
 The game uses WebGPU wherever the browser offers it, and WebGL 2 otherwise; Options → Renderer
-says which and why. `r_renderer webgpu|webgl|pathtrace` switches live, without leaving the
+says which and why. Browsers offer WebGPU only on a secure origin: over plain http from another
+machine, use [`--tls`](#https-without-a-proxy).
+`r_renderer webgpu|webgl|pathtrace` switches live, without leaving the
 match. The ray tracer (`pathtrace`) is experimental. Details: `docs/webgpu.md`,
 `docs/raytrace.md`.
 
