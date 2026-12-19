@@ -49,6 +49,20 @@ function gameTick() {
 // messages) is here: a ping round trip on the same socket.
 const barrier = () => (gate.net?.barrier ? gate.net.barrier() : Promise.resolve(false));
 
+// syncMarker(ctl, n): resolves once the harness's sync marker n has arrived (ctl: the page's
+// testCtl; main.js wakes it, testCtl.onSync), at once if it has. A wait per lockstep tick: a 1 ms poll cost more
+// than the tick's work (tk_8338c680).
+const syncWaiters = new Set();
+function syncMarker(ctl, n) {
+  if (ctl.sync >= n) return Promise.resolve();
+  ctl.onSync ??= () => { for (const w of [...syncWaiters]) w(); };
+  return new Promise((resolve, reject) => {
+    const w = () => { if (ctl.sync >= n) { syncWaiters.delete(w); clearTimeout(t); resolve(); } };
+    const t = setTimeout(() => { syncWaiters.delete(w); reject(new Error(`sync ${n} never arrived`)); }, 2000); // wall: hang guard (the harness's sync marker)
+    syncWaiters.add(w);
+  });
+}
+
 // Wait for cond for up to ms: game time in lockstep (one tick at a time,
 // cond re-checked after every tick and after a network barrier), wall time
 // otherwise (long enough for a busy CI box). Resolves early.
@@ -753,13 +767,11 @@ export function installTestApi(g) {
     // Wait until the server's sync marker n has arrived, then report caseState().
     // Lockstep frames: every message the server sent before sync marker n is in (0: none asked).
     async syncTo(n) {
-      for (let i = 0; n && i < 2000 && !(g.testCtl.sync >= n); i++) await new Promise((r) => setTimeout(r, 1)); // wall: hang guard (polls for the harness's sync marker)
-      if (n && !(g.testCtl.sync >= n)) throw new Error(`sync ${n} never arrived`);
+      if (n) await syncMarker(g.testCtl, n);
       return true;
     },
     async caseSync(n) {
-      for (let i = 0; i < 2000 && !(g.testCtl.sync >= n); i++) await new Promise((r) => setTimeout(r, 1)); // wall: hang guard (polls for the harness's sync marker)
-      if (!(g.testCtl.sync >= n)) throw new Error(`sync ${n} never arrived`);
+      await syncMarker(g.testCtl, n);
       return api.caseState();
     },
     // Everything a player can do, for the action registry check (cmd/sim -cases):
