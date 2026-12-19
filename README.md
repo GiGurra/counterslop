@@ -123,10 +123,15 @@ counterslop --addr :8443 --tls --tls-host game.lan --tls-host 192.168.1.20
     addresses.
   - Later starts reuse it. They issue a new one from the same CA when a host is new or the
     certificate has 30 days left.
+- **Changing the hosts:** restart with the new `--tls-host` list. Only the server certificate is
+  reissued, from the same CA, so devices that trust `ca.pem` keep working; the old certificate
+  is kept as `server.pem.prev`. The CA is never replaced: if one of `ca.pem` and `ca-key.pem` is
+  missing, or they don't match, the server refuses to start.
 - **The files** live in `~/.config/counterslop/certs` (the user config directory on macOS and
   Windows; `--tls-dir` to change it). The keys never leave that directory.
 - **Your own certificate:** `--tls-cert` and `--tls-key` use it instead, for example from
-  Let's Encrypt or mkcert.
+  Let's Encrypt or mkcert. They are never modified; a `--tls-host` they don't cover gets a
+  warning in the log.
 - **Environment variables:** `COUNTERSLOP_TLS=true`, `COUNTERSLOP_TLS_HOSTS=game.lan,192.168.1.20`.
 
 Trust `ca.pem` once on each device. The server log prints its path and SHA-256 fingerprint, and

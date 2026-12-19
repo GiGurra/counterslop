@@ -64,7 +64,9 @@ type tlsServing struct {
 	Config *tls.Config
 	CAPEM  []byte
 	URLs   []string
-	Log    []any // slog attributes: what was made or reused, the CA's path and fingerprint; never a key
+	Log    []any    // slog attributes: what was made or reused, the CA's path and fingerprint; never a key
+	Notice string   // a reissued server certificate, said plainly
+	Warn   []string // e.g. a certificate of your own that doesn't cover a --tls-host
 }
 
 // tlsHosts: --tls-host (COUNTERSLOP_TLS_HOSTS as CSV), or the defaults.
@@ -102,6 +104,12 @@ func tlsSetup(p Params, now time.Time) (*tlsServing, error) {
 			return nil, err
 		}
 		urls := tlscert.URLs(hosts, p.Addr)
+		var warn []string
+		if len(p.TLSHost) > 0 { // never modified: a host it lacks is the owner's to fix
+			if miss := tlscert.Missing(pair, hosts); len(miss) > 0 {
+				warn = append(warn, fmt.Sprintf("%s doesn't cover %s: browsers will refuse it there (starting anyway; --tls-cert is never modified)", p.TLSCert, strings.Join(miss, ", ")))
+			}
+		}
 		if len(p.TLSHost) == 0 { // the certificate's own names, not this machine's
 			if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
 				var own []string
@@ -115,7 +123,7 @@ func tlsSetup(p Params, now time.Time) (*tlsServing, error) {
 			}
 		}
 		return &tlsServing{Config: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, URLs: urls,
-			Log: []any{"cert", p.TLSCert}}, nil
+			Log: []any{"cert", p.TLSCert}, Warn: warn}, nil
 	}
 	dir := p.TLSDir
 	if dir == "" {
@@ -133,12 +141,16 @@ func tlsSetup(p Params, now time.Time) (*tlsServing, error) {
 	if err != nil {
 		return nil, err
 	}
-	names := make([]string, len(hosts))
-	for i, h := range hosts {
-		names[i] = h.String()
+	notice := ""
+	if r.Reissued {
+		added := ""
+		if len(r.Added) > 0 {
+			added = " (added " + strings.Join(r.Added, ", ") + ")"
+		}
+		notice = fmt.Sprintf("server certificate reissued for hosts %s%s; the CA is unchanged, no need to re-trust", strings.Join(r.Hosts, ", "), added)
 	}
 	return &tlsServing{Config: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, CAPEM: r.CAPEM, URLs: tlscert.URLs(hosts, p.Addr),
-		Log: []any{"ca", r.CA, "ca_file", r.CAFile, "ca_sha256", r.CAFingerprint, "cert", r.Server, "hosts", names}}, nil
+		Log: []any{"ca", r.CA, "ca_file", r.CAFile, "ca_sha256", r.CAFingerprint, "cert", r.Server, "hosts", r.Hosts}, Notice: notice}, nil
 }
 
 // mcpAuth is the MCP's auth from the params, checked for its listen address
@@ -247,6 +259,12 @@ func main() {
 	slog.Info("counterslop listening", "addr", p.Addr, "version", version, "build", a.Build, "map", a.Server.Map.Name, "test", p.Test, "codec", p.NetCodec, "tls", tlsOn != nil, "replays", a.Server.ReplayDir(), "admin", map[bool]string{true: "open (no password: everyone is admin)", false: "password"}[adminPw == ""])
 	if tlsOn != nil {
 		slog.Info("serving HTTPS", tlsOn.Log...)
+		if tlsOn.Notice != "" {
+			slog.Info(tlsOn.Notice)
+		}
+		for _, w := range tlsOn.Warn {
+			slog.Warn(w)
+		}
 		for _, u := range tlsOn.URLs {
 			slog.Info("open", "url", u)
 		}

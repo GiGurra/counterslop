@@ -193,6 +193,12 @@ type Result struct {
 	CA, Server                           string
 	CAFingerprint                        string // SHA-256 of the CA certificate, hex pairs
 	CAPEM                                []byte // the CA certificate alone (public)
+	// Reissued: a server certificate that was there was replaced (the old one
+	// kept as server.pem.prev). Hosts is what the certificate covers now, Added
+	// the hosts the old one lacked.
+	Reissued bool
+	Hosts    []string
+	Added    []string
 }
 
 // Ensure makes or reuses the CA and the server certificate in dir for hosts.
@@ -217,13 +223,26 @@ func Ensure(dir string, hosts []Host, now time.Time) (Result, error) {
 	r.CA = how
 	r.CAPEM = pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: ca.Raw})
 	r.CAFingerprint = Fingerprint(ca)
-	why, err := serverReuse(r.CertFile, r.KeyFile, ca, hosts, now)
+	for _, h := range hosts {
+		r.Hosts = append(r.Hosts, h.String())
+	}
+	why, added, err := serverReuse(r.CertFile, r.KeyFile, ca, hosts, now)
 	if err != nil {
 		return r, err
 	}
 	if why == "" {
 		r.Server = "reused"
 		return r, nil
+	}
+	if exists(r.CertFile) { // the one being replaced, kept for a look (or to go back by hand)
+		old, err := os.ReadFile(r.CertFile)
+		if err != nil {
+			return r, err
+		}
+		if err := writeFile(r.CertFile+".prev", old, 0o644); err != nil {
+			return r, err
+		}
+		r.Reissued, r.Added = true, added
 	}
 	if err := issueServer(r.CertFile, r.KeyFile, ca, caKey, hosts, now); err != nil {
 		return r, err
@@ -300,6 +319,9 @@ func ensureCA(certFile, keyFile string, now time.Time) (*x509.Certificate, crypt
 		}
 		ca, key, err := loadCertKey(certFile, keyFile)
 		if err != nil {
+			if strings.Contains(err.Error(), "does not match") {
+				return nil, nil, "", fmt.Errorf("the local CA's %s and %s do not match: restore the right ca-key.pem (a new CA would undo every device that trusts this one), or delete both to start over", certFile, keyFile)
+			}
 			return nil, nil, "", fmt.Errorf("the local CA: %w", err)
 		}
 		if !ca.IsCA {
@@ -337,41 +359,58 @@ func ensureCA(certFile, keyFile string, now time.Time) (*x509.Certificate, crypt
 }
 
 // serverReuse says why the server certificate must be issued ("" = reuse it).
-func serverReuse(certFile, keyFile string, ca *x509.Certificate, hosts []Host, now time.Time) (string, error) {
+func serverReuse(certFile, keyFile string, ca *x509.Certificate, hosts []Host, now time.Time) (why string, added []string, err error) {
 	hasCert, hasKey := exists(certFile), exists(keyFile)
 	if !hasCert && !hasKey {
-		return "made", nil
+		return "made", nil, nil
 	}
 	if hasKey {
 		if err := CheckKeyFile(keyFile); err != nil {
-			return "", err
+			return "", nil, err
 		}
 	}
 	if !hasCert || !hasKey {
-		return "reissued: half a pair", nil
+		return "reissued: half a pair", nil, nil
 	}
 	c, _, err := loadCertKey(certFile, keyFile)
 	if err != nil {
-		return "reissued: " + err.Error(), nil
+		return "reissued: " + err.Error(), nil, nil
 	}
+	added = missingHosts(c, hosts)
 	pool := x509.NewCertPool()
 	pool.AddCert(ca)
 	if _, err := c.Verify(x509.VerifyOptions{Roots: pool, CurrentTime: now}); err != nil {
-		return "reissued: not valid under the local CA (" + err.Error() + ")", nil
+		return "reissued: not valid under the local CA (" + err.Error() + ")", added, nil
 	}
 	if left := c.NotAfter.Sub(now); left <= RenewBefore {
-		return fmt.Sprintf("reissued: %d days left", int(left.Hours()/24)), nil
+		return fmt.Sprintf("reissued: %d days left", int(left.Hours()/24)), added, nil
 	}
-	var missing []string
+	if len(added) > 0 {
+		return "reissued: new hosts " + strings.Join(added, ", "), added, nil
+	}
+	return "", nil, nil
+}
+
+func missingHosts(c *x509.Certificate, hosts []Host) []string {
+	var out []string
 	for _, h := range hosts {
 		if c.VerifyHostname(h.String()) != nil {
-			missing = append(missing, h.String())
+			out = append(out, h.String())
 		}
 	}
-	if len(missing) > 0 {
-		return "reissued: new hosts " + strings.Join(missing, ", "), nil
+	return out
+}
+
+// Missing lists the hosts a certificate of your own (--tls-cert) doesn't cover.
+func Missing(pair tls.Certificate, hosts []Host) []string {
+	c := pair.Leaf
+	if c == nil {
+		var err error
+		if c, err = x509.ParseCertificate(pair.Certificate[0]); err != nil {
+			return []string{"(unreadable certificate)"}
+		}
 	}
-	return "", nil
+	return missingHosts(c, hosts)
 }
 
 func issueServer(certFile, keyFile string, ca *x509.Certificate, caKey crypto.Signer, hosts []Host, now time.Time) error {

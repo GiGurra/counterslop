@@ -139,3 +139,43 @@ func TestNoCAPEMWithoutTLS(t *testing.T) {
 		t.Fatalf("/ca.pem served without --tls: %d", rec.Code)
 	}
 }
+
+// A host-list change reissues only the server certificate, says so (the CA
+// unchanged, no need to re-trust); a pair of your own is never touched, and
+// a host it doesn't cover is a warning, not a refusal.
+func TestTLSHostChangeAndOwnPair(t *testing.T) {
+	clearEnv(t)
+	dir := filepath.Join(t.TempDir(), "certs")
+	s, err := tlsSetup(mustParse(t, "--tls", "--tls-dir", dir, "--tls-host", "localhost"), time.Now())
+	if err != nil || s.Notice != "" {
+		t.Fatalf("first: %v notice %q", err, s.Notice)
+	}
+	ca0, _ := os.ReadFile(filepath.Join(dir, "ca.pem"))
+	s, err = tlsSetup(mustParse(t, "--tls", "--tls-dir", dir, "--tls-host", "localhost", "--tls-host", "game.lan"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "server certificate reissued for hosts localhost, game.lan (added game.lan); the CA is unchanged, no need to re-trust"; s.Notice != want {
+		t.Fatalf("notice %q, want %q", s.Notice, want)
+	}
+	if b, _ := os.ReadFile(filepath.Join(dir, "ca.pem")); string(b) != string(ca0) {
+		t.Fatal("the CA changed on a host change")
+	}
+
+	cert, key := filepath.Join(dir, "server.pem"), filepath.Join(dir, "server-key.pem")
+	c0, _ := os.ReadFile(cert)
+	k0, _ := os.ReadFile(key)
+	s, err = tlsSetup(mustParse(t, "--tls", "--tls-cert", cert, "--tls-key", key, "--tls-host", "game.lan", "--tls-host", "elsewhere.lan"), time.Now())
+	if err != nil {
+		t.Fatalf("own pair missing a host: refused (%v), want a warning", err)
+	}
+	if len(s.Warn) != 1 || !strings.Contains(s.Warn[0], "elsewhere.lan") || strings.Contains(s.Warn[0], "game.lan") {
+		t.Fatalf("warnings %q", s.Warn)
+	}
+	if c, _ := os.ReadFile(cert); string(c) != string(c0) {
+		t.Fatal("--tls-cert was modified")
+	}
+	if k, _ := os.ReadFile(key); string(k) != string(k0) {
+		t.Fatal("--tls-key was modified")
+	}
+}

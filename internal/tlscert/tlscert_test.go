@@ -263,3 +263,79 @@ func TestDefaultHosts(t *testing.T) {
 		t.Fatalf("DefaultHosts don't parse: %v", err)
 	}
 }
+
+// The CA is never made over an existing one: half a pair, or a pair that
+// doesn't match, refuses to start, and ca.pem stays as it was.
+func TestCANeverReplaced(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Ensure(dir, hosts(t, "localhost"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ca0, _ := os.ReadFile(r.CAFile)
+	other := t.TempDir()
+	o, err := Ensure(other, hosts(t, "localhost"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, _ := os.ReadFile(o.CAKeyFile)
+	key0, _ := os.ReadFile(r.CAKeyFile)
+	if err := os.WriteFile(r.CAKeyFile, k, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = Ensure(dir, hosts(t, "localhost"), t0)
+	if err == nil || !strings.Contains(err.Error(), "do not match") || !strings.Contains(err.Error(), "ca.pem") {
+		t.Fatalf("mismatched CA pair: err %v, want a refusal naming the pair", err)
+	}
+	if b, _ := os.ReadFile(r.CAFile); string(b) != string(ca0) {
+		t.Fatal("ca.pem was rewritten")
+	}
+	_ = os.WriteFile(r.CAKeyFile, key0, 0o600)
+	_ = os.Remove(r.CAKeyFile)
+	if _, err := Ensure(dir, hosts(t, "localhost"), t0); err == nil || !strings.Contains(err.Error(), "only one is there") {
+		t.Fatalf("ca.pem without its key: err %v", err)
+	}
+	if b, _ := os.ReadFile(r.CAFile); string(b) != string(ca0) {
+		t.Fatal("ca.pem was rewritten")
+	}
+}
+
+// A reissue keeps the previous certificate as server.pem.prev and says which
+// hosts it added.
+func TestReissueKeepsPrevAndNamesHosts(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Ensure(dir, hosts(t, "localhost", "game.lan"), t0)
+	if err != nil || r.Reissued || len(r.Added) != 0 {
+		t.Fatalf("first: %+v %v", r, err)
+	}
+	old, _ := os.ReadFile(r.CertFile)
+	r, err = Ensure(dir, hosts(t, "localhost", "game.lan", "10.0.0.7", "new.lan"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !r.Reissued || strings.Join(r.Added, ",") != "10.0.0.7,new.lan" || strings.Join(r.Hosts, ",") != "localhost,game.lan,10.0.0.7,new.lan" {
+		t.Fatalf("reissue: Reissued %v Added %q Hosts %q", r.Reissued, r.Added, r.Hosts)
+	}
+	if prev, err := os.ReadFile(r.CertFile + ".prev"); err != nil || string(prev) != string(old) {
+		t.Fatalf("server.pem.prev: %v (same as the old one: %v)", err, string(prev) == string(old))
+	}
+	if r.CA != "reused" {
+		t.Fatalf("CA %q on a host change", r.CA)
+	}
+}
+
+// A pair of your own covers what it covers: Missing lists the hosts it doesn't.
+func TestMissingHosts(t *testing.T) {
+	dir := t.TempDir()
+	r, err := Ensure(dir, hosts(t, "localhost", "game.lan"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pair, err := LoadPair(r.CertFile, r.KeyFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := Missing(pair, hosts(t, "game.lan", "other.lan:8443", "10.0.0.9")); strings.Join(got, ",") != "other.lan,10.0.0.9" {
+		t.Fatalf("Missing: %q", got)
+	}
+}
