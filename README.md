@@ -105,8 +105,49 @@ COUNTERSLOP_ADMIN_PASSWORD=pick-one counterslop --addr :8080 --replays
 - `--replays` records every round under `./replays`; `/replays` on the server lists them for
   download.
 - Over plain http on a LAN address, browsers withhold WebGPU, so the game draws with WebGL 2
-  and says why. Use HTTPS (any reverse proxy, see Deploy) for WebGPU, and to install the app
-  on phones.
+  and says why. For WebGPU, and to install the app on phones, add `--tls`: see
+  [HTTPS without a proxy](#https-without-a-proxy).
+
+## HTTPS without a proxy
+
+`--tls` serves HTTPS on `--addr` with certificates the server makes itself:
+
+```sh
+counterslop --addr :8443 --tls                                  # then open the https:// URLs it prints
+counterslop --addr :8443 --tls --tls-host game.lan --tls-host 192.168.1.20
+```
+
+- **The first start** makes a local CA (`ca.pem`, valid 10 years), then a server certificate
+  signed by it for the `--tls-host` names and IPs.
+  - Without `--tls-host`, it covers localhost, this machine's hostname and its network
+    addresses.
+  - Later starts reuse it. They issue a new one from the same CA when a host is new or the
+    certificate has 30 days left.
+- **The files** live in `~/.config/counterslop/certs` (the user config directory on macOS and
+  Windows; `--tls-dir` to change it). The keys never leave that directory.
+- **Your own certificate:** `--tls-cert` and `--tls-key` use it instead, for example from
+  Let's Encrypt or mkcert.
+- **Environment variables:** `COUNTERSLOP_TLS=true`, `COUNTERSLOP_TLS_HOSTS=game.lan,192.168.1.20`.
+
+Trust `ca.pem` once on each device. The server log prints its path and SHA-256 fingerprint, and
+phones can download it from `https://<server>:8443/ca.pem` (tap past the warning that one time):
+
+- **Chrome, Edge:** Settings → Privacy and security → Security → Manage certificates. Import it as
+  a trusted root (authority). On Windows and macOS this opens the system's store.
+- **Firefox:** Settings → Privacy & Security → Certificates → View Certificates → Authorities →
+  Import, then tick "Trust this CA to identify websites".
+- **macOS:** open it in Keychain Access, open the certificate, then Trust → When using this
+  certificate: Always Trust.
+- **Android:** Settings → Security & privacy → More security settings → Encryption &
+  credentials → Install a certificate → CA certificate, and pick the downloaded file. The menu
+  names vary by phone; search Settings for "CA certificate".
+- **iPhone, iPad:** open /ca.pem in Safari and allow the profile. Then Settings → General → VPN
+  & Device Management → install it. Then Settings → General → About → Certificate Trust
+  Settings → turn on full trust for it.
+
+The CA can vouch for any site to a device that trusts it, so keep `ca-key.pem` private (the
+server refuses to start if others can read it). For a public server, use a reverse proxy with
+a real certificate (Deploy).
 
 ## Run from source
 
@@ -142,8 +183,9 @@ match. The ray tracer (`pathtrace`) is experimental. Details: `docs/webgpu.md`,
 
 ## Deploy
 
-Run the binary behind any HTTPS reverse proxy that passes websockets through, and keep the
-`Host` header: the game socket only accepts its own origin.
+For a public server, run the binary behind any HTTPS reverse proxy with a real certificate that
+passes websockets through, and keep the `Host` header: the game socket only accepts its own
+origin. (`--tls` with `--tls-cert`/`--tls-key` also works without a proxy.)
 
 ```sh
 COUNTERSLOP_ADMIN_PASSWORD=... counterslop --addr 127.0.0.1:8080

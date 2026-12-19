@@ -2,10 +2,14 @@
 package main
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -13,6 +17,7 @@ import (
 	"github.com/GiGurra/boa/pkg/boa"
 	"github.com/gigurra/counterslop/internal/app"
 	"github.com/gigurra/counterslop/internal/mcp"
+	"github.com/gigurra/counterslop/internal/tlscert"
 	"github.com/spf13/cobra"
 )
 
@@ -45,6 +50,95 @@ type Params struct {
 	MCPToken        string `descr:"MCP bearer token" boa:"noflag" env:"COUNTERSLOP_MCP_TOKEN" optional:"true"`
 	MCPPathSecret   string `descr:"MCP secret path segment (/mcp/<secret>)" boa:"noflag" env:"COUNTERSLOP_MCP_PATH_SECRET" optional:"true"`
 	MCPClientSecret string `descr:"MCP OAuth client secret" boa:"noflag" env:"COUNTERSLOP_MCP_CLIENT_SECRET" optional:"true"`
+	// HTTPS without a proxy (README "HTTPS without a proxy"): off unless --tls.
+	TLS     bool     `descr:"serve HTTPS on --addr instead of http: with a local CA and a server certificate made in --tls-dir on first use (install its ca.pem in your browsers and phones, also served at /ca.pem), or your own --tls-cert/--tls-key" optional:"true" env:"COUNTERSLOP_TLS"`
+	TLSHost []string `descr:"a name or IP the certificate is for, host or host:port (the port only goes into the URLs printed at start), repeatable; default: localhost, 127.0.0.1, ::1, this machine's hostname and its network addresses" optional:"true" env:"COUNTERSLOP_TLS_HOSTS"`
+	TLSDir  string   `descr:"where --tls keeps the local CA and the server certificate (default: <user config dir>/counterslop/certs, ~/.config/counterslop/certs on Linux)" optional:"true" env:"COUNTERSLOP_TLS_DIR"`
+	TLSCert string   `descr:"with --tls: your own certificate file (PEM, the full chain) instead of the generated one; needs --tls-key" optional:"true" env:"COUNTERSLOP_TLS_CERT"`
+	TLSKey  string   `descr:"with --tls: the key of --tls-cert (PEM; mode 600)" optional:"true" env:"COUNTERSLOP_TLS_KEY"`
+}
+
+// tlsServing is what --tls serves with: the TLS config, the local CA's public
+// certificate for /ca.pem (nil with --tls-cert), the URLs to open, and what to log.
+type tlsServing struct {
+	Config *tls.Config
+	CAPEM  []byte
+	URLs   []string
+	Log    []any // slog attributes: what was made or reused, the CA's path and fingerprint; never a key
+}
+
+// tlsHosts: --tls-host (COUNTERSLOP_TLS_HOSTS as CSV), or the defaults.
+func tlsHosts(p Params) ([]tlscert.Host, error) {
+	if len(p.TLSHost) == 0 {
+		return tlscert.ParseHosts(tlscert.DefaultHosts())
+	}
+	return tlscert.ParseHosts(p.TLSHost)
+}
+
+// tlsSetup checks the --tls flags and makes, reuses or loads the certificates
+// (nil without --tls).
+func tlsSetup(p Params, now time.Time) (*tlsServing, error) {
+	if !p.TLS {
+		for _, f := range []struct{ name, set string }{{"--tls-host", strings.Join(p.TLSHost, ",")}, {"--tls-dir", p.TLSDir}, {"--tls-cert", p.TLSCert}, {"--tls-key", p.TLSKey}} {
+			if f.set != "" {
+				return nil, fmt.Errorf("%s needs --tls (or COUNTERSLOP_TLS=true)", f.name)
+			}
+		}
+		return nil, nil
+	}
+	if (p.TLSCert == "") != (p.TLSKey == "") {
+		return nil, errors.New("give both --tls-cert and --tls-key, or neither (then --tls makes its own)")
+	}
+	hosts, err := tlsHosts(p)
+	if err != nil {
+		return nil, fmt.Errorf("--tls-host: %w", err)
+	}
+	if p.TLSCert != "" {
+		if p.TLSDir != "" {
+			return nil, errors.New("--tls-dir is where --tls keeps the certificates it makes: with --tls-cert/--tls-key it has nothing to do")
+		}
+		pair, err := tlscert.LoadPair(p.TLSCert, p.TLSKey)
+		if err != nil {
+			return nil, err
+		}
+		urls := tlscert.URLs(hosts, p.Addr)
+		if len(p.TLSHost) == 0 { // the certificate's own names, not this machine's
+			if leaf, err := x509.ParseCertificate(pair.Certificate[0]); err == nil {
+				var own []string
+				own = append(own, leaf.DNSNames...)
+				for _, ip := range leaf.IPAddresses {
+					own = append(own, ip.String())
+				}
+				if hs, err := tlscert.ParseHosts(own); err == nil {
+					urls = tlscert.URLs(hs, p.Addr)
+				}
+			}
+		}
+		return &tlsServing{Config: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, URLs: urls,
+			Log: []any{"cert", p.TLSCert}}, nil
+	}
+	dir := p.TLSDir
+	if dir == "" {
+		base, err := os.UserConfigDir()
+		if err != nil {
+			return nil, fmt.Errorf("no --tls-dir and no user config directory: %w", err)
+		}
+		dir = filepath.Join(base, "counterslop", "certs")
+	}
+	r, err := tlscert.Ensure(dir, hosts, now)
+	if err != nil {
+		return nil, err
+	}
+	pair, err := tlscert.LoadPair(r.CertFile, r.KeyFile)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(hosts))
+	for i, h := range hosts {
+		names[i] = h.String()
+	}
+	return &tlsServing{Config: &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS12}, CAPEM: r.CAPEM, URLs: tlscert.URLs(hosts, p.Addr),
+		Log: []any{"ca", r.CA, "ca_file", r.CAFile, "ca_sha256", r.CAFingerprint, "cert", r.Server, "hosts", names}}, nil
 }
 
 // mcpAuth is the MCP's auth from the params, checked for its listen address
@@ -115,7 +209,16 @@ func main() {
 		slog.Error("starting the MCP", "err", err)
 		os.Exit(1)
 	}
-	a, err := app.New(app.Options{MCP: mauth, MCPDebug: p.MCPDebug, Version: version, Dev: p.Dev, Test: p.Test, Bots: p.Bots, AdminPassword: adminPw, FriendlyFire: p.Friendlyfire, NetCodec: p.NetCodec, ReplayDir: p.replayDir(), ReplayMaxMB: p.ReplayMaxMB, MapsDir: p.MapsDir})
+	tlsOn, err := tlsSetup(p, time.Now())
+	if err != nil {
+		slog.Error("starting HTTPS (--tls)", "err", err)
+		os.Exit(1)
+	}
+	var caPEM []byte
+	if tlsOn != nil {
+		caPEM = tlsOn.CAPEM
+	}
+	a, err := app.New(app.Options{CAPEM: caPEM, MCP: mauth, MCPDebug: p.MCPDebug, Version: version, Dev: p.Dev, Test: p.Test, Bots: p.Bots, AdminPassword: adminPw, FriendlyFire: p.Friendlyfire, NetCodec: p.NetCodec, ReplayDir: p.replayDir(), ReplayMaxMB: p.ReplayMaxMB, MapsDir: p.MapsDir})
 	if err != nil {
 		slog.Error("starting", "err", err)
 		os.Exit(1)
@@ -141,7 +244,22 @@ func main() {
 		}()
 	}
 
-	slog.Info("counterslop listening", "addr", p.Addr, "version", version, "build", a.Build, "map", a.Server.Map.Name, "test", p.Test, "codec", p.NetCodec, "replays", a.Server.ReplayDir(), "admin", map[bool]string{true: "open (no password: everyone is admin)", false: "password"}[adminPw == ""])
+	slog.Info("counterslop listening", "addr", p.Addr, "version", version, "build", a.Build, "map", a.Server.Map.Name, "test", p.Test, "codec", p.NetCodec, "tls", tlsOn != nil, "replays", a.Server.ReplayDir(), "admin", map[bool]string{true: "open (no password: everyone is admin)", false: "password"}[adminPw == ""])
+	if tlsOn != nil {
+		slog.Info("serving HTTPS", tlsOn.Log...)
+		for _, u := range tlsOn.URLs {
+			slog.Info("open", "url", u)
+		}
+		if tlsOn.CAPEM != nil {
+			slog.Info("trust the local CA once on each device: its ca.pem is above, and at /ca.pem on the server (README: HTTPS without a proxy)")
+		}
+		hs := &http.Server{Addr: p.Addr, Handler: a.Handler, TLSConfig: tlsOn.Config}
+		if err := hs.ListenAndServeTLS("", ""); err != nil {
+			slog.Error("server stopped", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := http.ListenAndServe(p.Addr, a.Handler); err != nil {
 		slog.Error("server stopped", "err", err)
 		os.Exit(1)

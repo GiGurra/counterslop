@@ -56,6 +56,9 @@ type Options struct {
 	// server's default, 15 s). The sim harness raises it: a realtime scenario's
 	// page renders seconds-long frames under software GL and sends nothing then.
 	IdleTimeout time.Duration
+	// CAPEM: the local CA's certificate (--tls's, public only), served at
+	// /ca.pem for phones to download and install; nil = no /ca.pem.
+	CAPEM []byte
 }
 
 type App struct {
@@ -165,6 +168,14 @@ func New(o Options) (*App, error) {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("/ws", srv.HandleWS)
+	if o.CAPEM != nil {
+		ca := slices.Clone(o.CAPEM)
+		mux.HandleFunc("GET /ca.pem", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/x-x509-ca-cert")
+			w.Header().Set("Content-Disposition", `attachment; filename="counterslop-ca.pem"`) // Android saves it, then installs it from Settings
+			_, _ = w.Write(ca)
+		})
+	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok\n")) })
 	mux.HandleFunc("/version", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(o.Version + "\n")) })
 	// The current map, or ?name= any map or lab (the asset gallery's lighting lab).
