@@ -16,7 +16,7 @@ sim-sanity:
 # (the ray-traced views at full scale, ~2 min; its Options checks are pathtrace-options);
 # latency-knobs (realtime: wall-clock frame pacing, ~1 min; web/engine/loop.test.mjs the pacing
 # and status line, sim/registry-exempt.json already named it nightly).
-SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merge_hell map-de_hostile_takeover custom-map map-edit map-editor-ui replay-player replay-client-recording prediction hitboxes weapons scope pickup-swap teams team-cap shoot-the-bot admin jump-hold audio-peak touch-fire-sounds \
+SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merge_hell map-de_hostile_takeover custom-map map-edit map-editor-ui replay-player replay-client-recording prediction hitboxes weapons scope pickup-swap teams team-cap shoot-the-bot admin jump-hold audio-peak \
 	jump-crouched sim-rate console-open console-clipboard console-clipboard-insecure spawn-overview aim weapon-keys \
 	weapon-keys-migrated reload-indicator resync-faults maps-vote maps-menu maps-previews spawn-marks spawn-marks-shadow buy-menu ai-match ai-melee lag-compensation damage-direction weapons-roster grenades radar gear kill-feed chat-radio name-tags buy-edges buy-badge rounds match gpu-drop tickets-hud tickets-spawn-click moon-flight mvp1-boarding mvp1-frames options-controls touch-controls touch-menus touch-gyro touch-gyro-turn spray-pattern music corpses anti-aliasing buy-keys-keep-weapon escalator map-loading map-load-phase crosshair wysiwyg-own lockstep-link hit-feedback hud-grenade-row \
 	buy-chain bigdiff-no-countdown crosshair-options buy-details grenade-kinds sound-occlusion observer-audio server-settings movement-lab slopes-lab map-surf_scope_creep harbor-swim harbor-boat harbor-deck race-pitstop net-loss renderer-webgpu renderer-webgpu-lights mover-shadows mover-shadows-webgpu lamp-shadows-contact lamp-shadows-contact-webgpu renderer-webgpu-muzzle renderer-webgpu-previews renderer-webgpu-garage pathtrace-options pathtrace-viewmodel-wall renderer-default-touch renderer-context-loss
@@ -25,7 +25,7 @@ SMOKE = deploy-reload gravity-boots map-de_rackmount map-cq_moonshot map-he_merg
 # lockstep runs on game time only, so a slow machine must not change a result. The short ones
 # (~85 s of scenario time) and the long ones (each 45-160 s at 6x: whole matches, rounds, map
 # loads; make sim-throttled-nightly).
-SMOKE_THROTTLED = kill-feed options-controls resync-faults shoot-the-bot weapon-keys-migrated weapons stunt-loop-replays touch-fire-sounds
+SMOKE_THROTTLED = kill-feed options-controls resync-faults shoot-the-bot weapon-keys-migrated weapons stunt-loop-replays
 SMOKE_THROTTLED_NIGHTLY = buy-menu deathcam escalator gpu-drop maps-vote match name-tags rounds
 
 # Unit tests, sim/cases at the go + js levels, golden vectors, parity (seconds).
@@ -67,8 +67,11 @@ sim-smoke:
 smoke-list:
 	@echo $(SMOKE)
 
-# The perf benches (perf-*, *-perf): the perf workflow's (perf.yml, by hand), not the nightly's.
-PERF = $(sort $(basename $(notdir $(wildcard sim/scenarios/perf-*.json sim/scenarios/*-perf.json))))
+# The perf workflow's (perf.yml, by hand), never the gate's or the nightly's: the perf benches
+# (perf-*, *-perf) and every scenario about wall time ("realtime": true: frame pacing, audio, the
+# server's real command budget; tk_8338c680: CI tests run on game time only).
+REALTIME = $(basename $(notdir $(shell grep -l '"realtime": *true' sim/scenarios/*.json)))
+PERF = $(sort $(basename $(notdir $(wildcard sim/scenarios/perf-*.json sim/scenarios/*-perf.json))) $(REALTIME))
 perf-list:
 	@echo $(PERF)
 

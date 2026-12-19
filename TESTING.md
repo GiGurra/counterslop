@@ -44,7 +44,7 @@ scenarios about looks (`-shots visual`: a lum check, a draw step, a renderer of 
 golden image is a baseline reset, not a diff. The ray tracer's scenarios that check the same scene and asserts as
 a WebGPU one are left out of the nightly (`sim/nightly-skip.json`, `-skip`, a reason each); run them by name.
 
-**The perf benches** (`make perf-list`: `sim/scenarios/perf-*` and `*-perf`) run in their own workflow,
+**The perf benches and the realtime scenarios** (`make perf-list`: `sim/scenarios/perf-*`, `*-perf` and every `"realtime": true` one) run in their own workflow,
 `perf.yml`, by hand from the Actions tab (inputs: the scenarios, default all; `frames`, cmd/sim `-perf-frames`,
 default 0: as written). Their asserts are structural (counts, labels, maps, frames: none is about time), and
 on a CI runner they time SwiftShader; numbers worth comparing come from `go run ./cmd/sim -gpu hw <bench>` on a
@@ -102,7 +102,8 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
    (`__cs.live`, the probes) run on the virtual clock too, so lag compensation, what-you-see
    checks and bad-link probes are lockstep. Only scenarios about wall time itself set
    `"realtime": true`: frame pacing and the loop (pacing, frame-pacing, latency-knobs), audio
-   (audio-resume) and render cost (perf-*). They are not in the CI gate. A failed step writes
+   (audio-resume) and render cost (perf-*). They run only in the perf workflow (`perf.yml`, by hand;
+   Makefile `PERF`), never in the gate or the nightly: CI tests on game time only. A failed step writes
    `fail-<client>.png/.json`, the server's view (`-server.json`) and the last shot (`-testctl.json`).
    Precise gameplay rules still belong in sim/cases.
    **The browser's own behaviour** (copy, paste, text selection, the context menu) needs trusted
@@ -151,7 +152,8 @@ luminance of that part of its picture (what only the pixels show, e.g. the ray t
     waits for the browser's own work such as a shader compile or a reload);
   - reports of how long something took;
   - scenarios whose subject is wall time itself (`"realtime": true`: frame pacing, the latency
-    readout, audio, render benches; nightly only, `TestRealtimeOnlyForWallTime`).
+    readout, audio, render benches; only in the manual perf workflow, never in CI,
+    `TestRealtimeOnlyForWallTime`).
   Checks: `TestWallClockOnlyWhereMarked` (every real-time use in `cmd/sim` and `web/game/testapi.js`
   carries a `wall:` reason on its line), `TestWallNowOnlyWhereAllowed` and `TestGameClockOnly`
   (the server's wall clock only for socket deadlines, the production ticker and the harness's

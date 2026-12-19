@@ -276,8 +276,11 @@ docs/                 design notes (shared-logic.md, gpu-drop.md, physics.md, re
   The ray tracer's own settings (`r_pt_*`) show there only while `r_renderer pathtrace` is selected.
 - **Tests never depend on real-time clocks; every clock is scriptable.** The server runs on game
   time stepped by the harness (lockstep), every page on the virtual clock (`cmd/sim/vclock.js`).
-  Real time only for hang guards, reports and the nightly `"realtime"` scenarios about wall time
-  itself (pacing, audio, benches); each such use in `cmd/sim` / `testapi.js` carries a `wall:`
+  CI (the gate and the nightly) tests on simulated time only, so it fast-forwards: real time only
+  for hang guards (polls on the browser's own work: navigation, a socket, a shader compile; never a
+  wait between simulated steps) and reports. Scenarios about wall time itself (`"realtime": true`:
+  pacing, audio, the server's real command budget, benches) run only in the manual perf workflow
+  (`perf.yml`, Makefile `PERF`), never in CI; each real-time use in `cmd/sim` / `testapi.js` carries a `wall:`
   reason on its line (`TestWallClockOnlyWhereMarked`), and the server's wall clock is limited to
   socket deadlines and the production ticker (`TestWallNowOnlyWhereAllowed`). Details: TESTING.md.
 
@@ -326,7 +329,7 @@ server `/debug/state`, page errors) for each snapshot, and a contact sheet at
   teleport/turn/crouch (`set`), hold keys / fire (`hold`), step N frames at a fixed 1/60 s,
   wait for the network (both in lockstep: the server only ticks when the run steps it, so a
   scenario plays the same under load; `"realtime": true` only for wall-time subjects like
-  pacing, audio or fake lag; a failed step dumps `fail-<client>.*`), force UI states (`ui`: play, menu, options, controls, maps, console, scoreboard, teammenu),
+  pacing or audio, and those run only in perf.yml; a failed step dumps `fail-<client>.*`), force UI states (`ui`: play, menu, options, controls, maps, console, scoreboard, teammenu),
   run console commands (`exec`), free camera (`camera`: overview, orbit, explicit), pin the
   shader clock (`time`), hide the HUD (`hud`), trusted browser input (`keys`, `drag`, `clickOn`,
   `rightClick`: real copy/paste/selection) and a non-secure origin (`"insecure": true`), then `snapshot`.

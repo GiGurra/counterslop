@@ -1,5 +1,8 @@
 # Perf: the render and prediction benches (Makefile PERF: sim/scenarios/perf-*
-# and *-perf), by hand from the Actions tab (workflow_dispatch). They left the
+# and *-perf) and every realtime scenario (wall time is their subject: frame
+# pacing, audio, the server's real command budget; the gate and the nightly
+# run on game time only, tk_8338c680), by hand from the Actions tab
+# (workflow_dispatch). They left the
 # nightly (tk_45809c54): their asserts are structural (counts, labels, maps,
 # frames), so the nightly lost no check it needs, and on a CI runner they time
 # SwiftShader, not a GPU (one frame of a map is 1-5 s): numbers worth reading
@@ -12,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       scenarios:
-        description: "scenarios to run (space-separated); empty: every perf bench (make perf-list)"
+        description: "scenarios to run (space-separated); empty: every perf bench and realtime scenario (make perf-list)"
         type: string
         default: ""
       frames:

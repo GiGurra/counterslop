@@ -35,7 +35,8 @@ func TestEveryScenarioAsserts(t *testing.T) {
 // budget against a real client clock (pacedTaps, expectPacing, rideStart: a
 // backlog the server trims), the game's own catch-up budget on a slow page (driveProbe). The live loop (__cs.live and the
 // probes) and fake link faults (net_fake*) run on the virtual clock in
-// lockstep, so they are not wall time.
+// lockstep, so they are not wall time. Realtime scenarios run only in the
+// manual perf workflow (Makefile PERF), never in the gate or the nightly.
 func TestRealtimeOnlyForWallTime(t *testing.T) {
 	wall := regexp.MustCompile(`"call":\s*"(bench|sprayLoad|profile|matProbe)"|"(pacedTaps|expectPacing|rideStart|driveProbe|audio[A-Za-z]*)"|"latency\.`)
 	files, _ := filepath.Glob("../../sim/scenarios/*.json")
