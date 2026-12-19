@@ -21,6 +21,7 @@ type profileRun struct {
 	GPU     string   `json:"gpu"`
 	Res     string   `json:"res"`
 	FrameMs float64  `json:"frameMs"`
+	Live    bool     `json:"live"`
 	CPUMs   float64  `json:"cpuMs"`
 	GPUMs   *float64 `json:"gpuMs"`
 	Verdict string   `json:"verdict"`
@@ -80,7 +81,11 @@ func profileMarkdown(scenario, client string, r profileRun) string {
 		title += " (" + r.Label + ")"
 	}
 	fmt.Fprintf(&b, "### Frame profile: %s (%s, %s)\n\n", title, scenario, client)
-	fmt.Fprintf(&b, "%d frames · frame %.2f ms · cpu %.2f ms · gpu %s ms · %s · %s\n\n**%s**\n\n", r.Frames, r.FrameMs, r.CPUMs, ms(r.GPUMs), r.GPU, r.Res, r.Verdict)
+	between := "frame" // live: the presented frame interval; benched: the wall between frames, the sync and idle included (the verdict has the frame's work; tk_a87ce602)
+	if !r.Live {
+		between = "between frames (sync, idle)"
+	}
+	fmt.Fprintf(&b, "%d frames · %s %.2f ms · cpu %.2f ms · gpu %s ms · %s · %s\n\n**%s**\n\n", r.Frames, between, r.FrameMs, r.CPUMs, ms(r.GPUMs), r.GPU, r.Res, r.Verdict)
 	b.WriteString("| section | cpu mean | self | p95 | max | calls/frame | gpu mean |\n|---|---:|---:|---:|---:|---:|---:|\n")
 	for _, row := range r.Rows {
 		depth := strings.Count(row.Path, "/")

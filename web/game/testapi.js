@@ -444,12 +444,12 @@ export function installTestApi(g) {
       }
       g.predictor.skipReplays = skipWas;
       for (let i = 0; i < 20 && g.gfx.pollGpu(); i++) await yieldTask(); // the last frames' GPU times
-      const t = g.prof.table(undefined, Infinity), e = g.profEnv(), timerMode = g.gfx.stats().gpuTimerMode ?? null; // (before profBench(false) puts the mode back)
+      const t = g.prof.table(undefined, Infinity), e = g.profEnv(), vd = verdict(t, e), timerMode = g.gfx.stats().gpuTimerMode ?? null; // (before profBench(false) puts the mode back)
       g.profBench(false);
       const r2 = (v) => Math.round(v * 100) / 100;
       const out = {
         map: g.map?.name, label: opts.label ?? "", live: !!opts.live, warm: opts.live ? 0 : g.testCtl.profWarm, frames: t.frames, gpu: e.gpu, res: e.res, gpuTimerMode: timerMode, gpuTimer: g.gfx.stats().gpuTimer, // the GPU pass timer: frames measured, pending, thrown away (disjoint), not measured
-        frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: verdict(t, e).text,
+        frameMs: r2(t.interval.mean), cpuMs: r2(t.busy.mean), gpuMs: t.gpu ? r2(t.gpu.mean) : null, verdict: vd.text, benched: vd.benched ?? null, // frameMs: wall between frames (a bench's sync and idle included); benched: {cpu, gpu, wait, fps}, its work (engine/prof.js)
         rows: t.rows.map((r) => ({ path: r.path, mean: r2(r.mean), self: r2(r.self), p95: r2(r.p95), max: r2(r.max), calls: r2(r.calls), gpu: r.gpu ? r2(r.gpu.mean) : null })),
         ...(opts.storm || opts.fires ? { storm: { ...opts.storm, ...opts.fires, shots: g.testCtl.storm?.shots.length ?? 0, ...(({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }) =>
           ({ dynLights, dynLightsAdded, dynLightsDropped, dynLightsRefreshed, dynLightsUnshadowed, dynShadows, dynShadowRenders }))(g.gfx.stats()) } } : {}),

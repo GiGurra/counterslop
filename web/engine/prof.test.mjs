@@ -180,6 +180,28 @@ test("verdict: a bench's wait for the GPU counts as GPU time, not CPU work", () 
   assert.equal(verdict(fake(92, 92, 20, rows), { refreshMs: 16.7 }).kind, "gpu");
 });
 
+test("verdict: a benched frame is its CPU and GPU work, not the sync or the idle between frames (tk_a87ce602)", () => {
+  // The Mac agent's de_legacy on an M4 (WebGL, 2268x1423): profile(40) frame 12.8 ms = gpu-wait 7.5
+  // + ~1.0 of work + 4.2 idle; the GPU timer 5.3 (correct: a bench reads 5.7). It said "78 fps, GPU 7.5".
+  const rows = [
+    { path: "gpu-wait", name: "gpu-wait", depth: 0, self: 7.5, mean: 7.5, gpu: null },
+    { path: "frame", name: "frame", depth: 0, self: 0.2, mean: 1.0, gpu: null },
+    { path: "frame/render/gfx", name: "gfx", depth: 2, self: 0.8, mean: 0.8, calls: 1, gpu: stat([5.3]) },
+  ];
+  const v = verdict(fake(12.8, 8.5, 5.3, rows), { refreshMs: 1000 / 120, gpuTimerMode: "frame" });
+  assert.equal(v.kind, "gpu");
+  assert.equal(v.benched.gpu, 5.3);
+  assert.equal(v.benched.fps, 159); // 1000 / (1.0 + 5.3); not 78 (1000 / 12.8)
+  assert.match(v.text, /159 fps benched: CPU 1\.0 \+ GPU 5\.3 ms/);
+  assert.match(v.text, /gpu-wait 7\.5 ms is the sync, readback included/);
+  assert.doesNotMatch(v.text, /78 fps|GPU 7\.5/);
+  // without a GPU timer the wait is all there is, and the text says it holds the sync
+  const n = verdict(fake(12.8, 8.5, null, rows.slice(0, 2)), { refreshMs: 1000 / 120, gpuTimer: false });
+  assert.equal(n.kind, "gpu");
+  assert.equal(n.benched.fps, 118); // 1000 / (1.0 + 7.5)
+  assert.match(n.text, /no GPU timer/);
+});
+
 test("verdict: GPU time counts per drawn frame (frames that drew nothing scale it down)", () => {
   const rows = (calls) => [
     { path: "frame", name: "frame", depth: 0, self: 1, mean: 3, calls: 1, gpu: null },

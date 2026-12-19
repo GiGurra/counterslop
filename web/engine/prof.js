@@ -192,7 +192,13 @@ function judge(t, env = {}) {
     const v = judge({ ...t, gpu: null, rows: t.rows.map((r) => (r.gpu ? { ...r, gpu: null } : r)) }, { ...env, gpuTimer: true, draws });
     return { ...v, text: `${v.text} · GPU timer unreliable: ${timed.toFixed(1)} ms a frame at ${t.interval.mean.toFixed(1)} ms between frames`, gpuUnreliable: true };
   }
-  const frame = t.interval.mean, cpu = t.busy.mean - wait, gpu = timed == null && !wait ? null : Math.max(timed ?? 0, wait);
+  // A bench (wait): its frame interval is not a frame. It holds the sync's own cost (a readback: ~2 ms of
+  // the 7.5 ms gpu-wait on ANGLE-Metal) and the idle task the bench yields between frames (~4 ms), so
+  // de_legacy read 12.8 ms, "78 fps", where the GPU timer said 5.3 and a bench 5.7 (tk_a87ce602). A
+  // benched frame is its work: the CPU's, then the GPU's, by the timer when there is one, else the wait.
+  const cpu = t.busy.mean - wait, gpu = wait ? timed ?? wait : timed;
+  if (wait) return benched(cpu, gpu, wait, timed != null, topCpu(t), topGpu(t));
+  const frame = t.interval.mean;
   const fps = (ms) => (ms > 0 ? Math.round(1000 / ms) : 0);
   const top = topCpu(t), topG = topGpu(t);
   const pct = (a) => Math.round((100 * a) / frame);
@@ -214,6 +220,16 @@ function judge(t, env = {}) {
   }
   if (!gpuTimer) return { kind: "gpu", text: `Probably GPU-bound: ${fps(frame)} fps, the CPU idle ${pct(frame - cpu)}% of the frame (this browser can't time the GPU)`, guess: true };
   return { kind: "unknown", text: `${fps(frame)} fps: CPU ${cpu.toFixed(1)} ms${gpu != null ? `, GPU ${gpu.toFixed(1)} ms` : ""} of ${frame.toFixed(1)} ms (the browser's own work, compositing?)` };
+}
+
+// A benched frame's verdict (profile() without live: each frame waited for on the GPU): the frame is
+// cpu + gpu (one after the other, as a bench runs them), the GPU by its timer when timed; the wait
+// (sync, readback included) and the idle between frames don't count. A live frame overlaps the two.
+function benched(cpu, gpu, wait, timed, top, topG) {
+  const frame = cpu + gpu, fps = Math.round(1000 / Math.max(frame, 1e-3));
+  const how = `${fps} fps benched: CPU ${cpu.toFixed(1)} + GPU ${gpu.toFixed(1)} ms (${timed ? `the GPU timer; gpu-wait ${wait.toFixed(1)} ms is the sync, readback included` : "gpu-wait: the sync, readback included, no GPU timer"}), the idle between frames not counted`;
+  if (gpu >= cpu) return { kind: "gpu", text: `GPU-bound: ${how}${topG ? ` (most: ${topG.name} ${topG.ms.toFixed(1)} ms)` : ""}`, top: topG?.name, benched: { cpu, gpu, wait, fps } };
+  return { kind: "cpu", text: `CPU-bound: ${how}${top ? ` (most: ${top.path} ${top.ms.toFixed(1)} ms)` : ""}`, top: top?.path, benched: { cpu, gpu, wait, fps } };
 }
 
 // Pass timers that measure the frame, not the pass (WebGL 2 on ANGLE/Metal: a TIME_ELAPSED query

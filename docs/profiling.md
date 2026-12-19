@@ -103,6 +103,13 @@ profile (`-perf-frames`) drops them. Compare warm numbers only.
   `state().prof.log`. `__cs.bench(n, {lights, dt, warm})` the same for the renderer's own counters.
   Both lift the frames-in-flight fence (`r_gpu_fence`; desktop WebGL keeps 1): WebGL updates a fence
   only between tasks, and under it a bench drew one frame of its n (tk_8293f5b9).
+  A benched profile's verdict judges the frame's work, not the wall between frames: CPU (busy minus
+  `gpu-wait`) plus GPU (the timer's, else the wait), one after the other as the bench runs them, with
+  the fps they allow (`benched` in the log). The wall between benched frames also holds the sync's
+  own cost (its readback: ~2 ms of a 7.5 ms `gpu-wait` on ANGLE-Metal) and the idle task the bench
+  yields between frames: de_legacy on an M4 read "78 fps" from it at ~160 real (tk_a87ce602).
+  `profile.md` labels that number "between frames". The in-game verdict (`cl_showprof`) has no
+  `gpu-wait`: it judges the loop's real frame interval.
   `{live: true}`: the game's own loop draws the n frames instead (requestAnimationFrame, its
   pacing, nothing waiting on the GPU): `frameMs` is the presented frame interval, what a player
   gets. Waiting on the GPU after every frame overstates a frame, on WebGPU most
