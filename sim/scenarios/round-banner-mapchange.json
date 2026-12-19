@@ -1,0 +1,20 @@
+{
+ "description": "A map load clears the last round's banner. alice spectates while two bots play a 20 s round to its end (ARTISANS WIN!, or the other side's). Then bot_kick and changelevel to the same map run on one line, so nobody is left on a team to start the warmup or a round, the events that clear the banner. Before the fix it stayed up on the new map, behind the buy menu in the README's shots.",
+ "clients": ["alice"],
+ "steps": [
+  {"client": "*", "call": "time", "args": [40]},
+  {"join": true},
+  {"client": "alice", "call": "exec", "args": ["mp_warmup_time 0; mp_respawn 0; mp_freezetime 1; mp_roundtime 20; mp_round_restart_delay 30; bot_difficulty 0; bot_add_vibe; bot_add_artisan"]},
+  {"client": "alice", "call": "team", "args": ["spectator"]},
+  {"wait": 600},
+  {"client": "alice", "call": "waitState", "args": [{"round.ph": "over"}, 60000]},
+  {"step": 2},
+  {"client": "alice", "call": "expectState", "args": [{"roundWin": ["!=", null], "hud.roundEndText": ["!=", ""]}]},
+  {"snapshot": "round-over", "clients": ["alice"]},
+  {"client": "alice", "call": "exec", "args": ["bot_kick; mp_warmup_time 60; mp_freezetime 6; mp_roundtime 115; bot_difficulty 1; rcon changelevel de_slop"]},
+  {"wait": 600},
+  {"step": 10},
+  {"client": "alice", "call": "expectState", "args": [{"map": "de_slop", "roundWin": null, "hud.roundEndText": ""}]},
+  {"snapshot": "after-mapchange", "clients": ["alice"]}
+ ]
+}

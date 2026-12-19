@@ -847,6 +847,7 @@ function onServerMsg(m) {
       break;
     case "map": // changelevel (and the map editor's new/clone)
       if (m.map?.name !== map?.name && hud.get().vote) hud.set({ vote: null }); // a vote (its result too) is this map's: never shown on the next
+      hud.set({ roundEnd: null, dmgReport: null, halftime: null, matchEnd: null }); // a load (the same map again too) ends the round: its banner went with it ("ARTISANS WIN!" stayed up until a round started)
       if (m.map?.name !== map?.name && menuClosesOnMapChange(hud.get(), wantPlay)) hud.set({ screen: "playing" });
       loadMap(m.map);
       mapRev = 0;
