@@ -130,8 +130,51 @@ test("errors name the source file and line (the //@file markers the builders put
   assert.throws(() => tr("outCol = vec4(1.0);", "float f(out float x){ x = 1.0; return x; }"), /out\/inout parameters are not supported/);
 });
 
-test("a ?: branch that writes a global is refused (select runs both)", () => {
+test("a ?: branch that writes a global inside a larger expression is refused", () => {
   assert.throws(() => tr("outCol = vec4(uX > 0.0 ? w() : 0.0);", "uniform float uX; float g; float w(){ g = 1.0; return g; }"), /writes a global/);
+});
+
+// A ?: whose branch calls one of our functions: a temp and an if/else ahead of the statement, GLSL's
+// short-circuit (select() runs both: the sun shadow for every pixel facing away from the sun).
+const F = "uniform float uX; uniform float uY; float f(float x){ return x * 2.0; }";
+test("?: calling a function: if/else ahead of its statement, only the branch GLSL runs", () => {
+  const r = tr("float s = uX > 0.0 ? f(uX) : 1.0; outCol = vec4(s);", F);
+  assert.doesNotMatch(r.code, /select\([^;]*f\(/);
+  assert.match(r.code, /  var _q0: f32;\n  if \(\(_u\.uX > 0\.0\)\) \{\n    _q0 = f\(_u\.uX\);\n  \} else \{\n    _q0 = 1\.0;\n  \}\n  var s: f32 = _q0;/);
+  // plain arithmetic stays select()
+  assert.match(tr("outCol = vec4(uX > 0.0 ? uY * 2.0 : 1.0);", F).code, /select\(1\.0, \(_u\.uY \* 2\.0\), \(_u\.uX > 0\.0\)\)/);
+  // the world shader's sun shadow (gen/glsl/lighting.js light()): skipped facing away, as on GL
+  for (const defs of VARIANTS) {
+    const m = translateProgram({ vs: MAP_VS, fs: mapFS(PALETTE, MATERIALS, defs), name: "map" }).code;
+    assert.doesNotMatch(m, /select\(1\.0, shadow\(/);
+    assert.match(m, /if \(\(diff > 0\.0\)\) \{\n    _q\d+ = shadow\(world, n\);/);
+  }
+});
+
+test("?: hoisting: nested, after && / || (short-circuit kept), return and if conditions", () => {
+  const nest = tr("float s = uX > 0.0 ? (uY > 0.0 ? f(1.0) : 2.0) : 3.0; outCol = vec4(s);", F).code;
+  assert.match(nest, /  var _q1: f32;\n  if \(\(_u\.uX > 0\.0\)\) \{\n    var _q0: f32;\n    if \(\(_u\.uY > 0\.0\)\) \{\n      _q0 = f\(1\.0\);\n    \} else \{\n      _q0 = 2\.0;\n    \}\n    _q1 = _q0;\n  \} else \{\n    _q1 = 3\.0;\n  \}/); // the inner one inside the outer's branch
+  const and = tr("bool b = uX > 0.0 && (uY > 0.0 ? f(uY) : 0.0) > 0.5; outCol = vec4(b ? 1.0 : 0.0);", F).code;
+  assert.match(and, /  var _q1: bool = \(_u\.uX > 0\.0\);\n  if \(_q1\) \{\n    var _q0: f32;\n    if \(\(_u\.uY > 0\.0\)\) \{[^]*\n    _q1 = \(_q0 > 0\.5\);\n  \}\n  var b: bool = _q1;/); // the right side only when the left holds
+  const or = tr("bool b = uX > 0.0 || (uY > 0.0 ? f(uY) : 0.0) > 0.5; outCol = vec4(b ? 1.0 : 0.0);", F).code;
+  assert.match(or, /if \(!_q1\) \{/);
+  assert.match(tr("outCol = vec4(g());", F + " float g(){ return uX > 0.0 ? f(uX) : 0.0; }").code, /fn g\(\) -> f32 \{\n  var _q0: f32;\n  if [^]*return _q0;/);
+  assert.match(tr("if ((uX > 0.0 ? f(uX) : 0.0) > 1.0) { outCol = vec4(1.0); } else { outCol = vec4(0.0); }", F).code, /\}\n  if \(\(_q0 > 1\.0\)\) \{/);
+});
+
+test("?: hoisting: a global-writing branch as the whole value runs only when chosen; refused where it would reorder", () => {
+  const W = F + " float g; float w(){ g += 1.0; return g; }";
+  assert.match(tr("float a = uX > 0.0 ? w() : 0.0; outCol = vec4(a);", W).code, /if \(\(_u\.uX > 0\.0\)\) \{\n    _q0 = w\(\);/);
+  assert.throws(() => tr("float a = w() + (uX > 0.0 ? f(1.0) : 0.0); outCol = vec4(a);", W), /runs ahead of the rest of this statement[^]*calls w/);
+});
+
+test("?: stays select(): a loop header (nowhere to hoist to) and a branch taking derivatives", () => {
+  const loop = tr("float s = 0.0; for (int i = 0; float(i) < (uX > 0.0 ? f(2.0) : 1.0); i++) { s += 1.0; } outCol = vec4(s);", F).code;
+  assert.match(loop, /for \(var i: i32 = 0; \(f32\(i\) < select\(1\.0, f\(2\.0\), \(_u\.uX > 0\.0\)\)\);/);
+  const d = tr("float s = uX > 0.0 ? fw(uX) : 0.0; outCol = vec4(s);", F + " float fw(float x){ return fwidth(x); }").code;
+  assert.match(d, /var s: f32 = select\(0\.0, fw\(_u\.uX\), \(_u\.uX > 0\.0\)\);/);
+  const el = tr("if (uX > 1.0) { outCol = vec4(1.0); } else if ((uY > 0.0 ? f(uY) : 0.0) > 1.0) { outCol = vec4(0.5); } else { outCol = vec4(0.0); }", F).code;
+  assert.match(el, /\} else if \(\(select\(0\.0, f\(_u\.uY\), \(_u\.uY > 0\.0\)\) > 1\.0\)\) \{/);
 });
 
 test("uniform layout follows WGSL's uniform rules; writeUniform packs like gl.uniform*", () => {

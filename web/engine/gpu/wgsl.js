@@ -752,6 +752,82 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
   const builtinsUsed = { vs: new Set(), fs: new Set() };
   let stage = "fs";
 
+  // ---- ?: with a call: if/else, not select() ----
+  // select() evaluates both operands, so `diff > 0.0 ? shadow(world, n) : 1.0` ran the sun shadow
+  // (a filter of up to 36 taps; on the tracer a ray through the BVH) for every pixel facing away from
+  // the sun, which GL skips (tk_8293f5b9's WebGPU audit). A ?: whose branch calls one of our functions
+  // becomes a temp and an if/else emitted ahead of its statement (GLSL's evaluation: the condition,
+  // then one branch), as does an && / || whose right side holds one. Plain arithmetic stays
+  // select(). Kept as select(): where no statement can go ahead (a loop's condition or update, an
+  // else-if's condition) and a branch that takes derivatives (fwidth/dFdx/dFdy: undefined in
+  // divergent control flow, and the tracer's record/replay runs need the same calls every run).
+  let sink = null; // {lines, ind}: the statement being translated takes hoisted code; null: none can
+  let tmpN = 0;
+  const hoisted = new Set(); // the ?: nodes this statement hoisted
+  const derivMemo = new Map();
+  function callsUser(n) {
+    if (!n || typeof n !== "object") return false;
+    if (Array.isArray(n)) return n.some(callsUser);
+    if (n.k === "call" && fns.has(n.name)) return true;
+    return ["a", "b", "c", "i", "args"].some((k) => n[k] && callsUser(n[k]));
+  }
+  function usesDeriv(n) {
+    if (!n || typeof n !== "object") return false;
+    if (Array.isArray(n)) return n.some(usesDeriv);
+    if (n.k === "call") {
+      if (n.name === "fwidth" || n.name === "dFdx" || n.name === "dFdy") return true;
+      if (fns.has(n.name)) {
+        if (!derivMemo.has(n.name)) {
+          derivMemo.set(n.name, false); // (recursion: GLSL has none)
+          derivMemo.set(n.name, fns.get(n.name).some((f) => usesDeriv(f.body)));
+        }
+        if (derivMemo.get(n.name)) return true;
+      }
+    }
+    return ["a", "b", "c", "i", "e", "t", "init", "cond", "upd", "body", "args", "vars"].some((k) => n[k] && usesDeriv(n[k]));
+  }
+  // An expression's code in a branch of hoisted code: its own hoisted lines one level deeper.
+  function branchE(x, sc) {
+    const outer = sink, s2 = { lines: [], ind: outer.ind + 1 };
+    sink = s2;
+    try { return { r: E(x, sc), lines: s2.lines }; } finally { sink = outer; }
+  }
+  // f() translates a statement's expression(s) (root: its value expression, or null) with hoisting
+  // on; the hoisted lines go to out first. A hoisted ?: runs ahead of the rest of the statement, so
+  // a call there that writes a global, or a hoisted branch that writes one inside a larger
+  // expression, would change what GLSL computes: refused.
+  let hoistOff = 0;
+  function withHoist(ind, out, root, fail, f) {
+    if (hoistOff) return f();
+    const outer = sink;
+    sink = { lines: [], ind };
+    hoisted.clear();
+    try {
+      const r = f();
+      if (hoisted.size) {
+        const outside = (n) => {
+          if (!n || typeof n !== "object") return null;
+          if (Array.isArray(n)) { for (const x of n) { const w = outside(x); if (w) return w; } return null; }
+          if (hoisted.has(n)) return null;
+          if (n.k === "call" && fns.has(n.name) && writesGlobal(n.name)) return n.name;
+          for (const k of ["a", "b", "c", "i", "args"]) { const w = n[k] && outside(n[k]); if (w) return w; }
+          return null;
+        };
+        const w = outside(root);
+        if (w) fail(`a ?: calling a function runs ahead of the rest of this statement (if/else), which calls ${w} (writes a global): split the statement`);
+        for (const h of hoisted) if (h !== root && (checkWrites(h.a) || checkWrites(h.b))) fail("a ?: branch that writes a global inside a larger expression: make it the whole statement's value, or use if/else");
+      }
+      out.push(...sink.lines);
+      return r;
+    } finally { sink = outer; hoisted.clear(); }
+  }
+  function checkWrites(n) {
+    if (!n || typeof n !== "object") return false;
+    if (Array.isArray(n)) return n.some(checkWrites);
+    if (n.k === "call" && fns.has(n.name) && writesGlobal(n.name)) return true;
+    return ["a", "b", "c", "i", "args"].some((k) => n[k] && checkWrites(n[k]));
+  }
+
   // ---- expression typing + emission ----
   function E(n, sc) {
     const fail = (msg, a = n.at) => { throw new WgslError(`${a.file}:${a.line}: ${msg}\n    ${a.text}`); };
@@ -778,8 +854,17 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       // falls through (unreachable)
       case "bin": return binary(n, sc, fail);
       case "cond": {
-        const c = E(n.c, sc), a = E(n.a, sc), b = E(n.b, sc);
+        const c = E(n.c, sc);
         if (c.t !== "bool") fail("?: needs a bool condition");
+        if (sink && (callsUser(n.a) || callsUser(n.b)) && !usesDeriv(n.a) && !usesDeriv(n.b)) {
+          const A = branchE(n.a, sc), B = branchE(n.b, sc), t = unify(A.r, B.r, fail);
+          if (!(SCALARS.has(t) || isVec(t))) fail(`?: of ${t} is not supported`);
+          const v = `_q${tmpN++}`, pad = "  ".repeat(sink.ind), ip = pad + "  ";
+          sink.lines.push(`${pad}var ${v}: ${wt(t)};`, `${pad}if (${c.c}) {`, ...A.lines, `${ip}${v} = ${conv(A.r, t)};`, `${pad}} else {`, ...B.lines, `${ip}${v} = ${conv(B.r, t)};`, `${pad}}`);
+          hoisted.add(n);
+          return { c: v, t };
+        }
+        const a = E(n.a, sc), b = E(n.b, sc);
         for (const br of [n.a, n.b]) checkPure(br, fail);
         const t = unify(a, b, fail);
         if (!(SCALARS.has(t) || isVec(t))) fail(`?: of ${t} can't become select()`);
@@ -867,6 +952,14 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
   }
 
   function binary(n, sc, fail) {
+    if ((n.op === "&&" || n.op === "||") && sink) { // its right side hoisted code: run only when GLSL would
+      const a = E(n.a, sc), B = branchE(n.b, sc);
+      if (a.t !== "bool" || B.r.t !== "bool") fail(`${n.op} needs bools`);
+      if (!B.lines.length) return { c: `(${a.c} ${n.op} ${B.r.c})`, t: "bool" };
+      const v = `_q${tmpN++}`, pad = "  ".repeat(sink.ind);
+      sink.lines.push(`${pad}var ${v}: bool = ${a.c};`, `${pad}if (${n.op === "&&" ? v : `!${v}`}) {`, ...B.lines, `${pad}  ${v} = ${B.r.c};`, `${pad}}`);
+      return { c: v, t: "bool" };
+    }
     const a = E(n.a, sc), b = E(n.b, sc), op = n.op;
     if (op === "&&" || op === "||" || op === "^^") {
       if (a.t !== "bool" || b.t !== "bool") fail(`${op} needs bools`);
@@ -1123,7 +1216,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
         for (const v of n.vars) {
           const t = n.type;
           if (t in SAMPLERS) fail("sampler variables are not supported");
-          const init = v.init ? E(v.init, sc) : null;
+          const init = v.init ? withHoist(ind, out, v.init, fail, () => E(v.init, sc)) : null;
           if (init && init.t !== t && !(init.lit && t === "float" && init.t === "float")) fail(`${t} ${v.name} = ${init.t}`);
           const wn = safe(v.name);
           if (n.konst) out.push(`${pad}let ${wn}: ${wt(t)} = ${init.c};`);
@@ -1131,16 +1224,18 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
           sc.vars.set(v.name, { c: wn, t, lv: !n.konst });
         }
         return;
-      case "expr": out.push(pad + simple(n.e, sc, fail) + ";"); return;
+      case "expr": { const e = withHoist(ind, out, n.e.k === "assign" ? n.e.b : n.e, fail, () => simple(n.e, sc, fail)); out.push(pad + e + ";"); return; }
       case "if": {
-        const c = E(n.c, sc);
+        const c = withHoist(ind, out, n.c, fail, () => E(n.c, sc));
         if (c.t !== "bool") fail("if needs a bool");
         out.push(`${pad}if (${c.c}) {`);
         S(n.t, { vars: new Map(), up: sc, io: sc.io, fn: sc.fn }, ind + 1, out);
         let e = n.e;
         while (e) {
           if (e.k === "if") {
-            const c2 = E(e.c, sc);
+            hoistOff++; // (no statement can go between "} else if" and its condition)
+            let c2;
+            try { c2 = E(e.c, sc); } finally { hoistOff--; }
             if (c2.t !== "bool") fail("if needs a bool", e.at);
             out.push(`${pad}} else if (${c2.c}) {`);
             S(e.t, { vars: new Map(), up: sc, io: sc.io, fn: sc.fn }, ind + 1, out);
@@ -1156,22 +1251,26 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       }
       case "for": {
         const inner = { vars: new Map(), up: sc, io: sc.io, fn: sc.fn };
-        let init = "";
-        if (n.init?.k === "decl") {
-          const tmp = [];
-          S(n.init, inner, 0, tmp);
-          init = tmp[0].replace(/;$/, "");
-        } else if (n.init) init = simple(n.init.e, inner, fail);
-        let cond = "";
-        if (n.cond) { const c = E(n.cond, inner); if (c.t !== "bool") fail("for needs a bool condition"); cond = c.c; }
-        const upd = n.upd ? simple(n.upd, inner, fail) : "";
+        let init = "", cond = "", upd = "";
+        hoistOff++; // a loop's header holds no statements: its ?: stay select()
+        try {
+          if (n.init?.k === "decl") {
+            const tmp = [];
+            S(n.init, inner, 0, tmp);
+            init = tmp[0].replace(/;$/, "");
+          } else if (n.init) init = simple(n.init.e, inner, fail);
+          if (n.cond) { const c = E(n.cond, inner); if (c.t !== "bool") fail("for needs a bool condition"); cond = c.c; }
+          if (n.upd) upd = simple(n.upd, inner, fail);
+        } finally { hoistOff--; }
         out.push(`${pad}for (${init}; ${cond}; ${upd}) {`);
         S(n.body, { vars: new Map(), up: inner, io: sc.io, fn: sc.fn }, ind + 1, out);
         out.push(`${pad}}`);
         return;
       }
       case "while": {
-        const c = E(n.c, sc);
+        hoistOff++;
+        let c;
+        try { c = E(n.c, sc); } finally { hoistOff--; }
         if (c.t !== "bool") fail("while needs a bool");
         out.push(`${pad}while (${c.c}) {`);
         S(n.body, { vars: new Map(), up: sc, io: sc.io, fn: sc.fn }, ind + 1, out);
@@ -1181,7 +1280,7 @@ export function translateProgram({ vs, fs, draw = [], flipY = true, name = "prog
       case "ret": {
         const ret = sc.fn.ret;
         if (!n.e) { if (ret !== "void") fail("return without a value"); out.push(`${pad}return;`); return; }
-        const r = E(n.e, sc);
+        const r = withHoist(ind, out, n.e, fail, () => E(n.e, sc));
         if (r.t !== ret) fail(`returns ${r.t}, the function ${ret}`);
         out.push(`${pad}return ${r.c};`);
         return;
