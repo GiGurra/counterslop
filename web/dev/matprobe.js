@@ -2,9 +2,9 @@
 // real renderer (WebGL 2 or WebGPU) for a while, and the frame rate it holds. Where the GPU
 // can't time passes (WebGL on ANGLE/Metal), this is how a material's per-pixel cost on one
 // renderer compares with the other: open /dev/matprobe.html?renderer=webgl and ?renderer=webgpu
-// on the same machine and window size. A row is the frame interval with `reps` frames drawn
-// each display refresh (so a cheap material still shows below the vsync cap), and its cost
-// over the first row, the sky alone (the sky's full-screen pass runs under every wall too).
+// on the same machine and window size. A row is the GPU time a frame takes (batches of `reps`
+// frames, each synced), and its cost over the first row, the sky alone (the sky's
+// full-screen pass runs under every wall too).
 // Used by /dev/matprobe.html and testapi matProbe (scenario perf-matprobe).
 import { NOISE, setShaderProbe } from "../gen/glsl/index.js";
 
@@ -13,30 +13,37 @@ const WALL = { min: [-80, -50, -6], max: [80, 50, -4] };
 const EYE = [0, 0, 0];
 
 // gfx: a renderer (engine/renderer.js createRendererFor's gfx) on its own canvas; materials:
-// names (default: every one of look.materials); ms: how long each is measured; reps: frames
-// drawn per refresh; raf/now: the browser's (a page's own loop and clock: wall time).
-// onRow(row) as each is done. Returns [{material, fps, frameMs, msPerFrame, overSky}].
-export async function probeMaterials(gfx, names, { ms = 1500, reps = 4, settleMs = 300, onRow = () => {}, raf = (f) => requestAnimationFrame(f), now = () => performance.now() } = {}) {
+// names (default: every one of look.materials); ms: GPU time measured per row; reps: frames a
+// batch; warmMs: batches drawn first, unmeasured (the driver settles, the program is hot);
+// now: the page's clock (wall time); idle: a yield to the page between batches (untimed).
+// onRow(row) as each is done. Returns [{material, msPerFrame, frames, overSky}].
+//
+// The measure (tk_8293f5b9): batches of reps frames, each followed by a GPU sync (gfx.sync: a
+// readback on WebGL, the queue's onSubmittedWorkDone on WebGPU), timed from the batch's first
+// draw to the end of its sync; a row is the timed total over the frames drawn. Not the display's
+// frame interval: neither API has backpressure there (a Mac queued 445 WebGPU frames, ~670 GL),
+// so a rAF interval read GPU work that hadn't happened yet.
+export async function probeMaterials(gfx, names, { ms = 1500, reps = 48, warmMs = 1500, onRow = () => {}, now = () => performance.now(), idle = () => new Promise((r) => setTimeout(r, 0)) } = {}) {
   const rows = [];
-  const draw = (t) => gfx.frame({ eye: EYE, yaw: 0, pitch: 0, time: t / 1000, solids: [] });
-  const frames = (n) => new Promise((done) => { let k = 0; const step = (t) => { draw(t); if (++k >= n) done(); else raf(step); }; raf(step); });
+  let t = 0;
+  const draw = () => gfx.frame({ eye: EYE, yaw: 0, pitch: 0, time: (t += 1000 / 60) / 1000, solids: [] });
+  const sync = async () => { await gfx.sync?.(); };
+  // One batch: its GPU time (draws submitted and done), ms.
+  const batch = async () => {
+    const t0 = now(); // wall: the measure is the GPU's own time for the batch
+    for (let i = 0; i < reps; i++) draw();
+    await sync();
+    return now() - t0; // wall: as above
+  };
   const run = async (material) => {
     gfx.setMap({ boxes: material ? [{ ...WALL, kind: material }] : [] });
-    while (gfx.loading?.()) await frames(1); // its program compiles (in the background where it can)
-    const settle = now(); // wall: lets the driver warm up before the measure
-    while (now() - settle < settleMs) await frames(1); // wall: as above
-    let n = 0;
-    const t0 = now(); // wall: the measure is the frame rate itself
-    await new Promise((done) => {
-      const step = (t) => {
-        for (let i = 0; i < reps; i++) draw(t);
-        n++;
-        if (now() - t0 < ms) raf(step); else done(); // wall: as above
-      };
-      raf(step);
-    });
-    const frameMs = (now() - t0) / Math.max(1, n); // wall: as above
-    const row = { material: material || "(sky only)", fps: Math.round(1000 / frameMs), frameMs: round2(frameMs), msPerFrame: round2(frameMs / reps) };
+    while (gfx.loading?.()) { draw(); await sync(); await idle(); } // its program compiles (in the background where it can)
+    await sync();
+    // At most MAX_BATCHES each way: a sync that returns at once (no GPU time) ends the row, not the page.
+    for (let w = 0, k = 0; w < warmMs && k < MAX_BATCHES; k++) { w += await batch(); await idle(); }
+    let gpu = 0, frames = 0;
+    for (let k = 0; gpu < ms && k < MAX_BATCHES; k++) { gpu += await batch(); frames += reps; await idle(); }
+    const row = { material: material || "(sky only)", msPerFrame: round2(gpu / frames), frames };
     rows.push(row);
     return row;
   };
@@ -52,6 +59,7 @@ export async function probeMaterials(gfx, names, { ms = 1500, reps = 4, settleMs
 }
 
 const round2 = (v) => Math.round(v * 100) / 100;
+const MAX_BATCHES = 2000;
 
 // Shader variants to compare on one GPU (gen/glsl/index.js setShaderProbe), each with a renderer of
 // its own: the hash (gen/glsl/noise.js) and the fragment int precision. pcg is the game's.
@@ -68,6 +76,9 @@ export const SHADER_VARIANTS = {
   "pcg-constshift": { noise: swap([["uint pcg(uint", "uint pcg(uint v){ uint s = v*747796405u + 2891336453u; uint w = ((s >> 22u) ^ s)*277803737u; return (w >> 22u) ^ w; }"]]) },
   lowbias32: { noise: swap([["uint pcg(uint", "uint pcg(uint v){ uint x = v; x ^= x >> 16u; x *= 2146121005u; x ^= x >> 15u; x *= 2221713035u; x ^= x >> 16u; return x; }"]]) },
   "no-highp-int": { highpInt: false },
+  // The world program with the probed material called outright (no if (k == id) dispatch):
+  // the probe's map has one material, so the program already holds only its branch.
+  "one-material": { oneMaterial: true },
 };
 
 // Each variant: a renderer made for it (make(): {gfx, canvas}, destroyed after), the materials

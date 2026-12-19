@@ -1,6 +1,6 @@
 // The renderer's GLSL programs, one copy for both backends: engine/gl.js compiles
 // them, engine/gpu (WebGPU) translates them to WGSL (engine/gpu/wgsl.js).
-import { prelude } from "../gen/glsl/index.js";
+import { prelude, shaderProbe } from "../gen/glsl/index.js";
 import { FXAA } from "../gen/glsl/fxaa.js";
 
 export const MAP_VS = `#version 300 es
@@ -27,7 +27,10 @@ export const SURF = `struct Surf {
 // dispatch (a map pays for its own materials only; ids stay the registry's).
 function mapLibrary(pal, materials, defs, used) {
   const mats = materials.map((m, i) => [m, i]).filter(([, i]) => !used || used.has(i));
-  const dispatch = mats.map(([m, i]) => `if (k == ${i}) return mat_${m.name}(s);`).join("\n  ");
+  // Dev probe only (web/dev/matprobe.js "one-material"): a single material called outright, no
+  // branch on the material id, to see what the dispatch costs a shader compiler (tk_8293f5b9).
+  const one = shaderProbe()?.oneMaterial && mats.length === 1;
+  const dispatch = one ? `return mat_${mats[0][0].name}(s);` : mats.map(([m, i]) => `if (k == ${i}) return mat_${m.name}(s);`).join("\n  ");
   return `${prelude(pal, defs)}
 ${SURF}
 // Emissive amount a material may set (0..1): that much of its colour is shown unlit
@@ -36,8 +39,7 @@ float gEmit;
 ${mats.map(([m]) => `//@file assets/materials/${m.name}.js\n${m.glsl}`).join("\n")}
 //@file engine/shaders.js (map)
 vec3 shade(Surf s, int k){
-  ${dispatch}
-  return vec3(1.0, 0.0, 1.0);
+  ${dispatch}${one ? "" : "\n  return vec3(1.0, 0.0, 1.0);"}
 }
 // The pattern space: the world for the map, a mover's own space for its
 // boxes (org: where it has moved; the ship's carpet goes with the ship).

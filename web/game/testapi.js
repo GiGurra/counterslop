@@ -1092,7 +1092,7 @@ export function installTestApi(g) {
     // wall time (realtime perf scenarios only). variants: shader variants (dev/matprobe.js
     // SHADER_VARIANTS: the hash, the int precision), a renderer each. State matProbe: {backend,
     // gpu, res, reps, rows (the first variant's), variants: {name: rows}}.
-    async matProbe({ renderer, only, ms = 1500, reps = 4, variants = ["pcg"] } = {}) {
+    async matProbe({ renderer, only, ms = 1500, reps = 48, warmMs = 1500, variants = ["pcg"] } = {}) {
       const [{ createRendererFor }, { probeVariants }, { PALETTE }, { MATERIALS }, { SKY, SKIES, SUN_DIR }] = await Promise.all([
         import("../engine/renderer.js"), import("../dev/matprobe.js"), import("../assets/palette.js"), import("../assets/materials/index.js"), import("../assets/sky.js")]);
       let last = null;
@@ -1105,7 +1105,7 @@ export function installTestApi(g) {
         return last;
       };
       try {
-        const by = await probeVariants(make, only ?? MATERIALS.map((m) => m.name), variants, { ms, reps });
+        const by = await probeVariants(make, only ?? MATERIALS.map((m) => m.name), variants, { ms, reps, warmMs });
         g.testCtl.matProbe = { backend: last.backend, gpu: last.gfx.info?.().gpu ?? null, res: `${last.canvas.width}×${last.canvas.height}`, reps, rows: by[variants[0]], variants: by };
         return g.testCtl.matProbe;
       } finally { last?.canvas.remove(); }

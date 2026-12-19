@@ -18,8 +18,9 @@
    "call": "matProbe",
    "args": [
     {
-     "ms": 800,
-     "reps": 24,
+     "ms": 60,
+     "reps": 2,
+     "warmMs": 0,
      "renderer": "webgl"
     }
    ]
@@ -39,8 +40,9 @@
    "call": "matProbe",
    "args": [
     {
-     "ms": 800,
-     "reps": 24,
+     "ms": 60,
+     "reps": 2,
+     "warmMs": 0,
      "renderer": "webgl",
      "only": [
       "stucco",
@@ -56,7 +58,8 @@
       "sin",
       "pcg-constshift",
       "lowbias32",
-      "no-highp-int"
+      "no-highp-int",
+      "one-material"
      ]
     }
    ]
@@ -67,7 +70,8 @@
    "args": [
     {
      "matProbe.variants.sin.1.material": "stucco",
-     "matProbe.variants.no-highp-int.0.material": "(sky only)"
+     "matProbe.variants.no-highp-int.0.material": "(sky only)",
+     "matProbe.variants.one-material.1.material": "stucco"
     }
    ]
   },

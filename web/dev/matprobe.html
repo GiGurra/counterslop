@@ -25,12 +25,12 @@
   <canvas id="gl"></canvas>
   <div class="panel">
     <h1>Material probe</h1>
-    <p>Each material on a wall that fills the screen, drawn by the real renderer, <span id="reps"></span> frames a display refresh,
+    <p>Each material on a wall that fills the screen, drawn by the real renderer in batches of <span id="reps"></span> frames, each waited out on the GPU,
       once per shader variant (a renderer of its own each): <b>pcg</b> is the game's hash, <b>sin</b> the old one (460fad5),
-      <b>pcg-constshift</b> and <b>lowbias32</b> cheaper integer hashes, <b>no-highp-int</b> without the fragment int precision line.
-      The numbers are ms a frame. Open it with <code>?renderer=webgl</code> and <code>?renderer=webgpu</code> in the same window size.
-      <code>?only=all</code> (every material; default: de_legacy's and de_slop's), <code>?variants=pcg,sin</code>, <code>?ms=1500</code>,
-      <code>?reps=16</code> (every value the same, at the refresh rate: raise it).</p>
+      <b>pcg-constshift</b> and <b>lowbias32</b> cheaper integer hashes, <b>no-highp-int</b> without the fragment int precision line, <b>one-material</b> the probed material called outright (no dispatch on its id).
+      The numbers are GPU ms a frame (after a 1.5 s warm-up). Open it with <code>?renderer=webgl</code> and <code>?renderer=webgpu</code> in the same window size.
+      <code>?only=all</code> (every material; default: de_legacy's and de_slop's), <code>?variants=pcg,sin</code>, <code>?ms=1500</code> (GPU time a row),
+      <code>?reps=48</code> (frames a batch).</p>
     <div id="who"></div>
     <table><thead><tr></tr></thead><tbody id="rows"></tbody></table>
     <p>Results (copy them into the task):</p>

@@ -18,6 +18,7 @@ export function paletteGlsl(pal) {
 // precision line}. Read when a renderer builds its shaders; null (always, in the game) = as is.
 let probe = null;
 export function setShaderProbe(p) { probe = p; }
+export const shaderProbe = () => probe; // engine/shaders.js: the one-material dispatch
 
 const f = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
 

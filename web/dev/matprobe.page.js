@@ -10,7 +10,7 @@ import { probeVariants, SHADER_VARIANTS } from "./matprobe.js";
 const DEFAULT_ONLY = ["stucco", "concrete", "metal", "brick", "crate", "sand", "hazard"];
 const q = new URLSearchParams(location.search);
 const want = q.get("renderer") || settings.get().r_renderer;
-const ms = +(q.get("ms") || 1500), reps = Math.max(1, +(q.get("reps") || 16));
+const ms = +(q.get("ms") || 1500), reps = Math.max(1, +(q.get("reps") || 48));
 const only = q.get("only") === "all" ? MATERIALS.map((m) => m.name) : q.get("only")?.split(",").filter(Boolean) ?? DEFAULT_ONLY;
 const variants = q.get("variants")?.split(",").filter(Boolean) ?? Object.keys(SHADER_VARIANTS);
 document.getElementById("reps").textContent = String(reps);
@@ -33,7 +33,7 @@ thead.innerHTML = "";
 for (const h of ["material", ...variants.map((v) => `${v} ms`)]) { const th = document.createElement("th"); th.textContent = h; thead.appendChild(th); }
 const render = () => {
   tbody.innerHTML = "";
-  const lines = [`material probe · ${who} · ${res} · ${reps} frames a refresh, ${ms} ms each · ms a frame per shader variant`, `${"material".padEnd(16)} ${variants.map((v) => v.padStart(14)).join("")}`];
+  const lines = [`material probe · ${who} · ${res} · batches of ${reps} frames synced, ${ms} ms of GPU each · GPU ms a frame per shader variant`, `${"material".padEnd(16)} ${variants.map((v) => v.padStart(14)).join("")}`];
   for (const [mat, row] of Object.entries(table)) {
     const tr = document.createElement("tr");
     for (const v of [mat, ...variants.map((x) => (row[x] == null ? "…" : row[x].toFixed(2)))]) { const td = document.createElement("td"); td.textContent = v; tr.appendChild(td); }
