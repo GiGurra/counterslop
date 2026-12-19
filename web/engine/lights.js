@@ -21,6 +21,7 @@
 
 import { perspective, lookAt, mul } from "./math.js";
 import { wedge } from "./boxmesh.js";
+import { MAX_PER_CELL } from "../gen/glsl/lights.js";
 
 export const CELL = 0.5; // metres
 // The most cells a map's grid may have (gridCell): a map with local lights keeps
@@ -30,7 +31,7 @@ export const CELL = 0.5; // metres
 // the main thread: rc_hotfix_highway at 0.5 m was 457M cells, ~20 s and GBs.
 export const LIT_MAX_CELLS = 128e6;
 export const SKY_MAX_CELLS = 16e6;
-export const MAX_PER_CELL = 16;
+export { MAX_PER_CELL } from "../gen/glsl/lights.js"; // the cap and the shader's loop bound, one number
 export const ZONE = 8; // cells per coarse zone side (4 m)
 export const SKY_DECAY = 0.89; // sky visibility kept per cell step (~0.8 per metre)
 const EPS = 1e-6;

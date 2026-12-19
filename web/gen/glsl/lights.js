@@ -7,6 +7,8 @@
 // A shaded point looks up the cell half a cell out along its normal, so a wall's
 // face reads the cell in front of it, not the wall's own.
 export const LIST_W = 4096;
+// The most lights a cell's list holds (engine/lights.js keeps the strongest): the shader's loop bound.
+export const MAX_PER_CELL = 16;
 // Dynamic lights (muzzle flashes, ...): slots in the uniform arrays, and the side (grid
 // cells) of each one's cell mask (engine/dynlights.js): a range must stay under MASK/2 cells (10 m).
 export const MAX_DYN_LIGHTS = 8;
@@ -22,50 +24,58 @@ export const MAX_SHADOW_SLOTS = 8;
 // The local lights' sum as a GLSL function, name, with the lamps' shadows or without;
 // weights: instead each traced lamp's weight (rtShadowWeight: the tracer's shadow budget,
 // r_pt_shadow_lights: its unshadowed contribution, the flicker aside) and no sum.
-const localLightFn = (name, shadowed, weights = false) => `${weights ? "void" : "vec3"} ${name}(vec3 world, vec3 n){
-  if (uLightsOn == 0) return${weights ? "" : " vec3(0.0)"};
+// One lamp per call of <name>One (early returns, no continue; a constant loop bound with a break
+// at the cell's count): as dynLight, a variable-bound loop with the body inline cost every lit
+// pixel on ANGLE's Metal translation (tk_8293f5b9: ~0.5 ms of de_legacy's WebGL frame on an M4).
+const localLightFn = (name, shadowed, weights = false) => {
+  const one = `${name}One`, none = weights ? "" : " vec3(0.0)";
+  return `${weights ? "void" : "vec3"} ${one}(int k, vec3 world, vec3 n){
+  int li = int(texelFetch(uLightList, ivec2(k % ${LIST_W}, k / ${LIST_W}), 0).r);
+  vec4 a = texelFetch(uLightData, ivec2(0, li), 0);
+  vec3 L = a.xyz - world;
+  float d2 = dot(L, L), r2 = a.w*a.w;
+  if (d2 >= r2) return${none};
+  float d = sqrt(d2);
+  L /= max(d, 1e-4);
+  float ndl = dot(n, L);
+  if (ndl <= 0.0) return${none};
+  vec4 b = texelFetch(uLightData, ivec2(1, li), 0);
+  vec4 s = texelFetch(uLightData, ivec2(2, li), 0);
+  vec4 x = texelFetch(uLightData, ivec2(3, li), 0);
+  float w = 1.0 - d2/r2;
+  float att = w*w / (1.0 + d2);
+  if (s.w > -1.5) att *= smoothstep(s.w, x.x, dot(-L, s.xyz));
+${weights ? `  if (x.y >= 0.0 && att > 0.0) rtShadowWeight(rtWeight(b.rgb, ndl * att));
+}
+` : `${shadowed ? "#ifdef RT_SHADOWS\n  float shw = rtWeight(b.rgb, ndl * att);\n#endif\n" : ""}  if (b.w > 0.0) att *= flicker(b.w);
+  if (att <= 0.0) return${none};
+${shadowed ? `#ifdef RT_SHADOWS
+  gRtLocU += b.rgb * (ndl * att); // the overlays' visibility (shadow.js RT_OVERLAY): the unshadowed sum
+#ifdef RT_DENOISE
+  if (x.y >= 0.0) { float v = rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); gDnLoc += b.rgb * (ndl * att); att *= v; gDnLocS += b.rgb * (ndl * att); } // denoise: the traced lamps' sums
+#else
+  if (x.y >= 0.0) att *= rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); // a shadow ray to the lamp (the tracer marks the lamps it traces: x.y >= 0)
+#endif
+#else
+  if (x.y >= 0.0) att *= lightShadow(x, world, n, L, d);
+#endif
+` : ""}  return b.rgb * (ndl * att);
+}
+`}${weights ? "void" : "vec3"} ${name}(vec3 world, vec3 n){
+  if (uLightsOn == 0) return${none};
   ivec3 c = ivec3(floor((world + n*uLGCell*0.5 - uLGOrigin)/uLGCell)) - uLCOff;
-  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uLCDims))) return${weights ? "" : " vec3(0.0)"};
+  if (any(lessThan(c, ivec3(0))) || any(greaterThanEqual(c, uLCDims))) return${none};
   uint e = texelFetch(uLightCells, ivec3(c.x, c.z, c.y), 0).r;
   int cnt = int(e & 255u), off = int(e >> 8u);
   vec3 sum = vec3(0.0);
-  for (int i = 0; i < cnt; i++) {
-    int k = off + i;
-    int li = int(texelFetch(uLightList, ivec2(k % ${LIST_W}, k / ${LIST_W}), 0).r);
-    vec4 a = texelFetch(uLightData, ivec2(0, li), 0);
-    vec3 L = a.xyz - world;
-    float d2 = dot(L, L), r2 = a.w*a.w;
-    if (d2 >= r2) continue;
-    float d = sqrt(d2);
-    L /= max(d, 1e-4);
-    float ndl = dot(n, L);
-    if (ndl <= 0.0) continue;
-    vec4 b = texelFetch(uLightData, ivec2(1, li), 0);
-    vec4 s = texelFetch(uLightData, ivec2(2, li), 0);
-    vec4 x = texelFetch(uLightData, ivec2(3, li), 0);
-    float w = 1.0 - d2/r2;
-    float att = w*w / (1.0 + d2);
-    if (s.w > -1.5) att *= smoothstep(s.w, x.x, dot(-L, s.xyz));
-${weights ? `    if (x.y >= 0.0 && att > 0.0) rtShadowWeight(rtWeight(b.rgb, ndl * att));
-  }
+  for (int i = 0; i < ${MAX_PER_CELL}; i++) {
+    if (i >= cnt) break;
+    ${weights ? `${one}(off + i, world, n);` : `sum += ${one}(off + i, world, n);`}
+  }${weights ? "" : `
+  return sum;`}
 }
-` : `${shadowed ? "#ifdef RT_SHADOWS\n    float shw = rtWeight(b.rgb, ndl * att);\n#endif\n" : ""}    if (b.w > 0.0) att *= flicker(b.w);
-    if (att <= 0.0) continue;
-${shadowed ? `#ifdef RT_SHADOWS
-    gRtLocU += b.rgb * (ndl * att); // the overlays' visibility (shadow.js RT_OVERLAY): the unshadowed sum
-#ifdef RT_DENOISE
-    if (x.y >= 0.0) { float v = rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); gDnLoc += b.rgb * (ndl * att); att *= v; gDnLocS += b.rgb * (ndl * att); } // denoise: the traced lamps' sums
-#else
-    if (x.y >= 0.0) att *= rtShadowL(world + n*RT_EPS, L, d - 0.05, 1, shw); // a shadow ray to the lamp (the tracer marks the lamps it traces: x.y >= 0)
-#endif
-#else
-    if (x.y >= 0.0) att *= lightShadow(x, world, n, L, d);
-#endif
-` : ""}    sum += b.rgb * (ndl * att);
-  }
-  return sum;
-}
-`}`;
+`;
+};
 
 // The dynamic lights' sum; weights: each one's shadow weight instead (rtShadowWeight).
 // One light per call of dynOne (early returns, no continue in the loop): with the body inline
