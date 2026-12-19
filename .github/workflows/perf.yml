@@ -7,8 +7,11 @@
 # frames), so the nightly lost no check it needs, and on a CI runner they time
 # SwiftShader, not a GPU (one frame of a map is 1-5 s): numbers worth reading
 # come from a run with -gpu hw on a machine with a GPU (TESTING.md). Here they
-# run as written (every frame, real time), one job; each scenario's profile.md
-# goes in the artifact.
+# run as written (every frame, real time) in 12 parallel shards, each under
+# cmd/sim -wall's 10 min cap (TESTING.md: a run aims at 2-3 min, 10 the cap; the
+# whole set as one job was ~1-2 h). The split is balanced on the last perf run's
+# measured times (the timings job caches them). Each shard's profile.md files go
+# in its artifact.
 name: perf
 
 on:
@@ -25,31 +28,84 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   perf:
     runs-on: ubuntu-latest
-    # As written the whole set is ~1-2 h of software rendering.
-    timeout-minutes: 180
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"]
+    name: perf (${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: perf benches
+      # The split's seconds per scenario: the last perf run's, over sim/timings.json.
+      - uses: actions/cache/restore@v4
+        with:
+          path: sim-timings-perf.json
+          key: sim-timings-perf-${{ github.run_id }}
+          restore-keys: sim-timings-perf-
+      - name: perf benches (shard ${{ matrix.shard }})
         env:
           CHROME: /usr/bin/google-chrome
           SCENARIOS: ${{ inputs.scenarios }}
           FRAMES: ${{ inputs.frames }}
         run: |
           list="${SCENARIOS:-$(make -s perf-list)}"
+          cache=; [ -f sim-timings-perf.json ] && cache="-timings-cache sim-timings-perf.json"
           echo "perf: $list (frames: $FRAMES)"
-          go run ./cmd/sim -net-codec json -perf-frames "$FRAMES" -out out/perf $list
+          go run ./cmd/sim -shard ${{ matrix.shard }} $cache -net-codec json -perf-frames "$FRAMES" -out out/perf $list
       - name: profiles
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: perf
+          name: perf-${{ strategy.job-index }}
           path: out/perf
           if-no-files-found: ignore
+          retention-days: 30
+
+  # Every shard's measured times (even a shard -wall cut short: cmd/sim writes each
+  # scenario's time as it ends) merged for the next run's split, cached and uploaded.
+  timings:
+    needs: perf
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache/restore@v4
+        with:
+          path: sim-timings-perf.json
+          key: sim-timings-perf-${{ github.run_id }}
+          restore-keys: sim-timings-perf-
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: perf-*
+          path: shards
+      - name: perf timings for the next run's split
+        run: |
+          ls shards/*/timings.json >/dev/null 2>&1 || { echo "no timings"; exit 0; }
+          prev=; [ -f sim-timings-perf.json ] && prev="-timings-cache sim-timings-perf.json"
+          go run ./cmd/sim -timings-merge sim-timings-next.json $prev shards/*/timings.json
+          mv sim-timings-next.json sim-timings-perf.json
+          { echo "### Perf seconds per scenario (slowest first)"; echo; echo '| scenario | s |'; echo '|---|---|'
+            jq -r 'to_entries | sort_by(-.value) | .[] | "| \(.key) | \(.value) |"' sim-timings-perf.json; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache/save@v4
+        if: hashFiles('sim-timings-perf.json') != ''
+        with:
+          path: sim-timings-perf.json
+          key: sim-timings-perf-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/upload-artifact@v4
+        if: hashFiles('sim-timings-perf.json') != ''
+        with:
+          name: perf-timings
+          path: sim-timings-perf.json
           retention-days: 30

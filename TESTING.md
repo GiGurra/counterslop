@@ -2,11 +2,11 @@
 
 | command | what | time |
 |---|---|---|
-| `make test-fast` | `go vet` + `go test ./...`: Go unit tests, JS unit tests (`web/**/*.test.mjs`, run from Go), sim/cases at the go and js levels, server↔client trace agreement, weapon golden vectors, physics parity | ~10 s |
+| `make test-fast` | `go vet` + `go test ./...`: Go unit tests, JS unit tests (`web/**/*.test.mjs`, run from Go), sim/cases at the go and js levels, server↔client trace agreement, weapon golden vectors, physics parity | ~2.5 min (4 cores, `nice`) |
 | `make coverage` | the coverage ratchet: Go per package and JS lines vs `coverage-floors.txt` (raise a floor when you raise coverage, never lower one) | ~15 s |
 | `make cases` | sim/cases end to end in lockstep (real server + headless Chrome, real input) + the action registry check | ~25 s |
 | `make sim-sanity` | the CI gate's browser sanity scenarios (`SANITY`) | ~30 s |
-| `make sim-smoke` | a wider set of sim scenarios (assertions; `SHOTS=` for the screenshots too), 4 at a time (`J=4`), on the delta codec (`NET_CODEC=json` for the other) | ~10 min |
+| `make sim-smoke` | a wider set of sim scenarios (assertions; `SHOTS=` for the screenshots too), 4 at a time (`J=4`), on the delta codec (`NET_CODEC=json` for the other). A full run: `SHARD=1/4` .. `4/4` run a quarter each, balanced on `sim/timings.json` | ~10 min; a quarter ~2.5 min |
 | `make test` | all of the above (more than the CI gate runs; the nightly runs every scenario) | |
 | `make netbw` | snapshot bandwidth per client, json vs delta codec, on scripted bot matches (race, cq_moonshot 8v8, de_slop 5v5), delta bytes by field (`docs/replication.md`) | ~1 min |
 | `make simdiff` | what your change does to gameplay, per case and tick, vs HEAD~1 (`BASE=main make simdiff`) | ~10 s |
@@ -72,6 +72,8 @@ every verification run is short and polite:
   verification (`make sim-smoke`, every case end to end, a whole renderer's scenarios) is a declared
   exception: say why (an agent: to its lead) before starting it, run it in parallel shards under the cap,
   and keep it rare. If full runs become routine, the suite gets split, not the cap raised.
+- **The nightly is exempt from the 2-3 min target** (the operator's call): its jobs run up to ~8 min each, still
+  under the 10 min cap. perf.yml (by hand) runs in 12 shards, each under the cap.
 - `cmd/sim -wall` (default 10m) enforces the cap: past it every browser is closed and the run fails
   (exit 124). Wrap other runs yourself: `timeout 600`.
 - Locally, start every sim/browser run (background ones included) under `nice -n 19` and
