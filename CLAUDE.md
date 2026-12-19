@@ -126,13 +126,13 @@ or at build time by a generator script checked into this repo.
   repo: they come with the operator's agent setup, not CLAUDE.md.
 - CI (`.github/workflows/ci.yml`, workflow `ci`) is the deploy gate: 4 jobs: `go` (vet, govulncheck, every
   package's tests but internal/game's: JS unit tests, parity, the generated-JS check, coverage floors), `game`
-  (internal/game without the long bot tests: every sim/case through server and predictor, no browser; floor
+  (internal/game without the bot tests: every sim/case through server and predictor, no browser; floor
   `internal/game:gate`), `browser` (`make sim-sanity`: a handful of headless-Chrome scenarios, and the behaviour
   diff) and `ci` (every job passed). Keep it at 3-5 jobs and under 3 min wall: correctness in Go and JS, a browser
   only for sanity. Deploy only commits whose `ci` check run is green. If main goes red, fixing it comes first.
   The nightly (`nightly.yml`) calls the same workflow with `scope: full`: every scenario with screenshots +
   golden diff, the throttled sets, the lockstep cases e2e on both codecs with the action registry check, and the
-  long bot tests against internal/game's full floor. A red nightly is main red too: fix it first.
+  bot tests against internal/game's full floor. A red nightly is main red too: fix it first.
 - Releases are automatic: every green `ci` run on a push to main triggers `.github/workflows/release.yml`
   (`workflow_run`), which tags that commit with the next patch version (latest `v*` + 1), builds
   linux/darwin amd64/arm64 binaries, makes a GitHub release and updates the Homebrew formula in

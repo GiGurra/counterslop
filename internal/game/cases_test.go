@@ -181,6 +181,7 @@ func TestCases(t *testing.T) {
 		}
 		name := strings.TrimSuffix(filepath.Base(f), ".json")
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()   // each case on a server of its own (go test -race clean; tk_8338c680: the CI gate's game job)
 			defer func() { // a case that crashes the server fails, not the whole run
 				if r := recover(); r != nil {
 					t.Fatalf("panic: %v", r)
@@ -216,6 +217,7 @@ func TestCasesDelta(t *testing.T) {
 			continue
 		}
 		t.Run(strings.TrimSuffix(filepath.Base(f), ".json"), func(t *testing.T) {
+			t.Parallel() // as TestCases
 			want := runCase(t, c)
 			got := runCaseWith(t, c, CodecDelta)
 			if len(got) != len(want) {

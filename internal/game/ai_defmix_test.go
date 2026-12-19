@@ -60,40 +60,47 @@ func TestSplitDefenders(t *testing.T) {
 // the attackers, in sight of where they come in.
 func TestSiteSpots(t *testing.T) {
 	for _, name := range maps.Order {
-		s := authServer(t)
-		s.Map = maps.All[name]()
-		s.autoNav() // a map without a graph gets one, as on a changelevel (de_serverless)
-		att, def := s.Map.TeamSpawns[content.Vibe], s.Map.TeamSpawns[content.Artisan]
-		if len(s.Map.Sites) == 0 || len(att) == 0 || len(def) == 0 || s.Map.NoBomb() {
-			continue
+		t.Run(name, func(t *testing.T) {
+			t.Parallel() // a server per map (go test -race clean; tk_8338c680)
+			siteSpotsOn(t, name)
+		})
+	}
+}
+
+func siteSpotsOn(t *testing.T, name string) {
+	s := authServer(t)
+	s.Map = maps.All[name]()
+	s.autoNav() // a map without a graph gets one, as on a changelevel (de_serverless)
+	att, def := s.Map.TeamSpawns[content.Vibe], s.Map.TeamSpawns[content.Artisan]
+	if len(s.Map.Sites) == 0 || len(att) == 0 || len(def) == 0 || s.Map.NoBomb() {
+		return
+	}
+	for _, z := range s.Map.Sites {
+		spots := s.siteSpots(z.Name)
+		t.Logf("%s %s: %d spots %v", name, z.Name, len(spots), spots)
+		if len(spots) < 3 && name+"/"+z.Name != "de_standup/B" { // next to the attackers' spawn: held short of it, in a corridor
+			t.Errorf("%s %s: %d hold spots, want 3 or more", name, z.Name, len(spots))
 		}
-		for _, z := range s.Map.Sites {
-			spots := s.siteSpots(z.Name)
-			t.Logf("%s %s: %d spots %v", name, z.Name, len(spots), spots)
-			if len(spots) < 3 && name+"/"+z.Name != "de_standup/B" { // next to the attackers' spawn: held short of it, in a corridor
-				t.Errorf("%s %s: %d hold spots, want 3 or more", name, z.Name, len(spots))
+		if h := s.siteHold(z.Name); (spots[0][0] != h[0] || spots[0][2] != h[2]) && (s.pointFree(Vec3{h[0], s.floorUnder(h), h[2]}, 0.6) || math.Hypot(spots[0][0]-h[0], spots[0][2]-h[2]) > 4) {
+			t.Errorf("%s %s: the first spot %v isn't the site's hold %v", name, z.Name, spots[0], h)
+		}
+		for _, q := range spots {
+			if !s.pointFree(q, 0.6) {
+				t.Errorf("%s %s: spot %v in a prop", name, z.Name, q)
 			}
-			if h := s.siteHold(z.Name); (spots[0][0] != h[0] || spots[0][2] != h[2]) && (s.pointFree(Vec3{h[0], s.floorUnder(h), h[2]}, 0.6) || math.Hypot(spots[0][0]-h[0], spots[0][2]-h[2]) > 4) {
-				t.Errorf("%s %s: the first spot %v isn't the site's hold %v", name, z.Name, spots[0], h)
-			}
-			for _, q := range spots {
-				if !s.pointFree(q, 0.6) {
-					t.Errorf("%s %s: spot %v in a prop", name, z.Name, q)
+		}
+		e, _ := s.siteEntrance(z.Name)
+		for i, q := range spots {
+			for _, o := range spots[:i] {
+				if math.Hypot(q[0]-o[0], q[2]-o[2]) < aiSpotGap {
+					t.Errorf("%s %s: spots %v and %v too close", name, z.Name, q, o)
 				}
 			}
-			e, _ := s.siteEntrance(z.Name)
-			for i, q := range spots {
-				for _, o := range spots[:i] {
-					if math.Hypot(q[0]-o[0], q[2]-o[2]) < aiSpotGap {
-						t.Errorf("%s %s: spots %v and %v too close", name, z.Name, q, o)
-					}
-				}
-				if i > 0 && !s.lineClear(Vec3{q[0], q[1] + 1.2, q[2]}, Vec3{e[0], e[1] + 1, e[2]}) {
-					t.Errorf("%s %s: spot %v can't see the entrance %v", name, z.Name, q, e)
-				}
-				if d, d0 := math.Hypot(q[0]-spots[0][0], q[2]-spots[0][2]), math.Hypot(spots[0][0]-e[0], spots[0][2]-e[2]); d > aiSpotNear+0.01 || math.Hypot(q[0]-e[0], q[2]-e[2]) > d0+aiSpotDeep+0.01 {
-					t.Errorf("%s %s: spot %v too far from the hold %v or deeper in (entrance %v)", name, z.Name, q, spots[0], e)
-				}
+			if i > 0 && !s.lineClear(Vec3{q[0], q[1] + 1.2, q[2]}, Vec3{e[0], e[1] + 1, e[2]}) {
+				t.Errorf("%s %s: spot %v can't see the entrance %v", name, z.Name, q, e)
+			}
+			if d, d0 := math.Hypot(q[0]-spots[0][0], q[2]-spots[0][2]), math.Hypot(spots[0][0]-e[0], spots[0][2]-e[2]); d > aiSpotNear+0.01 || math.Hypot(q[0]-e[0], q[2]-e[2]) > d0+aiSpotDeep+0.01 {
+				t.Errorf("%s %s: spot %v too far from the hold %v or deeper in (entrance %v)", name, z.Name, q, spots[0], e)
 			}
 		}
 	}

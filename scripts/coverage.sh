@@ -13,27 +13,51 @@ raw=$(mktemp)
 #   all (default, local): every test, every floor (internal/game's full one).
 #   core (CI gate job go): every package but internal/game, their floors and
 #     the JS unit tests' line coverage.
-#   game (CI gate job game): internal/game without its long bot tests ($long:
-#     whole bot matches, a rocket ride per link pattern), against its gate floor
-#     (internal/game:gate in coverage-floors.txt: the bots cover ~2 points more).
+#   game (CI gate job game): internal/game without its bot tests ($bots: whole
+#     bot matches, a rocket ride per link pattern, the per-map and per-track bot
+#     walks, drives and races), against its gate floor (internal/game:gate in
+#     coverage-floors.txt: the bots cover about 2 points more). In two processes
+#     at once (tk_8338c680): the tests that fan out into parallel subtests
+#     ($fan) beside the rest, which run one at a time; in one process the
+#     serial chain left 4 cores half idle (151 s on 4 cores, 60 s so).
 #   gamefull (the nightly's job game-full): every internal/game test, against
 #     internal/game's floor.
-long='^(TestAI|TestRideLink|TestBotRuns)'
+bots='^(TestAI|TestRideLink|TestBotRuns)|^(TestBotsWalkFromEverySpawn|TestBotsRaceEveryTrack|TestBotsTakePickupsEveryTrack|TestBotsDriveEveryCar|TestCarPredictionLink|TestDefuserReachesEveryPlant)$'
+fan='^(TestCasesDelta|TestCases|TestCasesAgree|TestSiteSpots|TestBotHitRateBands|TestBotRaceReplays|TestServerlessBots)$'
 gamepkg=github.com/gigurra/counterslop/internal/game
 part=${COVERAGE_PART:-all}
 # go test's own timeout (default 10 min) times internal/game out on a loaded box;
 # CI's job timeouts still bound the whole run.
 tmo=${COVERAGE_TIMEOUT:-30m}
+# pkgcover <profile...>: internal/game's statement coverage over go test profiles
+# (a statement counts as covered if any run covered it).
+pkgcover() {
+  grep -h "^$gamepkg/[^/]*:" "$@" | awk '{ if (!($1 in n)) { n[$1] = $2; c[$1] = 0 } if ($3 > 0) c[$1] = 1 }
+    END { for (k in n) { t += n[k]; if (c[k]) h += n[k] } printf "%.1f\n", t ? 100 * h / t : 0 }'
+}
 case "$part" in
   all) pkgs=(./...); args=() ;;
   core) mapfile -t pkgs < <(go list ./... | grep -vx "$gamepkg"); args=() ;;
-  game) pkgs=(./internal/game); args=(-skip "$long") ;;
+  game) ;;
   gamefull) pkgs=(./internal/game); args=() ;;
   *) echo "COVERAGE_PART: all, core, game or gamefull (got $part)"; exit 2 ;;
 esac
-# CI runs the tests only here (once, with coverage): a failing test fails the script.
-go test -count=1 -timeout "$tmo" -cover "${args[@]}" "${pkgs[@]}" > "$raw" 2>&1 || { echo "go test failed"; fail=1; }
-sed -nE 's#^(ok|---)?[[:space:]]*github.com/gigurra/counterslop/?([^[:space:]]*)[[:space:]].*coverage: ([0-9.]+)% of statements.*#\2 \3#p' "$raw" > "$out"
+if [[ "$part" == game ]]; then
+  # One test binary, two processes (see above), each with its profile, merged.
+  dir=$(mktemp -d)
+  go test -c -cover -o "$dir/game.test" ./internal/game || { echo "go test -c failed"; exit 1; }
+  ( cd internal/game && "$dir/game.test" -test.count=1 -test.timeout "$tmo" -test.run "$fan" -test.coverprofile "$dir/fan.out" > "$dir/fan.log" 2>&1 ) &
+  fanpid=$!
+  ( cd internal/game && "$dir/game.test" -test.count=1 -test.timeout "$tmo" -test.skip "$bots|$fan" -test.coverprofile "$dir/rest.out" > "$dir/rest.log" 2>&1 ) || { echo "go test failed (the rest)"; fail=1; }
+  wait $fanpid || { echo "go test failed (the fanned-out tests)"; fail=1; }
+  cat "$dir/fan.log" "$dir/rest.log" > "$raw"
+  echo "internal/game $(pkgcover "$dir/fan.out" "$dir/rest.out")" > "$out"
+  rm -rf "$dir"
+else
+  # CI runs the tests only here (once, with coverage): a failing test fails the script.
+  go test -count=1 -timeout "$tmo" -cover "${args[@]}" "${pkgs[@]}" > "$raw" 2>&1 || { echo "go test failed"; fail=1; }
+  sed -nE 's#^(ok|---)?[[:space:]]*github.com/gigurra/counterslop/?([^[:space:]]*)[[:space:]].*coverage: ([0-9.]+)% of statements.*#\2 \3#p' "$raw" > "$out"
+fi
 # A failing test reads as 0% coverage below: show which one, or the log hides it.
 grep -E -- '^(--- FAIL|FAIL|panic:)|_test\.go:[0-9]+:' "$raw" | head -200
 if [[ "$part" == all || "$part" == core ]]; then

@@ -6,7 +6,7 @@
 #   go       gofmt, vet, govulncheck, every package's tests but internal/game's
 #            (the JS unit tests, the Go<->JS parity tests and the generated-JS
 #            check included), their coverage floors, the balance table.
-#   game     internal/game without its long bot tests: every sim/case through
+#   game     internal/game without its bot tests (in two processes): every sim/case through
 #            the server and the client predictor (TestCasesAgree, TestCasesDelta:
 #            no browser), against its gate floor.
 #   browser  the sanity scenarios in headless Chrome (Makefile SANITY: the page
@@ -107,9 +107,10 @@ jobs:
             ~/go/pkg/mod
           key: gocache-go-${{ github.sha }}
 
-  # internal/game without the long bot tests (scripts/coverage.sh COVERAGE_PART=game:
-  # whole bot matches, the rocket rides per link pattern; the nightly's game-full
-  # runs them), against internal/game:gate in coverage-floors.txt.
+  # internal/game without the bot tests (scripts/coverage.sh COVERAGE_PART=game: whole
+  # bot matches, the rocket rides per link pattern, the per-map and per-track bot
+  # walks, drives and races; the nightly's game-full runs them), in two processes,
+  # against internal/game:gate in coverage-floors.txt.
   game:
     if: inputs.scope != 'full'
     runs-on: ubuntu-latest
@@ -188,7 +189,7 @@ jobs:
             ~/go/pkg/mod
           key: gocache-browser-${{ github.sha }}
 
-  # full: every internal/game test (the long bot tests too) against its full floor.
+  # full: every internal/game test (the bot tests too) against its full floor.
   game-full:
     if: inputs.scope == 'full'
     runs-on: ubuntu-latest

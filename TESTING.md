@@ -15,8 +15,9 @@
 CI (`.github/workflows/ci.yml`, gate check `ci`) runs on every push as the deploy gate: 4 jobs in under 3 min
 (tk_8338c680), about correctness, with little Chrome. go: gofmt, vet, govulncheck and every package's tests but
 internal/game's, once with coverage (the JS unit tests, the Go<->JS parity tests and the generated-JS check
-included; `COVERAGE_PART=core`), and the balance table. game: internal/game without its long bot tests
-(`^(TestAI|TestRideLink|TestBotRuns)`), so every sim/case through the server and the client predictor and their
+included; `COVERAGE_PART=core`), and the balance table. game: internal/game without its bot tests
+(`$bots` in scripts/coverage.sh: whole bot matches, the rocket rides, the per-map and per-track bot walks, drives
+and races), in two processes at once (the tests that fan out into parallel subtests beside the serial rest), so every sim/case through the server and the client predictor and their
 agreement (`TestCases`, `TestCasesAgree`, `TestCasesDelta`: no browser), against the gate floor
 `internal/game:gate` (`COVERAGE_PART=game`; the bots cover the rest of the full floor). browser: the sanity
 scenarios (`make sim-sanity`: the page loads, join and play, prediction, a reload, WebGL drawing, WebGPU, a phone)
@@ -25,7 +26,7 @@ and the behaviour diff (simdiff vs the previous commit, in the summary). ci: eve
 
 The nightly workflow (`nightly.yml`) is the same workflow with input `scope: full` (also
 `gh workflow run ci.yml -f scope=full`): every browser test the gate leaves out. game-full: every internal/game
-test, the long bot tests too, against the full floor (`COVERAGE_PART=gamefull`). cases: the lockstep e2e on both
+test, the bot tests too, against the full floor (`COVERAGE_PART=gamefull`). cases: the lockstep e2e on both
 codecs (3 jobs, delta then json, `-cases -shard i/n` balanced by `sim/case-timings.json`, each writing its part
 with `-case-results`), and the ci job checks the **action registry** over every part (`-cases-merge`): a new
 command, bind or cvar without a case fails the nightly, not the push. sim: every scenario but the perf benches
